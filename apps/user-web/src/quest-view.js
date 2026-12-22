@@ -70,9 +70,10 @@ export function filterQuests(quests, { category, difficulty, reach, environment 
 /**
  * 입력: 퀘스트.
  * 출력: 동네 가게나 시장이면 true.
- * 역할: 지역 상품권을 받는 가게와 시장·음식점을 한 번에 골라 볼 수 있게 한다.
+ * 역할: 시장과 음식점, 카페, 빵집을 한 번에 골라 볼 수 있게 한다.
  * 호출 예시: quests.filter(isLocalShop)
  */
 export function isLocalShop(quest) {
-  return quest.paymentMethods?.length > 0 || ["market", "food", "cafe"].includes(quest.placeKind);
+  // 상품권은 전시관이나 숙소에서도 쓸 수 있어서, 결제 수단이 아니라 장소 종류로 고릅니다.
+  return ["market", "food", "cafe", "bread"].includes(quest.placeKind);
 }

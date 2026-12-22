@@ -5,8 +5,9 @@ import {
   addPlanItems, createOwnPlanItem, getDayPlan, parseDayPlans, removePlanItem, reorderPlanItems, updatePlanItem,
 } from "../src/day-plan.js";
 import { UI_STRINGS_EN } from "../src/i18n/en.js";
-import { detectUiLanguage, formatMessage, translateText } from "../src/i18n/index.js";
+import { detectUiLanguage, formatMessage, getLanguageMeta, translateText } from "../src/i18n/index.js";
 import { UI_STRINGS_JA } from "../src/i18n/ja.js";
+import { toTraditional, toTraditionalPayload } from "../src/i18n/traditional.js";
 import { UI_STRINGS_ZH } from "../src/i18n/zh.js";
 
 const DAY = "2026-12-22";
@@ -35,7 +36,9 @@ test("담고, 다녀오고, 순서를 바꾸고, 빼도 다른 날은 그대로�
 
 test("기기 언어로 시작하고 모르는 언어는 영어로 시작한다", () => {
   assert.equal(detectUiLanguage(["ja-JP"]), "jpn");
-  assert.equal(detectUiLanguage(["zh-TW", "en"]), "chs");
+  assert.equal(detectUiLanguage(["zh-CN", "en"]), "chs");
+  assert.equal(detectUiLanguage(["zh-TW", "en"]), "cht");
+  assert.equal(detectUiLanguage(["zh-Hant-HK"]), "cht");
   assert.equal(detectUiLanguage(["fr-FR"]), "eng");
   assert.equal(detectUiLanguage([]), "kor");
 });
@@ -65,4 +68,15 @@ test("모든 번역이 원문과 같은 자리표시자를 쓴다", () => {
       assert.ok(translated.trim(), korean);
     }
   }
+});
+
+test("번체 화면은 간체 사전과 중국어 응답을 번체로 바꾸고 국문 이름과 주소는 남긴다", () => {
+  assert.equal(toTraditional("面包店里面，公里，头发"), "麵包店裡面，公里，頭髮");
+  assert.equal(toTraditional("성심당 Bakery 2F"), "성심당 Bakery 2F");
+  assert.equal(translateText("닫기", "cht"), toTraditional(UI_STRINGS_ZH["닫기"]));
+  assert.equal(getLanguageMeta("cht").api, "chs");
+  assert.deepEqual(
+    toTraditionalPayload({ places: [{ title: "韩巴图书馆", titleKo: "大田图书馆", distance: 3, open: true, note: null }] }),
+    { places: [{ title: "韓巴圖書館", titleKo: "大田图书馆", distance: 3, open: true, note: null }] },
+  );
 });

@@ -793,7 +793,7 @@ p {
   border-radius: 999px;
   background: #3f63a0;
   color: #fff;
-  font: 700 11px/1.2 sans-serif;
+  font: 700 12px/1.2 sans-serif;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
 }
@@ -1075,7 +1075,8 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 
 .action-dialog-overlay {
   position: fixed;
-  z-index: 60;
+  /* 퀘스트 상세(70)에서 완료 인증을 누르면 그 위에 결과와 보상이 보여야 합니다. */
+  z-index: 80;
   inset: 0;
   display: grid;
   place-items: center;

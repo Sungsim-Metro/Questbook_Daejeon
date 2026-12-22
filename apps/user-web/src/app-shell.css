@@ -337,8 +337,10 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .app-toast {
   position: fixed;
-  inset: auto 0 calc(var(--safe-bottom) + var(--u4));
+  /* 화면 맨 아래에는 "모험 시작" 같은 주 버튼이 있어 그 위에 띄우고, 뒤의 버튼도 그대로 눌리게 합니다. */
+  inset: auto 0 calc(var(--safe-bottom) + 88px);
   z-index: 160;
+  pointer-events: none;
   inline-size: fit-content;
   max-inline-size: min(calc(100vw - 32px), 420px);
   margin: 0 auto;
@@ -669,8 +671,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .home-course { display: grid; gap: var(--u2); padding: 0; }
 .home-course .section-title { margin: 0; }
-.home-course .chip-row { display: grid; grid-template-columns: repeat(3, 1fr); }
-.home-course .chip-button { justify-content: center; min-block-size: 48px; font-size: 16px; }
+.home-course .chip-row { display: grid; grid-template-columns: repeat(4, 1fr); }
+.home-course .chip-button { justify-content: center; min-block-size: 48px; padding-inline: 4px; font-size: 16px; }
 
 .today-date > .px-button { font-size: 24px; line-height: 1; }
 
@@ -678,12 +680,14 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .quests-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--u2);
 }
 
+/* 지금 기준 위치는 이름이 길어 한 줄을 다 씁니다. */
 .quests-toolbar__context {
-  flex: 1;
+  flex: 1 0 100%;
   min-inline-size: 0;
   margin: 0;
   overflow: hidden;
@@ -711,6 +715,16 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   padding: 0 var(--u3);
   font-family: var(--font-body);
   font-size: 14px;
+  box-shadow: none;
+}
+
+.quests-toolbar__search {
+  flex: 1;
+  min-block-size: 40px;
+  padding: 0 var(--u2);
+  font-family: var(--font-body);
+  font-size: 14px;
+  white-space: nowrap;
   box-shadow: none;
 }
 
@@ -997,3 +1011,28 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel .progress-fill) { animation: none; }
+
+/* ── 장소 찾기 결과: 이름을 누르면 퀘스트, 오른쪽 버튼은 추천 기준 바꾸기 ── */
+.plan-results {
+  display: grid;
+  gap: var(--u2);
+  margin-block: var(--u3);
+}
+
+.plan-results:empty { margin-block: var(--u2) 0; }
+.plan-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--u2); }
+#plan-sheet .account-field__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.plan-result .px-button { padding-inline: var(--u3); font-size: 14px; box-shadow: none; }
+.plan-results .quest-line { min-block-size: 52px; }
+.plan-results .quest-line__title { font-size: 16px; }
+.plan-results .quest-line__place { font-size: 14px; }
+
+/* 외국어로 볼 때 간판과 맞춰 보도록 함께 적는 국문 이름입니다. */
+.quest-place__korean { margin: 0; color: var(--px-ink-sub); font-size: 16px; }
+
+.course-stop__time { margin-inline-start: var(--u2); color: var(--px-ink); }
+.course__share { inline-size: 100%; }
+
+/* 지도에는 장소 버튼이 많아, 키보드로 볼 때 추천 카드로 바로 건너뛸 수 있게 합니다. */
+.map-skip { position: absolute; z-index: 6; inset: var(--u2) auto auto var(--u2); padding: var(--u2) var(--u3); color: #fff; background: #43356b; }
+.map-skip:not(:focus) { inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }

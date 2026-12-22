@@ -8,6 +8,10 @@ from typing import Any
 from questbook_api.domain.place_environment import place_environment
 
 
+# 변수 의미: 축제·행사를 뜻하는 TourAPI contentTypeId다.
+FESTIVAL_CONTENT_TYPE_ID = "15"
+
+
 @dataclass(frozen=True)
 class TourPlaceCandidate:
     """
@@ -43,6 +47,20 @@ class TourPlaceCandidate:
     address: str = ""
     # 변수 의미: 음식점·카페·숙박처럼 내부 카테고리보다 자세한 장소 종류다. 모르면 빈 문자열이다.
     place_kind: str = ""
+    # 변수 의미: 축제가 열리는 첫날과 마지막 날(YYYY-MM-DD)이다. 축제가 아니거나 날짜를 모르면 빈 문자열이다.
+    event_start: str = ""
+    event_end: str = ""
+
+    def is_open_on(self, visit_date: str) -> bool:
+        """
+        입력: 가려는 날(YYYY-MM-DD).
+        출력: 그날 가 볼 수 있는지 여부.
+        역할: 끝났거나 날짜를 모르는 축제를 권하지 않게 한다. 축제가 아니면 늘 True다.
+        호출 예시: place.is_open_on("2026-12-24")
+        """
+        if self.content_type_id != FESTIVAL_CONTENT_TYPE_ID:
+            return True
+        return bool(self.event_start and self.event_end) and self.event_start <= visit_date <= self.event_end
 
     def to_public_dict(self) -> dict[str, Any]:
         """
@@ -67,6 +85,7 @@ class TourPlaceCandidate:
             "source": self.source,
             "contentTypeId": self.content_type_id,
             "imageUrl": self.image_url,
+            **({"eventStart": self.event_start, "eventEnd": self.event_end} if self.event_start else {}),
         }
 
 

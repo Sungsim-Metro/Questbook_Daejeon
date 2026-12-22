@@ -25,7 +25,7 @@
   border: 2px solid var(--pay-ink);
   color: var(--pay-ink);
   background: var(--pay-paper);
-  font: 700 11px/1 var(--font-display, sans-serif);
+  font: 700 12px/1 var(--font-display, sans-serif);
 }
 .pay-mark--onnuri { --pay-ink: #7a1f3d; --pay-paper: #ffd3df; }
 

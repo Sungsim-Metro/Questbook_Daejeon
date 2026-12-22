@@ -2,19 +2,27 @@
 import { UI_STRINGS_EN } from "./en.js";
 import { UI_STRINGS_JA } from "./ja.js";
 import { UI_STRINGS_ZH } from "./zh.js";
+import { toTraditional } from "./traditional.js";
 
-// 화면 언어별 문서 언어, 날짜 표기, NAVER 지도 언어 코드입니다.
+// 화면 언어별 문서 언어, 날짜 표기, NAVER 지도 언어, 서버 lang 파라미터입니다.
+// 번체는 서버에 자료가 따로 없어 간체로 받아 화면에서 바꿉니다.
 const LANGUAGE_META = {
-  kor: { html: "ko", locale: "ko-KR", map: "ko" },
-  eng: { html: "en", locale: "en-US", map: "en" },
-  jpn: { html: "ja", locale: "ja-JP", map: "ja" },
-  chs: { html: "zh-Hans", locale: "zh-CN", map: "zh" },
+  kor: { html: "ko", locale: "ko-KR", map: "ko", api: "kor" },
+  eng: { html: "en", locale: "en-US", map: "en", api: "eng" },
+  jpn: { html: "ja", locale: "ja-JP", map: "ja", api: "jpn" },
+  chs: { html: "zh-Hans", locale: "zh-CN", map: "zh", api: "chs" },
+  cht: { html: "zh-Hant", locale: "zh-TW", map: "zh", api: "chs" },
 };
 
-// 고를 수 있는 화면 언어입니다. 서버의 lang 파라미터와 같은 코드를 씁니다.
+// 고를 수 있는 화면 언어입니다.
 export const SUPPORTED_UI_LANGUAGES = Object.keys(LANGUAGE_META);
 
-const DICTIONARIES = { eng: UI_STRINGS_EN, jpn: UI_STRINGS_JA, chs: UI_STRINGS_ZH };
+const DICTIONARIES = {
+  eng: UI_STRINGS_EN,
+  jpn: UI_STRINGS_JA,
+  chs: UI_STRINGS_ZH,
+  cht: Object.fromEntries(Object.entries(UI_STRINGS_ZH).map(([korean, text]) => [korean, toTraditional(text)])),
+};
 
 // 언어별로 이미 번역된 문구의 모음입니다. 같은 화면을 두 번 옮겨도 뜻이 바뀌지 않게 합니다.
 const TRANSLATED_TEXTS = Object.fromEntries(
@@ -29,7 +37,7 @@ const TO_KOREAN = new Map(
 
 /**
  * 입력: 화면 언어 코드.
- * 출력: { html, locale, map } 언어 설정.
+ * 출력: { html, locale, map, api } 언어 설정.
  * 역할: 날짜 형식과 지도 언어를 화면 언어 하나로 정한다.
  * 호출 예시: getLanguageMeta("jpn").locale
  */
@@ -40,12 +48,16 @@ export function getLanguageMeta(language) {
 /**
  * 입력: 기기가 선호하는 언어 목록(navigator.languages).
  * 출력: 화면 언어 코드.
- * 역할: 처음 온 외국인이 설정을 찾지 않아도 읽을 수 있는 언어로 시작한다.
+ * 역할: 처음 온 외국인이 설정을 찾지 않아도 읽을 수 있는 언어로 시작한다. 대만·홍콩은 번체로 시작한다.
  *       한국어·일본어·중국어가 아니면 영어로, 목록이 없으면 국문으로 시작한다.
  * 호출 예시: detectUiLanguage(["ja-JP", "en"]) === "jpn"
  */
 export function detectUiLanguage(languages) {
-  const primary = String(languages?.[0] || "ko").toLowerCase().split("-")[0];
+  const preferred = String(languages?.[0] || "ko").toLowerCase();
+  if (/^zh-(hant|tw|hk|mo)/.test(preferred)) {
+    return "cht";
+  }
+  const primary = preferred.split("-")[0];
   return { ko: "kor", ja: "jpn", zh: "chs" }[primary] || "eng";
 }
 

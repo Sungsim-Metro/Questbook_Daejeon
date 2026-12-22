@@ -7,7 +7,7 @@ import re
 from threading import Lock
 from typing import Any
 
-from questbook_api.application.course_planner import plan_course
+from questbook_api.application.course_planner import FULL_TRAVEL_COST_MINUTES, NIGHTVIEW_START_HOUR, plan_course
 from questbook_api.application.quest_generation import (
     QUEST_TEMPLATES,
     build_template_quest,
@@ -24,6 +24,9 @@ from questbook_api.integrations.tourapi.client import TourApiClient, haversine_m
 
 # 변수 의미: 영수증 시간 비교와 표시에서 사용할 한국 시간대다.
 KOREA_TIMEZONE = timezone(timedelta(hours=9))
+# 변수 의미: 야경 명소를 앞에 보여 줄 마지막 시와, 그 밖의 시간에 뺄 점수다. 시작하는 시는 코스 계산과 같이 쓴다.
+NIGHTVIEW_LAST_HOUR = 22
+NIGHTVIEW_DAYTIME_PENALTY = 40
 # 변수 의미: 영수증 OCR에서 날짜 흔적을 찾기 위한 정규식이다.
 RECEIPT_DATE_PATTERN = re.compile(r"(20\d{2})[.\-/년\s]*(0?[1-9]|1[0-2])[.\-/월\s]*(0?[1-9]|[12]\d|3[01])")
 # 변수 의미: 영수증 OCR에서 시각 흔적을 찾기 위한 정규식이다.
@@ -56,6 +59,16 @@ MAP_PLACE_FIELDS = (
     "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
     "latitude", "longitude", "categoryCode", "placeKind", "imageUrl",
 )
+
+
+def korea_today() -> str:
+    """
+    입력: 없음.
+    출력: 한국 시각의 오늘 날짜(YYYY-MM-DD).
+    역할: 서버 시간대와 관계없이 축제가 열리는 날을 같은 기준으로 확인한다.
+    호출 예시: place.is_open_on(korea_today())
+    """
+    return utc_now().astimezone(KOREA_TIMEZONE).date().isoformat()
 
 
 def normalize_match_text(value: str) -> str:
@@ -389,6 +402,8 @@ class BaselineQuestbookService:
         recommendations: list[dict[str, Any]] = []
         # 변수 의미: 지역 후보 캐시에서 현재 평가하는 관광지다.
         for place in cache_entry.places:
+            if not place.is_open_on(korea_today()):
+                continue
             if category_key != "all" and place.category_code != category_key:
                 continue
             if not is_fallback and not any(
@@ -439,13 +454,17 @@ class BaselineQuestbookService:
         mode: str = "nearby",
         include_city: bool = False,
         theme: str = "",
+        visit_date: str = "",
+        place_id: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
-              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체).
+              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
+              이 장소의 퀘스트만 받을 contentId(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
               include_city면 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 진행 중인 퀘스트를 항상 넣는다.
+              끝난 축제는 빼고, 장소를 하나 지정하면 검색이나 지도에서 고른 곳의 퀘스트를 돌려준다.
               테마는 섞기 전에 걸러서 빵이나 온천처럼 드문 테마도 대전 전체에서 찾아 준다.
         호출 예시: payload = service.get_recommendations(\"demo-user\", 36.327, 127.427, \"nature\", 5000, False)
         """
@@ -512,10 +531,14 @@ class BaselineQuestbookService:
                 [place.content_id for place in candidate_places]
             )
         )
+        # 변수 의미: 축제가 열리는지 확인할 날이다.
+        open_date = visit_date or korea_today()
         # 변수 의미: 카테고리와 반경 조건을 통과했고, 보여 줄 퀘스트가 있는 장소다.
         eligible_places = [
             place for place in candidate_places
-            if (normalized_category == "all" or place.category_code == normalized_category)
+            if place.is_open_on(open_date)
+            and (not place_id or place.content_id == place_id)
+            and (normalized_category == "all" or place.category_code == normalized_category)
             and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
             and (is_fallback or any(
                 quest["category_code"] == place.category_code
@@ -527,7 +550,7 @@ class BaselineQuestbookService:
         ]
         # 변수 의미: 보여 줄 순서로 놓은 (추천 점수, 장소, 이동 정보)다.
         picks = [
-            (self._score_place(place, preferred_categories, recommendation_profile), place, None)
+            (self._score_place(place, preferred_categories, recommendation_profile, mode), place, None)
             for place in eligible_places
         ]
         if include_city:
@@ -567,6 +590,8 @@ class BaselineQuestbookService:
         recommendations.sort(key=lambda item: item["score"], reverse=True)
         if include_city:
             recommendations = self._with_open_quests(user_id, recommendations, latitude, longitude)
+        if place_id:
+            recommendations = [item for item in recommendations if item["place"]["contentId"] == place_id]
         return {
             "userId": user_id,
             "regionKey": region_key,
@@ -598,26 +623,36 @@ class BaselineQuestbookService:
         mode: str = "nearby",
         situation: str = "unknown",
         start_hour: int | None = None,
+        visit_date: str = "",
     ) -> dict[str, Any]:
         """
-        입력: 사용자 ID, 출발 좌표, 반경, 남은 시간(분), 추천 모드, 날씨 상황, 출발 시(0~23, 한국 시각).
-        출력: 이동 순서로 정렬한 퀘스트 최대 3개와 이동·체류 시간 합계.
+        입력: 사용자 ID, 출발 좌표, 반경, 남은 시간(분), 추천 모드, 날씨 상황, 출발 시(0~23, 한국 시각),
+              가는 날(YYYY-MM-DD, 비우면 오늘).
+        출력: 이동 순서로 정렬한 퀘스트와 이동·체류 시간 합계.
         역할: 추천 API와 같은 후보를 그대로 써서(같은 캐시 키) 추가 TourAPI 호출 없이 코스를 만든다.
         호출 예시: course = service.get_half_day_course("demo-user", 36.3275, 127.4273, 5000, 180)
         """
         # 변수 의미: 같은 좌표·반경의 추천 응답이다. 30분 캐시를 함께 쓴다.
         recommended = self.get_recommendations(
-            user_id, latitude, longitude, "all", radius_meters, False, mode, include_city=True,
+            user_id, latitude, longitude, "all", radius_meters, False, mode, include_city=True, visit_date=visit_date,
         )
         # 변수 의미: 이미 끝낸 퀘스트를 제외한 코스 후보다.
         candidates = [
             item for item in recommended["recommendations"] if item["quest"]["status"] != "completed"
         ]
+        # 변수 의미: 출발지 근처의 밥집이다. 전체 추천에는 몇 곳만 섞여 있어 끼니를 고를 수 있게 따로 받는다.
+        meals = [
+            item for item in self.get_recommendations(
+                user_id, latitude, longitude, "all", radius_meters, False, mode,
+                include_city=True, theme="food", visit_date=visit_date,
+            )["recommendations"]
+            if item["quest"]["status"] != "completed"
+        ] if budget_minutes > FULL_TRAVEL_COST_MINUTES else []
         # 변수 의미: 야경 퀘스트를 넣을지 판단할 한국 시각의 출발 시다.
         resolved_start_hour = (utc_now().hour + 9) % 24 if start_hour is None else start_hour
         # 변수 의미: 계산한 코스다.
         course = plan_course(
-            candidates, latitude, longitude, budget_minutes,
+            [*candidates, *meals], latitude, longitude, budget_minutes,
             situation=situation, start_hour=resolved_start_hour,
         )
         return {
@@ -821,9 +856,10 @@ class BaselineQuestbookService:
         place: TourPlaceCandidate,
         preferred_categories: set[str],
         recommendation_profile: dict[str, Any],
+        mode: str = "nearby",
     ) -> int:
         """
-        입력: 장소 후보, 사용자 선호 카테고리 집합, 완료 및 뱃지 진행 프로필.
+        입력: 장소 후보, 사용자 선호 카테고리 집합, 완료 및 뱃지 진행 프로필, 추천 모드.
         출력: 추천 점수 정수.
         역할: 거리, 선호도, 완료 이력, 미획득 뱃지, 시간대 조건을 반영한 규칙 기반 점수를 계산한다.
         호출 예시: score = self._score_place(place, {\"nature\"}, profile)
@@ -842,8 +878,13 @@ class BaselineQuestbookService:
         badge_bonus = 20 if next_badge_remaining_xp.get(place.category_code, 9999) <= 80 else 8
         # 변수 의미: 한국 시간 기준 현재 시각이다.
         korea_hour = (utc_now().hour + 9) % 24
-        # 변수 의미: 시간대 조건 보너스다.
-        time_bonus = 12 if place.category_code == "nightview" and korea_hour >= 18 else 0
+        # 변수 의미: 야경 명소의 시간대 점수다. 지금 갈 곳을 찾을 때 밤이 아니면 뒤로 미룬다.
+        time_bonus = 0
+        if place.category_code == "nightview":
+            if NIGHTVIEW_START_HOUR <= korea_hour <= NIGHTVIEW_LAST_HOUR:
+                time_bonus = 12
+            elif mode == "nearby":
+                time_bonus = -NIGHTVIEW_DAYTIME_PENALTY
         # 변수 의미: fallback이나 live 모두 같은 구조로 사용하기 위한 기본 보너스다.
         availability_bonus = 10
         return max(0, distance_score + preference_bonus + badge_bonus + time_bonus + availability_bonus - completion_penalty)
@@ -1109,7 +1150,9 @@ class BaselineQuestbookService:
                 (instance.get("place_snapshot_json") or {}).get("placeKind", ""),
             ),
             "rewardXp": reusable_quest["reward_xp"],
-            "estimatedMinutes": estimated_stay_minutes(reusable_quest["category_code"]),
+            "estimatedMinutes": estimated_stay_minutes(
+                reusable_quest["category_code"], (instance.get("place_snapshot_json") or {}).get("placeKind", ""),
+            ),
             "verificationType": reusable_quest["verification_type"],
             "placeReference": {
                 "contentId": reusable_quest["place_content_id"],
@@ -1143,7 +1186,9 @@ class BaselineQuestbookService:
                 (instance.get("place_snapshot") or {}).get("placeKind", ""),
             ),
             "rewardXp": instance["reward_xp"],
-            "estimatedMinutes": estimated_stay_minutes(instance["category_code"]),
+            "estimatedMinutes": estimated_stay_minutes(
+                instance["category_code"], (instance.get("place_snapshot") or {}).get("placeKind", ""),
+            ),
             "verificationType": instance["verification_type"],
             "placeReference": {
                 "contentId": instance["place_content_id"],

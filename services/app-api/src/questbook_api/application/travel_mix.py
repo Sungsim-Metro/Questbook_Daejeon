@@ -19,6 +19,26 @@ PROXIMITY_BONUS = {"walk": 20, "ride": 12, "far": 6}
 # 변수 의미: TourAPI contentTypeId별 가산점이다. (12 관광지, 14 문화시설, 15 축제, 28 레포츠, 39 음식점, 38 쇼핑, 32 숙박)
 CONTENT_TYPE_BONUS = {"12": 26, "14": 24, "15": 26, "28": 10, "39": 8, "38": -12, "32": -30}
 # 변수 의미: 지역 상인이 모인 곳으로 보는 이름이다. 쇼핑으로 분류되어도 앞에 보여 준다.
+# 변수 의미: 대전에 처음 온 사람이 찾는 대표 장소와 더해 줄 점수다. 이름은 띄어쓰기를 뺀 TourAPI 국문명이다.
+# 성심당은 여행 이유로 가장 많이 꼽히는데 음식점 점수만으로는 목록에 나오지 않아 더 크게 준다.
+SIGNATURE_BONUS = 18
+SIGNATURE_PLACES = {
+    "성심당": 48,
+    "성심당문화원": SIGNATURE_BONUS,
+    **dict.fromkeys((
+        "국립중앙과학관", "한밭수목원", "엑스포다리", "대전엑스포시민광장", "한빛탑", "소제동", "으능정이문화의거리",
+        "스카이로드", "대동하늘공원", "대동벽화마을", "계족산황톳길", "장태산자연휴양림", "대청호자연수변공원", "명상정원",
+        "대전오월드", "유성온천공원", "유성족욕체험장", "이응노미술관", "대전시립미술관", "대전근현대사전시관", "테미오래",
+        "꿈돌이하우스", "대전중앙시장", "대전한화생명볼파크", "상소동산림욕장", "헤레디움", "식장산문화공원(해돋이전망대)",
+        "보문산큰나무전망대", "대전시민천문대", "뿌리공원",
+    ), SIGNATURE_BONUS),
+}
+# 변수 의미: 주민이 쓰는 시설이라 여행지로 먼저 권하지 않을 이름의 단서와 뺄 점수다.
+RESIDENT_FACILITY_PENALTY = 30
+RESIDENT_FACILITY_WORDS = (
+    "수영장", "골프", "컨트리클럽", "볼링", "승마장", "싸이클장", "인라인", "복지회관", "도서관", "연수원", "연구원",
+    "문화원", "문예회관", "예술회관", "청소년", "교육센터", "체육관", "방송", "공판장",
+)
 LOCAL_MARKET_WORDS = ("시장", "상점가", "지하상가", "먹자골목", "특화거리", "야시장")
 # 변수 의미: 대전이 아니어도 갈 수 있는 전국 체인이다. 지역 가게보다 뒤에 둔다.
 CHAIN_WORDS = (
@@ -57,7 +77,7 @@ def place_appeal(place: TourPlaceCandidate) -> int:
     """
     입력: 장소 후보.
     출력: 거리와 무관한 여행지로서의 점수.
-    역할: 전국 체인보다 관광지, 전통시장, 지역 가게를 먼저 권한다.
+    역할: 전국 체인과 주민 시설보다 대표 명소, 관광지, 전통시장, 지역 가게를 먼저 권한다.
     호출 예시: place_appeal(market) > place_appeal(chain_store)
     """
     # 변수 의미: 띄어쓰기와 대소문자를 무시하고 비교할 장소명이다.
@@ -67,6 +87,10 @@ def place_appeal(place: TourPlaceCandidate) -> int:
         score = 28
     if any(word in compact_title for word in CHAIN_WORDS):
         score -= 40
+    if compact_title in SIGNATURE_PLACES:
+        score += SIGNATURE_PLACES[compact_title]
+    elif any(word in compact_title for word in RESIDENT_FACILITY_WORDS):
+        score -= RESIDENT_FACILITY_PENALTY
     return score + (8 if place.image_url else 0)
 
 

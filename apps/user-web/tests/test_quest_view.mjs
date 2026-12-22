@@ -46,8 +46,9 @@ test("필터는 모두 만족하는 퀘스트만 남기고 실내외가 섞인 �
   assert.equal(ids({ category: "nature", difficulty: "hard" }), "");
 });
 
-test("상품권을 받는 곳과 시장·음식점·카페를 동네 가게로 본다", () => {
-  assert.equal(isLocalShop({ paymentMethods: ["ontong"], placeKind: "" }), true);
+test("시장·음식점·카페·빵집을 동네 가게로 보고, 상품권을 받는 전시관은 빼 준다", () => {
+  assert.equal(isLocalShop({ paymentMethods: ["ontong"], placeKind: "culture" }), false);
+  assert.equal(isLocalShop({ paymentMethods: [], placeKind: "bread" }), true);
   assert.equal(isLocalShop({ paymentMethods: [], placeKind: "market" }), true);
   assert.equal(isLocalShop({ paymentMethods: [], placeKind: "culture" }), false);
 });

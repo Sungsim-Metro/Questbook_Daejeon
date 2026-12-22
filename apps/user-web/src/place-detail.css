@@ -45,7 +45,7 @@
   position: absolute;
   inset: 0 0 auto auto;
   padding: 2px var(--u2);
-  font-size: 11px;
+  font-size: 12px;
   color: #fff;
   background: rgba(52, 42, 84, 0.7);
 }
