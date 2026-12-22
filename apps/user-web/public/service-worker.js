@@ -55,6 +55,7 @@ const STATIC_ASSETS = [
   `../src/pixel-world.js?v=${RELEASE_VERSION}`,
   `../src/companion.js?v=${RELEASE_VERSION}`,
   "../src/ggumdori-sprite.js",
+  "../src/location-walker.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,

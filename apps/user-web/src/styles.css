@@ -1307,6 +1307,21 @@ p {
   54% { transform: translateY(-4px) scale(1); }
 }
 
+/* 실제로 걷는 동안에는 통통 튀는 대신 좌우로 뒤뚱거립니다. */
+.player-location-marker.is-walking .player-location-marker__character {
+  animation: player-location-walk 480ms steps(6) infinite;
+}
+
+.player-location-marker.is-walking .player-location-marker__shadow {
+  animation: none;
+}
+
+@keyframes player-location-walk {
+  0%, 100% { transform: scaleX(var(--facing, 1)) rotate(-7deg); }
+  25%, 75% { transform: scaleX(var(--facing, 1)) translateY(-4px); }
+  50% { transform: scaleX(var(--facing, 1)) rotate(7deg); }
+}
+
 @keyframes player-location-shadow {
   0%, 65%, 100% { transform: scale(1); opacity: 0.8; }
   25% { transform: scale(0.65); opacity: 0.35; }

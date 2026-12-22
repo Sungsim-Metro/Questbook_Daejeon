@@ -1,7 +1,7 @@
 // 꿈돌이를 도트 단위로 움직이고 표정을 그리는 파일입니다.
 //
 // GIF 를 감정마다 만들지 않습니다. 눈을 지운 그림 한 장(assets/ggumdori/face)에
-// 눈·입·자세·기호를 그때그때 그리므로, 28종이 같은 코드로 모든 감정을 표현하고 누르는 즉시 반응합니다.
+// 눈·입·자세·기호를 그때그때 그리므로, 모든 캐릭터가 같은 코드로 감정을 표현하고 누르는 즉시 반응합니다.
 
 // 그림 한 변의 도트 수입니다.
 const SIZE = 128;
@@ -9,18 +9,20 @@ const SIZE = 128;
 const NECK = 80;
 // 발바닥이 닿는 줄입니다.
 const FEET = 114;
-// 두 눈·입·볼의 중심입니다. 모든 도감 꿈돌이가 같은 자리를 씁니다.
+// 두 눈·입·볼의 중심과 두 발의 [왼쪽 끝, 너비]입니다. 모든 도감 꿈돌이가 같은 자리를 씁니다.
 const EYES = [[57, 62], [70, 62]];
 const MOUTH = [64, 72];
 const CHEEKS = [[45, 69], [82, 69]];
+const SOLES = [[42, 22], [64, 22]];
 // 한 장면을 그리는 간격입니다. 도트 그림은 초당 12장이면 충분합니다.
 const FRAME_MS = 1000 / 12;
 
 // 색은 공식 꿈돌이 그림에서 골랐습니다. scripts/build_ggumdori_faces.py 의 색과 같습니다.
-const SKIN = { base: "#ffc897", shade: "#ffae7d", line: "#94564c" };
+const SKIN = { base: "#ffc897", shade: "#ffae7d", line: "#94564c", blush: "#ff8a86" };
+const GGUMDORI_FIGURE = { eyes: EYES, mouth: MOUTH, cheeks: CHEEKS, soles: SOLES, neck: NECK, skin: SKIN };
 const COLORS = {
   "#": "#33262e", l: "#6d4d5c", w: "#ffffff", k: "#7a5672", r: "#ff7f9c", p: "#ffb3c4", m: "#b8505f", t: "#ff9aa8",
-  b: "#8dbdf0", c: "#d3eaff", y: "#ffe58a", s: SKIN.base, h: SKIN.shade, g: "#8f7fd6", v: "#a99be6", o: "#ff8a86", n: "#94564c",
+  b: "#8dbdf0", c: "#d3eaff", y: "#ffe58a", s: SKIN.base, h: SKIN.shade, g: "#8f7fd6", v: "#a99be6", n: SKIN.line,
 };
 
 // 공식 그림의 얼굴은 길쭉한 눈과 넓은 볼이 전부입니다. 표정도 이 두 가지를 크게 바꾸고 입은 작게 둡니다.
@@ -70,6 +72,10 @@ const EMOTIONS = {
     const phase = Math.floor(cycle(t, 600) * 4);
     return { eye: "open", step: [-1, 0, 1, 0][phase], lean: [-1, 0, 1, 0][phase], squash: phase % 2 };
   },
+  // 손에 들려 있는 동안 발을 버둥거립니다.
+  held: (t) => ({
+    eye: "wide", mouth: "o", lean: wave(t, 700) * 3, step: Math.floor(cycle(t, 360) * 2) ? 1 : -1,
+  }),
   happy: (t) => {
     const hop = Math.abs(wave(t, 1000));
     return {
@@ -119,11 +125,17 @@ export function getFaceRef(ref) {
 
 const faceCache = new Map();
 
+// 바탕 그림에 맞는 눈·입·볼·발 자리와 살색입니다. 지금은 모든 캐릭터가 꿈돌이와 같습니다.
+function getFigure() {
+  return GGUMDORI_FIGURE;
+}
+
 function loadFace(ref) {
   if (!faceCache.has(ref)) {
     faceCache.set(ref, new Promise((resolve, reject) => {
       const image = new Image();
-      image.onload = () => resolve({ image, hasMouth: hasFreeMouth(image), hasArms: hasBareArms(image) });
+      const figure = getFigure();
+      image.onload = () => resolve({ image, figure, hasMouth: hasFreeMouth(image, figure.mouth), hasArms: hasBareArms(image) });
       image.onerror = () => { faceCache.delete(ref); reject(new Error(ref)); };
       image.src = ref;
     }));
@@ -132,12 +144,12 @@ function loadFace(ref) {
 }
 
 // 빵이나 수염처럼 입 자리에 다른 그림이 있는 꿈돌이는 입을 그리지 않습니다.
-function hasFreeMouth(image) {
+function hasFreeMouth(image, mouth) {
   const canvas = document.createElement("canvas");
   canvas.width = 10;
   canvas.height = 6;
   const context = canvas.getContext("2d");
-  context.drawImage(image, MOUTH[0] - 5, MOUTH[1] - 3, 10, 6, 0, 0, 10, 6);
+  context.drawImage(image, mouth[0] - 5, mouth[1] - 3, 10, 6, 0, 0, 10, 6);
   const { data } = context.getImageData(0, 0, 10, 6);
   let same = 0;
   for (let i = 0; i < data.length; i += 4) {
@@ -161,23 +173,24 @@ function hasBareArms(image) {
 }
 
 // 팔을 몸 옆에서 지우고 두 손을 볼 아래에 그립니다.
-function drawPaws(context) {
+function drawPaws(context, skin) {
+  const colors = { ...COLORS, s: skin.base, h: skin.shade, n: skin.line };
   context.clearRect(34, 83, 17, 18);
   context.clearRect(78, 83, 17, 18);
-  context.fillStyle = SKIN.line;
+  context.fillStyle = skin.line;
   context.fillRect(50, 83, 1, 17);
   context.fillRect(78, 83, 1, 17);
-  drawArt(context, PAW_ART, 46, 76);
-  drawArt(context, PAW_ART.map((row) => [...row].reverse().join("")), 82, 76);
+  drawArt(context, PAW_ART, 46, 76, 1, colors);
+  drawArt(context, PAW_ART.map((row) => [...row].reverse().join("")), 82, 76, 1, colors);
 }
 
-function drawArt(context, rows, centerX, centerY, scale = 1) {
+function drawArt(context, rows, centerX, centerY, scale = 1, colors = COLORS) {
   const left = Math.round(centerX - (rows[0].length * scale) / 2);
   const top = Math.round(centerY - (rows.length * scale) / 2);
   rows.forEach((row, y) => {
     for (let x = 0; x < row.length; x += 1) {
       if (row[x] !== ".") {
-        context.fillStyle = COLORS[row[x]];
+        context.fillStyle = colors[row[x]];
         context.fillRect(left + x * scale, top + y * scale, scale, scale);
       }
     }
@@ -210,6 +223,7 @@ export function createGgumdoriSprite(canvas) {
   let isVisible = true;
   let nextBlink = 2000;
   let gaze = [0, 0];
+  let facing = 1;
   let lastDraw = 0;
   let request = 0;
 
@@ -229,29 +243,30 @@ export function createGgumdoriSprite(canvas) {
       if (now > nextBlink + 130) nextBlink = now + 1800 + Math.random() * 3200;
       else if (now > nextBlink) eye = "closed";
     }
+    const { eyes, mouth, cheeks, soles, neck, skin } = face.figure;
     paint.clearRect(0, 0, SIZE, SIZE);
     paint.drawImage(face.image, 0, 0);
     const look = eye === "open" || eye === "wide" ? gaze : [0, 0];
-    EYES.forEach(([x, y]) => drawArt(paint, EYE_ART[eye], x + look[0], y + look[1]));
+    eyes.forEach(([x, y]) => drawArt(paint, EYE_ART[eye], x + look[0] * facing, y + look[1]));
     if (pose.blush) {
-      CHEEKS.forEach(([x, y]) => {
-        paint.fillStyle = COLORS.o;
+      cheeks.forEach(([x, y]) => {
+        paint.fillStyle = skin.blush;
         paint.fillRect(x - 5, y - 2, 11, 5);
         paint.fillRect(x - 3, y - 3, 7, 7);
         paint.fillStyle = COLORS.p;
         paint.fillRect(x - 3, y - 2, 2, 1);
       });
     }
-    if (pose.brows) BROW_ART.forEach((art, i) => drawArt(paint, art, EYES[i][0] + (i ? 1 : -1), 53));
-    if (pose.mouth && face.hasMouth) drawArt(paint, MOUTH_ART[pose.mouth], ...MOUTH);
+    if (pose.brows) eyes.forEach(([x, y], i) => drawArt(paint, BROW_ART[i % 2], x + (i % 2 ? 1 : -1), y - 9));
+    if (pose.mouth && face.hasMouth) drawArt(paint, MOUTH_ART[pose.mouth], ...mouth);
 
-    if (pose.paws && face.hasArms) drawPaws(paint);
+    if (pose.paws && face.hasArms) drawPaws(paint, skin);
 
     if (pose.step) {
       // 한쪽 발을 두 칸 듭니다.
-      const x = pose.step < 0 ? 42 : 64;
-      const foot = paint.getImageData(x, 104, 22, 14);
-      paint.clearRect(x, 112, 22, 6);
+      const [x, width] = soles[pose.step < 0 ? 0 : 1];
+      const foot = paint.getImageData(x, 104, width, 14);
+      paint.clearRect(x, 112, width, 6);
       paint.putImageData(foot, x, 102);
     }
 
@@ -268,9 +283,15 @@ export function createGgumdoriSprite(canvas) {
         }
       }
     };
+    context.save();
+    if (facing < 0) {
+      context.translate(SIZE, 0);
+      context.scale(-1, 1);
+    }
     // 눌린 머리가 몸 위를 덮도록 몸을 먼저 그립니다.
-    drawRows(NECK, SIZE, 0);
-    drawRows(0, NECK, squash);
+    drawRows(neck, SIZE, 0);
+    drawRows(0, neck, squash);
+    context.restore();
     pose.marks.forEach(([name, x, y]) => drawArt(context, MARK_ART[name], x, y, 2));
   }
 
@@ -335,11 +356,22 @@ export function createGgumdoriSprite(canvas) {
         window.setTimeout(() => { reaction = ""; refresh(); }, REACTIONS[name]);
       }
     },
-    /** 반응이 없을 때의 동작(idle·walk·sleepy)을 정한다. */
+    /** 재생 중인 감정을 바로 끝낸다. */
+    stop() {
+      reaction = "";
+      refresh();
+    },
+    /** 반응이 없을 때의 동작(idle·walk·sleepy·held)을 정한다. */
     setBase(name) {
       if (base === name) return;
       base = name;
       startedAt = performance.now();
+      refresh();
+    },
+    /** 걷는 방향(1 오른쪽, -1 왼쪽)으로 몸을 돌린다. */
+    setFacing(direction) {
+      if (facing === direction) return;
+      facing = direction;
       refresh();
     },
     /** 화면 좌표 쪽으로 눈을 돌린다. */

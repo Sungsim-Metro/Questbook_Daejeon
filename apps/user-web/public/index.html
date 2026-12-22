@@ -94,9 +94,9 @@
   <canvas class="pixel-world" id="pixel-world" aria-hidden="true"></canvas>
 
   <main class="app-main" id="main-content">
-    <!-- 산책로의 대표 꿈돌이입니다. 다섯 화면이 함께 쓰며 companion.js가 움직입니다. -->
+    <!-- 산책로의 대표 캐릭터입니다. 모든 화면이 함께 쓰며 companion.js가 움직입니다. -->
     <div class="companion-stage" id="companion-stage">
-      <button class="companion" type="button" aria-label="꿈돌이에게 인사하기">
+      <button class="companion" type="button" aria-label="꿈돌이에게 인사하기" aria-keyshortcuts="ArrowLeft ArrowRight">
         <canvas class="companion__sprite"></canvas>
         <img class="companion__image" alt="" hidden />
         <span class="companion__bubble" aria-hidden="true" hidden></span>
@@ -286,10 +286,10 @@
           </div>
         </section>
 
-        <!-- 대표 꿈돌이: 기존 홈 시트 내부에서 지도 위로 이동 -->
+        <!-- 대표 캐릭터 머리글: 산책로 위쪽에 얇게 두어 캐릭터가 걸을 자리를 비웁니다. -->
         <section
                 class="home-profile-strip"
-                aria-label="대표 꿈돌이"
+                aria-label="대표 캐릭터"
         >
           <div
                   class="profile-panel"
@@ -733,6 +733,7 @@
 
 <!-- ── 도감 상단 "사진 찍기"로 여는 꿈돌이 선택 시트. 여기서 고르면 바로 S11로 넘어간다. ── -->
 <div class="quest-sheet" id="ggumdori-picker-sheet" hidden></div>
+<div class="quest-sheet" id="character-sheet" hidden></div>
 
 <!-- ── S13 나의 모험 기록 시트 (명세 §10 S13) ── -->
 <div class="quest-sheet" id="record-sheet" hidden></div>
