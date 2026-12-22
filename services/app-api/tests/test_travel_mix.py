@@ -89,6 +89,29 @@ def test_recommendations_reach_the_whole_city(catalog_service: Any) -> None:  # 
     assert [item["place"]["contentId"] for item in nearby["recommendations"]] == ["near"]
 
 
+def test_theme_is_picked_from_the_whole_city_before_mixing(catalog_service: Any) -> None:  # noqa: F811
+    """
+    입력: 가까운 공원 여러 곳과 멀리 있는 빵집 한 곳.
+    출력: 빵 테마로 물었을 때 빵집만 있는 추천.
+    역할: 드문 테마가 다른 테마에 밀려 전체 보기에서 빠져도 카테고리를 고르면 찾을 수 있게 한다.
+    """
+    parks = [make_place(f"park{index}", 36.3290) for index in range(40)]
+    bakery = make_place("bakery", 36.4300, "동네빵집", category_code="market")
+    catalog_service.tour_client.fetch_nearby.return_value = (parks, "live")
+    catalog_service.tour_client.fetch_daejeon.return_value = ([bakery], "live")
+    catalog_service.repository.get_catalog_quests.return_value = {
+        place.content_id: [{
+            **SAVED_QUEST, "id": f"saved-{place.content_id}", "place_content_id": place.content_id,
+            "category_code": place.category_code, "place_name": place.title, "title": f"{place.title} 방문",
+        }] for place in [*parks, bakery]
+    }
+    catalog_service.repository.list_open_quest_instances = Mock(return_value=[])
+    found = catalog_service.get_recommendations("alice", *ORIGIN, "all", 5000, include_city=True, theme="bread")
+    assert [item["place"]["contentId"] for item in found["recommendations"]] == ["bakery"]
+    with pytest.raises(ValueError):
+        catalog_service.get_recommendations("alice", *ORIGIN, "all", 5000, include_city=True, theme="unknown")
+
+
 def test_started_quest_stays_after_moving_away(catalog_service: Any) -> None:  # noqa: F811
     catalog_service.tour_client.fetch_nearby.return_value = ([], "live")
     catalog_service.tour_client.fetch_daejeon.return_value = ([], "live")

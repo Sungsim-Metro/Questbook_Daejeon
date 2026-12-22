@@ -15,7 +15,7 @@ from questbook_api.application.quest_generation import (
 )
 from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import completion_theme
+from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.object_storage.client import sanitize_object_key_token
@@ -438,17 +438,21 @@ class BaselineQuestbookService:
         force_refresh: bool = False,
         mode: str = "nearby",
         include_city: bool = False,
+        theme: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
-              반경 밖 대전 전체에서도 고를지 여부.
+              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
               include_city면 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 진행 중인 퀘스트를 항상 넣는다.
+              테마는 섞기 전에 걸러서 빵이나 온천처럼 드문 테마도 대전 전체에서 찾아 준다.
         호출 예시: payload = service.get_recommendations(\"demo-user\", 36.327, 127.427, \"nature\", 5000, False)
         """
         if mode not in {"nearby", "planning"}:
             raise ValueError("mode must be nearby or planning.")
+        if theme and theme not in THEME_CODES:
+            raise ValueError("theme is not supported.")
         if not math.isfinite(latitude) or not -90 <= latitude <= 90:
             raise ValueError("latitude must be a finite value between -90 and 90.")
         if not math.isfinite(longitude) or not -180 <= longitude <= 180:
@@ -514,7 +518,11 @@ class BaselineQuestbookService:
             if (normalized_category == "all" or place.category_code == normalized_category)
             and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
             and (is_fallback or any(
-                quest["category_code"] == place.category_code for quest in catalog_quests.get(place.content_id, [])
+                quest["category_code"] == place.category_code
+                and (not theme or theme == completion_theme(
+                    place.category_code, place.title, quest["title"], place.place_kind,
+                ))
+                for quest in catalog_quests.get(place.content_id, [])
             ))
         ]
         # 변수 의미: 보여 줄 순서로 놓은 (추천 점수, 장소, 이동 정보)다.

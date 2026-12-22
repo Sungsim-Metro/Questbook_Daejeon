@@ -593,7 +593,6 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     radius_meters = parse_int_query(query, "radiusMeters", 5000, 100, 20000)
                     # 변수 의미: 명시적 새로고침 여부다.
                     force_refresh = query.get("refresh", ["0"])[0] in {"1", "true", "yes"}
-                    # reach=city면 반경 밖 대전 전체에서도 고른다.
                     # 변수 의미: 장소명·퀘스트 텍스트 표시 언어다. 국문·영문·일문·중문 간체를 지원한다.
                     language = first_query_value(query, "lang", "kor")
                     recommendations_payload = state.service.get_recommendations(
@@ -604,7 +603,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         radius_meters,
                         force_refresh,
                         mode,
+                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마로만 채운다.
                         include_city=first_query_value(query, "reach") == "city",
+                        theme=first_query_value(query, "theme"),
                     )
                     attach_place_images(recommendations_payload, state.repository)
                     attach_ontong_places(recommendations_payload, state.repository)
