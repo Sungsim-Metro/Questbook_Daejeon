@@ -1029,6 +1029,23 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             result.pop("quest_snapshot_json")
             return result
 
+    def list_open_quest_instances(self, user_id: str) -> list[dict[str, Any]]:
+        """
+        입력: 사용자 ID.
+        출력: 수락했거나 진행 중인 퀘스트 목록. 최근에 시작한 것부터다.
+        역할: 위치가 바뀌어 추천에서 빠져도 진행 중인 퀘스트를 계속 보여 줄 수 있게 한다.
+        호출 예시: rows = repository.list_open_quest_instances("demo-user")
+        """
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT id FROM user_quest_instances
+                   WHERE user_id = %s AND status IN ('accepted', 'in_progress')
+                   ORDER BY accepted_at DESC NULLS LAST LIMIT 30""",
+                (user_id,),
+            ).fetchall()
+            instances = [self.get_instance_with_quest(user_id, row["id"]) for row in rows]
+        return [instance for instance in instances if instance is not None]
+
     def _preserve_quests_before_catalog_change(self, content_ids: list[str]) -> None:
         """
         입력: 공용 정보 변경·삭제 대상 관광지 식별자 목록.
