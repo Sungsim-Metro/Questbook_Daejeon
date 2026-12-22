@@ -30,6 +30,7 @@ from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
 from questbook_api.integrations.tourapi.crowding import CrowdingClient
+from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
 from questbook_api.integrations.weather.client import KST, WeatherClient
 from questbook_api.settings import AppSettings
@@ -90,6 +91,8 @@ class AppState:
     crowding: CrowdingClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
+    # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
+    place_photos: PlacePhotoClient | None = None
     # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
     taxi_estimate: TaxiEstimateClient | None = None
 
@@ -634,6 +637,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
                     self._handle_place_reviews(query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "photos":
+                    self._handle_place_photos(unquote(place_parts[2]), query)
                     return
                 if path == "/api/courses":
                     self._handle_half_day_course(query)
@@ -1514,6 +1520,19 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return
             self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
 
+        def _handle_place_photos(self, content_id: str, query: dict[str, list[str]]) -> None:
+            """
+            입력: TourAPI contentId와 국문 장소명(name)이 담긴 쿼리.
+            출력: 없음. 장소 사진 목록 JSON을 직접 전송한다.
+            역할: 관광공사 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/places/126508/photos?name=한밭수목원
+            """
+            self._required_user_id()
+            photos = [] if state.place_photos is None else state.place_photos.fetch_photos(
+                content_id, first_query_value(query, "name"),
+            )
+            self._send_json(HTTPStatus.OK, {"photos": photos})
+
         def _handle_taxi_estimate(self, query: dict[str, list[str]]) -> None:
             """
             입력: 출발(startLat, startLng)과 도착(goalLat, goalLng) 좌표가 담긴 쿼리.
@@ -1740,6 +1759,7 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        place_photos=PlacePhotoClient(settings.tourapi_service_key),
         blog_reviews=NaverBlogReviewClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),

@@ -489,6 +489,47 @@ paths:
                           type: string
         "401":
           description: 유효한 인증 토큰 없음
+  /api/places/{contentId}/photos:
+    get:
+      summary: 한국관광공사 장소 사진과 관광사진 정보에서 사진을 최대 8장 반환한다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: contentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: true
+          description: 국문 장소명
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 사진 목록. 없거나 조회에 실패하면 빈 배열이다. keepWhole이 true면 변경 금지 사진이라 자르지 않는다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photos]
+                properties:
+                  photos:
+                    type: array
+                    items:
+                      type: object
+                      required: [url, credit, keepWhole]
+                      properties:
+                        url:
+                          type: string
+                          format: uri
+                        credit:
+                          type: string
+                        keepWhole:
+                          type: boolean
+        "401":
+          description: 유효한 인증 토큰 없음
   /api/naver-map/taxi-estimate:
     get:
       summary: NAVER Directions 5로 두 좌표 사이의 택시 예상 시간과 요금을 반환한다.

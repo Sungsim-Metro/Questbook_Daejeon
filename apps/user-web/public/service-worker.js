@@ -40,6 +40,8 @@ const STATIC_ASSETS = [
   "../src/map-places.js",
   `../src/map-places.css?v=${RELEASE_VERSION}`,
   `../src/ontong.css?v=${RELEASE_VERSION}`,
+  "../src/place-detail.js",
+  `../src/place-detail.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",
   "../src/i18n/ja.js",
