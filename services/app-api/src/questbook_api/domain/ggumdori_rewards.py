@@ -1,4 +1,4 @@
-"""꿈돌이 테마와 퀘스트 누적 완료 기준. 이미지 형식·해상도는 같은 보상으로 취급한다."""
+"""꿈돌이 테마와 퀘스트 누적 완료 기준, 처음부터 고를 수 있는 꿈씨패밀리. 이미지 형식·해상도는 같은 보상으로 취급한다."""
 from __future__ import annotations
 
 from questbook_api.domain.place_kind import PLACE_KIND_THEMES
@@ -18,6 +18,20 @@ THEMES = (
     ("festival", "festival", "축제", "festival", True),
 )
 THEME_CODES = {row[0] for row in THEMES}
+# 꿈씨패밀리 이미지 이름, 표시 이름, 한 줄 소개. 순서는 대전광역시청 소개 페이지를 따른다.
+FAMILY = (
+    ("kkumsuni", "꿈순이", "대전을 사랑하는 꿈돌이의 짝꿍이에요."),
+    ("geumdori", "금돌이", "여유와 재치가 넘치는 꿈돌이의 아버지예요."),
+    ("eunsuni", "은순이", "사람들의 웃음을 아끼는 꿈돌이의 어머니예요."),
+    ("kkumbichi", "꿈빛이", "과학을 좋아해 질문이 끊이지 않는 첫째예요."),
+    ("kkumgyeol", "꿈결이", "가만히 앉아 생각하기를 좋아하는 둘째예요."),
+    ("kkumnuri", "꿈누리", "사람과 여행을 좋아하는 셋째예요."),
+    ("twins", "꿈별이·꿈달이", "잠잘 때도 사고 칠 때도 함께하는 막내들이에요."),
+    ("kkumdongi", "꿈동이", "좋은 꿈을 연구하는 꿈돌이의 동생이에요."),
+    ("mongmong", "몽몽", "혜성 늑대였다가 강아지가 된 꿈씨 가족의 반려견이에요."),
+    ("nebeu", "네브", "데네브 별을 대표해서 온 친구예요."),
+    ("doreu", "도르", "사드르 별에서 온 오랜 소꿉친구예요."),
+)
 
 
 def artwork(prefix: str, tier: int, new: bool) -> str:
@@ -27,16 +41,23 @@ def artwork(prefix: str, tier: int, new: bool) -> str:
 GGUMDORI_SEEDS = [
     ("ggumdori_default_1", "기본 꿈돌이", "default", 1, "기본 지급",
      "/assets/ggumdori/default-1.svg", "대전 탐험을 시작하는 기본 꿈돌이입니다.", "common", 0),
+    # tier 는 단계가 아니라 순번이다. DB 가 분류와 tier 조합을 하나씩만 허용한다.
+    *[
+        (f"family_{code}", name, "family", order, "기본 지급", f"/assets/ggumdori/family_{code}_128.png", intro, "common", order)
+        for order, (code, name, intro) in enumerate(FAMILY, 1)
+    ],
     *[
         (f"ggumdori_{code}_{tier}", f"{label} 꿈돌이 Lv.{tier}", code, tier,
          f"{label} 퀘스트 누적 {tier}회 성공", artwork(prefix, tier, new),
          f"{label} 퀘스트를 {tier}회 완료하면 해금됩니다.",
          ("common", "rare", "epic")[tier - 1], order * 10 + tier)
-        for order, (code, _, label, prefix, new) in enumerate(THEMES, 1)
+        for order, (code, _, label, prefix, new) in enumerate(THEMES, 2)
         for tier in (1, 2, 3)
     ],
 ]
 ACTIVE_VARIANT_IDS = [row[0] for row in GGUMDORI_SEEDS]
+# 퀘스트를 완료하지 않아도 누구나 고를 수 있는 캐릭터다. 사용자별 획득 기록을 따로 만들지 않는다.
+FREE_VARIANT_IDS = {row[0] for row in GGUMDORI_SEEDS if row[2] in {"default", "family"}}
 
 
 def badge_artwork(theme: str, tier: int) -> str:

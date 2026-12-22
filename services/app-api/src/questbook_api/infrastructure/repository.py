@@ -11,7 +11,9 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from questbook_api.domain.models import TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import ACTIVE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, badge_artwork, completion_theme
+from questbook_api.domain.ggumdori_rewards import (
+    ACTIVE_VARIANT_IDS, FREE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, badge_artwork, completion_theme,
+)
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.ontong_places import ONTONG_SCHEMA_SQL, OntongPlacesRepositoryMixin
 from questbook_api.infrastructure.quest_snapshots import (
@@ -298,6 +300,8 @@ CREATE TABLE IF NOT EXISTS ggumdori_selection (
 # 변수 의미: baseline 기준 카테고리 seed 데이터다.
 CATEGORY_SEEDS = [
     ("default", "기본", "대전 탐험을 시작하는 기본 관광 성향", 0),
+    # 캐릭터 분류로만 쓰며 관광 성향이나 퀘스트 분류로는 고를 수 없다.
+    ("family", "꿈씨패밀리", "처음부터 고를 수 있는 꿈씨패밀리 캐릭터", 5),
     ("nature", "자연 관찰", "도심 녹지와 공원을 탐험하는 관광 성향", 10),
     ("science", "과학 문화", "전시와 과학 체험을 선호하는 관광 성향", 20),
     ("downtown", "원도심 걷기", "대전 원도심 골목과 거리를 걷는 관광 성향", 30),
@@ -833,7 +837,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                    WHERE user_id = %s AND variant_id = %s AND unlocked_at IS NOT NULL""",
                 (user_id, variant_id),
             ).fetchone()
-            if owned_row is None:
+            if owned_row is None and variant_id not in FREE_VARIANT_IDS:
                 raise ValueError("selectedGgumdoriId must reference an unlocked variant.")
             self._connection.execute(
                 """INSERT INTO ggumdori_selection(user_id, selected_variant_id, updated_at)
@@ -869,13 +873,13 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
     def get_category_codes(self) -> list[str]:
         """
         입력: 없음.
-        출력: 카테고리 코드 목록.
+        출력: 캐릭터 전용 분류를 뺀 카테고리 코드 목록.
         역할: API 입력 검증에서 허용 카테고리를 확인한다.
         호출 예시: codes = repository.get_category_codes()
         """
         with self._lock:
             # 변수 의미: 정렬된 카테고리 row 목록이다.
-            rows = self._connection.execute("SELECT code FROM categories ORDER BY sort_order").fetchall()
+            rows = self._connection.execute("SELECT code FROM categories WHERE code <> 'family' ORDER BY sort_order").fetchall()
             return [row["code"] for row in rows]
 
     def get_or_create_reusable_quest(self, user_id: str, quest_data: dict[str, Any]) -> dict[str, Any]:
@@ -1351,7 +1355,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
         unlocked = []
         for variant in variants:
             times = completion_times.get(variant["theme_category"], [])
-            if variant["theme_category"] == "default" or len(times) < variant["tier"]:
+            if variant["id"] in FREE_VARIANT_IDS or len(times) < variant["tier"]:
                 continue
             cursor = self._connection.execute(
                 """INSERT INTO user_ggumdori(id, user_id, variant_id, unlocked_at)
@@ -1584,14 +1588,14 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                         "themeCategory": row["theme_category"],
                         "tier": row["tier"],
                         "completedCount": counts.get(row["theme_category"], 0),
-                        "requiredCount": 0 if row["theme_category"] == "default" else row["tier"],
+                        "requiredCount": 0 if row["id"] in FREE_VARIANT_IDS else row["tier"],
                         "unlockCondition": row["unlock_condition"],
                         "imageRef": row["image_ref"],
                         "detailImageRef": row["image_ref"].replace("_128.png", "_1024.png"),
                         "badgeImageRef": badge_artwork(row["theme_category"], row["tier"]),
                         "description": row["description"],
                         "rarity": row["rarity"],
-                        "unlocked": row["unlocked_at"] is not None,
+                        "unlocked": row["unlocked_at"] is not None or row["id"] in FREE_VARIANT_IDS,
                         "unlockedAt": row["unlocked_at"],
                     }
                     for row in rows

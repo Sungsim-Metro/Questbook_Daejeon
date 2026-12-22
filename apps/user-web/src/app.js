@@ -49,7 +49,7 @@ const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 
 // 퀘스트와 도감이 함께 사용하는 카테고리 이름과 표시 순서입니다.
 const CATEGORY_LABELS = {
-  all: "전체", default: "기본", science: "과학", bread: "빵", noodle: "음식",
+  all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "음식",
   nature: "자연", sport: "스포츠", heritage: "역사", culture: "문화",
   market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제",
 };
@@ -7283,9 +7283,12 @@ function buildServerCatalog() {
     });
   });
 
+  // 처음부터 고를 수 있는 꿈씨패밀리는 모은 수에 넣지 않습니다.
+  const collectible = entries.filter((item) => item.category !== "family");
+
   return {
-    earnedCount: entries.filter((item) => item.state === "earned").length,
-    totalCount: entries.length,
+    earnedCount: collectible.filter((item) => item.state === "earned").length,
+    totalCount: collectible.length,
     entries,
     nextCursor: "",
   };
@@ -7955,7 +7958,7 @@ async function chooseCharacter(entry) {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 기본 꿈돌이와 지금까지 모은 꿈돌이를 나눠 보여 준다. 한 번 누르면 바로 바뀐다.
+ * 역할: 꿈씨패밀리와 지금까지 모은 꿈돌이를 나눠 보여 준다. 한 번 누르면 바로 바뀐다.
  * 호출 예시: renderCharacterSheet()
  */
 function renderCharacterSheet() {
@@ -7995,10 +7998,10 @@ function renderCharacterSheet() {
   const body = createElement("div", "quest-sheet__body");
   const selectedId = getSelectedGgumdori()?.id;
   const earned = state.catalog.entries.filter((entry) => entry.state === "earned");
-  const isBasic = (entry) => entry.category === "default";
+  const isFamily = (entry) => entry.category === "family" || entry.category === "default";
   [
-    ["기본", earned.filter(isBasic)],
-    ["모은 꿈돌이", earned.filter((entry) => !isBasic(entry))],
+    ["꿈씨패밀리", earned.filter(isFamily)],
+    ["모은 꿈돌이", earned.filter((entry) => !isFamily(entry))],
   ].forEach(([label, entries]) => {
     if (entries.length === 0) {
       return;
@@ -8027,7 +8030,7 @@ function renderCharacterSheet() {
     body.append(grid);
   });
 
-  if (!earned.some((entry) => !isBasic(entry))) {
+  if (!earned.some((entry) => !isFamily(entry))) {
     body.append(createElement("p", "data-note", "퀘스트를 완료하면 새로운 옷을 입은 꿈돌이도 여기에 모여요."));
   }
   const notice = createElement("p", "data-note quest-sheet__message", state.catalogMessage);
@@ -8175,7 +8178,7 @@ function renderCatalogSheet() {
 
   // 미획득은 해금 조건을, 보유 보상은 서버에 기록된 획득일을 보여 줍니다.
   const conditionPanel = createElement("section", "px-panel");
-  conditionPanel.append(createElement("h3", "section-title", isEarned ? "획득 기록" : "해금 조건"));
+  conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "획득 기록" : "해금 조건"));
   conditionPanel.append(
     createElement(
       "p",
@@ -8183,7 +8186,7 @@ function renderCatalogSheet() {
       isEarned
         ? entry.unlockedAt
           ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
-          : "보유한 꿈돌이입니다."
+          : (entry.category === "family" && entry.description) || "보유한 꿈돌이입니다."
         : entry.unlockDescription,
     ),
   );

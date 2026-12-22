@@ -2,6 +2,8 @@
 //
 // GIF 를 감정마다 만들지 않습니다. 눈을 지운 그림 한 장(assets/ggumdori/face)에
 // 눈·입·자세·기호를 그때그때 그리므로, 모든 캐릭터가 같은 코드로 감정을 표현하고 누르는 즉시 반응합니다.
+// 꿈돌이와 몸이 다른 꿈씨패밀리는 family-figures.js 의 자리표를 따릅니다.
+import { FAMILY_FIGURES } from "./family-figures.js";
 
 // 그림 한 변의 도트 수입니다.
 const SIZE = 128;
@@ -119,22 +121,23 @@ export const REACTIONS = { happy: 2000, love: 2800, surprised: 1500, excited: 24
  * 호출 예시: getFaceRef("/assets/ggumdori/bread_lv1_128.png")
  */
 export function getFaceRef(ref) {
-  const match = String(ref || "").match(/\/(default-1|[a-z]+_lv\d)(?:_\d+)?\.(?:png|gif|svg)(?:\?.*)?$/i);
+  const match = String(ref || "").match(/\/(default-1|[a-z]+_lv\d|family_[a-z]+)(?:_\d+)?\.(?:png|gif|svg)(?:\?.*)?$/i);
   return match ? `/assets/ggumdori/face/${match[1]}.png` : "";
 }
 
 const faceCache = new Map();
 
-// 바탕 그림에 맞는 눈·입·볼·발 자리와 살색입니다. 지금은 모든 캐릭터가 꿈돌이와 같습니다.
-function getFigure() {
-  return GGUMDORI_FIGURE;
+// 바탕 그림 경로에 맞는 눈·입·볼·발 자리와 살색입니다.
+function getFigure(ref) {
+  const name = ref.match(/([^/]+)\.png$/)?.[1];
+  return { ...GGUMDORI_FIGURE, ...FAMILY_FIGURES[name] };
 }
 
 function loadFace(ref) {
   if (!faceCache.has(ref)) {
     faceCache.set(ref, new Promise((resolve, reject) => {
       const image = new Image();
-      const figure = getFigure();
+      const figure = getFigure(ref);
       image.onload = () => resolve({ image, figure, hasMouth: hasFreeMouth(image, figure.mouth), hasArms: hasBareArms(image) });
       image.onerror = () => { faceCache.delete(ref); reject(new Error(ref)); };
       image.src = ref;
