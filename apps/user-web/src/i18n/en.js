@@ -902,7 +902,7 @@ export const UI_STRINGS_EN = {
   "같이 여행해요!": "Let's travel together!",
   "바닥을 누르면 그리로 갈게요!": "Tap the ground and I'll walk there!",
   "여기가 좋아요!": "I like it here!",
-  // 상단 무대, 하단 메뉴, 퀘스트 찾기
+  // 상단 무대, 색인 탭, 퀘스트 찾기
   "계획": "Plan",
   "반나절": "Half day",
   "하루": "Full day",

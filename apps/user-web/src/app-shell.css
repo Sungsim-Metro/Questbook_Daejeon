@@ -1,20 +1,28 @@
 /* 앱의 뼈대와 화면 배치입니다. index.html 에서 마지막에 읽습니다.
-   - 위: 대표 캐릭터가 사는 무대. 스크롤해도 늘 보입니다.
-   - 아래: 엄지가 닿는 메뉴.
-   - 가운데: 차분한 바탕 위의 본문. 도트 무늬는 무대와 버튼에만 두어 글과 사진이 먼저 읽히게 합니다.
+   - 위: 바인더 색인 탭과 대표 캐릭터가 사는 무대. 스크롤해도 늘 보입니다.
+   - 아래: 차분한 바탕 위의 본문. 도트 무늬는 무대와 버튼에만 두어 글과 사진이 먼저 읽히게 합니다.
    장소 이름과 설명은 본문 서체, 짧은 라벨과 숫자는 도트 서체를 씁니다. */
 
 :root {
-  --stage-height: 156px;
-  --bubble-lift: 52px;
-  --tab-bar-height: 64px;
+  --stage-height: 140px;
+  --bubble-lift: 36px;
+  /* 화면 맨 위에서 무대까지의 거리와, 무대 안에서 비워 두는 윗부분입니다. 탭이 보일 때는 아래에서 바꿉니다. */
+  --stage-top: 0px;
+  --stage-inset: var(--safe-top);
+  --shell-top: calc(var(--stage-top) + var(--stage-inset) + var(--stage-height));
   --page-ground: #f5f1fc;
   /* 목록 카드의 테두리입니다. 누르는 버튼(--px-outline)보다 옅게 두어 화면이 덜 복잡합니다. */
   --card-line: #cdc1e4;
 }
 
 @media (max-height: 700px) {
-  :root { --stage-height: 132px; --bubble-lift: 28px; }
+  :root { --stage-height: 122px; --bubble-lift: 20px; }
+}
+
+/* 탭이 보이면 고리가 꿰인 종이 윗단만큼 무대 안쪽을 비웁니다. */
+:root:has(.index-tabs:not([hidden])) {
+  --stage-top: calc(var(--tabs-height) + var(--safe-top));
+  --stage-inset: 16px;
 }
 
 /* ── 1. 뼈대 ── */
@@ -34,7 +42,7 @@ body { padding: 0; }
   position: relative;
   z-index: 1;
   min-block-size: 0;
-  padding: var(--u3) var(--gutter-page) var(--u8);
+  padding: var(--u3) var(--gutter-page) calc(var(--u8) + var(--safe-bottom));
   overflow: visible;
 }
 
@@ -85,10 +93,10 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .app-stage {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--stage-top);
   z-index: 40;
   flex: none;
-  block-size: calc(var(--stage-height) + var(--safe-top));
+  block-size: calc(var(--stage-height) + var(--stage-inset));
   overflow: hidden;
   background: #aee0fb;
   border-block-end: 2px solid var(--px-outline);
@@ -103,7 +111,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .companion-stage {
   position: absolute;
-  inset: var(--safe-top) var(--u2) 0;
+  inset: var(--stage-inset) var(--u2) 0;
   pointer-events: none;
 }
 
@@ -118,7 +126,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .stage-hud {
   position: absolute;
-  inset: calc(var(--safe-top) + 6px) var(--u2) auto;
+  inset: calc(var(--stage-inset) + 6px) var(--u2) auto;
   /* 캐릭터를 들어 올려도 버튼을 가리지 않습니다. */
   z-index: 2;
   display: flex;
@@ -221,67 +229,94 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   from { width: var(--from); }
 }
 
-/* ── 3. 하단 메뉴와 안내 ── */
+/* ── 3. 바인더 색인 탭과 안내 ── */
 
-.tab-bar {
+.index-tabs {
   position: sticky;
-  inset-block-end: 0;
+  inset-block-start: 0;
   z-index: 41;
   flex: none;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  block-size: calc(var(--tab-bar-height) + var(--safe-bottom));
-  margin-block-start: auto;
-  padding: 0 var(--u1) var(--safe-bottom);
-  background: var(--px-panel);
-  border-block-start: 2px solid var(--px-outline);
+  align-items: end;
+  gap: 4px;
+  block-size: var(--stage-top);
+  padding-inline: var(--u2);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  box-shadow: inset 0 -2px 0 var(--px-outline);
 }
 
-.tab-bar[hidden] { display: none; }
+.index-tabs[hidden] { display: none; }
 
-.tab-bar__item {
+/* 고리가 꿰인 종이 윗단입니다. 무대의 비워 둔 윗부분을 덮습니다. */
+.index-tabs::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  block-size: 16px;
+  background: var(--px-paper);
+  border-block-end: 2px solid var(--px-outline);
+  pointer-events: none;
+}
+
+.index-tab {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   min-inline-size: 0;
-  padding: 0;
-  color: var(--px-ink-sub);
-  background: none;
-  border: 0;
+  block-size: 50px;
+  padding: 4px 0 2px;
+  color: var(--px-ink);
+  background: #ece5fa;
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  /* 색인 색 띠입니다. 화면마다 색이 다릅니다. */
+  box-shadow: inset 0 4px 0 var(--cat-color);
   cursor: pointer;
 }
 
-.tab-bar__label {
+.index-tab__label {
   font-family: var(--font-display);
   font-size: 12px;
   line-height: 14px;
   white-space: nowrap;
 }
 
-/* 고른 메뉴는 색 칸, 굵은 글자, 위쪽 띠로 함께 알립니다. 색만으로 구분하지 않습니다. (명세 §3.2) */
-.tab-bar__item.is-active { color: var(--px-ink); }
-.tab-bar__item.is-active .tab-bar__label { font-weight: 700; }
-
-.tab-bar__item.is-active::before {
-  content: "";
-  position: absolute;
-  inset: 4px 6px;
-  z-index: -1;
-  background: var(--cat-color);
-  border: 2px solid var(--px-outline);
-  border-image: var(--px-frame) 2 / 2px stretch;
-  background-clip: padding-box;
+/* 펼친 탭은 한 칸 솟고 아래 선이 사라져 종이와 한 장으로 이어집니다. */
+.index-tab.is-active {
+  block-size: 56px;
+  background: var(--px-paper);
+  border-block-end-width: 0;
+  box-shadow: inset 0 6px 0 var(--cat-color);
 }
 
-.tab-bar__item:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
+.index-tab.is-active .index-tab__label { font-weight: 700; }
+.index-tab:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
 
-.tab-bar__count,
-.tab-bar__new {
+/* 바인더 고리. 탭 사이 틈마다 표지와 종이를 꿰고, 종이 쪽에는 펀치 구멍이 보입니다. */
+.index-tab::after,
+.index-tab:first-child::before {
+  content: "";
   position: absolute;
-  inset-block-start: 6px;
+  inset-block-end: -14px;
+  inset-inline-end: -12px;
+  z-index: 1;
+  inline-size: 16px;
+  block-size: 28px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23d3c8e8' d='M1 8h6v1h1v4H7v1H1v-1H0V9h1z'/%3E%3Cpath fill='%235d4c80' d='M1 9h6v4H1zM2 0h4v1h1v10H1V1h1z'/%3E%3Cpath fill='%23d9d6e6' d='M2 1h4v10H2z'/%3E%3Cpath fill='%23ffffff' d='M2 1h1v9H2z'/%3E%3Cpath fill='%239d96b8' d='M5 1h1v10H5zM2 10h4v1H2z'/%3E%3C/svg%3E") 0 0 / 16px 28px no-repeat;
+  pointer-events: none;
+}
+
+.index-tab:first-child::before { inset-inline: -12px auto; }
+
+.index-tab__count,
+.index-tab__new {
+  position: absolute;
+  inset-block-start: 4px;
   inset-inline-start: calc(50% + 8px);
   font-family: var(--font-display);
   font-size: 12px;
@@ -290,9 +325,9 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   background: var(--px-danger);
 }
 
-.tab-bar__count { min-inline-size: 18px; padding: 2px 4px; text-align: center; }
+.index-tab__count { min-inline-size: 18px; padding: 2px 4px; text-align: center; }
 
-.tab-bar__new {
+.index-tab__new {
   inline-size: 10px;
   block-size: 10px;
   overflow: hidden;
@@ -302,7 +337,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .app-toast {
   position: fixed;
-  inset: auto 0 calc(var(--tab-bar-height) + var(--safe-bottom) + var(--u3));
+  inset: auto 0 calc(var(--safe-bottom) + var(--u4));
   z-index: 160;
   inline-size: fit-content;
   max-inline-size: min(calc(100vw - 32px), 420px);
@@ -325,7 +360,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 /* 소개하는 곳이 아래쪽에 있으면 안내 글을 무대 바로 밑에 둡니다. */
 .tutorial-callout[data-place="top"] {
-  inset-block: calc(var(--stage-height) + var(--safe-top) + var(--u3)) auto;
+  inset-block: calc(var(--shell-top) + var(--u3)) auto;
 }
 
 /* ── 4. 함께 쓰는 조각 ── */
@@ -440,7 +475,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 .home-map {
   position: relative;
   /* 아래로 이어지는 내용이 한 줄 보이도록 남겨 둡니다. */
-  block-size: calc(100dvh - var(--stage-height) - var(--safe-top) - var(--tab-bar-height) - var(--safe-bottom) - 72px);
+  block-size: calc(100dvh - var(--shell-top) - var(--safe-bottom) - 72px);
   min-block-size: 360px;
   margin-inline: calc(var(--gutter-page) * -1);
   overflow: hidden;
@@ -957,8 +992,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 @media (prefers-reduced-motion: reduce) {
   .app-toast,
-  .tab-bar__new,
+  .index-tab__new,
   .profile-panel .progress-fill { animation: none; }
 }
 
-body[data-reduced-motion="true"] :is(.app-toast, .tab-bar__new, .profile-panel .progress-fill) { animation: none; }
+body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel .progress-fill) { animation: none; }

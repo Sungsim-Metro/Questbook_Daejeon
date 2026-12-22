@@ -187,7 +187,7 @@ const VIEW_META = {
     eyebrow: "TODAY",
     icon: "event",
     label: "오늘의 계획",
-    // 폭이 좁은 하단 메뉴에서만 쓰는 짧은 이름입니다. [국문, 영문]
+    // 폭이 좁은 상단 색인 탭에서만 쓰는 짧은 이름입니다. [국문, 영문]
     tabLabel: ["오늘", "Today"],
     description: "가기로 한 곳과 다녀온 곳",
     accent: "var(--cat-nature)",
@@ -228,7 +228,7 @@ const VIEW_META = {
   },
 };
 
-// 하단 메뉴의 표시 순서입니다. 마이페이지는 상단의 내 정보를 눌러 들어갑니다. (명세 §7.1)
+// 상단 색인 탭의 표시 순서입니다. 마이페이지는 무대의 내 정보를 눌러 들어갑니다. (명세 §7.1)
 const NAVIGATION_ITEMS = ["home", "quests", "today", "games", "collection"];
 
 // v1 해시를 v2 라우트로 넘겨 주는 표입니다. 설치된 PWA의 북마크를 깨뜨리지 않습니다.
@@ -1601,7 +1601,7 @@ function setConsentPanelVisible(isVisible) {
   const panel = select("#consent-panel");
   // 로그인 이후 화면 묶음입니다.
   const appViews = select("#app-views");
-  // 하단 메뉴와 상단의 내 정보입니다. 동의 전에는 이동할 화면도 보여 줄 정보도 없어 감춥니다.
+  // 색인 탭과 무대의 내 정보입니다. 동의 전에는 이동할 화면도 보여 줄 정보도 없어 감춥니다.
   const indexTabs = select("#index-tabs");
   const stageHud = select("#stage-hud");
   // 완료 뒤 사용자 정보를 다시 읽을 때도 불리므로, 화면이 실제로 새로 열리는지 구분합니다.
@@ -2783,7 +2783,7 @@ function showUpdateNotice(waitingWorker) {
 /**
  * 입력: 정상 연결 여부와 알릴 문구.
  * 출력: 없음.
- * 역할: 처리 결과나 연결 문제를 하단 메뉴 위에 잠깐 알린다. 알릴 것이 없으면 감춘다.
+ * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다.
  * 호출 예시: updateSystemStatus(true, "주소를 복사했어요")
  */
 function updateSystemStatus(isHealthy, message = "") {
@@ -2893,7 +2893,7 @@ function setGgumdoriImageSource(image, primaryRef) {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 현재 화면을 문서에 적어 두고, 하단 메뉴에 없는 마이페이지에서만 뒤로가기 버튼을 보인다.
+ * 역할: 현재 화면을 문서에 적어 두고, 색인 탭에 없는 마이페이지에서만 뒤로가기 버튼을 보인다.
  * 호출 예시: renderAppHeader()
  */
 function renderAppHeader() {
@@ -2907,7 +2907,7 @@ function renderAppHeader() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 하단 메뉴를 그리고 현재 화면, 진행 중인 퀘스트 수, 새 꿈돌이를 표시한다.
+ * 역할: 상단 색인 탭을 그리고 현재 화면, 진행 중인 퀘스트 수, 새 꿈돌이를 표시한다.
  * 호출 예시: renderIndexTabs()
  */
 function renderIndexTabs() {
@@ -2925,7 +2925,7 @@ function renderIndexTabs() {
   navigation.replaceChildren(...NAVIGATION_ITEMS.map((viewId) => {
     const meta = VIEW_META[viewId];
     const isActive = state.activeView === viewId;
-    const button = createElement("button", `tab-bar__item${isActive ? " is-active" : ""}`);
+    const button = createElement("button", `index-tab${isActive ? " is-active" : ""}`);
     button.type = "button";
     button.dataset.viewTarget = viewId;
     button.style.setProperty("--cat-color", meta.accent);
@@ -2937,14 +2937,14 @@ function renderIndexTabs() {
     // 아이콘은 보조 표시이므로 보조기기에서는 이름만 읽습니다.
     const icon = createElement("span", "px-icon", meta.icon);
     icon.setAttribute("aria-hidden", "true");
-    button.append(icon, createElement("span", "tab-bar__label", meta.tabLabel ? localize(...meta.tabLabel) : meta.label));
+    button.append(icon, createElement("span", "index-tab__label", meta.tabLabel ? localize(...meta.tabLabel) : meta.label));
     if (viewId === "quests" && activeCount > 0) {
-      const badge = createElement("span", "tab-bar__count", String(activeCount));
+      const badge = createElement("span", "index-tab__count", String(activeCount));
       badge.setAttribute("aria-label", message("진행 중 {count}개", { count: activeCount }));
       button.append(badge);
     }
     if (viewId === "collection" && state.hasNewGgumdori) {
-      button.append(createElement("span", "tab-bar__new", localize("새 꿈돌이", "New")));
+      button.append(createElement("span", "index-tab__new", localize("새 꿈돌이", "New")));
     }
     return button;
   }));
@@ -4873,7 +4873,7 @@ function formatDuration(minutes) {
 /**
  * 입력: 없음.
  * 출력: 수락했거나 수행 중인 퀘스트 목록.
- * 역할: 하단 메뉴의 숫자와 진행 중 목록이 같은 기준을 쓰게 한다. (명세 §10 S04)
+ * 역할: 색인 탭의 숫자와 진행 중 목록이 같은 기준을 쓰게 한다. (명세 §10 S04)
  * 호출 예시: const count = getActiveQuests().length
  */
 function getActiveQuests() {
@@ -4883,7 +4883,7 @@ function getActiveQuests() {
 /**
  * 입력: 추천 항목.
  * 출력: 시작했고 아직 끝내지 않은 퀘스트이면 true.
- * 역할: 하단 메뉴의 개수, 진행 중 목록, 카테고리 필터가 같은 기준을 쓰게 한다.
+ * 역할: 색인 탭의 개수, 진행 중 목록, 카테고리 필터가 같은 기준을 쓰게 한다.
  * 호출 예시: state.recommendations.filter(isActiveQuest)
  */
 function isActiveQuest(quest) {
