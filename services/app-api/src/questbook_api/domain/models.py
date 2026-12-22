@@ -41,6 +41,8 @@ class TourPlaceCandidate:
     image_url: str = ""
     # 변수 의미: 국문 주소(addr1·addr2)다. 외국인이 기사님께 보여줄 카드에도 쓰므로 번역하지 않는다.
     address: str = ""
+    # 변수 의미: 음식점·카페·숙박처럼 내부 카테고리보다 자세한 장소 종류다. 모르면 빈 문자열이다.
+    place_kind: str = ""
 
     def to_public_dict(self) -> dict[str, Any]:
         """
@@ -59,6 +61,7 @@ class TourPlaceCandidate:
             "longitude": self.longitude,
             "categoryCode": self.category_code,
             "categoryName": self.category_name,
+            "placeKind": self.place_kind,
             "summary": self.summary,
             "distanceMeters": self.distance_meters,
             "source": self.source,

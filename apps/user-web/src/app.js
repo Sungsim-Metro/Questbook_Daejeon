@@ -52,18 +52,24 @@ const CATEGORY_LABELS = {
 
 const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
 
-// 지도 마커로 쓰는 카테고리별 픽셀아트 핀입니다. culture/nature는 아직 전용 마커가
-// 없어서 테이블에 없고, 이 경우 지도 코드가 기존 이모지(getCategoryIcon)로 폴백합니다.
-const CATEGORY_MARKER_ICONS = {
-  science: "/assets/markers/marker-science.svg",
-  bread: "/assets/markers/marker-bread.svg",
-  noodle: "/assets/markers/marker-food.svg",
-  sport: "/assets/markers/marker-baseball.svg",
-  heritage: "/assets/markers/marker-history.svg",
-  market: "/assets/markers/marker-shopping.svg",
-  tashu: "/assets/markers/marker-tashu.svg",
-  spa: "/assets/markers/marker-spa.svg",
-  festival: "/assets/markers/marker-festival.svg",
+// 지도 핀과 목록 아이콘의 그림 이름입니다. scripts/build_pixel_markers.py 가 만듭니다.
+// 여기에 없는 분류는 기본 별 그림을 씁니다.
+const CATEGORY_ART_NAMES = {
+  science: "science", bread: "bread", noodle: "food", nature: "nature", sport: "sport",
+  heritage: "heritage", culture: "culture", market: "market", tashu: "tashu", spa: "spa",
+  festival: "festival",
+};
+
+// 서버가 알려 주는 세부 장소 종류입니다. 카페와 숙소는 분류는 그대로 두고 그림만 따로 씁니다.
+const PLACE_KINDS = {
+  food: { category: "noodle", art: "food", label: "음식" },
+  cafe: { category: "noodle", art: "cafe", label: "카페" },
+  bread: { category: "bread", art: "bread", label: "빵" },
+  market: { category: "market", art: "market", label: "시장·쇼핑" },
+  stay: { category: "heritage", art: "stay", label: "숙소" },
+  sport: { category: "sport", art: "sport", label: "스포츠" },
+  festival: { category: "festival", art: "festival", label: "축제" },
+  culture: { category: "culture", art: "culture", label: "문화" },
 };
 
 const DEFAULT_GGUMDORI_IMAGE = "/assets/ggumdori/default-1.svg";
@@ -2093,8 +2099,10 @@ function normalizeRecommendation(rawItem) {
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
     // 관광지 대표 사진입니다. 카드와 상세 시트에 쓰며, 없으면 사진 없이 그립니다.
     placeImageUrl: toSafeImageUrl(item.placeImageUrl || place.imageUrl),
+    // 음식점과 쇼핑처럼 서버 카테고리 하나에 섞인 장소를 구분하는 세부 종류입니다.
+    placeKind: String(place.placeKind || item.placeKind || ""),
     category: normalizeCategory(
-      quest.rewardCategory || item.rewardCategory || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
+      quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
     ),
     // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
     difficulty: String(item.difficulty || quest.difficulty || "discover"),
@@ -2448,6 +2456,7 @@ function normalizeGgumdori(rawGgumdori) {
     condition: ggumdori.condition || ggumdori.unlockCondition || "뱃지 조건 달성",
     imageRef: ggumdori.imageRef || ggumdori.imageUrl || "",
     detailImageRef: ggumdori.detailImageRef || ggumdori.imageRef || ggumdori.imageUrl || "",
+    badgeImageRef: String(ggumdori.badgeImageRef || ""),
   };
 }
 
@@ -2614,25 +2623,24 @@ function buildNaverPlaceMarkerIcon(place, isSelected, itineraryOrder) {
   const itineraryClass = itineraryOrder ? " is-itinerary" : "";
   // HTML 마커에 넣을 안전한 장소명입니다.
   const safePlaceName = escapeHtml(place.placeName);
-  // 변수 의미: 뱃지 안에 넣을 마크업입니다. 일정에 담긴 장소는 순번을, 그 외에는 카테고리
-  // 마커(SVG 있으면 그 이미지, 없으면 이모지)를 보여줘서 지도에서 바로 몇 번째
-  // 방문지인지, 또는 어떤 종류의 장소인지 알 수 있게 한다.
-  const badgeMarkup = itineraryOrder
-    ? `<span class="map-badge">${itineraryOrder}</span>`
-    : buildCategoryBadgeMarkup(place.category);
+  // 일정에 담긴 장소는 핀 위에 방문 순번을 얹어, 순서와 장소 종류를 함께 보여 줍니다.
+  const orderMarkup = itineraryOrder ? `<span class="map-pin-order">${itineraryOrder}</span>` : "";
+  // 화면 낭독기가 읽을 장소 종류입니다.
+  const kindLabel = getPlaceKindLabel(place);
+  const accessibleName = kindLabel ? `${safePlaceName}, ${escapeHtml(kindLabel)}` : safePlaceName;
   // NAVER Maps가 렌더링할 HTML 마커입니다.
   const content = `
-    <button class="naver-marker${selectedClass}${itineraryClass}" type="button" aria-label="${safePlaceName}">
-      ${badgeMarkup}
+    <button class="naver-marker${selectedClass}${itineraryClass}" type="button" aria-label="${accessibleName}">
+      <img class="map-pin" src="/assets/markers/marker-${getPlaceArtName(place)}.svg" alt="" draggable="false" />
+      ${orderMarkup}
       <span class="naver-marker-label">${safePlaceName}</span>
     </button>
   `;
 
   return {
     content,
-    // 카테고리 SVG 마커(32x40, 꼬리 달린 핀)는 기존 원형 배지(34px)보다 세로로 길어서
-    // 핀 끝점이 좌표에 고정되도록 anchor y를 함께 늘렸다.
-    anchor: new window.naver.maps.Point(24, 64),
+    // 핀(44x52px)의 뾰족한 끝이 좌표에 놓이게 한다. 이름표 길이와 상관없이 버튼 폭은 핀 폭이다.
+    anchor: new window.naver.maps.Point(22, 50),
   };
 }
 
@@ -3673,7 +3681,7 @@ function renderRecentBadges() {
     // 최근 뱃지 카드입니다.
     const card = createElement("article", "recent-badge-card");
     card.append(
-      createElement("span", "badge-symbol", getCategoryIcon(badge.category)),
+      createBadgeArt(badge.imageRef, "recent-badge-card__art"),
       createElement("strong", "", badge.name),
       createElement("span", "", `Lv.${badge.tier}`),
     );
@@ -3682,81 +3690,56 @@ function renderRecentBadges() {
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 카테고리에 맞는 표시 아이콘(이모지).
- * 역할: 뱃지 스탬프와, 전용 SVG 마커가 없는 카테고리(culture/nature/all)의 지도 마커
- * 폴백으로 쓴다. 실제 카테고리 체계인 CATEGORY_LABELS(11종)에 맞춰뒀다.
- * 호출 예시: const icon = getCategoryIcon("science")
+ * 입력: 추천 항목(category, placeKind).
+ * 출력: 픽셀 그림 이름.
+ * 역할: 세부 장소 종류를 먼저 보고, 없으면 카테고리로 지도 핀과 목록 아이콘의 그림을 정한다.
+ * 호출 예시: getPlaceArtName({ category: "noodle", placeKind: "cafe" }) === "cafe"
  */
-function getCategoryIcon(category) {
-  // 카테고리별 아이콘입니다.
-  const icons = {
-    all: "✦",
-    default: "✦",
-    science: "🔭",
-    bread: "🍞",
-    noodle: "🍜",
-    nature: "🌿",
-    sport: "⚾",
-    heritage: "🏛️",
-    culture: "🎭",
-    market: "🥐",
-    tashu: "🚲",
-    spa: "♨️",
-    festival: "🎉",
-  };
-
-  return icons[category] || "✦";
+function getPlaceArtName(place) {
+  return PLACE_KINDS[place?.placeKind]?.art || CATEGORY_ART_NAMES[place?.category] || "default";
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 해당 카테고리의 지도 마커 SVG 경로, 없으면 null.
- * 역할: 카테고리별로 준비된 픽셀아트 지도 마커 이미지를 찾는다. culture/nature처럼
- * 아직 전용 마커가 없는 카테고리는 null을 반환해 호출부가 이모지로 폴백하게 한다.
- * 호출 예시: const src = getCategoryMarkerImage("science")
+ * 입력: 추천 항목.
+ * 출력: 화면 언어로 옮긴 장소 종류 이름. 모르면 빈 문자열.
+ * 역할: 핀 그림만으로 종류를 알리지 않도록 접근성 이름에 덧붙인다. (명세 §3.2)
+ * 호출 예시: getPlaceKindLabel({ category: "noodle" }) === "음식"
  */
-function getCategoryMarkerImage(category) {
-  return CATEGORY_MARKER_ICONS[category] || null;
+function getPlaceKindLabel(place) {
+  const label = PLACE_KINDS[place?.placeKind]?.label
+    || (CATEGORY_ART_NAMES[place?.category] ? CATEGORY_LABELS[place.category] : "");
+  return label ? message(label) : "";
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 지도 마커 배지의 HTML 조각(문자열).
- * 역할: NAVER Maps HTML 마커처럼 문자열 템플릿으로 마커를 조립하는 곳에서 쓴다.
- * 전용 SVG 마커가 있으면 <img>로, 없으면 기존 이모지 <span>으로 만든다.
- * 호출 예시: buildCategoryBadgeMarkup("science")
+ * 입력: 뱃지 그림 경로와 CSS 클래스.
+ * 출력: 뱃지 img 요소.
+ * 역할: 서버가 준 뱃지 그림을 보여 준다. 경로가 없으면 기본 별 그림으로 대신한다.
+ * 호출 예시: card.append(createBadgeArt(badge.imageRef, "recent-badge-card__art"))
  */
-function buildCategoryBadgeMarkup(category) {
-  const markerImage = getCategoryMarkerImage(category);
-
-  if (markerImage) {
-    return `<img class="map-badge map-badge--icon" src="${markerImage}" alt="" draggable="false" />`;
-  }
-
-  return `<span class="map-badge">${getCategoryIcon(category)}</span>`;
+function createBadgeArt(imageRef, className) {
+  const image = document.createElement("img");
+  image.className = className;
+  image.src = imageRef || "/assets/markers/icon-default.svg";
+  image.alt = "";
+  image.dataset.pixelArt = "true";
+  image.loading = "lazy";
+  return image;
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 지도 마커 배지 DOM 요소.
- * 역할: 간단 지도처럼 DOM 요소를 직접 append하는 곳에서 쓴다. buildCategoryBadgeMarkup과
- * 같은 규칙(전용 SVG가 있으면 이미지, 없으면 이모지)을 DOM 요소로 만들어준다.
- * 호출 예시: marker.append(createCategoryBadgeElement("science"))
+ * 입력: 추천 항목과 그림 종류("marker" 지도 핀 | "icon" 목록 아이콘).
+ * 출력: 픽셀 그림 img 요소.
+ * 역할: 지도와 목록에서 같은 장소를 같은 그림으로 보여 준다.
+ * 호출 예시: marker.append(createPlaceArt(place, "marker"))
  */
-function createCategoryBadgeElement(category) {
-  const markerImage = getCategoryMarkerImage(category);
-
-  if (markerImage) {
-    const image = document.createElement("img");
-    image.className = "map-badge map-badge--icon";
-    image.src = markerImage;
-    image.alt = "";
-    image.draggable = false;
-    return image;
-  }
-
-  return createElement("span", "map-badge", getCategoryIcon(category));
+function createPlaceArt(place, shape) {
+  const image = document.createElement("img");
+  image.className = shape === "marker" ? "map-pin" : "place-icon";
+  image.src = `/assets/markers/${shape}-${getPlaceArtName(place)}.svg`;
+  image.alt = "";
+  image.draggable = false;
+  return image;
 }
 
 /**
@@ -5067,6 +5050,9 @@ function createMiniBadge(recommendation, options = {}) {
     image.dataset.pixelArt = "true";
     image.loading = "lazy";
     wrapper.append(image);
+  } else {
+    // 아직 정해진 뱃지가 없으면 지도 핀과 같은 분류 그림으로 퀘스트를 구분합니다.
+    wrapper.append(createPlaceArt(recommendation, "icon"));
   }
 
   if (options.compact) {
@@ -5879,7 +5865,7 @@ function renderMockMapView(canvas, places) {
     marker.style.top = `${toMapPercent(place.placeLatitude, minLatitude, maxLatitude, true)}%`;
     marker.addEventListener("click", () => selectMapPlace(place.instanceId));
     marker.append(
-      createCategoryBadgeElement(place.category),
+      createPlaceArt(place, "marker"),
       createElement("span", "map-marker-label", place.placeName),
     );
     canvas.append(marker);
@@ -6184,7 +6170,7 @@ function renderMapView() {
     placeButton.type = "button";
     placeButton.addEventListener("click", () => selectMapPlace(place.instanceId));
     placeButton.append(
-      createElement("span", "map-badge", getCategoryIcon(place.category)),
+      createPlaceArt(place, "icon"),
       createMapPlaceCopy(place),
       createElement("span", "distance-tag", formatDistance(place.distanceMeters)),
     );
@@ -6240,7 +6226,7 @@ function createMapDetailCard(place) {
   const card = createElement("article", "map-detail-card");
   // 지도 상세 헤더입니다.
   const head = createElement("div", "map-detail-head");
-  head.append(createElement("span", "map-badge", getCategoryIcon(place.category)), createMapPlaceCopy(place));
+  head.append(createPlaceArt(place, "icon"), createMapPlaceCopy(place));
 
   // 지도 상세 메타 정보입니다.
   const meta = createElement("div", "reward-row");
@@ -7193,6 +7179,10 @@ function buildServerCatalog() {
       ggumdoriStillImageRef: item.imageRef,
       ggumdoriDetailImageRef: item.detailImageRef,
       badgeName: badge?.name || CATEGORY_LABELS[category] || "탐험 뱃지",
+      // 얻기 전에는 같은 뱃지의 잠긴 그림을 보여 줍니다.
+      badgeImageRef: item.unlocked
+        ? item.badgeImageRef
+        : String(item.badgeImageRef || "").replace(/_lv\d_64\.png$/, "_locked_64.png"),
       category,
       state: item.unlocked ? "earned" : "locked",
       unlockedAt: item.unlockedAt || "",
@@ -7475,18 +7465,15 @@ function createCatalogCard(entry) {
     art.append(featured);
   }
 
+  // 미니 뱃지는 이름 자리를 줄이지 않도록 그림 칸 왼쪽 아래에 얹습니다.
+  if (entry.badgeImageRef) {
+    art.append(createBadgeArt(entry.badgeImageRef, "catalog-card__badge"));
+  }
+
   card.append(art);
 
-  // 미니 뱃지와 짧은 이름입니다.
+  // 짧은 이름입니다.
   const meta = createElement("div", "catalog-card__meta");
-  if (entry.badgeImageRef) {
-    const badge = document.createElement("img");
-    badge.className = "catalog-card__badge";
-    badge.src = entry.badgeImageRef;
-    badge.alt = "";
-    badge.loading = "lazy";
-    meta.append(badge);
-  }
   meta.append(createElement("span", "catalog-card__name", entry.ggumdoriName));
   card.append(meta);
 
@@ -13164,7 +13151,7 @@ async function loadAttractions() {
         placeName: String(place.title || place.placeName || place.name || place.address || "관광지"),
         lat: Number(place.latitude ?? place.lat),
         lng: Number(place.longitude ?? place.lng),
-        category: place.categoryCode || place.category || item.category || category,
+        category: PLACE_KINDS[place.placeKind]?.category || place.categoryCode || place.category || item.category || category,
       };
     });
     state.attractionLimit = 5;

@@ -436,3 +436,31 @@ test("정상 빈 추천은 지도 마커와 선택 장소에도 예시 퀘스트
   assert.equal(list.children.length, 0);
   assert.match(detail.children[0].textContent, /추천 퀘스트가 없습니다/);
 });
+
+test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 그림을 쓴다", () => {
+  // 변수 의미: 실제 추천 응답 형식을 정규화할 앱입니다.
+  const app = createApp();
+  app.context.items = [
+    ["훈불", "market", "food", "food"], ["어느 카페", "market", "cafe", "food"],
+    ["유성 호텔", "downtown", "stay", "downtown"], ["중앙시장", "market", "market", "market"],
+    ["은행동 스카이로드", "downtown", "", "downtown"],
+  ].map(([title, categoryCode, placeKind, rewardCategory]) => ({
+    place: { title, categoryCode, placeKind, latitude: 36.3, longitude: 127.4 }, quest: { rewardCategory },
+  }));
+  app.run("var normalized=items.map(normalizeRecommendation)");
+  assert.equal(app.run("normalized.map(getPlaceArtName).join()"), "food,cafe,stay,market,heritage");
+  assert.equal(app.run("normalized.map((item)=>item.category).join()"), "noodle,noodle,heritage,market,heritage");
+  // 퀘스트가 아직 없는 관광지도 서버 카테고리 대신 장소 종류로 분류합니다.
+  assert.equal(app.run("normalizeRecommendation({place:{categoryCode:'market',placeKind:'food'}}).category"), "noodle");
+});
+
+test("지도 핀·목록 아이콘·뱃지 그림이 모두 파일로 있다", () => {
+  const app = createApp();
+  // 변수 의미: 앱이 만들 수 있는 모든 그림 이름입니다.
+  const names = app.run("[...Object.values(CATEGORY_ART_NAMES),...Object.values(PLACE_KINDS).map((kind)=>kind.art),'default'].join()").split(",");
+  names.forEach((name) => ["marker", "icon"].forEach((shape) => {
+    assert.match(readFileSync(new URL(`../public/assets/markers/${shape}-${name}.svg`, import.meta.url), "utf8"), /^<svg/);
+  }));
+  app.run("state.ggumdori=[{id:'a',themeCategory:'food',tier:2,unlocked:false,badgeImageRef:'/assets/badge/badge_food_lv2_64.png'}]; state.badges=[]");
+  assert.equal(app.run("buildServerCatalog().entries[0].badgeImageRef"), "/assets/badge/badge_food_locked_64.png");
+});

@@ -1,6 +1,8 @@
 """꿈돌이 테마와 퀘스트 누적 완료 기준. 이미지 형식·해상도는 같은 보상으로 취급한다."""
 from __future__ import annotations
 
+from questbook_api.domain.place_kind import PLACE_KIND_THEMES
+
 # DB 카테고리, 화면 카테고리, 이름, 이미지 접두사, 새 Lv 이미지 여부.
 THEMES = (
     ("science", "science", "과학", "science", True),
@@ -37,8 +39,18 @@ GGUMDORI_SEEDS = [
 ACTIVE_VARIANT_IDS = [row[0] for row in GGUMDORI_SEEDS]
 
 
-def completion_theme(category: str, place_name: str, title: str = "") -> str:
-    """이전 6분류 퀘스트는 저장된 장소·제목으로 세분화한다. 한 완료는 한 테마에만 집계한다."""
+def badge_artwork(theme: str, tier: int) -> str:
+    """도감 테마와 단계에 맞는 뱃지 그림 경로다. 뱃지 그림이 없는 테마는 빈 문자열이다."""
+    name = {"downtown": "heritage", "mobility": "tashu", "hotspring": "spa"}.get(theme, theme)
+    has_art = theme in THEME_CODES or theme == "nightview"
+    return f"/assets/badge/badge_{name}_lv{min(3, max(1, tier))}_64.png" if has_art else ""
+
+
+def completion_theme(category: str, place_name: str, title: str = "", place_kind: str = "") -> str:
+    """장소 종류를 알면 그 테마를 쓴다. 밥집이 시장·쇼핑으로 집계되지 않게 한다.
+    이전 6분류 퀘스트는 저장된 장소·제목으로 세분화한다. 한 완료는 한 테마에만 집계한다."""
+    if place_kind in PLACE_KIND_THEMES:
+        return PLACE_KIND_THEMES[place_kind]
     category = {
         "heritage": "downtown", "history": "downtown", "shopping": "market",
         "tashu": "mobility", "spa": "hotspring", "hot_spring": "hotspring",

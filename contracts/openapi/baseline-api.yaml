@@ -855,6 +855,10 @@ components:
         environment:
           type: string
           enum: [indoor, outdoor, mixed]
+        placeKind:
+          type: string
+          enum: [food, cafe, bread, market, stay, sport, festival, culture, ""]
+          description: categoryCode 하나에 섞인 업종을 구분하는 세부 종류다. 구분할 근거가 없으면 빈 문자열이다.
         source:
           type: string
     RecommendationCache:

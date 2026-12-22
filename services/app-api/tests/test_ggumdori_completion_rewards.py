@@ -6,7 +6,7 @@ from threading import Barrier
 import pytest
 import data_services
 
-from questbook_api.domain.ggumdori_rewards import GGUMDORI_SEEDS, completion_theme
+from questbook_api.domain.ggumdori_rewards import GGUMDORI_SEEDS, THEME_CODES, completion_theme
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.application.baseline_service import BaselineQuestbookService
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -145,6 +145,38 @@ def test_reward_category_matches_frozen_quest_and_retired_variant_cannot_be_sele
 ])
 def test_legacy_quest_has_one_reward_category(category, name, expected):
     assert completion_theme(category, name) == expected
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("food", "food"), ("cafe", "food"), ("bread", "bread"), ("market", "market"),
+    ("sport", "sport"), ("stay", "market"), ("", "market"), (None, "market"),
+])
+def test_known_place_kind_decides_reward_category(kind, expected):
+    # 이름에 음식 단어가 없는 밥집도 시장·쇼핑이 아니라 음식으로 집계한다.
+    assert completion_theme("market", "훈불", "", kind) == expected
+
+
+def test_restaurant_completion_counts_as_food_not_market(store):
+    place = TourPlaceCandidate(
+        "restaurant", "훈불", 36.36, 127.35, "market", "지역 상권", "", None, "tourapi", "39", place_kind="food",
+    )
+    quest = store.get_or_create_reusable_quest("owner", {
+        "title": "훈불 로컬 상권 방문", "description": "", "type": "소비형", "categoryCode": "market",
+        "rewardXp": 60, "verificationType": "receipt_or_sign_photo", "placeContentId": "restaurant",
+        "placeName": "훈불", "source": "template", "reviewStatus": "approved",
+    })
+    instance = store.get_or_create_user_quest_instance("owner", quest["id"], "2099-01-01T00:00:00+00:00", place=place)
+    accepted_instance = store.accept_quest("owner", instance["id"])
+    result = store.complete_quest("owner", accepted_instance, {"decision": "approved"}, 0)
+    assert [v["id"] for v in result["unlockedGgumdori"]] == ["ggumdori_food_1"]
+    assert not any(v["unlocked"] for v in variants(store, category="market"))
+
+
+def test_every_badge_and_variant_points_to_existing_art(store):
+    root = Path(__file__).resolve().parents[3] / "apps/user-web/public"
+    refs = [b["imageRef"] for b in store.list_badges("owner")]
+    refs += [v["badgeImageRef"] for v in store.list_ggumdori("owner")["variants"] if v["themeCategory"] in THEME_CODES]
+    assert all(ref and (root / ref.lstrip("/")).is_file() for ref in refs)
 
 
 def test_test_account_unlock_grants_everything_only_to_that_account(store):

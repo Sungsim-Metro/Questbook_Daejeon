@@ -591,6 +591,8 @@ export const UI_STRINGS_EN = {
   "과학": "Science",
   "빵": "Bakery",
   "음식": "Food",
+  "카페": "Café",
+  "숙소": "Lodging",
   "자연": "Nature",
   "스포츠": "Sports",
   "역사": "History",

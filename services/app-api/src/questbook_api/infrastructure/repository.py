@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from questbook_api.domain.models import TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import ACTIVE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, completion_theme
+from questbook_api.domain.ggumdori_rewards import ACTIVE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, badge_artwork, completion_theme
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.quest_snapshots import (
     QUEST_SNAPSHOT_EXPRESSION,
@@ -1312,6 +1312,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
                 "earnedAt": new_earned_at,
                 "icon": badge_row["icon"],
                 "color": badge_row["color"],
+                "imageRef": badge_artwork(badge_row["category_code"], badge_row["tier"]),
             }
             progress_badges.append(badge_payload)
             if is_earned_now:
@@ -1325,7 +1326,8 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
             SELECT qc.completed_at,
                    COALESCE(uqi.quest_snapshot_json->>'category_code', rq.category_code) AS category,
                    COALESCE(uqi.quest_snapshot_json->>'place_name', rq.place_name, '') AS place_name,
-                   COALESCE(uqi.quest_snapshot_json->>'title', rq.title, '') AS title
+                   COALESCE(uqi.quest_snapshot_json->>'title', rq.title, '') AS title,
+                   COALESCE(uqi.place_snapshot_json->>'placeKind', '') AS place_kind
             FROM quest_completions qc
             JOIN user_quest_instances uqi ON uqi.id = qc.user_quest_instance_id AND uqi.user_id = qc.user_id
             LEFT JOIN reusable_quests rq ON rq.id = qc.reusable_quest_id
@@ -1335,7 +1337,9 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
         ).fetchall()
         completion_times: dict[str, list[str]] = {}
         for row in rows:
-            category = completion_theme(row["category"] or "", row["place_name"], row["title"])
+            category = completion_theme(
+                row["category"] or "", row["place_name"], row["title"], row["place_kind"],
+            )
             if category:
                 completion_times.setdefault(category, []).append(row["completed_at"])
         variants = self._connection.execute(
@@ -1424,6 +1428,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
                     "earned": row["earned_at"] is not None,
                     "icon": row["icon"],
                     "color": row["color"],
+                    "imageRef": badge_artwork(row["category_code"], row["tier"]),
                 }
                 for row in rows
             ]
@@ -1581,6 +1586,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
                         "unlockCondition": row["unlock_condition"],
                         "imageRef": row["image_ref"],
                         "detailImageRef": row["image_ref"].replace("_128.png", "_1024.png"),
+                        "badgeImageRef": badge_artwork(row["theme_category"], row["tier"]),
                         "description": row["description"],
                         "rarity": row["rarity"],
                         "unlocked": row["unlocked_at"] is not None,
