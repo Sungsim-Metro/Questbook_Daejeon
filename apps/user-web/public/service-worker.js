@@ -65,7 +65,8 @@ const STATIC_ASSETS = [
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,
-  ...["art", "mole", "sound", "strings", "tashu"].map((name) => `../src/minigames/${name}.js`),
+  ...["art", "bakery", "blocks", "cards", "daejeon-art", "flight", "memory", "merge", "pixel", "shell", "sound", "spa", "strings", "tashu"]
+    .map((name) => `../src/minigames/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>
     ["back", "front", "clouds"].map((layer) => `./assets/scene/daejeon-${time}-${layer}.png`)),

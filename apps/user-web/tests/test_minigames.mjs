@@ -1,7 +1,13 @@
 // 미니 게임의 규칙을 화면 없이 검사합니다. 실행: node --test apps/user-web/tests/test_minigames.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMoleRound, ROUND_MS } from "../src/minigames/mole.js";
+import { BREADS, createOven } from "../src/minigames/bakery.js";
+import { COLUMNS, createBlockYard, ROWS } from "../src/minigames/blocks.js";
+import { createFlight } from "../src/minigames/flight.js";
+import { createMemoryDeck } from "../src/minigames/memory.js";
+import { BOX, createMergeBox, RADII } from "../src/minigames/merge.js";
+import { createShellTable, ROUNDS } from "../src/minigames/shell.js";
+import { createSpaRound, ROUND_MS } from "../src/minigames/spa.js";
 import { GAME_STRINGS_EN, GAME_STRINGS_JA, GAME_STRINGS_ZH } from "../src/minigames/strings.js";
 import { createTashuRide } from "../src/minigames/tashu.js";
 
@@ -11,70 +17,215 @@ const seeded = (seed) => () => {
   return seed / 4294967296;
 };
 const FRAME = 1000 / 60;
+const LEVELS = [0, 1, 2];
 
-test("두더지 한 판은 시간이 다 되면 끝나고 네 종류가 모두 나온다", () => {
-  const round = createMoleRound(seeded(7));
-  const seen = new Set();
-  let elapsed = 0;
-  while (!round.over) {
-    round.update(FRAME);
-    elapsed += FRAME;
-    round.holes.forEach((item) => item && seen.add(item.kind));
-  }
-  assert.ok(Math.abs(elapsed - ROUND_MS) < FRAME * 2);
-  assert.deepEqual([...seen].sort(), ["friend", "gold", "helmet", "mole"]);
-  assert.deepEqual(round.hit(0), { result: "miss", points: 0 });
+test("온천 인증샷은 시간이 다 되면 끝나고 네 종류가 모두 나온다", () => {
+  LEVELS.forEach((level) => {
+    const seen = new Set();
+    for (let seed = 1; seed <= 4; seed += 1) {
+      const round = createSpaRound(level, seeded(seed), 3);
+      let elapsed = 0;
+      while (!round.over) {
+        round.update(FRAME);
+        elapsed += FRAME;
+        round.holes.forEach((item) => item && seen.add(item.kind));
+      }
+      assert.ok(Math.abs(elapsed - ROUND_MS) < FRAME * 2);
+      assert.deepEqual(round.hit(0), { result: "miss", points: 0 });
+    }
+    assert.deepEqual([...seen].sort(), ["asleep", "duck", "friend", "towel"]);
+  });
 });
 
-test("안전모는 두 번 때려야 하고 친구를 때리면 점수가 0 아래로 내려가지 않는다", () => {
-  const round = createMoleRound(seeded(1));
-  const put = (kind) => { round.holes[0] = { kind, age: 200, stay: 900, hitAt: null, cracked: false }; };
-  put("helmet");
-  assert.equal(round.hit(0).result, "crack");
+test("수건은 두 번 눌러야 하고 자는 친구를 깨워도 점수가 0 아래로 내려가지 않는다", () => {
+  const round = createSpaRound(1, seeded(1));
+  const put = (kind) => { round.holes[0] = { kind, age: 200, stay: 900, hitAt: null, bare: false, figure: 0 }; };
+  put("towel");
+  assert.equal(round.hit(0).result, "bare");
   assert.equal(round.hit(0).points, 30);
-  // 이미 맞은 두더지는 점수를 또 주지 않습니다.
+  // 이미 찍은 친구는 점수를 또 주지 않습니다.
   assert.equal(round.hit(0).points, 0);
-  put("friend");
+  put("asleep");
   assert.equal(round.hit(0).points, -20);
   assert.equal(round.combo, 0);
-  put("friend");
+  put("asleep");
   assert.equal(round.hit(0).points, -10);
   assert.equal(round.score, 0);
 });
 
-test("타슈는 어떤 배치에서도 빈 길을 따라가면 부딪히지 않는다", () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const ride = createTashuRide(seeded(seed));
-    let frame = 0;
-    while (ride.distance < 4000 && !ride.over) {
-      const isObstacle = (item) => !["bread", "heart"].includes(item.kind);
-      const next = Math.min(...ride.items.filter((item) => isObstacle(item) && !item.passed).map((item) => item.at));
-      const blocked = ride.items.filter((item) => isObstacle(item) && item.at === next).map((item) => item.lane);
-      // 사람처럼 0.3초에 한 번만 조작합니다.
-      if (frame % 18 === 0 && blocked.includes(ride.lane)) {
-        const open = [0, 1, 2].filter((lane) => !blocked.includes(lane)).sort((a, b) => Math.abs(a - ride.lane) - Math.abs(b - ride.lane))[0];
-        ride.steer(Math.sign(open - ride.lane));
-      }
-      ride.update(FRAME);
-      frame += 1;
+/** 사람처럼 0.3초에 한 번만 조작하며 빈 길을 따라 끝까지 달린다. */
+function rideSafely(level, seed) {
+  const ride = createTashuRide(level, seeded(seed));
+  for (let frame = 0; !ride.over && frame < 60 * 400; frame += 1) {
+    const obstacles = ride.items.filter((item) => !["bread", "heart"].includes(item.kind));
+    const next = Math.min(...obstacles.filter((item) => !item.passed).map((item) => item.at));
+    const blocked = obstacles.filter((item) => item.at === next).map((item) => item.lane);
+    if (frame % 18 === 0 && blocked.includes(ride.lane)) {
+      const open = [0, 1, 2].filter((lane) => !blocked.includes(lane)).sort((a, b) => Math.abs(a - ride.lane) - Math.abs(b - ride.lane))[0];
+      ride.steer(Math.sign(open - ride.lane));
     }
-    assert.equal(ride.hearts, 3, `seed ${seed} ${Math.floor(ride.distance)}m`);
+    ride.update(FRAME);
   }
+  return ride;
+}
+
+test("타슈는 어떤 배치에서도 빈 길을 따라가면 대전역에 도착한다", () => {
+  LEVELS.forEach((level) => {
+    for (let seed = 1; seed <= 25; seed += 1) {
+      const ride = rideSafely(level, seed);
+      assert.ok(ride.isClear, `level ${level} seed ${seed} ${Math.floor(ride.distance)}m`);
+      assert.equal(ride.hearts, 3);
+      assert.equal(ride.stop, 6);
+    }
+  });
 });
 
 test("타슈는 세 번 부딪히면 끝나고 길 밖으로 나가지 않는다", () => {
-  const ride = createTashuRide(seeded(3));
+  const ride = createTashuRide(2, seeded(3));
   ride.steer(-1);
   ride.steer(-1);
   assert.equal(ride.lane, 0);
-  let hurt = 0;
-  for (let i = 0; i < 60 * 300 && !ride.over; i += 1) {
-    ride.update(FRAME);
-    hurt += ride.events.splice(0).filter((event) => event === "hurt" || event === "splash").length;
-  }
+  for (let i = 0; i < 60 * 300 && !ride.over; i += 1) ride.update(FRAME);
   assert.ok(ride.over);
   assert.equal(ride.hearts, 0);
-  assert.ok(hurt >= 3);
+  assert.equal(ride.isClear, false);
+});
+
+test("야바위는 섞은 뒤에도 호두과자 그릇을 따라갈 수 있고 열 판이면 끝난다", () => {
+  LEVELS.forEach((level) => {
+    const table = createShellTable(level, seeded(level + 1));
+    for (let i = 0; i < 60 * 300 && !table.over; i += 1) {
+      table.update(FRAME);
+      assert.deepEqual([...table.order].sort(), [...Array(table.bowls).keys()]);
+      if (table.phase === "choose") assert.equal(table.choose(table.order.indexOf(table.prize)), true);
+      else assert.equal(table.choose(0), null);
+    }
+    assert.ok(table.over);
+    assert.equal(table.found, ROUNDS);
+  });
+  const table = createShellTable(1, seeded(5));
+  for (let i = 0; i < 60 * 300 && !table.over; i += 1) {
+    table.update(FRAME);
+    if (table.phase === "choose") table.choose((table.order.indexOf(table.prize) + 1) % table.bowls);
+  }
+  assert.equal(table.hearts, 0);
+  assert.equal(table.round, 3);
+});
+
+test("기억 카드는 모든 그림이 두 장씩이고 짝을 다 맞추면 끝난다", () => {
+  LEVELS.forEach((level) => {
+    const deck = createMemoryDeck(level, seeded(level + 3));
+    assert.equal(deck.flip(0), null);
+    while (deck.peek > 0) deck.update(FRAME);
+    const kinds = [...new Set(deck.cards.map((card) => card.kind))];
+    assert.equal(kinds.length, deck.pairs);
+    const wrong = deck.cards.findIndex((card) => card.kind !== deck.cards[0].kind);
+    assert.equal(deck.flip(0), "open");
+    assert.equal(deck.flip(0), null);
+    assert.equal(deck.flip(wrong), "wrong");
+    kinds.forEach((kind, i) => {
+      const [a, b] = deck.cards.flatMap((card, k) => (card.kind === kind ? [k] : []));
+      assert.equal(deck.flip(a), "open");
+      assert.equal(deck.flip(b), i === kinds.length - 1 ? "clear" : "match");
+    });
+    assert.ok(deck.over);
+  });
+});
+
+test("화물칸은 한 줄이 차면 비우고, 가만히 두면 꼭대기에서 끝난다", () => {
+  const yard = createBlockYard(1, seeded(2));
+  yard.grid[ROWS - 1] = Array(COLUMNS).fill(1);
+  yard.drop();
+  assert.equal(yard.lines, 1);
+  assert.ok(yard.grid[ROWS - 1].some((cell) => cell < 0));
+  LEVELS.forEach((level) => {
+    const idle = createBlockYard(level, seeded(4));
+    for (let i = 0; i < 60 * 600 && !idle.over; i += 1) idle.update(FRAME);
+    assert.ok(idle.over);
+    assert.equal(idle.isClear, false);
+    assert.equal(idle.move(1), false);
+  });
+});
+
+test("짐은 어떤 조작에도 칸 밖으로 나가거나 겹치지 않는다", () => {
+  const random = seeded(9);
+  const yard = createBlockYard(2, random);
+  const moves = [() => yard.move(-1), () => yard.move(1), () => yard.turn(), () => yard.soft(), () => yard.drop()];
+  for (let i = 0; i < 4000 && !yard.over; i += 1) {
+    moves[Math.floor(random() * moves.length)]();
+    if (yard.over) break;
+    yard.getCells(yard.piece).forEach(([x, y]) => {
+      assert.ok(x >= 0 && x < COLUMNS && y < ROWS);
+      assert.ok(y < 0 || yard.grid[y][x] < 0);
+    });
+  }
+});
+
+test("같은 친구 둘이 닿으면 한 단계 큰 친구가 되고 상자를 벗어나지 않는다", () => {
+  const same = createMergeBox(0, () => 0);
+  same.drop(180);
+  assert.equal(same.drop(180), false);
+  for (let i = 0; i < 120; i += 1) same.update(FRAME);
+  same.drop(180);
+  for (let i = 0; i < 120; i += 1) same.update(FRAME);
+  assert.deepEqual(same.balls.map((ball) => ball.kind), [1]);
+
+  LEVELS.forEach((level) => {
+    const random = seeded(level + 6);
+    const box = createMergeBox(level, random);
+    for (let i = 0; i < 60 * 400 && !box.over; i += 1) {
+      if (i % 45 === 0) box.drop(random() * BOX.width);
+      box.update(FRAME);
+      box.balls.forEach((ball) => {
+        assert.ok(Number.isFinite(ball.x) && Number.isFinite(ball.y) && ball.r === RADII[ball.kind]);
+        assert.ok(ball.x >= ball.r - 1 && ball.x <= BOX.width - ball.r + 1 && ball.y <= BOX.height - ball.r + 1);
+        // 합쳐질 때 밀린 공이 하늘로 튀어 오르면 그 자리에서 끝나 버립니다.
+        assert.ok(ball.y > -ball.r - 40, `level ${level} y ${ball.y}`);
+      });
+    }
+    assert.ok(box.over, `level ${level}`);
+  });
+});
+
+test("빵은 한 번 밀 때 한 번만 합쳐지고, 움직이지 않으면 새 빵이 나오지 않는다", () => {
+  const oven = createOven(1, seeded(1));
+  oven.cells = [0, 0, 0, 0, 1, -1, 1, -1, ...Array(8).fill(-1)];
+  oven.slide("left");
+  assert.deepEqual(oven.cells.slice(0, 2), [1, 1]);
+  assert.equal(oven.cells[4], 2);
+  assert.equal(oven.score, 4 + 4 + 8);
+  oven.cells = [0, 1, 0, 1, ...Array(12).fill(-1)];
+  assert.equal(oven.slide("left"), null);
+  oven.cells = [BREADS.length - 2, BREADS.length - 2, ...Array(14).fill(-1)];
+  oven.slide("left");
+  assert.ok(oven.isClear);
+  LEVELS.forEach((level) => {
+    const random = seeded(level + 2);
+    const game = createOven(level, random);
+    const burnt = game.cells.flatMap((kind, i) => (kind === -2 ? [i] : []));
+    for (let i = 0; i < 20000 && !game.over; i += 1) game.slide(["left", "right", "up", "down"][Math.floor(random() * 4)]);
+    assert.ok(game.over, `level ${level}`);
+    // 탄 빵은 끝까지 제자리에 있습니다.
+    assert.deepEqual(game.cells.flatMap((kind, i) => (kind === -2 ? [i] : [])), burnt);
+  });
+});
+
+test("하늘 비행은 빈틈을 맞추면 스카이타워에 도착하고, 가만히 있으면 끝난다", () => {
+  LEVELS.forEach((level) => {
+    for (let seed = 1; seed <= 15; seed += 1) {
+      const flight = createFlight(level, seeded(seed));
+      for (let i = 0; i < 60 * 300 && !flight.over; i += 1) {
+        const gate = flight.gates.find((item) => item.at - flight.distance > -0.075);
+        if (flight.y > (gate ? gate.center : 0.45) + 0.045 && flight.speedY > -0.1) flight.flap();
+        flight.update(FRAME);
+      }
+      assert.ok(flight.isClear, `level ${level} seed ${seed} ${flight.passed}`);
+    }
+    const idle = createFlight(level, seeded(1));
+    for (let i = 0; i < 60 * 300 && !idle.over; i += 1) idle.update(FRAME);
+    assert.equal(idle.hearts, 0);
+    assert.equal(idle.isClear, false);
+  });
 });
 
 test("미니 게임 문구는 세 언어에 모두 있다", () => {
