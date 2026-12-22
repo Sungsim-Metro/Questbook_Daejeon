@@ -11,6 +11,7 @@ import * as todayRoute from "../src/today-route.js";
 import * as travelEstimate from "../src/travel-estimate.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
+import * as mapPlaces from "../src/map-places.js";
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
 const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8")
@@ -63,7 +64,7 @@ function createApp() {
     ...touristTools,
     ...naverTools, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker,
+    ...locationWalker, ...mapPlaces,
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },

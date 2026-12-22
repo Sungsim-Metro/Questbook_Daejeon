@@ -37,6 +37,8 @@ const STATIC_ASSETS = [
   "../src/route-map.js",
   "../src/travel-estimate.js",
   "../src/ontong.js",
+  "../src/map-places.js",
+  `../src/map-places.css?v=${RELEASE_VERSION}`,
   `../src/ontong.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",

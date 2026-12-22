@@ -50,6 +50,11 @@ GENERIC_ITEM_WORDS = {
 SHARED_CACHE_OWNER = "shared"
 # 변수 의미: 거리 없는 대전 관광지 탐색 화면에 반환할 최대 결과 수다.
 MAX_PLACE_RECOMMENDATIONS = 30
+# 변수 의미: 지도 핀과 핀을 눌렀을 때 여는 상세 창에 필요한 장소 필드다. 수백 곳을 한 번에 보내므로 나머지는 뺀다.
+MAP_PLACE_FIELDS = (
+    "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
+    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl",
+)
 
 
 def normalize_match_text(value: str) -> str:
@@ -303,14 +308,35 @@ class BaselineQuestbookService:
         variant_id = raw_variant_id.strip()
         return {"selectedGgumdoriId": self.repository.select_ggumdori(user_id, variant_id)}
 
+    def get_map_places(self, user_id: str) -> dict[str, Any]:
+        """
+        입력: 사용자 ID.
+        출력: 퀘스트가 있는 대전 전체 장소 가운데 지도 핀에 필요한 필드와 원천 상태.
+        역할: 지도를 옮겼을 때 추천 반경 밖의 장소도 그릴 수 있게 개수 제한 없이 돌려준다.
+              추천 목록과 같은 전체 지역 캐시를 써서 지도를 옮길 때마다 외부 호출을 하지 않는다.
+        호출 예시: response = service.get_map_places("demo-user")
+        """
+        # 변수 의미: 선호 순서로 정렬되고 개수가 잘리지 않은 대전 전체 장소 응답이다.
+        response = self.get_place_recommendations(user_id, limit=None)
+        return {
+            "scope": response["scope"],
+            "cache": response["cache"],
+            "recommendations": [
+                {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS}}
+                for item in response["recommendations"]
+            ],
+            "attribution": response["attribution"],
+        }
+
     def get_place_recommendations(
         self,
         user_id: str,
         category_key: str = "all",
         force_refresh: bool = False,
+        limit: int | None = MAX_PLACE_RECOMMENDATIONS,
     ) -> dict[str, Any]:
         """
-        입력: 사용자 ID, 선택적 카테고리 필터와 강제 새로고침 여부.
+        입력: 사용자 ID, 선택적 카테고리 필터, 강제 새로고침 여부와 최대 개수(None이면 전부).
         출력: 현재 좌표 없이 관심사에 맞춰 정렬한 대전 관광지와 캐시 정보.
         역할: 지역 관광지 후보만 조회하고 퀘스트 생성 없이 선호 일치 이유를 제공한다.
         호출 예시: response = service.get_place_recommendations("demo-user", "nature")
@@ -388,7 +414,7 @@ class BaselineQuestbookService:
                 "expiresAt": cache_entry.expires_at.isoformat(),
                 "ttlSeconds": self.cache.default_ttl_seconds,
             },
-            "recommendations": recommendations[:MAX_PLACE_RECOMMENDATIONS],
+            "recommendations": recommendations[:limit],
             "attribution": "관광정보 제공: 한국관광공사(TourAPI)",
         }
 
