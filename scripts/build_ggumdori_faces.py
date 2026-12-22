@@ -1,6 +1,6 @@
 """꿈돌이 그림을 공식 캐릭터의 살구색과 얼굴 비율로 다시 칠하는 스크립트입니다.
 
-도감 꿈돌이 28종은 몸이 도트 단위로 같습니다. 기본 꿈돌이의 몸을 새로 칠한 뒤, 기본 꿈돌이와 다른 도트(옷·소품)만
+도감 꿈돌이는 몸이 도트 단위로 같습니다. 원본이 있는 28종을 여기서 만들고, 자연·문화 6종은 build_theme_outfits.py 가 만듭니다. 기본 꿈돌이의 몸을 새로 칠한 뒤, 기본 꿈돌이와 다른 도트(옷·소품)만
 부드러운 색으로 바꿔 얹습니다. 표정은 apps/user-web/src/ggumdori-sprite.js 가 화면에서 그리고,
 GIF·PNG 에는 같은 모양의 눈을 넣어 지도·도감·사진에서도 같은 얼굴로 보이게 합니다.
 
@@ -43,7 +43,7 @@ STAR = {rgb("#347ddf"): rgb("#8dbdf0"), rgb("#2251a1"): rgb("#6697d6"), rgb("#23
 GOLD_BODY = {"shopping_lv3"}
 # 살색과 같은 노랑을 옷·소품에도 쓰는 꿈돌이입니다. 기본 몸과 다른 도트는 모두 소품으로 봅니다.
 GOLD_ITEMS = {"baseball_lv3", "bread_lv1", "bread_lv2", "bread_lv3", "festival_lv3", "food_lv3", "spa_lv3", "tashu_lv3", "science_lv3", "shopping_lv3"}
-# 원본보다 두 칸 아래에 그려진 꿈돌이입니다.
+# 원본이 두 칸 아래에 그려진 꿈돌이입니다. 저장할 때 끌어올려 눈과 발 높이를 다른 꿈돌이와 맞춥니다.
 OFFSET = {"science_lv1": 2}
 EYES = ((57, 62), (70, 62))
 EYE_ROWS = (".###.", "#ww##", "#ww##", "#w###", "#####", "#####", "#####", "#####", "##ll#", "#lll#", ".###.")
@@ -141,7 +141,9 @@ def compose(name, base, body):
                 px[x, y] = BODY[color]
             else:
                 px[x, y] = soften(color)
-    return image
+    level = Image.new("RGBA", image.size)
+    level.paste(image, (0, -dy))
+    return level
 
 
 def is_warm(color):
@@ -155,11 +157,11 @@ def is_goldish(color):
     return 0.05 < h < 0.18 and s > 0.4
 
 
-def draw_eyes(face, rows, dy):
+def draw_eyes(face, rows):
     image = face.copy()
     colors = {"#": EYE, "w": GLOW, "l": EYE_LOW}
     for cx, cy in EYES:
-        left, top = cx - len(rows[0]) // 2, cy + dy - len(rows) // 2
+        left, top = cx - len(rows[0]) // 2, cy - len(rows) // 2
         for j, row in enumerate(rows):
             for i, key in enumerate(row):
                 if key != ".":
@@ -215,7 +217,7 @@ def build(name, base, body):
     """한 마리의 바탕 그림, 정지 그림, 깜빡이는 GIF 를 저장합니다."""
     face = body if name == "default-1" else compose(name, base, body)
     face.save(OUT / f"face/{name}.png", optimize=True)
-    frames = [draw_eyes(face, rows, OFFSET.get(name, 0)) for rows in (EYE_ROWS, HALF_ROWS, BLINK_ROWS)]
+    frames = [draw_eyes(face, rows) for rows in (EYE_ROWS, HALF_ROWS, BLINK_ROWS)]
     if name == "default-1":
         save_gif(frames, OUT / "default-1.gif")
         save_svg(frames[0], OUT / "default-1.svg")

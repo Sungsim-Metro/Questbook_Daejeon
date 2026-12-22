@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261222-all-1";
+const RELEASE_VERSION = "20261222-shell-2";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -27,17 +27,22 @@ const STATIC_ASSETS = [
   `../src/styles.css?v=${RELEASE_VERSION}`,
   `../src/stitch-theme.css?v=${RELEASE_VERSION}`,
   `../src/reward-fx.css?v=${RELEASE_VERSION}`,
-  `../src/scroll-fab.js?v=${RELEASE_VERSION}`,
   // app.js 가 그냥 import 하므로 요청 주소에 ?v= 가 붙지 않습니다. 쿼리 없이 담습니다.
   "../src/reward-fx.js",
   "../src/day-plan.js",
   "../src/tourist-tools.js",
+  "../src/quest-view.js",
   "../src/naver-tools.js",
   "../src/today-route.js",
   "../src/route-map.js",
   "../src/travel-estimate.js",
   "../src/ontong.js",
+  "../src/map-places.js",
+  `../src/map-places.css?v=${RELEASE_VERSION}`,
   `../src/ontong.css?v=${RELEASE_VERSION}`,
+  `../src/app-shell.css?v=${RELEASE_VERSION}`,
+  "../src/place-detail.js",
+  `../src/place-detail.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",
   "../src/i18n/ja.js",
@@ -57,10 +62,12 @@ const STATIC_ASSETS = [
   "../src/ggumdori-sprite.js",
   "../src/family-figures.js",
   "../src/location-walker.js",
+  "../src/map-companion.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,
-  ...["art", "mole", "sound", "strings", "tashu"].map((name) => `../src/minigames/${name}.js`),
+  ...["art", "bakery", "blocks", "cards", "daejeon-art", "flight", "memory", "merge", "pixel", "shell", "sound", "spa", "strings", "tashu"]
+    .map((name) => `../src/minigames/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>
     ["back", "front", "clouds"].map((layer) => `./assets/scene/daejeon-${time}-${layer}.png`)),
@@ -80,7 +87,8 @@ async function cacheEachSafely(cache, assets) {
   await Promise.all(
     assets.map(async (asset) => {
       try {
-        await cache.add(asset);
+        // 방금 배포한 모듈 대신 브라우저에 남은 이전 파일을 담지 않도록 서버에 다시 확인합니다.
+        await cache.add(new Request(asset, { cache: "no-cache" }));
       } catch (error) {
         failed.push(asset);
       }

@@ -479,13 +479,13 @@ class TourApiDaejeonTest(unittest.TestCase):
 
     def test_daejeon_page_limit_returns_partial_results(self) -> None:
         """
-        입력: 600개 중 동일 항목이 반복되는 페이지 응답.
+        입력: 2,000개 중 동일 항목이 반복되는 페이지 응답.
         출력: 없음.
-        역할: 최대 5번만 요청하고 일부 수집 상태와 중복 제거 결과를 제공한다.
+        역할: 최대 15번만 요청하고 일부 수집 상태와 중복 제거 결과를 제공한다.
         호출 예시: self.test_daejeon_page_limit_returns_partial_results()
         """
         # 변수 의미: 계속 다음 페이지가 남아 있는 응답이다.
-        payload = daejeon_payload({"item": [daejeon_item("100")] * 100}, 600)
+        payload = daejeon_payload({"item": [daejeon_item("100")] * 100}, 2000)
         with patch(
             "questbook_api.integrations.tourapi.client.urlopen", return_value=FakeTourApiResponse(payload)
         ) as mocked_urlopen:
@@ -493,7 +493,7 @@ class TourApiDaejeonTest(unittest.TestCase):
             places, status = TourApiClient("test-key").fetch_daejeon()
         self.assertEqual(status, "live:partial")
         self.assertEqual(len(places), 1)
-        self.assertEqual(mocked_urlopen.call_count, 5)
+        self.assertEqual(mocked_urlopen.call_count, 15)
 
     def test_daejeon_time_budget_limits_remaining_call_timeout(self) -> None:
         """

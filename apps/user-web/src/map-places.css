@@ -1,0 +1,33 @@
+/* 지도 핀의 크기와 시장 강조입니다. 어떤 핀에 어떤 클래스를 붙일지는 map-places.js가 정합니다.
+   크기는 22x26 도트의 1배, 1.5배, 2배만 써서 도트가 고르게 보입니다. */
+:is(.map-marker, .naver-marker).is-small { --pin-width: 22px; --pin-height: 26px; --pin-tip: 25px; }
+:is(.map-marker, .naver-marker).is-medium { --pin-width: 33px; --pin-height: 39px; --pin-tip: 37.5px; }
+:is(.map-marker, .naver-marker).is-large { --pin-width: 44px; --pin-height: 52px; --pin-tip: 50px; }
+
+:is(.map-marker, .naver-marker):is(.is-small, .is-medium, .is-large) { width: var(--pin-width); min-width: 0; min-height: 0; }
+.map-marker:is(.is-small, .is-medium, .is-large) {
+  transform: translate(calc(var(--pin-width) / -2), calc(var(--pin-tip) * -1));
+}
+:is(.map-marker, .naver-marker):is(.is-small, .is-medium, .is-large) .map-pin {
+  width: var(--pin-width);
+  height: var(--pin-height);
+  transform: none;
+}
+
+/* 작아진 핀도 손가락으로 누르기 쉽도록 보이지 않는 누름 영역을 넓힙니다. */
+:is(.map-marker, .naver-marker):is(.is-small, .is-medium)::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 40px;
+  block-size: 40px;
+  transform: translate(-50%, -50%);
+}
+
+/* 전통시장은 이름표를 늘 달고, 색과 굵은 글자로 다른 장소와 구분합니다. */
+:is(.map-marker, .naver-marker).is-market :is(.map-marker-label, .naver-marker-label) {
+  max-width: 132px;
+  background: #ffb7cb;
+  font-weight: 700;
+}

@@ -71,7 +71,7 @@ export function createNaverReviewPanel({ contentId, nameKo, reviews }) {
     panel.append(list, element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."));
   }
 
-  panel.append(externalLink(naverMapSearchUrl(nameKo), "px-button px-button--ghost naver-reviews__map", "네이버 지도에서 리뷰 보기"));
+  panel.append(externalLink(naverMapSearchUrl(nameKo), "px-button px-button--ghost naver-reviews__map", "네이버 지도에서 사진·리뷰 보기"));
   return panel;
 }
 

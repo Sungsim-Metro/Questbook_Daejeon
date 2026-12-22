@@ -27,8 +27,9 @@ TOURAPI_AREA_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/areaBasedLi
 DAEJEON_LDONG_REGION_CODE = "30"
 # 변수 의미: 대전 전체 조회에서 한 페이지에 요청하는 원천 항목 수다.
 DAEJEON_PAGE_SIZE = 100
-# 변수 의미: 한 번의 사용자 조회에서 허용하는 최대 원천 페이지 수다.
-DAEJEON_MAX_PAGES = 5
+# 변수 의미: 한 번의 대전 전체 조회에서 허용하는 최대 원천 페이지 수다. 이름순 목록이라 작게 잡으면
+# 뒤쪽 장소(예: 중앙시장)가 통째로 빠진다. 전체 건수에 닿거나 시간 예산이 끝나면 먼저 멈춘다.
+DAEJEON_MAX_PAGES = 15
 # 변수 의미: 게이트웨이의 10초 제한 안에 응답하기 위한 원천 조회 총 시간 예산이다.
 DAEJEON_FETCH_BUDGET_SECONDS = 7.5
 # 변수 의미: 외부 API 응답 제한 시간 초 단위 값이다.

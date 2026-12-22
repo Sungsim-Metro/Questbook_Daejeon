@@ -13,8 +13,9 @@ from questbook_api.application.quest_generation import (
     build_template_quest,
     estimated_stay_minutes,
 )
+from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import completion_theme
+from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.object_storage.client import sanitize_object_key_token
@@ -50,6 +51,11 @@ GENERIC_ITEM_WORDS = {
 SHARED_CACHE_OWNER = "shared"
 # 변수 의미: 거리 없는 대전 관광지 탐색 화면에 반환할 최대 결과 수다.
 MAX_PLACE_RECOMMENDATIONS = 30
+# 변수 의미: 지도 핀과 핀을 눌렀을 때 여는 상세 창에 필요한 장소 필드다. 수백 곳을 한 번에 보내므로 나머지는 뺀다.
+MAP_PLACE_FIELDS = (
+    "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
+    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl",
+)
 
 
 def normalize_match_text(value: str) -> str:
@@ -303,14 +309,60 @@ class BaselineQuestbookService:
         variant_id = raw_variant_id.strip()
         return {"selectedGgumdoriId": self.repository.select_ggumdori(user_id, variant_id)}
 
+    def _get_citywide_places(self, user_id: str, force_refresh: bool = False) -> tuple[Any, bool]:
+        """
+        입력: 사용자 ID와 강제 새로고침 여부.
+        출력: 대전 전체 장소 후보 캐시 엔트리와 사용자 캐시 적중 여부.
+        역할: 관광지 탐색과 먼 거리 추천이 같은 목록을 함께 써서 TourAPI 호출을 늘리지 않게 한다.
+        호출 예시: entry, hit = self._get_citywide_places("demo-user")
+        """
+        # 변수 의미: 대전 전체 후보 캐시에 사용하며 위치 기반 캐시와 겹치지 않는 권역 키다.
+        cache_region_key = "citywide:daejeon"
+        # 변수 의미: 카테고리 변경에도 재사용할 사용자별 전체 지역 후보 캐시다.
+        cache_entry = None if force_refresh else self.cache.get(user_id, cache_region_key, "all")
+        if cache_entry is not None:
+            return cache_entry, True
+        # 변수 의미: 다른 사용자가 먼저 받아 둔 대전 전체 후보다. 누구에게나 같은 목록이라 함께 쓴다.
+        shared_entry = None if force_refresh else self.cache.get(SHARED_CACHE_OWNER, cache_region_key, "all")
+        if shared_entry is None:
+            # 변수 의미: 모든 내부 카테고리의 대전 관광지와 라이브 또는 예시 원천 상태다.
+            places, source_status = self.tour_client.fetch_daejeon(category_key="all")
+            # 일시적인 조회 실패로 나온 예시 목록은 다른 사용자에게 퍼뜨리지 않는다.
+            if not source_status.startswith("fallback"):
+                self.cache.set(SHARED_CACHE_OWNER, cache_region_key, "all", places, source_status)
+        else:
+            places, source_status = shared_entry.places, shared_entry.source_status
+        return self.cache.set(user_id, cache_region_key, "all", places, source_status), False
+
+    def get_map_places(self, user_id: str) -> dict[str, Any]:
+        """
+        입력: 사용자 ID.
+        출력: 퀘스트가 있는 대전 전체 장소 가운데 지도 핀에 필요한 필드와 원천 상태.
+        역할: 지도를 옮겼을 때 추천 반경 밖의 장소도 그릴 수 있게 개수 제한 없이 돌려준다.
+              추천 목록과 같은 전체 지역 캐시를 써서 지도를 옮길 때마다 외부 호출을 하지 않는다.
+        호출 예시: response = service.get_map_places("demo-user")
+        """
+        # 변수 의미: 선호 순서로 정렬되고 개수가 잘리지 않은 대전 전체 장소 응답이다.
+        response = self.get_place_recommendations(user_id, limit=None)
+        return {
+            "scope": response["scope"],
+            "cache": response["cache"],
+            "recommendations": [
+                {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS}}
+                for item in response["recommendations"]
+            ],
+            "attribution": response["attribution"],
+        }
+
     def get_place_recommendations(
         self,
         user_id: str,
         category_key: str = "all",
         force_refresh: bool = False,
+        limit: int | None = MAX_PLACE_RECOMMENDATIONS,
     ) -> dict[str, Any]:
         """
-        입력: 사용자 ID, 선택적 카테고리 필터와 강제 새로고침 여부.
+        입력: 사용자 ID, 선택적 카테고리 필터, 강제 새로고침 여부와 최대 개수(None이면 전부).
         출력: 현재 좌표 없이 관심사에 맞춰 정렬한 대전 관광지와 캐시 정보.
         역할: 지역 관광지 후보만 조회하고 퀘스트 생성 없이 선호 일치 이유를 제공한다.
         호출 예시: response = service.get_place_recommendations("demo-user", "nature")
@@ -320,24 +372,8 @@ class BaselineQuestbookService:
         self.repository.ensure_user(user_id)
         # 변수 의미: 현재 요청에 반영할 최신 사용자 선호도다.
         preference = self.repository.get_user(user_id)["preference"]
-        # 변수 의미: 대전 전체 후보 캐시에 사용하며 위치 기반 캐시와 겹치지 않는 권역 키다.
-        cache_region_key = "citywide:daejeon"
-        # 변수 의미: 카테고리 변경에도 재사용할 사용자별 전체 지역 후보 캐시다.
-        cache_entry = None if force_refresh else self.cache.get(user_id, cache_region_key, "all")
-        # 변수 의미: 이번 응답이 기존 장소 후보 캐시를 사용했는지 여부다.
-        cache_hit = cache_entry is not None
-        if cache_entry is None:
-            # 변수 의미: 다른 사용자가 먼저 받아 둔 대전 전체 후보다. 누구에게나 같은 목록이라 함께 쓴다.
-            shared_entry = None if force_refresh else self.cache.get(SHARED_CACHE_OWNER, cache_region_key, "all")
-            if shared_entry is None:
-                # 변수 의미: 모든 내부 카테고리의 대전 관광지와 라이브 또는 예시 원천 상태다.
-                places, source_status = self.tour_client.fetch_daejeon(category_key="all")
-                # 일시적인 조회 실패로 나온 예시 목록은 다른 사용자에게 퍼뜨리지 않는다.
-                if not source_status.startswith("fallback"):
-                    self.cache.set(SHARED_CACHE_OWNER, cache_region_key, "all", places, source_status)
-            else:
-                places, source_status = shared_entry.places, shared_entry.source_status
-            cache_entry = self.cache.set(user_id, cache_region_key, "all", places, source_status)
+        # 변수 의미: 대전 전체 후보와, 이번 응답이 기존 장소 후보 캐시를 사용했는지 여부다.
+        cache_entry, cache_hit = self._get_citywide_places(user_id, force_refresh)
 
         # 변수 의미: 관광지 순위에 사용할 관심 카테고리 집합이다.
         preferred_categories = set(preference["categories"])
@@ -388,7 +424,7 @@ class BaselineQuestbookService:
                 "expiresAt": cache_entry.expires_at.isoformat(),
                 "ttlSeconds": self.cache.default_ttl_seconds,
             },
-            "recommendations": recommendations[:MAX_PLACE_RECOMMENDATIONS],
+            "recommendations": recommendations[:limit],
             "attribution": "관광정보 제공: 한국관광공사(TourAPI)",
         }
 
@@ -401,15 +437,22 @@ class BaselineQuestbookService:
         radius_meters: int,
         force_refresh: bool = False,
         mode: str = "nearby",
+        include_city: bool = False,
+        theme: str = "",
     ) -> dict[str, Any]:
         """
-        입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부와 nearby 또는 planning 모드.
+        입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
+              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
+              include_city면 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 진행 중인 퀘스트를 항상 넣는다.
+              테마는 섞기 전에 걸러서 빵이나 온천처럼 드문 테마도 대전 전체에서 찾아 준다.
         호출 예시: payload = service.get_recommendations(\"demo-user\", 36.327, 127.427, \"nature\", 5000, False)
         """
         if mode not in {"nearby", "planning"}:
             raise ValueError("mode must be nearby or planning.")
+        if theme and theme not in THEME_CODES:
+            raise ValueError("theme is not supported.")
         if not math.isfinite(latitude) or not -90 <= latitude <= 90:
             raise ValueError("latitude must be a finite value between -90 and 90.")
         if not math.isfinite(longitude) or not -180 <= longitude <= 180:
@@ -454,17 +497,44 @@ class BaselineQuestbookService:
         )
         # 변수 의미: API 미설정과 장애 시에는 기존 예시 퀘스트 생성 동작을 유지한다.
         is_fallback = cache_entry.source_status.startswith("fallback")
+        if include_city:
+            # 변수 의미: 저장된 퀘스트와 이을 수 있는 대전 전체 장소다. 이 목록도 못 받았으면 주변 결과만 쓴다.
+            city_entry, _city_hit = self._get_citywide_places(user_id)
+            if not city_entry.source_status.startswith("fallback"):
+                # 같은 장소는 주변 조회의 최신 값을 쓰고, 예시 장소는 섞지 않는다.
+                nearby_places = [] if is_fallback else candidate_places
+                merged = {place.content_id: place for place in [*city_entry.places, *nearby_places]}
+                candidate_places = with_distances(list(merged.values()), latitude, longitude)
+                is_fallback = False
         # 변수 의미: 라이브 후보의 사전 저장 승인 퀘스트를 일괄 조회한 결과다.
         catalog_quests = (
             {} if is_fallback else self.repository.get_catalog_quests(
                 [place.content_id for place in candidate_places]
             )
         )
-        for place in candidate_places:
-            if normalized_category != "all" and place.category_code != normalized_category:
-                continue
-            if mode == "planning" and place.distance_meters > radius_meters:
-                continue
+        # 변수 의미: 카테고리와 반경 조건을 통과했고, 보여 줄 퀘스트가 있는 장소다.
+        eligible_places = [
+            place for place in candidate_places
+            if (normalized_category == "all" or place.category_code == normalized_category)
+            and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
+            and (is_fallback or any(
+                quest["category_code"] == place.category_code
+                and (not theme or theme == completion_theme(
+                    place.category_code, place.title, quest["title"], place.place_kind,
+                ))
+                for quest in catalog_quests.get(place.content_id, [])
+            ))
+        ]
+        # 변수 의미: 보여 줄 순서로 놓은 (추천 점수, 장소, 이동 정보)다.
+        picks = [
+            (self._score_place(place, preferred_categories, recommendation_profile), place, None)
+            for place in eligible_places
+        ]
+        if include_city:
+            picks = mix_by_distance(
+                [(score - self._distance_score(place), place) for score, place, _travel in picks], latitude, longitude,
+            )
+        for score, place, travel in picks:
             if is_fallback:
                 # 변수 의미: 기존 예시 장소에 적용할 퀘스트 템플릿이다.
                 template = QUEST_TEMPLATES.get(place.category_code, QUEST_TEMPLATES["downtown"])
@@ -485,17 +555,18 @@ class BaselineQuestbookService:
                 instance = self.repository.get_or_create_user_quest_instance(
                     user_id, reusable_quest["id"], expires_at, place=place,
                 )
-                # 변수 의미: 추천 점수다.
-                score = self._score_place(place, preferred_categories, recommendation_profile)
                 recommendations.append(
                     {
                         "score": score,
                         "place": place.to_public_dict(),
                         "quest": self._quest_payload(reusable_quest, instance),
+                        **({"travel": travel} if travel else {}),
                     }
                 )
 
         recommendations.sort(key=lambda item: item["score"], reverse=True)
+        if include_city:
+            recommendations = self._with_open_quests(user_id, recommendations, latitude, longitude)
         return {
             "userId": user_id,
             "regionKey": region_key,
@@ -536,7 +607,7 @@ class BaselineQuestbookService:
         """
         # 변수 의미: 같은 좌표·반경의 추천 응답이다. 30분 캐시를 함께 쓴다.
         recommended = self.get_recommendations(
-            user_id, latitude, longitude, "all", radius_meters, False, mode,
+            user_id, latitude, longitude, "all", radius_meters, False, mode, include_city=True,
         )
         # 변수 의미: 이미 끝낸 퀘스트를 제외한 코스 후보다.
         candidates = [
@@ -705,6 +776,46 @@ class BaselineQuestbookService:
         """
         return build_template_quest(place, template, created_for_user_id=user_id)
 
+    @staticmethod
+    def _distance_score(place: TourPlaceCandidate) -> int:
+        """
+        입력: 거리를 채운 장소 후보.
+        출력: 가까울수록 높은 0~60점. 거리를 모르면 40점.
+        역할: 기본 점수에서 거리 몫만 따로 뺄 수 있게 한다.
+        호출 예시: self._distance_score(place)
+        """
+        return 40 if place.distance_meters is None else max(0, 60 - int(place.distance_meters // 100))
+
+    def _with_open_quests(
+        self, user_id: str, recommendations: list[dict[str, Any]], latitude: float, longitude: float,
+    ) -> list[dict[str, Any]]:
+        """
+        입력: 사용자 ID, 추천 항목, 기준 좌표.
+        출력: 진행 중이지만 이번 추천에 빠진 퀘스트를 뒤에 더한 추천 항목.
+        역할: 다른 동네로 옮겨 추천이 바뀌어도 시작한 퀘스트가 화면에서 사라지지 않게 한다.
+        호출 예시: items = self._with_open_quests("demo-user", items, 36.3275, 127.4273)
+        """
+        shown_ids = {item["quest"]["instanceId"] for item in recommendations}
+        for instance in self.repository.list_open_quest_instances(user_id):
+            snapshot = instance.get("place_snapshot") or {}
+            if instance["instance_id"] in shown_ids or not snapshot.get("contentId"):
+                continue
+            # 변수 의미: 수락할 때 보존한 좌표로 되살린 장소다.
+            place = with_distances([TourPlaceCandidate(
+                content_id=snapshot["contentId"], title=snapshot["title"],
+                latitude=snapshot["latitude"], longitude=snapshot["longitude"],
+                category_code=snapshot["categoryCode"], category_name=snapshot.get("categoryName", ""),
+                summary="", distance_meters=None, source=snapshot.get("source", ""),
+                address=snapshot.get("address", ""), place_kind=snapshot.get("placeKind", ""),
+            )], latitude, longitude)[0]
+            recommendations.append({
+                "score": 0,
+                "place": place.to_public_dict(),
+                "quest": self._quest_payload_from_joined(instance),
+                "travel": travel_info(latitude, longitude, place),
+            })
+        return recommendations
+
     def _score_place(
         self,
         place: TourPlaceCandidate,
@@ -718,7 +829,7 @@ class BaselineQuestbookService:
         호출 예시: score = self._score_place(place, {\"nature\"}, profile)
         """
         # 변수 의미: 거리 기반 점수다.
-        distance_score = 40 if place.distance_meters is None else max(0, 60 - int(place.distance_meters // 100))
+        distance_score = self._distance_score(place)
         # 변수 의미: 선호 카테고리 보너스다.
         preference_bonus = 25 if place.category_code in preferred_categories else 5
         # 변수 의미: 카테고리별 완료 횟수다.

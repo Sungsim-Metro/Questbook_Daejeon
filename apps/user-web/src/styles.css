@@ -114,94 +114,13 @@ p {
   box-shadow: 0 22px 58px rgba(94, 78, 54, 0.16);
 }
 
-.app-shell::before {
-  content: "";
-  position: absolute;
-  inset: var(--header-min-height) 0 calc(var(--nav-height) + var(--safe-bottom));
-  background: linear-gradient(var(--paper-line) 1px, transparent 1px) 0 17px / 100% 30px;
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.app-shell::after {
-  content: "";
-  position: absolute;
-  top: var(--header-min-height);
-  bottom: calc(var(--nav-height) + var(--safe-bottom));
-  left: var(--page-inline-start);
-  width: 2px;
-  background: rgba(211, 145, 114, 0.24);
-  pointer-events: none;
-}
-
-.app-header,
-.app-main,
-.bottom-nav {
+.app-main {
   position: relative;
   z-index: 1;
 }
 
-.app-header {
-  min-height: var(--header-min-height);
-  padding: clamp(12px, 3vw, 14px) var(--page-inline-end) clamp(10px, 2.8vw, 12px) var(--page-inline-start);
-  display: flex;
-  align-items: center;
-  gap: var(--content-gap);
-  color: #fff;
-  background: linear-gradient(135deg, var(--green), var(--green-dark));
-}
-
-.app-mark {
-  width: clamp(32px, 8.5vw, 38px);
-  height: clamp(32px, 8.5vw, 38px);
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 13px;
-  background: rgba(255, 255, 255, 0.2);
-  font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
-  font-size: 18px;
-  line-height: 1;
-}
-
-.app-title-group {
-  min-width: 0;
-  flex: 1;
-}
-
-.app-eyebrow {
-  display: block;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.app-title {
-  display: block;
-  margin: 3px 0 0;
-  overflow: hidden;
-  color: #fff;
-  font-size: 23px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.header-status {
-  flex: 0 0 auto;
-  display: grid;
-  gap: 5px;
-  justify-items: end;
-}
-
 .level-pill,
-.system-status,
-.map-provider-pill,
 .category-tag,
-.status-tag,
-.distance-tag,
-.state-chip,
 .type-chip {
   display: inline-flex;
   align-items: center;
@@ -218,31 +137,6 @@ p {
   line-height: 1;
 }
 
-.system-status {
-  min-height: 20px;
-  gap: 5px;
-  padding: 3px 7px 4px;
-  color: rgba(255, 255, 255, 0.92);
-  background: rgba(255, 255, 255, 0.18);
-  font-size: 13px;
-  line-height: 1;
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--gold);
-}
-
-.status-dot--ok {
-  background: #e8f8ee;
-}
-
-.status-dot--fallback {
-  background: #ffe1d5;
-}
-
 .app-main {
   width: 100%;
   min-height: 0;
@@ -253,16 +147,13 @@ p {
   scrollbar-width: none;
 }
 
-.app-main::-webkit-scrollbar,
-.chip-row::-webkit-scrollbar,
-.stamp-row::-webkit-scrollbar {
+.chip-row::-webkit-scrollbar {
   display: none;
 }
 
 .view-stack[hidden],
 .view-panel[hidden],
-.consent-panel[hidden],
-.bottom-nav[hidden] {
+.consent-panel[hidden] {
   display: none;
 }
 
@@ -275,21 +166,9 @@ p {
 
 .view-stack,
 .view-panel > section,
-.hero-panel,
 .consent-panel,
 .profile-panel,
-.recommendation-card,
-.note-card,
-.quest-column,
-.badge-card,
-.ggumdori-card,
-.map-detail-card,
-.feature-card,
-.metric-card,
-.stat-item,
-.recent-badge-card,
-.quest-row,
-.map-place-button {
+.note-card {
   min-width: 0;
   max-width: 100%;
 }
@@ -321,30 +200,19 @@ p {
   line-height: 1;
 }
 
-.hero-panel,
 .consent-panel,
 .profile-panel,
-.recommendation-card,
-.note-card,
-.quest-column,
-.badge-card,
-.ggumdori-card,
-.map-detail-card {
+.note-card {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--paper-2);
   box-shadow: 0 6px 16px rgba(94, 78, 54, 0.05);
 }
 
-.hero-panel,
 .consent-panel {
   border-radius: clamp(16px, 4vw, 22px);
   background: linear-gradient(145deg, rgba(232, 248, 238, 0.9), rgba(255, 253, 247, 0.95));
   box-shadow: var(--shadow-soft);
-}
-
-.hero-panel {
-  padding: var(--panel-padding);
 }
 
 .consent-panel {
@@ -379,11 +247,6 @@ p {
   gap: 8px;
 }
 
-.home-hero {
-  display: grid;
-  gap: 13px;
-}
-
 .profile-panel {
   display: grid;
   gap: var(--content-gap);
@@ -391,88 +254,11 @@ p {
   background: rgba(255, 253, 247, 0.92);
 }
 
-.profile-main {
-  display: grid;
-  grid-template-columns: clamp(60px, 17vw, 72px) minmax(0, 1fr);
-  gap: var(--content-gap);
-  align-items: center;
-}
-
-.ggumdori-figure,
-.avatar-mark,
-.card-icon,
-.badge-symbol,
-.note-icon,
-.quest-icon,
-.metric-icon,
-.featured-badge {
+.note-icon {
   font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
 }
 
-.avatar-mark,
-.ggumdori-figure {
-  display: grid;
-  place-items: center;
-  border: 1px solid rgba(10, 143, 72, 0.16);
-  background: var(--green-soft);
-  color: var(--green-dark);
-}
-
-.avatar-mark {
-  width: clamp(60px, 17vw, 72px);
-  height: clamp(60px, 17vw, 72px);
-  border-radius: 24px;
-  overflow: hidden;
-}
-
-.profile-main .ggumdori-figure {
-  width: clamp(60px, 17vw, 72px);
-  height: clamp(60px, 17vw, 72px);
-}
-
-.avatar-mark img,
-.ggumdori-figure img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.profile-name {
-  margin: 0;
-  overflow: hidden;
-  font-size: 24px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-meta {
-  margin: 5px 0 0;
-  color: var(--sub);
-  font-size: 17px;
-  line-height: 1.1;
-}
-
-.selected-ggumdori-name {
-  display: block;
-  margin-top: 6px;
-  color: var(--green-dark);
-  font-size: 18px;
-  line-height: 1;
-}
-
-.progress-caption,
-.badge-progress-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  color: #6d6088;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.progress-bar,
-.progress-track {
+.progress-bar {
   height: clamp(9px, 2.5vw, 12px);
   overflow: hidden;
   border-radius: 999px;
@@ -486,8 +272,7 @@ p {
   background: linear-gradient(90deg, var(--green), var(--green-dark));
 }
 
-.stat-row,
-.metric-grid {
+.stat-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: var(--content-gap);
@@ -497,45 +282,7 @@ p {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
 }
 
-.stat-item,
-.metric-card {
-  min-width: 0;
-  padding: var(--card-padding);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #fbf8ff;
-}
-
-.stat-value,
-.metric-card strong {
-  display: block;
-  overflow: hidden;
-  color: var(--ink);
-  font-size: 21px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.stat-label,
-.metric-card span:not(.metric-icon) {
-  display: block;
-  margin-top: 4px;
-  color: var(--sub);
-  font-size: 15px;
-  line-height: 1;
-}
-
-.metric-icon {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 19px;
-  line-height: 1;
-}
-
-.hero-actions,
-.card-actions,
-.map-coordinate-grid {
+.card-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
   gap: var(--content-gap);
@@ -544,9 +291,7 @@ p {
 .primary-action,
 .secondary-action,
 .card-action,
-.ggumdori-select,
 .social-login-button,
-.map-secondary-button,
 .chip-button {
   min-height: var(--tap-size);
   display: inline-flex;
@@ -584,9 +329,7 @@ p {
 
 .secondary-action,
 .card-action--secondary,
-.ggumdori-select,
 .social-login-button,
-.map-secondary-button,
 .chip-button {
   border: 1px solid rgba(10, 143, 72, 0.22);
   color: var(--green-dark);
@@ -610,7 +353,6 @@ p {
 }
 
 .card-action[disabled],
-.ggumdori-select[disabled],
 .social-login-button[disabled] {
   color: #7a6d95;
   cursor: not-allowed;
@@ -624,127 +366,24 @@ p {
   opacity: 0.82;
 }
 
-.quick-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));
-  gap: var(--content-gap);
-}
-
-.feature-card {
-  min-height: clamp(110px, 31vw, 132px);
-  padding: var(--card-padding);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  color: inherit;
-  text-align: left;
-  background: var(--paper-2);
-  box-shadow: 0 6px 16px rgba(94, 78, 54, 0.05);
-}
-
-.feature-card:hover,
-.quest-card:hover,
-.recommendation-card:hover {
+.quest-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 11px 20px rgba(94, 78, 54, 0.08);
 }
 
-.card-icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  display: grid;
-  place-items: center;
-  margin-bottom: 9px;
-  border: 1px solid rgba(10, 143, 72, 0.16);
-  border-radius: 15px;
-  color: var(--green-dark);
-  background: var(--green-soft);
-  font-size: 20px;
-  line-height: 1;
-}
-
-.feature-card strong {
-  display: block;
-  font-size: 22px;
-  line-height: 1;
-}
-
-.feature-card span:not(.card-icon) {
-  display: block;
-  margin-top: 6px;
-  color: var(--sub);
-  font-size: 16px;
-  line-height: 1.15;
-}
-
-.recent-badge-list,
-.card-list,
 .note-list,
-.badge-grid,
-.ggumdori-grid,
-.map-place-list,
-.quest-board {
+.ggumdori-grid {
   display: grid;
   gap: var(--content-gap);
 }
 
-.compact-card-list .recommendation-card:nth-child(n + 3) {
-  display: none;
-}
-
-.recent-badge-list {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.recent-badge-card {
-  min-height: 94px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  text-align: center;
-  background: #fbf8ff;
-}
-
-.badge-symbol {
-  display: grid;
-  place-items: center;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  margin: 0 auto 8px;
-  border-radius: 14px;
-  background: var(--green-soft);
-  font-size: 21px;
-  line-height: 1;
-}
-
-.recent-badge-card strong {
-  display: block;
-  overflow: hidden;
-  font-size: 17px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recent-badge-card span:not(.badge-symbol) {
-  display: block;
-  margin-top: 5px;
-  color: var(--sub);
-  font-size: 14px;
-  line-height: 1;
-}
-
-.recommendation-card,
-.note-card,
-.quest-column {
+.note-card {
   display: grid;
   gap: var(--content-gap);
   padding: var(--card-padding);
 }
 
-.card-topline,
-.badge-topline,
-.note-topline,
-.ggumdori-topline {
+.note-topline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -753,9 +392,6 @@ p {
 }
 
 .category-tag,
-.status-tag,
-.distance-tag,
-.state-chip,
 .type-chip {
   min-height: 28px;
   padding: 5px 9px;
@@ -765,26 +401,12 @@ p {
   line-height: 1;
 }
 
-.distance-tag,
 .type-chip {
   color: #6d6088;
   background: #fff0f5;
 }
 
-.status-tag--done {
-  color: #fff;
-  background: var(--green-dark);
-}
-
-.status-tag--accepted {
-  color: #6d6088;
-  background: #ffe3ec;
-}
-
-.card-title,
-.note-card h3,
-.badge-card h3,
-.ggumdori-card h3 {
+.note-card h3 {
   margin: 0;
   color: var(--ink);
   font-size: 21px;
@@ -801,14 +423,12 @@ p {
   line-height: 1.2;
 }
 
-.reward-row,
 .note-badges {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.reward-row span,
 .note-badges span {
   padding: 5px 8px 6px;
   border-radius: 999px;
@@ -816,52 +436,6 @@ p {
   background: #fff0f5;
   font-size: 15px;
   line-height: 1;
-}
-
-.evidence-panel {
-  display: grid;
-  gap: 7px;
-  padding: 9px;
-  border: 1px dashed rgba(10, 143, 72, 0.28);
-  border-radius: 12px;
-  background: rgba(237, 248, 241, 0.62);
-}
-
-.evidence-upload-button {
-  min-height: 38px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 10px 9px;
-  border: 1px solid rgba(10, 143, 72, 0.24);
-  border-radius: 12px;
-  color: var(--green-dark);
-  background: #ffffff;
-  cursor: pointer;
-  line-height: 1;
-}
-
-.evidence-upload-button input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.evidence-upload-button:has(input:disabled) {
-  color: #7a6d95;
-  cursor: progress;
-  background: #ece6f7;
-}
-
-.evidence-status {
-  min-height: 19px;
-  margin: 0;
-  color: #5f655d;
-  font-size: 15px;
-  line-height: 1.2;
 }
 
 .chip-row {
@@ -882,37 +456,6 @@ p {
   border-color: var(--green-dark);
   color: #fff;
   background: var(--green-dark);
-}
-
-.quest-column {
-  background: rgba(255, 253, 247, 0.92);
-}
-
-.quest-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
-  padding: 10px;
-  border: 1px solid rgba(10, 143, 72, 0.1);
-  border-radius: 14px;
-  background: #fbf8ff;
-}
-
-.quest-row strong {
-  display: block;
-  overflow: hidden;
-  font-size: 18px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.quest-row p {
-  margin: 4px 0 0;
-  color: var(--sub);
-  font-size: 15px;
-  line-height: 1;
 }
 
 .planned-quest-list {
@@ -1001,46 +544,6 @@ p {
   line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.map-status {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--content-gap);
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.map-provider-pill {
-  padding: 7px 10px 8px;
-  color: #6d6088;
-  background: #ffe3ec;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.map-provider-pill.is-ready {
-  color: var(--green-dark);
-  background: var(--green-soft);
-}
-
-.map-provider-pill.is-error {
-  color: #9b3f2a;
-  background: #fbe2db;
-}
-
-.map-tools {
-  display: grid;
-  gap: var(--content-gap);
-  margin-bottom: 12px;
-}
-
-.map-position-status {
-  min-height: 23px;
-  margin: 0;
-  color: #5f655d;
-  font-size: 16px;
-  line-height: 1.2;
 }
 
 .map-shell {
@@ -1177,14 +680,6 @@ p {
   height: 40px;
 }
 
-.recent-badge-card__art {
-  display: block;
-  width: 64px;
-  height: 64px;
-  margin: 0 auto 8px;
-  image-rendering: pixelated;
-}
-
 .naver-marker.is-itinerary .naver-marker-label {
   font-weight: 700;
   background: #fbf8ff;
@@ -1214,22 +709,29 @@ p {
   box-shadow: 0 0 0 9px rgba(3, 199, 90, 0.18);
 }
 
+/* 계획 위치에 꽂는 도트 깃발입니다. 깃대 끝이 실제 좌표입니다. */
 .naver-position-marker {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: rgba(10, 143, 72, 0.18);
-  box-shadow: 0 0 0 8px rgba(3, 199, 90, 0.16), 0 5px 12px rgba(45, 58, 50, 0.18);
+  position: relative;
+  inline-size: 26px;
+  block-size: 34px;
+  filter: drop-shadow(0 2px 0 rgba(43, 33, 74, 0.35));
+}
+
+.naver-position-marker::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 4px;
+  inline-size: 4px;
+  background: var(--px-outline);
 }
 
 .naver-position-marker span {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--green-dark);
+  position: absolute;
+  inset: 0 0 auto 8px;
+  block-size: 18px;
+  background: var(--px-plan);
+  border: 2px solid var(--px-outline);
+  border-inline-start: 0;
 }
 
 .player-location-marker {
@@ -1246,258 +748,71 @@ p {
   z-index: 1000;
 }
 
-.player-location-marker__ring {
-  position: absolute;
-  left: 22px;
-  top: 66px;
-  width: 44px;
-  height: 20px;
-  box-sizing: border-box;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: rgba(3, 199, 90, 0.26);
-  box-shadow: 0 0 0 3px #13864e;
-  animation: player-location-pulse 2s ease-out infinite;
-}
-
+/* 캐릭터가 딛고 선 도트 바닥 원입니다. 가운데가 실제 좌표입니다. 바깥 물결은 "지금 여기"를 알립니다. */
+.player-location-marker__ring,
 .player-location-marker__shadow {
   position: absolute;
-  left: 29px;
-  top: 71px;
-  width: 30px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgba(36, 64, 42, 0.3);
-  animation: player-location-shadow 1.6s ease-in-out infinite;
+  left: 18px;
+  top: 64px;
+  width: 52px;
+  height: 24px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M8 0h10v1h-10zM4 1h18v1h-18zM2 2h22v1h-22zM1 3h24v1h-24zM0 4h26v1h-26zM0 5h26v1h-26zM0 6h26v1h-26zM0 7h26v1h-26zM1 8h24v1h-24zM2 9h22v1h-22zM4 10h18v1h-18zM8 11h10v1h-10z'/%3E%3Cpath fill='%235b84c4' d='M8 1h10v1h-10zM4 2h18v1h-18zM3 3h20v1h-20zM2 4h22v1h-22zM1 5h24v1h-24zM1 6h24v1h-24zM2 7h22v1h-22zM3 8h20v1h-20zM4 9h18v1h-18zM8 10h10v1h-10z'/%3E%3Cpath fill='%23bfdcfb' d='M11 2h4v1h-4zM6 3h14v1h-14zM4 4h18v1h-18zM3 5h20v1h-20zM3 6h20v1h-20zM4 7h18v1h-18zM6 8h14v1h-14zM11 9h4v1h-4z'/%3E%3Cpath fill='%238dbdf0' d='M8 4h10v1h-10zM7 5h12v1h-12zM7 6h12v1h-12zM8 7h10v1h-10z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 
+.player-location-marker__ring {
+  animation: player-location-pulse 2s steps(8) infinite;
+}
+
+/* 도트 128칸을 64px 로 줄여, 화면 배율 2배에서 도트 하나가 화소 하나에 맞습니다. 발은 바닥 원 가운데를 딛습니다. */
 .player-location-marker .player-location-marker__character {
   position: absolute;
-  left: 16px;
-  top: 10px;
+  left: 12px;
+  top: 19px;
   display: block;
-  width: 56px;
+  width: 64px;
   height: 64px;
+  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 0 2px #fff);
+}
+
+.player-location-marker__character > * {
+  display: block;
+  width: 100%;
+  height: 100%;
   max-width: none;
   object-fit: contain;
-  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 0 3px #fff);
-  transform-origin: 50% 100%;
-  animation: player-location-bounce 1.6s ease-in-out infinite;
+  image-rendering: pixelated;
 }
 
 .player-location-marker__label {
   position: absolute;
   left: 50%;
-  top: 83px;
+  top: 88px;
   transform: translateX(-50%);
   padding: 3px 8px;
   border: 2px solid #fff;
   border-radius: 999px;
-  background: #14613c;
+  background: #3f63a0;
   color: #fff;
   font: 700 11px/1.2 sans-serif;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
 }
 
-@keyframes player-location-bounce {
-  0%, 65%, 100% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-12px) scale(0.98, 1.03); }
-  43% { transform: translateY(0) scale(1.06, 0.94); }
-  54% { transform: translateY(-4px) scale(1); }
-}
-
-/* 실제로 걷는 동안에는 통통 튀는 대신 좌우로 뒤뚱거립니다. */
-.player-location-marker.is-walking .player-location-marker__character {
-  animation: player-location-walk 480ms steps(6) infinite;
-}
-
-.player-location-marker.is-walking .player-location-marker__shadow {
-  animation: none;
-}
-
-@keyframes player-location-walk {
-  0%, 100% { transform: scaleX(var(--facing, 1)) rotate(-7deg); }
-  25%, 75% { transform: scaleX(var(--facing, 1)) translateY(-4px); }
-  50% { transform: scaleX(var(--facing, 1)) rotate(7deg); }
-}
-
-@keyframes player-location-shadow {
-  0%, 65%, 100% { transform: scale(1); opacity: 0.8; }
-  25% { transform: scale(0.65); opacity: 0.35; }
-  43% { transform: scale(1.08); opacity: 0.85; }
-  54% { transform: scale(0.85); opacity: 0.6; }
-}
-
 @keyframes player-location-pulse {
-  from { transform: scale(0.9); opacity: 0.9; }
-  to { transform: scale(1.8); opacity: 0; }
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.7); opacity: 0; }
 }
 
-body[data-reduced-motion="true"] .player-location-marker__character,
-body[data-reduced-motion="true"] .player-location-marker__shadow,
 body[data-reduced-motion="true"] .player-location-marker__ring {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .player-location-marker__character,
-  .player-location-marker__shadow,
   .player-location-marker__ring { animation: none !important; }
 }
 
-.map-detail {
-  margin-top: 12px;
-}
-
-.map-detail-card {
-  display: grid;
-  gap: var(--content-gap);
-  padding: var(--card-padding);
-  /* 그리드 아이템의 기본 min-width는 auto라, 영문 버튼처럼 줄바꿈 없는 긴 텍스트가 있으면
-     카드 전체가 화면 폭을 넘어 가로 스크롤이 생긴다. 0으로 낮춰 폭에 맞게 줄어들게 한다. */
-  min-width: 0;
-}
-
-.map-detail-head {
-  display: flex;
-  align-items: center;
-  gap: var(--content-gap);
-  min-width: 0;
-}
-
-.map-detail-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.map-detail-title {
-  overflow: hidden;
-  font-size: 22px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.map-detail-sub {
-  margin-top: 5px;
-  color: var(--sub);
-  font-size: 16px;
-  line-height: 1.1;
-}
-
-/* 공용 .primary-action/.secondary-action은 좁은 칸에서 버튼 높이가 늘어나지 않도록
-   white-space: nowrap + flex-shrink: 0을 쓰는데(stitch-theme.css), 여기 카드 안에서는
-   짧은 국문 라벨("퀘스트 보기", "일정에 추가") 대신 영문으로 바뀌면 그 텍스트가 카드보다
-   길어져 화면 밖으로 가로 넘침이 생긴다. 이 카드 맥락에서만 줄바꿈을 허용해 카드 폭 안에서
-   위아래로만 늘어나게 한다. */
-.map-detail-card .primary-action,
-.map-detail-card .secondary-action {
-  width: 100%;
-  min-width: 0;
-  white-space: normal;
-  text-align: center;
-  word-break: break-word;
-}
-
-.map-place-button {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--content-gap);
-  padding: var(--card-padding);
-  border: 1px solid var(--line);
-  border-radius: 17px;
-  color: inherit;
-  text-align: left;
-  background: var(--paper-2);
-}
-
-.map-place-button.is-selected {
-  border-color: rgba(10, 143, 72, 0.42);
-  background: rgba(232, 248, 238, 0.78);
-}
-
-.badge-hero {
-  margin: calc(-1 * var(--page-block)) calc(-1 * var(--page-inline-end)) 0 calc(-1 * var(--page-inline-start));
-  padding: clamp(20px, 5vw, 26px) var(--page-inline-end) clamp(18px, 5vw, 22px) var(--page-inline-start);
-  text-align: center;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.17), transparent 28%),
-    linear-gradient(160deg, var(--green), var(--green-dark) 72%);
-}
-
-.featured-badge {
-  width: clamp(112px, 32vw, 132px);
-  height: clamp(112px, 32vw, 132px);
-  margin: 14px auto 13px;
-  display: grid;
-  place-items: center;
-  border: 5px solid rgba(255, 255, 255, 0.88);
-  border-radius: 40px;
-  color: var(--green-dark);
-  background: linear-gradient(145deg, #ffffff, #e9faef);
-  box-shadow: 0 18px 32px rgba(45, 58, 50, 0.18), 0 0 0 12px rgba(255, 255, 255, 0.13);
-  font-size: 52px;
-  line-height: 1;
-  transform: rotate(-4deg);
-}
-
-.featured-badge img {
-  width: 92px;
-  height: 92px;
-  object-fit: contain;
-}
-
-.badge-hero-label,
-.badge-hero-title,
-.badge-hero-sub {
-  color: #fff;
-}
-
-.badge-hero-label {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.badge-hero-title {
-  margin: 0;
-  font-size: 32px;
-  line-height: 1;
-}
-
-.badge-hero-sub {
-  margin: 7px 0 0;
-  color: #eefbf3;
-  font-size: 18px;
-  line-height: 1.1;
-}
-
-.badge-card,
-.ggumdori-card {
-  display: grid;
-  gap: var(--content-gap);
-  min-height: clamp(110px, 30vw, 128px);
-  padding: var(--card-padding);
-}
-
-.ggumdori-grid,
-.badge-grid {
+.ggumdori-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr));
-}
-
-.ggumdori-figure {
-  width: clamp(54px, 16vw, 64px);
-  height: clamp(54px, 16vw, 64px);
-  border-radius: 20px;
-  font-size: 23px;
-  line-height: 1;
-}
-
-.ggumdori-card.is-locked {
-  opacity: 0.48;
-  filter: grayscale(1);
 }
 
 .note-card {
@@ -1754,24 +1069,6 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   line-height: 1.25;
 }
 
-.bottom-nav {
-  position: fixed;
-  z-index: 30;
-  right: auto;
-  bottom: var(--nav-bottom-offset);
-  left: 50%;
-  width: min(100vw, var(--shell-max-width));
-  height: calc(var(--nav-height) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  transform: translateX(-50%);
-  align-items: center;
-  border-top: 1px solid rgba(94, 78, 54, 0.1);
-  background: rgba(255, 253, 245, 0.97);
-  box-shadow: 0 -12px 28px rgba(94, 78, 54, 0.08);
-}
-
 /* v1 하단 탭의 .nav-link 규칙은 제거했다.
    v2 의 .nav-link 는 우측 드로어의 카트리지 메뉴이며 stitch-theme.css 가 정의한다.
    특히 옛 규칙의 이모지 폰트 스택이 Material Symbols 아이콘을 덮어썼다. */
@@ -1836,15 +1133,9 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 .primary-action:focus-visible,
 .secondary-action:focus-visible,
 .card-action:focus-visible,
-.evidence-upload-button:focus-within,
-.ggumdori-select:focus-visible,
 .social-login-button:focus-visible,
-.map-secondary-button:focus-visible,
 .chip-button:focus-visible,
-.feature-card:focus-visible,
-.nav-link:focus-visible,
-.map-marker:focus-visible,
-.map-place-button:focus-visible {
+.map-marker:focus-visible {
   outline: 3px solid rgba(3, 199, 90, 0.34);
   outline-offset: 2px;
 }
@@ -1873,11 +1164,6 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
     border: 1px solid rgba(94, 78, 54, 0.1);
     border-radius: 30px;
   }
-
-  .bottom-nav {
-    width: min(var(--shell-max-width), calc(100vw - 36px));
-    border-radius: 0 0 28px 28px;
-  }
 }
 
 @media (max-width: 380px) {
@@ -1897,10 +1183,6 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 
   .page-title {
     font-size: 30px;
-  }
-
-  .system-status span:last-child {
-    display: none;
   }
 }
 

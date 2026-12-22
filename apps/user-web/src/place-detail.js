@@ -1,0 +1,237 @@
+// 장소 상세 안쪽 화면 조각(사진 넘겨 보기, 읽기 쉬운 설명, 이용 정보)을 만듭니다.
+// 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
+
+// 사진을 자동으로 넘기는 간격(밀리초)입니다.
+const AUTO_ADVANCE_MS = 4000;
+// 설명 한 문단에 담는 문장 수입니다.
+const SENTENCES_PER_PARAGRAPH = 2;
+// 접힌 설명에서 첫 문장 다음에 보여줄 문단 수입니다.
+const PREVIEW_PARAGRAPH_COUNT = 1;
+
+/**
+ * 입력: 태그 이름, 클래스, 글자.
+ * 출력: DOM 요소.
+ * 역할: 글자를 textContent로만 넣어 서버 문자열이 마크업으로 해석되지 않게 한다.
+ * 호출 예시: element("p", "data-note", "안내")
+ */
+function element(tagName, className = "", text = "") {
+  const node = document.createElement(tagName);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+/**
+ * 입력: 클래스, 보이는 기호, 화면 낭독기용 이름, 눌렀을 때 할 일.
+ * 출력: 기호 버튼 요소.
+ * 역할: 기호만 보이는 버튼에도 읽을 수 있는 이름을 붙인다.
+ * 호출 예시: iconButton("place-photos__move", "›", "다음 사진", next)
+ */
+function iconButton(className, icon, label, onClick) {
+  const button = element("button", className);
+  button.type = "button";
+  const mark = element("span", "", icon);
+  mark.setAttribute("aria-hidden", "true");
+  button.append(mark, element("span", "px-sr-only", label));
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+/**
+ * 입력: 대표 사진 주소, 서버가 준 사진 목록.
+ * 출력: 대표 사진이 맨 앞인 중복 없는 사진 목록.
+ * 역할: 관광공사는 같은 사진을 원본(_image2_)과 축소본(_image3_)으로 함께 주므로 한 장으로 본다.
+ * 호출 예시: mergePlacePhotos(place.placeImageUrl, payload.photos)
+ */
+export function mergePlacePhotos(coverUrl, photos = []) {
+  const keyOf = (url) => url.replace(/_image\d_/, "_");
+  const merged = new Map();
+  if (coverUrl) {
+    merged.set(keyOf(coverUrl), { url: coverUrl, credit: "한국관광공사", keepWhole: false });
+  }
+  photos.forEach((photo) => {
+    const key = keyOf(photo.url);
+    // 같은 사진이면 자리는 대표 사진 그대로 두고 출처와 이용 조건만 더 자세한 값으로 바꿉니다.
+    merged.set(key, { ...photo, url: merged.get(key)?.url || photo.url });
+  });
+  return [...merged.values()];
+}
+
+/**
+ * 입력: 장소 ID, 사진 목록, 대체 텍스트, 자동 넘김 허용 여부, 문장 틀 번역 함수.
+ * 출력: 사진 넘겨 보기 요소. 사진이 없으면 빈 자리만 있는 요소.
+ * 역할: 손으로 넘길 수 있는 사진을 자동으로도 넘기고, 사용자가 만지면 자동 넘김을 멈춘다.
+ * 호출 예시: body.append(createPlacePhotos({ contentId, photos, alt: "성심당 사진", autoAdvance: true, t: message }))
+ */
+export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t }) {
+  const root = element("div", "place-photos");
+  // 사진 목록이 오면 이 요소만 갈아 끼우는 데 씁니다.
+  root.dataset.placePhotos = contentId;
+  if (photos.length === 0) {
+    return root;
+  }
+
+  const track = element("div", "place-photos__track");
+  const counter = element("span", "place-photos__count");
+  counter.setAttribute("aria-hidden", "true");
+  const controls = element("div", "place-photos__controls");
+  let timer = 0;
+
+  const currentIndex = () => Math.round(track.scrollLeft / (track.clientWidth || 1));
+  const showCount = () => {
+    counter.textContent = `${Math.min(currentIndex() + 1, track.children.length)} / ${track.children.length}`;
+  };
+  // 끝에서 더 넘기면 반대쪽 끝으로 돌아갑니다.
+  const move = (step) => {
+    const count = track.children.length;
+    track.scrollTo({ left: ((currentIndex() + step + count) % count) * track.clientWidth, behavior: autoAdvance ? "smooth" : "auto" });
+  };
+
+  const playButton = iconButton("place-photos__play", "", "", () => (timer ? stop() : start()));
+  const showPlaying = () => {
+    playButton.firstChild.textContent = timer ? "❚❚" : "▶";
+    playButton.lastChild.textContent = timer ? "사진 자동 넘기기 멈추기" : "사진 자동으로 넘기기";
+  };
+  function stop() {
+    clearInterval(timer);
+    timer = 0;
+    showPlaying();
+  }
+  function start() {
+    timer = setInterval(() => {
+      // 시트를 닫거나 다시 그리면 이 요소가 떨어져 나가므로 타이머도 함께 끝냅니다.
+      if (!root.isConnected) {
+        stop();
+      } else if (!document.hidden) {
+        move(1);
+      }
+    }, AUTO_ADVANCE_MS);
+    showPlaying();
+  }
+
+  photos.forEach((photo, index) => {
+    const slide = element("figure", "place-photos__slide");
+    slide.classList.toggle("is-whole", photo.keepWhole);
+    const image = document.createElement("img");
+    image.src = photo.url;
+    image.alt = alt;
+    image.loading = index === 0 ? "eager" : "lazy";
+    image.decoding = "async";
+    // 열리지 않는 사진은 빈칸으로 남기지 않고 뺍니다.
+    image.addEventListener("error", () => {
+      slide.remove();
+      showCount();
+      if (track.children.length <= 1) {
+        stop();
+        controls.remove();
+      }
+      if (track.children.length === 0) {
+        root.replaceChildren();
+      }
+    }, { once: true });
+    slide.append(image, element("figcaption", "place-photos__credit", photo.credit === "한국관광공사"
+      ? "사진 제공: 한국관광공사"
+      : t("사진 제공: {credit}", { credit: photo.credit })));
+    track.append(slide);
+  });
+  root.append(track);
+
+  if (photos.length > 1) {
+    // 직접 넘기는 동안 사진이 저절로 움직이지 않게 합니다.
+    ["pointerdown", "wheel"].forEach((type) => track.addEventListener(type, stop, { passive: true }));
+    track.addEventListener("scroll", showCount, { passive: true });
+    const manualMove = (step) => () => {
+      stop();
+      move(step);
+    };
+    controls.append(
+      iconButton("place-photos__move", "‹", "이전 사진", manualMove(-1)),
+      counter,
+      iconButton("place-photos__move", "›", "다음 사진", manualMove(1)),
+      playButton,
+    );
+    root.append(controls);
+    showCount();
+    if (autoAdvance) {
+      start();
+    } else {
+      showPlaying();
+    }
+  }
+  return root;
+}
+
+/**
+ * 입력: 설명 글.
+ * 출력: 첫 문장(lead)과 두 문장씩 묶은 문단 목록(paragraphs).
+ * 역할: 긴 설명을 한눈에 들어오는 길이로 나눈다. "1993. 8. 7." 같은 날짜에서는 끊지 않는다.
+ * 호출 예시: splitDescription("첫 문장입니다. 두 번째 문장입니다.").lead === "첫 문장입니다."
+ */
+export function splitDescription(description) {
+  const [lead = "", ...rest] = String(description || "")
+    .split(/\n+|(?<=[^\d\s][.!?])\s+|(?<=[。！？])\s*/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+  const paragraphs = [];
+  for (let index = 0; index < rest.length; index += SENTENCES_PER_PARAGRAPH) {
+    paragraphs.push(rest.slice(index, index + SENTENCES_PER_PARAGRAPH).join(" "));
+  }
+  return { lead, paragraphs };
+}
+
+/**
+ * 입력: 설명 글, 아직 불러오는 중인지 여부.
+ * 출력: 장소 소개 칸.
+ * 역할: 첫 문장을 크게 보여 주고 나머지는 문단으로 나눈다. 길면 접어 두고 그 자리에서 펼친다.
+ * 호출 예시: body.append(createPlaceDescription({ description, loading: false }))
+ */
+export function createPlaceDescription({ description, loading }) {
+  const section = element("section", "px-panel place-intro");
+  section.append(element("h3", "section-title", "어떤 곳인가요?"));
+  const { lead, paragraphs } = splitDescription(description);
+  if (loading || !lead) {
+    section.append(element("p", "place-intro__text", loading ? "설명을 불러오는 중입니다." : "설명을 준비 중입니다."));
+    return section;
+  }
+
+  section.append(element("p", "place-intro__lead", lead));
+  const texts = paragraphs.map((text) => element("p", "place-intro__text", text));
+  section.append(...texts);
+  const foldable = texts.slice(PREVIEW_PARAGRAPH_COUNT);
+  if (foldable.length > 0) {
+    const toggle = element("button", "px-button px-button--ghost place-intro__toggle");
+    toggle.type = "button";
+    const setExpanded = (expanded) => {
+      foldable.forEach((text) => { text.hidden = !expanded; });
+      toggle.setAttribute("aria-expanded", String(expanded));
+      toggle.textContent = expanded ? "접기" : "더 보기";
+    };
+    toggle.addEventListener("click", () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"));
+    setExpanded(false);
+    section.append(toggle);
+  }
+  return section;
+}
+
+/**
+ * 입력: 이름(label)과 값(value)을 담은 편의 정보 목록.
+ * 출력: 이용 정보 칸.
+ * 역할: 이름과 값을 줄 맞춰 보여 주고, " / "로 이어진 값은 줄을 나눈다.
+ * 호출 예시: body.append(createPlaceAmenities([{ label: "주차", value: "가능" }]))
+ */
+export function createPlaceAmenities(amenities) {
+  const section = element("section", "px-panel place-info");
+  section.append(element("h3", "section-title", "추가 정보"));
+  if (amenities.length === 0) {
+    section.append(element("p", "data-note", "등록된 편의 정보가 아직 없습니다."));
+    return section;
+  }
+  const list = element("dl", "place-info__list");
+  amenities.forEach((amenity) => {
+    const value = element("dd");
+    value.append(...String(amenity.value).split(" / ").map((line) => element("span", "", line)));
+    list.append(element("dt", "", amenity.label), value);
+  });
+  section.append(list);
+  return section;
+}

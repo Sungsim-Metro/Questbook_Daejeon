@@ -30,6 +30,7 @@ from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
 from questbook_api.integrations.tourapi.crowding import CrowdingClient
+from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
 from questbook_api.integrations.weather.client import KST, WeatherClient
 from questbook_api.settings import AppSettings
@@ -90,6 +91,8 @@ class AppState:
     crowding: CrowdingClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
+    # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
+    place_photos: PlacePhotoClient | None = None
     # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
     taxi_estimate: TaxiEstimateClient | None = None
 
@@ -246,16 +249,27 @@ def attach_ontong_places(payload: dict[str, Any], repository: QuestbookRepositor
     """
     입력: 추천 또는 코스 응답 딕셔너리, 저장소.
     출력: 없음. payload를 제자리에서 수정한다.
-    역할: 일일 배치가 온통대전 가맹점으로 확인한 장소에 자료 기준일을 붙인다. 아닌 곳은 null이다.
+    역할: 일일 배치가 확인한 결제 수단을 장소에 붙인다. paymentMethods는 쓸 수 있는 수단의 배열이고
+          paymentDetails는 수단별 기준일 등이다. ontongAsOf는 온통대전 기준일이며 아닌 곳은 null이다.
     호출 예시: attach_ontong_places(payload, state.repository)
     """
     places = [
         item["place"] for item in payload.get("recommendations", payload.get("stops", []))
         if isinstance(item.get("place"), dict)
     ]
-    as_of_by_id = repository.get_ontong_places([str(place.get("contentId", "")) for place in places])
-    for place in places:
-        place["ontongAsOf"] = as_of_by_id.get(str(place.get("contentId", "")))
+    content_ids = [str(place.get("contentId", "")) for place in places]
+    as_of_by_id = repository.get_ontong_places(content_ids)
+    onnuri_by_id = repository.get_onnuri_places(content_ids)
+    for place, content_id in zip(places, content_ids):
+        as_of = as_of_by_id.get(content_id)
+        details: dict[str, Any] = {}
+        if as_of:
+            details["ontong"] = {"asOf": as_of}
+        if content_id in onnuri_by_id:
+            details["onnuri"] = onnuri_by_id[content_id]
+        place["ontongAsOf"] = as_of
+        place["paymentMethods"] = list(details)
+        place["paymentDetails"] = details
 
 
 # 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.
@@ -589,11 +603,24 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         radius_meters,
                         force_refresh,
                         mode,
+                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마로만 채운다.
+                        include_city=first_query_value(query, "reach") == "city",
+                        theme=first_query_value(query, "theme"),
                     )
                     attach_place_images(recommendations_payload, state.repository)
                     attach_ontong_places(recommendations_payload, state.repository)
                     translate_recommendation_texts(recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, recommendations_payload)
+                    return
+                if path == "/api/places/map":
+                    # 변수 의미: 지도를 옮겼을 때 추천 반경 밖에도 그릴 대전 전체 장소다.
+                    map_places_payload = state.service.get_map_places(self._required_user_id())
+                    attach_place_images(map_places_payload, state.repository)
+                    attach_ontong_places(map_places_payload, state.repository)
+                    translate_recommendation_texts(
+                        map_places_payload, state.repository, first_query_value(query, "lang", "kor"),
+                    )
+                    self._send_json(HTTPStatus.OK, map_places_payload)
                     return
                 if path == "/api/places/recommendations":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
@@ -622,6 +649,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
                     self._handle_place_reviews(query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "photos":
+                    self._handle_place_photos(unquote(place_parts[2]), query)
                     return
                 if path == "/api/courses":
                     self._handle_half_day_course(query)
@@ -1502,6 +1532,19 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return
             self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
 
+        def _handle_place_photos(self, content_id: str, query: dict[str, list[str]]) -> None:
+            """
+            입력: TourAPI contentId와 국문 장소명(name)이 담긴 쿼리.
+            출력: 없음. 장소 사진 목록 JSON을 직접 전송한다.
+            역할: 관광공사 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/places/126508/photos?name=한밭수목원
+            """
+            self._required_user_id()
+            photos = [] if state.place_photos is None else state.place_photos.fetch_photos(
+                content_id, first_query_value(query, "name"),
+            )
+            self._send_json(HTTPStatus.OK, {"photos": photos})
+
         def _handle_taxi_estimate(self, query: dict[str, list[str]]) -> None:
             """
             입력: 출발(startLat, startLng)과 도착(goalLat, goalLng) 좌표가 담긴 쿼리.
@@ -1728,6 +1771,7 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        place_photos=PlacePhotoClient(settings.tourapi_service_key),
         blog_reviews=NaverBlogReviewClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),

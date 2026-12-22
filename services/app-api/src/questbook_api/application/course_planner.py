@@ -8,10 +8,15 @@ from questbook_api.application.weather_fit import weather_fit
 from questbook_api.integrations.tourapi.client import haversine_meters
 
 
-# 변수 의미: 코스에 넣는 최대 퀘스트 수다.
+# 변수 의미: 코스에 넣는 최대 퀘스트 수다. 하루를 다 쓰면 한 곳을 더 돈다.
 MAX_COURSE_STOPS = 3
-# 변수 의미: 순열 계산량을 제한하기 위해 점수순으로 남기는 후보 수다. (12P3 = 1,320가지)
+MAX_DAY_COURSE_STOPS = 4
+# 변수 의미: 하루 나들이로 보는 남은 시간(분)이다.
+DAY_COURSE_MINUTES = 360
+# 변수 의미: 순열 계산량을 제한하기 위해 점수순으로 남기는 후보 수다. (12P3 = 1,320가지, 12P4 = 11,880가지)
 MAX_COURSE_CANDIDATES = 12
+# 변수 의미: 이동 1분을 점수 1점으로 치는 남은 시간(분)이다. 시간이 넉넉할수록 멀리 가는 부담을 줄인다.
+FULL_TRAVEL_COST_MINUTES = 180
 # 변수 의미: 직선거리를 실제 길 거리로 바꾸는 보정 배수다.
 STREET_DETOUR_FACTOR = 1.3
 # 변수 의미: 보통 걸음으로 1분에 걷는 거리(m)다. 시속 약 4km다.
@@ -72,12 +77,15 @@ def plan_course(
         for item in best_by_place.values()
     ]
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    scored = scored[:MAX_COURSE_CANDIDATES]
+    scored = _pick_candidates(scored, budget_minutes)
+    # 변수 의미: 이동 1분이 깎는 점수와 넣을 수 있는 최대 장소 수다.
+    travel_cost = min(1.0, FULL_TRAVEL_COST_MINUTES / budget_minutes) ** 2
+    max_stops = MAX_DAY_COURSE_STOPS if budget_minutes >= DAY_COURSE_MINUTES else MAX_COURSE_STOPS
 
     # 변수 의미: 지금까지 찾은 가장 좋은 코스의 비교 값과 방문 목록이다.
     best_value = float("-inf")
     best_stops: list[dict[str, Any]] = []
-    for stop_count in range(min(MAX_COURSE_STOPS, len(scored)), 0, -1):
+    for stop_count in range(min(max_stops, len(scored)), 0, -1):
         for order in permutations(scored, stop_count):
             stops = _build_stops(order, latitude, longitude, budget_minutes, start_hour)
             if stops is None:
@@ -87,7 +95,7 @@ def plan_course(
             value = (
                 sum(score for score, _item in order)
                 + 15 * theme_count
-                - sum(stop["travelMinutes"] for stop in stops)
+                - travel_cost * sum(stop["travelMinutes"] for stop in stops)
             )
             if value > best_value:
                 best_value, best_stops = value, stops
@@ -109,6 +117,33 @@ def plan_course(
             for stop in best_stops
         ],
     }
+
+
+def _pick_candidates(
+    scored: list[tuple[int, dict[str, Any]]], budget_minutes: int,
+) -> list[tuple[int, dict[str, Any]]]:
+    """
+    입력: 점수순 (점수, 항목) 목록과 남은 시간(분).
+    출력: 순서를 따져 볼 후보.
+    역할: 시간이 짧으면 가까운 곳을, 넉넉하면 멀리 있는 곳까지 고르게 후보로 남긴다.
+    호출 예시: _pick_candidates(scored, 480)
+    """
+    if budget_minutes >= DAY_COURSE_MINUTES:
+        quota = {"walk": 4, "ride": 4, "far": 4}
+    elif budget_minutes > FULL_TRAVEL_COST_MINUTES:
+        quota = {"walk": 5, "ride": 5, "far": 2}
+    else:
+        quota = {"walk": 9, "ride": 3, "far": 0}
+    # 변수 의미: 구간마다 정한 수만큼 점수순으로 고른 후보다. 이동 구간을 모르는 항목은 그대로 둔다.
+    picked = []
+    for score, item in scored:
+        band = (item.get("travel") or {}).get("band")
+        if band is not None:
+            if quota.get(band, 0) <= 0:
+                continue
+            quota[band] -= 1
+        picked.append((score, item))
+    return picked[:MAX_COURSE_CANDIDATES]
 
 
 def _build_stops(

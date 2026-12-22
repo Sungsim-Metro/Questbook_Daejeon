@@ -64,6 +64,23 @@ ONTONG_QUEST_TEXTS: dict[str, tuple[str, str]] = {
     "chs": ("{place_name} 温通大田加盟店探访", "到访可使用大田地区货币“温通大田”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有卡也可以参加。"),
 }
 
+# 변수 의미: 온누리상품권만 쓸 수 있는 가게나 전통시장의 방문 퀘스트 유형 이름이다.
+ONNURI_QUEST_TYPE = "온누리형"
+# 변수 의미: 온통대전 가맹점은 아니지만 온누리상품권을 쓸 수 있는 상권 장소에 적용하는 퀘스트다.
+ONNURI_QUEST_TEMPLATE = QuestTemplate(
+    "market", ONNURI_QUEST_TYPE, "receipt_or_sign_photo", 80,
+    "{place_name} 온누리상품권 사용처 탐험",
+    "온누리상품권을 쓸 수 있는 {place_name}에 들러 방문 사진 또는 영수증으로 인증하고 지역 상권 XP를 획득합니다. 상품권이 없어도 참여할 수 있어요.",
+)
+# 변수 의미: 온누리상품권 사용처 퀘스트의 언어별 문구다.
+ONNURI_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Onnuri Gift Certificate Quest at {place_name}", "Drop by {place_name}, where you can pay with Onnuri Gift Certificates, made for Korea's traditional markets. Verify with a photo or receipt to earn Market Explorer XP. You can join without one."),
+    "jpn": ("{place_name}でオンヌリ商品券スポットめぐり", "伝統市場の商品券「オンヌリ商品券」が使える{place_name}に立ち寄り、訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。商品券がなくても参加できます。"),
+    "chs": ("{place_name} 温努里商品券使用处探访", "到访可使用传统市场“温努里商品券”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有商品券也可以参加。"),
+}
+# 변수 의미: 결제 수단 퀘스트의 유형별 언어 문구다.
+PAYMENT_QUEST_TEXTS = {ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS}
+
 # 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
 LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     "eng": QUEST_TEMPLATE_TEXT_EN,
@@ -103,8 +120,9 @@ def build_localized_quest_text(
     """
     # 변수 의미: 요청 언어의 카테고리별 템플릿이다. 모르는 언어는 영문으로 보여준다.
     templates = LOCALIZED_QUEST_TEMPLATE_TEXTS.get(language, QUEST_TEMPLATE_TEXT_EN)
-    if quest_type == ONTONG_QUEST_TYPE:
-        title_template, description_template = ONTONG_QUEST_TEXTS.get(language, ONTONG_QUEST_TEXTS["eng"])
+    if quest_type in PAYMENT_QUEST_TEXTS:
+        texts = PAYMENT_QUEST_TEXTS[quest_type]
+        title_template, description_template = texts.get(language, texts["eng"])
     else:
         title_template, description_template = templates.get(category_code, templates["downtown"])
     return title_template.format(place_name=place_name), description_template.format(place_name=place_name)
@@ -134,15 +152,19 @@ def build_template_quest(
     }
 
 
-def build_catalog_quest(place: TourPlaceCandidate, is_ontong_merchant: bool = False) -> dict[str, Any] | None:
+def build_catalog_quest(
+    place: TourPlaceCandidate, is_ontong_merchant: bool = False, accepts_onnuri: bool = False,
+) -> dict[str, Any] | None:
     """
-    입력: 일일 수집으로 확보한 관광지 후보와 온통대전 가맹점 확인 여부.
+    입력: 일일 수집으로 확보한 관광지 후보와 온통대전 가맹점 여부, 온누리상품권 사용 가능 여부.
     출력: 사용자 귀속이 없는 저장 퀘스트 데이터 또는 미지원 카테고리의 None.
     역할: 지원 테마의 장소만 일일 공용 퀘스트 생성 대상으로 변환한다.
     호출 예시: quest = build_catalog_quest(place)
     """
     if is_ontong_merchant and place.category_code == ONTONG_QUEST_TEMPLATE.category_code:
         return build_template_quest(place, ONTONG_QUEST_TEMPLATE)
+    if accepts_onnuri and place.category_code == ONNURI_QUEST_TEMPLATE.category_code:
+        return build_template_quest(place, ONNURI_QUEST_TEMPLATE)
     # 변수 의미: 관광지 카테고리에 정의된 생성 정책이다.
     template = QUEST_TEMPLATES.get(place.category_code)
     return build_template_quest(place, template) if template is not None else None

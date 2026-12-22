@@ -5,44 +5,56 @@ const FAR = 90;
 const LANES = [0, 1, 2];
 const MAX_HEARTS = 3;
 const SAFE_MS = 1500;
-const BREAD_POINTS = 10;
-
-// 지나가는 갑천 구간입니다. 엑스포다리에서 상류로 달립니다.
+// 대전 서쪽 끝 수통골에서 동쪽 대전역까지, 전체 길이에 대한 비율로 놓은 정거장입니다.
 export const STOPS = [
-  { at: 200, name: "엑스포다리" },
-  { at: 500, name: "한밭수목원" },
-  { at: 1000, name: "유림공원" },
-  { at: 1600, name: "유성온천" },
+  { rate: 0.17, name: "유성온천" },
+  { rate: 0.34, name: "유림공원" },
+  { rate: 0.5, name: "한밭수목원" },
+  { rate: 0.66, name: "엑스포다리" },
+  { rate: 0.83, name: "중앙시장" },
+  { rate: 1, name: "대전역" },
 ];
+// 난이도별 길이(m)·처음 속도·최고 속도·두 줄이 막힐 비율입니다.
+const LEVELS = [
+  { goal: 700, start: 11, top: 20, crowd: 0.15 },
+  { goal: 1200, start: 13, top: 27, crowd: 0.35 },
+  { goal: 2000, start: 16, top: 34, crowd: 0.6 },
+];
+// 꿈돌이가 흘린 빵입니다. [그림, 점수, 나올 비율] 순서이고 딸기시루가 가장 귀합니다.
+const BREADS = [["bread", 10, 0.5], ["chive", 15, 0.2], ["croquette", 15, 0.16], ["cream", 25, 0.08], ["strawberry", 50, 0.06]];
 
 /**
- * 입력: 0~1 난수 함수.
+ * 입력: 난이도(0~2), 0~1 난수 함수.
  * 출력: 한 번 달리기의 상태와 update(ms)·steer(-1|1).
- * 역할: 장애물과 빵을 놓고 부딪힘을 판정한다. 지나갈 수 있는 길을 항상 한 줄 남긴다.
- * 호출 예시: const ride = createTashuRide(); ride.steer(1); ride.update(16);
+ * 역할: 장애물과 빵을 놓고 부딪힘을 판정한다. 지나갈 수 있는 길을 항상 한 줄 남기고, 대전역에 닿으면 끝난다.
+ * 호출 예시: const ride = createTashuRide(1); ride.steer(1); ride.update(16);
  */
-export function createTashuRide(random = Math.random) {
+export function createTashuRide(level = 1, random = Math.random) {
+  const rule = LEVELS[level];
   const ride = {
-    distance: 0, speed: 13, bread: 0, hearts: MAX_HEARTS, lane: 1, x: 1, safeFor: 0, over: false,
+    goal: rule.goal, distance: 0, speed: rule.start, bread: 0, points: 0, hearts: MAX_HEARTS, lane: 1, x: 1, safeFor: 0, over: false, isClear: false,
     items: [], events: [], stop: 0,
   };
   let nextRow = 45;
   let openLane = 1;
 
   function addRow(at) {
-    const progress = Math.min(1, ride.distance / 1500);
+    const progress = ride.distance / rule.goal;
     // 비워 둔 길은 한 번에 한 줄씩만 옮겨, 손이 닿지 않는 자리에 놓이지 않게 합니다.
     const choices = LANES.filter((lane) => Math.abs(lane - openLane) <= 1);
     openLane = choices[Math.floor(random() * choices.length)];
     const others = LANES.filter((lane) => lane !== openLane);
-    const blocked = random() < 0.3 + progress * 0.45 ? others : [others[Math.floor(random() * 2)]];
+    const blocked = random() < rule.crowd * (0.6 + progress * 0.6) ? others : [others[Math.floor(random() * 2)]];
     // 가로막이는 두 줄이 막힐 때 섞어 멀리서도 알아보게 합니다.
     const kinds = ["cone", "puddle", "rock", "barricade"];
     blocked.forEach((lane) => ride.items.push({ kind: kinds[Math.floor(random() * kinds.length)], lane, at }));
     if (ride.hearts < MAX_HEARTS && random() < 0.12) {
       ride.items.push({ kind: "heart", lane: openLane, at });
     } else if (random() < 0.7) {
-      [0, 4, 8].forEach((gap) => ride.items.push({ kind: "bread", lane: openLane, at: at + gap }));
+      // 튀김소보로는 세 개씩, 다른 빵은 하나씩 떨어져 있습니다.
+      let dice = random();
+      const [art, points] = BREADS.find(([, , rate]) => (dice -= rate) < 0) || BREADS[0];
+      (art === "bread" ? [0, 4, 8] : [4]).forEach((gap) => ride.items.push({ kind: "bread", art, points, lane: openLane, at: at + gap }));
     }
   }
 
@@ -53,7 +65,7 @@ export function createTashuRide(random = Math.random) {
   ride.update = (ms) => {
     if (ride.over) return;
     const seconds = ms / 1000;
-    const target = Math.min(34, 13 + ride.distance / 75);
+    const target = rule.start + (rule.top - rule.start) * Math.min(1, (ride.distance / rule.goal) * 1.3);
     // 부딪히면 느려졌다가 다시 빨라집니다.
     ride.speed += (target - ride.speed) * Math.min(1, seconds * 1.4);
     ride.distance += ride.speed * seconds;
@@ -61,7 +73,7 @@ export function createTashuRide(random = Math.random) {
     const move = seconds / 0.13;
     ride.x += Math.max(-move, Math.min(move, ride.lane - ride.x));
 
-    while (nextRow < ride.distance + FAR) {
+    while (nextRow < Math.min(ride.distance + FAR, rule.goal - 25)) {
       addRow(nextRow);
       // 빨라져도 다음 줄까지 약 1초를 남깁니다.
       nextRow += Math.max(17, target * 0.98);
@@ -73,7 +85,8 @@ export function createTashuRide(random = Math.random) {
         if (Math.abs(ride.x - item.lane) < 0.55) {
           if (item.kind === "bread") {
             ride.bread += 1;
-            ride.events.push("bread");
+            ride.points += item.points;
+            ride.events.push({ type: "bread", points: item.points });
             return false;
           }
           if (item.kind === "heart") {
@@ -92,13 +105,18 @@ export function createTashuRide(random = Math.random) {
       }
       return item.at > ride.distance - 5;
     });
-    if (STOPS[ride.stop] && ride.distance >= STOPS[ride.stop].at) {
+    if (STOPS[ride.stop] && ride.distance >= STOPS[ride.stop].rate * rule.goal) {
       ride.events.push("stop");
       ride.stop += 1;
+      if (!ride.over && ride.stop === STOPS.length) {
+        ride.over = true;
+        ride.isClear = true;
+        ride.points += ride.hearts * 50;
+      }
     }
   };
 
-  ride.getScore = () => Math.floor(ride.distance) + ride.bread * BREAD_POINTS;
+  ride.getScore = () => Math.floor(ride.distance) + ride.points;
   return ride;
 }
 
@@ -107,9 +125,9 @@ const LENS = 9;
 const toScale = (ahead) => LENS / (ahead + LENS);
 
 /** 타슈 라이딩 화면을 만든다. 공통 틀(index.js)이 update·draw·press·key 를 부른다. */
-export async function createTashuGame({ figure, time, isStill, onEvent }) {
+export async function createTashuGame({ figure, time, isStill, level, onEvent }) {
   const [rider, scene] = await Promise.all([loadRider(figure), loadScene(time)]);
-  const ride = createTashuRide();
+  const ride = createTashuRide(level);
   const effects = [];
   let size = { width: 390, height: 800, top: 64 };
   let clock = 0;
@@ -170,8 +188,12 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
       wheel += (ride.speed * ms) / 1000;
       const { x } = toScreen(ride.x, 0);
       ride.events.splice(0).forEach((event) => {
-        const text = event === "stop" ? { template: "{place} 통과!", place: STOPS[ride.stop - 1].name } : "";
-        if (event === "bread") effects.push({ type: "points", x, y: getFeet() - 150, age: 0, life: 600 });
+        if (event.type === "bread") {
+          effects.push({ type: "points", points: event.points, x, y: getFeet() - 150, age: 0, life: 600 });
+          onEvent(event.points >= 50 ? "gold" : "bread", event.points >= 50 ? "귀한 딸기시루를 찾았어요!" : "");
+          return;
+        }
+        const text = event !== "stop" ? "" : ride.isClear ? "대전역에 도착했어요!" : { template: "{place} 통과!", place: STOPS[ride.stop - 1].name };
         if (event === "splash" || event === "hurt") effects.push({ type: event, x, y: getFeet() - 20, age: 0, life: 480 });
         onEvent(event === "splash" ? "hurt" : event, text);
       });
@@ -188,7 +210,7 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
     },
     draw(context) {
       const { width } = size;
-      // 달린 만큼 강 건너 풍경이 엑스포다리에서 과학관 쪽으로 흘러갑니다.
+      // 달린 만큼 강 건너 풍경이 대전역 쪽으로 흘러갑니다.
       drawScene(context, scene, width, getHorizon(), isStill ? 20 : 10 + ride.distance / 8, isStill ? 0 : clock);
       drawRoad(context);
 
@@ -202,9 +224,9 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
           things.push({ ahead: ahead + 6, name: ["lamp", "cherry", "cherry"][i % 3], lane: -1.2, zoom: 1.3 });
         }
       }
-      const gate = STOPS[ride.stop]?.at - ride.distance;
+      const gate = STOPS[ride.stop]?.rate * ride.goal - ride.distance;
       if (gate < FAR) things.push({ ahead: gate, name: "gate", lane: 1, zoom: (getLaneWidth() * 3.5) / 400 });
-      ride.items.forEach((item) => things.push({ ahead: item.at - ride.distance, name: item.kind, lane: item.lane, isItem: true }));
+      ride.items.forEach((item) => things.push({ ahead: item.at - ride.distance, name: item.art || item.kind, lane: item.lane, floats: item.kind === "bread" || item.kind === "heart", isItem: true }));
       things.sort((a, b) => b.ahead - a.ahead);
 
       const paint = (thing) => {
@@ -212,10 +234,9 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
           place(context, thing.name, thing.lane, thing.ahead, 0, thing.zoom);
           return;
         }
-        const floats = thing.name === "bread" || thing.name === "heart";
         const { x, y, scale } = toScreen(thing.lane, thing.ahead);
         if (thing.name !== "puddle") oval(context, "rgba(74, 58, 112, 0.22)", x, y - 2, 34 * scale, 7 * scale);
-        place(context, thing.name, thing.lane, thing.ahead, floats ? 18 + (isStill ? 0 : Math.sin(clock / 180) * 5) : 0, getLaneWidth() / 104);
+        place(context, thing.name, thing.lane, thing.ahead, thing.floats ? 18 + (isStill ? 0 : Math.sin(clock / 180) * 5) : 0, getLaneWidth() / 104);
       };
       things.filter((thing) => thing.ahead > 0).forEach(paint);
 
@@ -235,7 +256,7 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
       effects.forEach((effect) => {
         const rate = effect.age / effect.life;
         if (effect.type === "points") {
-          drawNumber(context, `+${BREAD_POINTS}`, effect.x, effect.y - (isStill ? 0 : rate * 24), "#ffe08a", 4);
+          drawNumber(context, `+${effect.points}`, effect.x, effect.y - (isStill ? 0 : rate * 24), "#ffe08a", 4);
           return;
         }
         const color = effect.type === "splash" ? "#8ccbf0" : "#ffffff";
@@ -245,12 +266,14 @@ export async function createTashuGame({ figure, time, isStill, onEvent }) {
         }
       });
     },
-    getHud: () => ({ score: ride.getScore(), hearts: ride.hearts, distance: Math.floor(ride.distance) }),
+    getHud: () => ({ score: ride.getScore(), hearts: ride.hearts, maxHearts: MAX_HEARTS, progress: Math.min(1, ride.distance / ride.goal), step: `${Math.max(0, Math.ceil(ride.goal - ride.distance))}m` }),
     isOver: () => ride.over,
     getResult: () => ({
       score: ride.getScore(),
-      line: "{distance}m 달리고 튀김소보로 {count}개를 모았어요",
-      values: { distance: Math.floor(ride.distance), count: ride.bread },
+      isClear: ride.isClear,
+      line: ride.isClear ? "흘린 빵 {count}개를 모아 대전역에 도착했어요" : "빵 {count}개를 줍고 {place}까지 왔어요",
+      values: { count: ride.bread },
+      names: { place: ride.stop ? STOPS[ride.stop - 1].name : "수통골" },
     }),
   };
 }

@@ -1,5 +1,6 @@
 // 화면 위쪽 산책로에 사는 대표 캐릭터입니다. 모든 화면이 한 마리를 함께 씁니다.
-// 배경을 누르면 그 자리로 걷고, 끌면 들려 다니고, 초점을 둔 채 방향키로도 움직입니다.
+// 무대는 화면 맨 위에 늘 붙어 있습니다. 배경을 누르면 그 자리로 걷고, 끌면 들려 다니고,
+// 초점을 둔 채 방향키로도 움직입니다.
 //
 // app.js 는 이 파일을 직접 부르지 않고 이벤트만 보냅니다.
 //   questbook:companion { ref, name }     대표 캐릭터가 바뀜
@@ -31,8 +32,9 @@ const TAPS = [
 // 화면을 처음 열 때 한 번씩만 건네는 말입니다.
 const GREETINGS = {
   home: ["happy", "바닥을 누르면 그리로 갈게요!"],
-  adventure: ["excited", "모험을 이어가요!"],
   quests: ["surprised", "새 퀘스트가 있을까요?"],
+  today: ["happy", "오늘 갈 곳을 적어 봐요"],
+  games: ["excited", "한 판 하고 갈까요?"],
   collection: ["love", "친구들을 모아 봐요"],
   me: ["happy", "여기까지 잘 왔어요"],
 };
@@ -70,11 +72,8 @@ function startCompanion(stage) {
     bubble.textContent = text;
     bubble.hidden = !text;
     if (text) {
-      // 가장자리에 서 있어도 말풍선이 화면 밖으로 나가지 않게 안쪽으로 밉니다.
-      const half = bubble.offsetWidth / 2;
-      const center = position + SPRITE_SIZE / 2;
-      const inside = Math.min(Math.max(center, half), stage.clientWidth - half);
-      bubble.style.setProperty("--shift", `${Math.round(inside - center)}px`);
+      // 머리 위에는 내 정보가 있으므로, 자리가 넓은 쪽 옆에 말풍선을 띄웁니다.
+      bubble.dataset.side = position + SPRITE_SIZE / 2 < stage.clientWidth / 2 ? "right" : "left";
       bubbleTimer = window.setTimeout(() => { bubble.hidden = true; }, 2600);
     }
   }
@@ -228,9 +227,9 @@ function startCompanion(stage) {
   button.addEventListener("pointercancel", letGo);
 
   // 배경의 빈 곳을 누르면 그 자리로 걸어갑니다. 버튼과 카드를 누른 것은 건드리지 않습니다.
-  document.querySelector("#main-content")?.addEventListener("click", (event) => {
+  document.querySelector("#app-stage")?.addEventListener("click", (event) => {
     const box = stage.getBoundingClientRect();
-    if (event.clientY > box.bottom + 8 || event.target.closest("button, a, input, select, textarea, label, .px-panel, .profile-panel")) return;
+    if (event.target.closest("button")) return;
     comeTo(event.clientX - box.left - SPRITE_SIZE / 2);
   });
 

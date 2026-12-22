@@ -1,28 +1,44 @@
-/* 온통대전 가맹점 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
-.px-tag.ontong-tag {
-  color: #1d4b3a;
-  background: #c9f0d8;
-  border-color: #1d4b3a;
+/* 쓸 수 있는 결제 수단 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
+.pay-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-self: start; align-self: flex-start; }
+
+.px-tag.pay-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   inline-size: fit-content;
+  color: #2f2748;
+  background: #fff;
+  border-color: #2f2748;
 }
 
-.quest-line .ontong-tag { justify-self: start; align-self: flex-start; }
+.px-tag.pay-tag--market { color: #5a3410; background: #ffe2a8; border-color: #5a3410; }
+
+.pay-mark {
+  --pay-ink: #1d4b3a;
+  --pay-paper: #c9f0d8;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 2px solid var(--pay-ink);
+  color: var(--pay-ink);
+  background: var(--pay-paper);
+  font: 700 11px/1 var(--font-display, sans-serif);
+}
+.pay-mark--onnuri { --pay-ink: #7a1f3d; --pay-paper: #ffd3df; }
 
 .ontong-panel { display: grid; justify-items: start; gap: 8px; }
 .ontong-panel > p { margin: 0; }
+.ontong-panel > .data-note:not(:last-child) { margin-block-end: 8px; }
 
-/* 핀 왼쪽 위에 놓습니다. 오른쪽 위는 "내 일정" 순번 자리입니다. */
+/* 핀 왼쪽 위에 놓고 왼쪽으로 늘어납니다. 오른쪽 위는 "내 일정" 순번 자리입니다. */
 .ontong-pin {
   position: absolute;
   inset-block-start: -4px;
   inset-inline-end: calc(50% + 8px);
-  display: grid;
-  place-items: center;
-  inline-size: 16px;
-  block-size: 16px;
-  border: 2px solid #1d4b3a;
-  color: #1d4b3a;
-  background: #c9f0d8;
-  font: 700 10px/1 var(--font-display, sans-serif);
+  display: flex;
   pointer-events: none;
 }
+.ontong-pin .pay-mark + .pay-mark { margin-inline-start: -2px; }

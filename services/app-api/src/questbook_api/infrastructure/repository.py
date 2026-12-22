@@ -15,6 +15,7 @@ from questbook_api.domain.ggumdori_rewards import (
     ACTIVE_VARIANT_IDS, FREE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, badge_artwork, completion_theme,
 )
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
+from questbook_api.infrastructure.onnuri_places import ONNURI_SCHEMA_SQL, OnnuriPlacesRepositoryMixin
 from questbook_api.infrastructure.ontong_places import ONTONG_SCHEMA_SQL, OntongPlacesRepositoryMixin
 from questbook_api.infrastructure.quest_snapshots import (
     QUEST_SNAPSHOT_EXPRESSION,
@@ -359,7 +360,7 @@ FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
 ]
 
 
-class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin):
+class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin):
     """
     입력: PostgreSQL 데이터베이스 접속 URL.
     출력: baseline 관계형 저장소 객체.
@@ -393,6 +394,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             self._connection.execute(SNAPSHOT_SCHEMA_SQL)
             self._connection.execute(CATALOG_SCHEMA_SQL)
             self._connection.execute(ONTONG_SCHEMA_SQL)
+            self._connection.execute(ONNURI_SCHEMA_SQL)
             self._seed_reference_data()
 
     def close(self) -> None:
@@ -433,7 +435,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                 "INSERT INTO categories(code, name, description, sort_order) VALUES (%s, %s, %s, %s) ON CONFLICT (code) DO NOTHING",
                 CATEGORY_SEEDS + [
                     (code, label, f"{label} 퀘스트 누적 완료 보상", 100 + index)
-                    for index, (code, _, label, _, _) in enumerate(THEMES)
+                    for index, (code, _, label, _) in enumerate(THEMES)
                 ],
             )
             cursor.executemany(
@@ -1028,6 +1030,23 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             result["place_snapshot"] = result.pop("place_snapshot_json")
             result.pop("quest_snapshot_json")
             return result
+
+    def list_open_quest_instances(self, user_id: str) -> list[dict[str, Any]]:
+        """
+        입력: 사용자 ID.
+        출력: 수락했거나 진행 중인 퀘스트 목록. 최근에 시작한 것부터다.
+        역할: 위치가 바뀌어 추천에서 빠져도 진행 중인 퀘스트를 계속 보여 줄 수 있게 한다.
+        호출 예시: rows = repository.list_open_quest_instances("demo-user")
+        """
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT id FROM user_quest_instances
+                   WHERE user_id = %s AND status IN ('accepted', 'in_progress')
+                   ORDER BY accepted_at DESC NULLS LAST LIMIT 30""",
+                (user_id,),
+            ).fetchall()
+            instances = [self.get_instance_with_quest(user_id, row["id"]) for row in rows]
+        return [instance for instance in instances if instance is not None]
 
     def _preserve_quests_before_catalog_change(self, content_ids: list[str]) -> None:
         """

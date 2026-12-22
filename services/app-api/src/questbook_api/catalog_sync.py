@@ -13,6 +13,7 @@ from typing import Any
 from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.domain.ontong import load_ontong_directory
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.onnuri.client import fetch_onnuri_directory
 from questbook_api.integrations.ontong.client import OntongApiError, fetch_ontong_directory
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
@@ -202,6 +203,29 @@ def sync_ontong_places(
     return {content_id for content_id, _merchant in rows}
 
 
+def sync_onnuri_places(
+    repository: QuestbookRepository, places: list, service_key: str = "", stop_event: Event | None = None,
+) -> set[str]:
+    """
+    입력: 저장소와 이번 관측의 전체 장소, 공공데이터포털 서비스 키, 종료 이벤트.
+    출력: 온누리상품권을 쓸 수 있는 contentId 집합.
+    역할: 전국 가맹점 목록에서 대전 가게와 시장을 찾아 저장한다. 키가 없거나 API가 실패하면
+          지난 결과를 그대로 둔다.
+    호출 예시: onnuri_ids = sync_onnuri_places(repository, places, service_key)
+    """
+    try:
+        directory = fetch_onnuri_directory(service_key, stop_event)
+    except OntongApiError as error:
+        # 요청 주소에는 키가 있으므로 고정된 문구만 남긴다.
+        print(json.dumps({"status": "warning:onnuri_api", "reason": str(error)}), flush=True)
+        directory = None
+    if directory is None:
+        return set(repository.get_onnuri_places([place.content_id for place in places]))
+    rows = [(place.content_id, match) for place in places if (match := directory.find(place)) is not None]
+    repository.replace_onnuri_places(rows, directory.as_of)
+    return {content_id for content_id, _match in rows}
+
+
 def run_catalog_sync(
     repository: QuestbookRepository,
     client: TourApiClient,
@@ -271,12 +295,20 @@ def run_catalog_sync(
                         ontong_ids = sync_ontong_places(repository, places, ontong_service_key, stop_event)
                     except Exception:
                         _raise_if_database_unavailable(repository)
+                    # 변수 의미: 온누리상품권 사용처 퀘스트로 바꿔 만들 장소 ID다.
+                    onnuri_ids: set[str] = set()
+                    try:
+                        onnuri_ids = sync_onnuri_places(repository, places, ontong_service_key, stop_event)
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
                     # 변수 의미: 사용자를 지정하지 않는 공용 재사용 퀘스트 정의 목록이다.
                     quest_definitions: list[dict[str, Any]] = []
                     # 변수 의미: 지원되는 테마인지 확인하며 생성할 현재 관광지다.
                     for place in places:
                         # 변수 의미: 지원되지 않는 카테고리이면 None인 공용 퀘스트다.
-                        definition = build_catalog_quest(place, place.content_id in ontong_ids)
+                        definition = build_catalog_quest(
+                            place, place.content_id in ontong_ids, place.content_id in onnuri_ids,
+                        )
                         if definition is not None:
                             quest_definitions.append(definition)
                     result["stats"] = repository.sync_catalog(
@@ -284,6 +316,7 @@ def run_catalog_sync(
                         missing_grace_days=missing_grace_days,
                     )
                     result["stats"]["ontong_places"] = len(ontong_ids)
+                    result["stats"]["onnuri_places"] = len(onnuri_ids)
             except Exception:
                 _raise_if_database_unavailable(repository)
                 # DB와 외부 예외에는 인증 정보가 들어갈 수 있으므로 원문을 출력하지 않는다.

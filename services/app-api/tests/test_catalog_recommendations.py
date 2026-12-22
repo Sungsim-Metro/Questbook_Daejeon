@@ -163,6 +163,30 @@ def test_citywide_filters_catalog_before_limit(catalog_service: BaselineQuestboo
     assert [item["place"]["contentId"] for item in catalog_service.get_place_recommendations("alice")["recommendations"]] == ["near"]
 
 
+def test_map_places_are_not_cut_by_recommendation_limit(catalog_service: BaselineQuestbookService) -> None:
+    """
+    입력: 저장 퀘스트가 있는 장소 45곳과 없는 장소 1곳.
+    출력: 추천은 30곳, 지도용 응답은 45곳 모두.
+    역할: 지도를 옮겼을 때 먼 장소가 개수 제한 때문에 다시 사라지는 회귀를 방지한다.
+    호출 예시: pytest -k map_places_are_not_cut
+    """
+    # 변수 의미: 모두 퀘스트가 등록된 장소다.
+    places = [replace(PLACES[0], content_id=f"map-{index}", title=f"장소 {index:02}") for index in range(45)]
+    catalog_service.tour_client.fetch_daejeon.return_value = (
+        places + [replace(PLACES[0], content_id="unknown")], "live",
+    )
+    catalog_service.repository.get_catalog_quests.return_value = {
+        place.content_id: [{"category_code": place.category_code}] for place in places
+    }
+    response = catalog_service.get_map_places("alice")
+    assert {item["place"]["contentId"] for item in response["recommendations"]} == {p.content_id for p in places}
+    assert {"latitude", "longitude", "titleKo", "placeKind"} <= response["recommendations"][0]["place"].keys()
+    assert "summary" not in response["recommendations"][0]["place"]
+    assert len(catalog_service.get_place_recommendations("alice")["recommendations"]) == 30
+    # 지도와 추천이 같은 전체 지역 캐시를 쓰므로 외부 조회는 한 번뿐이다.
+    assert catalog_service.tour_client.fetch_daejeon.call_count == 1
+
+
 @pytest.mark.parametrize("category_code,quest_type,verification_type,reward_xp", [
     ("nature", "방문형", "gps", 50), ("science", "테마형", "checklist", 80),
     ("downtown", "이동형", "gps_distance", 40), ("market", "소비형", "receipt_or_sign_photo", 60),
