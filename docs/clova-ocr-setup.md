@@ -375,7 +375,6 @@ TOKEN="$(
   curl -fsS -X POST "$BASE_URL/api/auth/demo-login" \
     -H 'Content-Type: application/json' \
     -d '{
-      "providerUserId":"ocr-setup-test",
       "displayName":"OCR 연동 점검",
       "ageConfirmed":true,
       "privacyConsent":true,

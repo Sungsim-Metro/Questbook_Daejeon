@@ -16,7 +16,7 @@ paths:
           description: provider 목록
   /api/auth/demo-login:
     post:
-      summary: 로컬 baseline 검증용 demo-social 로그인과 필수 동의 기록을 처리한다.
+      summary: 로그인 없이 시작하는 사용자에게 저마다 다른 게스트 계정을 발급하고 필수 동의를 기록한다.
       requestBody:
         required: true
         content:
@@ -25,8 +25,10 @@ paths:
               type: object
               required: [ageConfirmed, privacyConsent, locationConsent]
               properties:
-                providerUserId:
+                guestId:
                   type: string
+                  pattern: "^guest_[A-Za-z0-9_-]{43}$"
+                  description: 이전 응답에서 받은 게스트 ID. 보내면 쓰던 계정으로 돌아가고, 없거나 모양이 다르면 새 계정을 만든다.
                 displayName:
                   type: string
                 ageConfirmed:
@@ -37,7 +39,28 @@ paths:
                   type: boolean
       responses:
         "200":
-          description: Bearer access token과 사용자 동의 상태
+          description: Bearer access token, 게스트 ID와 사용자 동의 상태
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, tokenType, provider, guestId, user, consent]
+                properties:
+                  accessToken:
+                    type: string
+                  tokenType:
+                    type: string
+                    enum: [Bearer]
+                  provider:
+                    type: string
+                    enum: [demo-social]
+                  guestId:
+                    type: string
+                    description: 이 기기가 계정으로 돌아올 때 쓰는 값. 비밀번호처럼 보관한다.
+                  user:
+                    $ref: "#/components/schemas/UserProfile"
+                  consent:
+                    type: object
   /api/health:
     get:
       summary: 앱 API와 DB 및 캐시 상태를 확인한다.
@@ -265,6 +288,157 @@ paths:
           description: 잘못된 모드, planning 좌표 누락 또는 범위를 벗어난 좌표
         "401":
           description: 유효한 인증 토큰 없음
+  /api/courses:
+    get:
+      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 최대 3개 반환한다.
+      description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          description: 출발 위도
+          schema:
+            type: number
+        - name: lng
+          in: query
+          required: true
+          description: 출발 경도
+          schema:
+            type: number
+        - name: minutes
+          in: query
+          required: false
+          description: 남은 시간(분). 60~480, 기본 180
+          schema:
+            type: integer
+        - name: radiusMeters
+          in: query
+          required: false
+          description: 찾을 반경. 100~20000, 기본 5000
+          schema:
+            type: integer
+        - name: mode
+          in: query
+          required: false
+          description: nearby 또는 planning
+          schema:
+            type: string
+        - name: lang
+          in: query
+          required: false
+          description: kor, eng, jpn, chs
+          schema:
+            type: string
+        - name: date
+          in: query
+          required: false
+          description: 가는 날(YYYY-MM-DD). 생략하면 오늘이며 다른 날은 오전 10시 출발로 계산한다.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 방문 순서대로 정렬한 코스. 맞는 곳이 없으면 stops가 빈 배열이다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [budgetMinutes, totalMinutes, travelMinutes, stayMinutes, rewardXp, situation, startHour, stops]
+                properties:
+                  budgetMinutes:
+                    type: integer
+                  totalMinutes:
+                    type: integer
+                  travelMinutes:
+                    type: integer
+                  stayMinutes:
+                    type: integer
+                  rewardXp:
+                    type: integer
+                  situation:
+                    type: string
+                    enum: [rain, snow, hot, cold, clear, unknown]
+                  startHour:
+                    type: integer
+                  stops:
+                    type: array
+                    maxItems: 3
+                    items:
+                      type: object
+                      required: [travelMode, travelMinutes, distanceMeters, arrivalMinutes, stayMinutes, place, quest]
+                      properties:
+                        travelMode:
+                          type: string
+                          enum: [walk, ride]
+                        travelMinutes:
+                          type: integer
+                        distanceMeters:
+                          type: integer
+                        arrivalMinutes:
+                          type: integer
+                        stayMinutes:
+                          type: integer
+                        place:
+                          $ref: "#/components/schemas/TourPlace"
+                        quest:
+                          type: object
+        "400":
+          description: 좌표, 시간 또는 날짜 형식 오류
+        "401":
+          description: 유효한 인증 토큰 없음
+  /api/places/{contentId}/crowd:
+    get:
+      summary: 한국관광공사 집중률 예측으로 앞으로 7일의 한산함을 반환한다.
+      description: 집중률 자료에는 contentId가 없어 국문 장소명과 주소의 구로 찾는다. 자료가 없으면 추측하지 않고 available=false다.
+      parameters:
+        - name: contentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: true
+          description: 국문 장소명
+          schema:
+            type: string
+        - name: address
+          in: query
+          required: true
+          description: 국문 주소
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 날짜별 집중률(0~100)과 단계. quiet는 40 미만, busy는 70 이상이다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, days]
+                properties:
+                  available:
+                    type: boolean
+                  reason:
+                    type: string
+                  quietestDate:
+                    type: string
+                    format: date
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, rate, level]
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        rate:
+                          type: number
+                        level:
+                          type: string
+                          enum: [quiet, normal, busy]
   /api/quests/{instanceId}/accept:
     post:
       summary: 추천 퀘스트를 수행하기로 선택한다.
@@ -556,6 +730,15 @@ components:
         distanceMeters:
           type: [number, "null"]
           description: 대전 전체 추천에서는 거리 기준이 없으므로 null이다.
+        titleKo:
+          type: string
+          description: 화면 언어와 상관없이 유지하는 국문 장소명이다.
+        address:
+          type: string
+          description: 국문 주소. 확인된 주소가 없으면 빈 문자열이다.
+        environment:
+          type: string
+          enum: [indoor, outdoor, mixed]
         source:
           type: string
     RecommendationCache:

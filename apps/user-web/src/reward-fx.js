@@ -4,6 +4,9 @@
 // 연출 트리거는 "마운트" 입니다. 보상 노드를 새로 붙이는 순간 CSS 애니메이션이
 // 처음부터 돕니다. 클래스를 토글하거나 setTimeout 으로 단계를 쪼개지 마세요.
 
+import { getFaceRef } from "./ggumdori-sprite.js";
+import "./ggumdori-emote.js";
+
 // 뱃지 이미지의 기준 경로입니다.
 const BADGE_BASE = "/assets/badge";
 
@@ -26,6 +29,9 @@ const FALLBACK_BADGE_CATEGORY = "culture";
 
 // 반짝임 8방향의 각도입니다.
 const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+
+// 떨어지는 종이꽃 조각 수입니다.
+const CONFETTI_COUNT = 24;
 
 /**
  * 입력: 화면 카테고리 코드와 뱃지 등급.
@@ -108,15 +114,28 @@ export function createRewardFx({
   const cast = document.createElement("div");
   cast.className = "reward-cast";
 
+  // 새로 얻은 꿈돌이의 표정을 그릴 수 있으면 그 꿈돌이가 직접 환호합니다.
+  const canCheer = Boolean(getFaceRef(ggumdoriImageRef));
+
   // 환호하는 꿈돌이 스프라이트입니다.
   const dumdori = document.createElement("div");
   dumdori.className = "dumdori-cheer";
   dumdori.setAttribute("role", "img");
   dumdori.setAttribute("aria-label", "꿈돌이가 환호합니다");
-  cast.append(dumdori);
+  if (!canCheer) {
+    cast.append(dumdori);
+  }
 
   // 이번에 얻은 고유 컬러 꿈돌이입니다. 완료 전까지 무채색이던 그림을 컬러로 보여 줍니다. (명세 §5.3)
-  if (ggumdoriImageRef) {
+  if (canCheer) {
+    const ggumdori = document.createElement("ggumdori-emote");
+    ggumdori.className = "ggumdori-emote reward-ggumdori";
+    ggumdori.dataset.ref = ggumdoriImageRef;
+    ggumdori.dataset.emotion = "excited";
+    ggumdori.setAttribute("role", "img");
+    ggumdori.setAttribute("aria-label", `${ggumdoriName || "새 꿈돌이"} 획득`);
+    cast.append(ggumdori);
+  } else if (ggumdoriImageRef) {
     const ggumdori = document.createElement("img");
     ggumdori.className = "reward-ggumdori";
     ggumdori.src = ggumdoriImageRef;
@@ -126,7 +145,18 @@ export function createRewardFx({
     cast.append(ggumdori);
   }
 
-  root.append(stage, cast);
+  // 위에서 흩날리는 도트 종이꽃입니다. 두 번만 떨어지고 멈춥니다.
+  const confetti = document.createElement("div");
+  confetti.className = "reward-confetti";
+  confetti.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < CONFETTI_COUNT; i += 1) {
+    const piece = document.createElement("i");
+    piece.style.setProperty("--x", `${(i * 37) % 100}%`);
+    piece.style.setProperty("--d", `${(i * 173) % 900}ms`);
+    confetti.append(piece);
+  }
+
+  root.append(confetti, stage, cast);
 
   // 획득 XP와 전체 레벨 진행입니다. 450ms 에 반영합니다. (명세 §10 S08)
   if (rewardXp > 0 || level > 0) {

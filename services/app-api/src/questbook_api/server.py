@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+import hashlib
 import hmac
 import json
 import math
 import re
+import secrets
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -15,7 +17,8 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from questbook_api.application.baseline_service import BaselineQuestbookService
-from questbook_api.application.quest_generation import build_localized_quest_text
+from questbook_api.application.quest_generation import LOCALIZED_QUEST_TEMPLATE_TEXTS, build_localized_quest_text
+from questbook_api.application.weather_fit import weather_situation
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
@@ -24,8 +27,9 @@ from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
+from questbook_api.integrations.tourapi.crowding import CrowdingClient
 from questbook_api.integrations.translation.client import TranslationClient
-from questbook_api.integrations.weather.client import WeatherClient
+from questbook_api.integrations.weather.client import KST, WeatherClient
 from questbook_api.settings import AppSettings
 
 
@@ -80,6 +84,8 @@ class AppState:
     translation: TranslationClient | None = None
     # 변수 의미: 기상청 단기예보 조회 클라이언트다.
     weather: WeatherClient | None = None
+    # 변수 의미: 관광지 집중률(혼잡 예보) 조회 클라이언트다.
+    crowding: CrowdingClient | None = None
 
 
 def build_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -159,40 +165,51 @@ def translate_recommendation_texts(
     입력: 추천 응답 딕셔너리, 저장소, 요청 언어.
     출력: 없음. payload를 제자리에서 수정한다.
     역할: 퀘스트 제목/설명은 카테고리별 6개 고정 템플릿 + 장소명 조합일 뿐이라(quest_generation.
-          QUEST_TEMPLATES), 매 요청마다 기계번역을 부르지 않고 영문 템플릿(QUEST_TEMPLATE_TEXT_EN)에
+          QUEST_TEMPLATES), 매 요청마다 기계번역을 부르지 않고 언어별 템플릿(LOCALIZED_QUEST_TEMPLATE_TEXTS)에
           장소명만 끼워 재조립한다. 장소명 자체는 매일 배치(catalog_sync.sync_place_name_translations)가
           미리 채워 둔 place_name_translations 캐시에서 읽는다 — 실시간 호출이 전혀 없다.
           배치가 아직 못 채운 아주 새 장소는 국문 장소명을 그대로 영문 템플릿에 끼워 넣어
           완전히 빈 텍스트가 되는 것만 피한다(다음 배치에서 자연히 채워짐).
     호출 예시: translate_recommendation_texts(payload, state.repository, "eng")
     """
-    if language != "eng":
+    if language not in LOCALIZED_QUEST_TEMPLATE_TEXTS:
         return
-    recommendations = payload.get("recommendations", [])
+    recommendations = payload.get("recommendations", payload.get("stops", []))
     # 변수 의미: 이번 응답에 등장하는 장소의 contentId 목록이다. 한 번의 배치 조회로 끝낸다.
     content_ids = [
         str(item["place"]["contentId"])
         for item in recommendations
         if isinstance(item.get("place"), dict) and item["place"].get("contentId")
     ]
-    translations = repository.get_place_name_translations(content_ids)
+    # 변수 의미: contentId별 화면 표시용 이름이다. 일문·중문 이름이 아직 없으면 영문명으로 보여준다.
+    localized_names = {
+        content_id: cached["nameEng"]
+        for content_id, cached in repository.get_place_name_translations(content_ids).items()
+    }
+    if language != "eng":
+        localized_names.update({
+            content_id: cached["nameLocal"]
+            for content_id, cached in repository.get_place_name_localizations(content_ids, language).items()
+        })
     for item in recommendations:
         place = item.get("place")
         if not isinstance(place, dict) or not place.get("title"):
             continue
         content_id = str(place.get("contentId", ""))
-        cached = translations.get(content_id)
         # 변수 의미: 캐시에 없으면 다음 배치가 채울 때까지 국문 장소명을 그대로 쓴다.
-        english_place_name = cached["nameEng"] if cached else place["title"]
-        place["title"] = english_place_name
+        # 기사님께 보여줄 국문명은 place["titleKo"]에 그대로 남아 있다.
+        localized_place_name = localized_names.get(content_id, place["title"])
+        place["title"] = localized_place_name
         quest = item.get("quest")
         if isinstance(quest, dict) and quest.get("categoryCode"):
-            title, description = build_localized_quest_text(quest["categoryCode"], english_place_name)
+            title, description = build_localized_quest_text(
+                quest["categoryCode"], localized_place_name, language,
+            )
             quest["title"] = title
             quest["description"] = description
             place_reference = quest.get("placeReference")
             if isinstance(place_reference, dict):
-                place_reference["placeName"] = english_place_name
+                place_reference["placeName"] = localized_place_name
 
 
 def attach_place_images(payload: dict[str, Any], repository: QuestbookRepository) -> None:
@@ -206,7 +223,7 @@ def attach_place_images(payload: dict[str, Any], repository: QuestbookRepository
     """
     # 변수 의미: 대표 사진이 비어 있는 장소 객체 목록이다.
     missing_places = [
-        item["place"] for item in payload.get("recommendations", [])
+        item["place"] for item in payload.get("recommendations", payload.get("stops", []))
         if isinstance(item.get("place"), dict) and item["place"].get("contentId")
         and not item["place"].get("imageUrl")
     ]
@@ -219,9 +236,38 @@ def attach_place_images(payload: dict[str, Any], repository: QuestbookRepository
             place["imageUrl"] = cached
 
 
-# 변수 의미: 비밀 닉네임으로 전환하는 격리 테스트 계정의 고정 ID다. 공용 체험 계정(demo-user)과
+# 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.
+GUEST_ID_PATTERN = re.compile(r"guest_[A-Za-z0-9_-]{43}")
+
+
+def resolve_guest_id(candidate: Any) -> str:
+    """
+    입력: 브라우저가 보관하던 게스트 ID 후보 또는 None.
+    출력: 그대로 쓸 수 있는 게스트 ID 또는 새로 발급한 게스트 ID.
+    역할: 이 값을 아는 기기만 자기 체험 계정으로 돌아오게 하고, 없거나 모양이 다르면
+          다른 사람과 겹치지 않는 새 값을 만든다.
+    호출 예시: guest_id = resolve_guest_id(payload.get("guestId"))
+    """
+    if isinstance(candidate, str) and GUEST_ID_PATTERN.fullmatch(candidate):
+        return candidate
+    return f"guest_{secrets.token_urlsafe(32)}"
+
+
+def guest_identity_key(guest_id: str) -> str:
+    """
+    입력: 게스트 ID.
+    출력: DB에 저장할 게스트 신원 키.
+    역할: 게스트 ID는 비밀번호처럼 쓰이므로 원래 값 대신 해시만 저장한다.
+    호출 예시: key = guest_identity_key("guest_abc")
+    """
+    return f"guest:{hashlib.sha256(guest_id.encode('utf-8')).hexdigest()}"
+
+
+# 변수 의미: 비밀 닉네임으로 전환하는 격리 테스트 계정의 고정 ID다. 게스트의 체험 계정과
 # 실제 소셜 계정의 데이터는 절대 건드리지 않고 이 계정에만 보상을 지급한다.
 TEST_ACCOUNT_USER_ID = "test-account"
+# 변수 의미: 다른 날의 코스를 미리 짤 때 쓰는 출발 시(한국 시각)다.
+PLANNED_COURSE_START_HOUR = 10
 # 변수 의미: 테스트 계정 화면에 표시할 닉네임이다. 비밀 닉네임 자체는 화면·DB에 남기지 않는다.
 TEST_ACCOUNT_DISPLAY_NICKNAME = "테스트 계정"
 
@@ -511,7 +557,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     radius_meters = parse_int_query(query, "radiusMeters", 5000, 100, 20000)
                     # 변수 의미: 명시적 새로고침 여부다.
                     force_refresh = query.get("refresh", ["0"])[0] in {"1", "true", "yes"}
-                    # 변수 의미: 장소명·퀘스트 텍스트 표시 언어다. 국문+영문만 지원한다.
+                    # 변수 의미: 장소명·퀘스트 텍스트 표시 언어다. 국문·영문·일문·중문 간체를 지원한다.
                     language = first_query_value(query, "lang", "kor")
                     recommendations_payload = state.service.get_recommendations(
                         user_id,
@@ -533,7 +579,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     category_key = query.get("category", ["all"])[0]
                     # 변수 의미: 사용자별 대전 관광지 캐시를 우회할지 여부다.
                     force_refresh = query.get("refresh", ["0"])[0] in {"1", "true", "yes"}
-                    # 변수 의미: 장소명 표시 언어다. 국문+영문만 지원한다.
+                    # 변수 의미: 장소명 표시 언어다. 국문·영문·일문·중문 간체를 지원한다.
                     language = first_query_value(query, "lang", "kor")
                     place_recommendations_payload = state.service.get_place_recommendations(
                         user_id, category_key, force_refresh,
@@ -546,6 +592,12 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 place_parts = [part for part in path.split("/") if part]
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "detail":
                     self._handle_place_detail(unquote(place_parts[2]), query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "crowd":
+                    self._handle_place_crowd(query)
+                    return
+                if path == "/api/courses":
+                    self._handle_half_day_course(query)
                     return
                 if path == "/api/badges":
                     user_id = self._required_user_id()
@@ -856,7 +908,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             """
             입력: demo-social 로그인 요청 본문.
             출력: access token과 사용자 상태.
-            역할: 실제 OAuth/OIDC 키 없이 baseline 인증·동의·연령 확인 경계를 구현한다.
+            역할: 소셜 로그인 없이 시작하는 사용자에게 저마다 다른 체험 계정을 주고, 같은 기기는 쓰던 계정으로 되돌린다.
             호출 예시: response = self._handle_demo_login({\"ageConfirmed\": True, ...})
             """
             # 변수 의미: 만 14세 이상 확인 여부다.
@@ -870,19 +922,13 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if not privacy_consent or not location_consent:
                 raise ValueError("개인정보와 위치정보 수집·이용 동의가 필요합니다.")
 
-            # 변수 의미: demo-social provider 사용자 ID다.
-            provider_user_id = str(payload.get("providerUserId") or "demo-user")
-            # 변수 의미: baseline 사용자 ID다.
-            user_id = "demo-user"
+            # 변수 의미: 이 기기가 쓰던 게스트 ID 또는 새로 발급한 게스트 ID다.
+            guest_id = resolve_guest_id(payload.get("guestId"))
             # 변수 의미: demo 사용자 표시 이름이다.
             display_name = str(payload.get("displayName") or "꼬마 탐험가")
-            state.repository.ensure_user(user_id)
-            state.repository.link_user_account(
-                user_id=user_id,
-                provider="demo-social",
-                provider_user_id=provider_user_id,
-                display_name=display_name,
-                email=None,
+            # 변수 의미: 게스트마다 하나씩 갖는 baseline 사용자 ID다.
+            user_id = state.repository.find_or_create_identity(
+                "demo-social", guest_identity_key(guest_id), display_name, None,
             )
             # 변수 의미: 저장된 사용자 동의 상태다.
             consent = state.repository.record_user_consent(
@@ -898,6 +944,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "accessToken": access_token,
                 "tokenType": "Bearer",
                 "provider": "demo-social",
+                "guestId": guest_id,
                 "user": state.repository.get_user(user_id),
                 "consent": consent,
             }
@@ -1258,6 +1305,11 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             detail = state.service.tour_client.fetch_localized_detail(
                 content_id, content_type_id, language, latitude, longitude,
             )
+            # 예시 장소는 국문 이름만 들고 있으므로 저장해 둔 언어별 이름으로 바꾼다.
+            if detail.get("source") == "fallback" and detail.get("title"):
+                translate_recommendation_texts(
+                    {"recommendations": [{"place": detail}]}, state.repository, language,
+                )
             if not detail.get("translationAvailable", True) and language != "kor" and state.translation is not None:
                 translated_text, machine_translated = state.translation.translate_description(
                     content_id, detail.get("description", ""), language,
@@ -1391,6 +1443,51 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "output": "json",
             }
             self._forward_naver_json_response(NAVER_REVERSE_GEOCODE_PATH, upstream_params)
+
+        def _handle_place_crowd(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 국문 장소명(name)과 국문 주소(address)가 담긴 쿼리.
+            출력: 없음. 일주일 혼잡 예보 JSON을 직접 전송한다.
+            역할: 집중률 API에는 contentId가 없어 이름과 주소의 구로 찾는다. 자료가 없으면
+                  추측하지 않고 available=false를 돌려준다.
+            호출 예시: GET /api/places/126508/crowd?name=한밭수목원&address=대전광역시 서구 둔산대로 169
+            """
+            if state.crowding is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured", "days": []})
+                return
+            self._send_json(HTTPStatus.OK, state.crowding.fetch_forecast(
+                first_query_value(query, "name"), first_query_value(query, "address"),
+            ))
+
+        def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date)이 담긴 쿼리.
+            출력: 없음. 반나절 코스 JSON을 직접 전송한다.
+            역할: 가는 날의 날씨를 반영한 코스를 만들고 사진과 언어별 이름을 붙인다.
+            호출 예시: GET /api/courses?lat=36.3275&lng=127.4273&minutes=180&lang=jpn&date=2026-09-22
+            """
+            user_id = self._required_user_id()
+            latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+            longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            budget_minutes = parse_int_query(query, "minutes", 180, 60, 480)
+            radius_meters = parse_int_query(query, "radiusMeters", 5000, 100, 20000)
+            # 변수 의미: 가는 날이다. 없으면 오늘(KST)이며 형식이 틀리면 400으로 응답한다.
+            raw_date = first_query_value(query, "date")
+            visit_date = date.fromisoformat(raw_date) if raw_date else None
+            # 변수 의미: 다른 날을 미리 계획하면 지금 시각 대신 쓰는 출발 시다.
+            start_hour = None if visit_date in (None, datetime.now(KST).date()) else PLANNED_COURSE_START_HOUR
+            # 변수 의미: 가는 날 예보로 판단한 날씨 상황이다. 예보가 없으면 순위를 바꾸지 않는다.
+            situation = (
+                weather_situation(state.weather.fetch_forecast(latitude, longitude, visit_date)[0])
+                if state.weather is not None else "unknown"
+            )
+            course = state.service.get_half_day_course(
+                user_id, latitude, longitude, radius_meters, budget_minutes,
+                first_query_value(query, "mode", "nearby"), situation, start_hour,
+            )
+            attach_place_images(course, state.repository)
+            translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))
+            self._send_json(HTTPStatus.OK, course)
 
         def _handle_weather(self, query: dict[str, list[str]]) -> None:
             """
@@ -1539,7 +1636,6 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: PostgreSQL 저장소다.
     repository = QuestbookRepository(settings.database_url)
     repository.initialize()
-    repository.ensure_user("demo-user")
     # 변수 의미: 유저 단위 TourAPI Redis 캐시다.
     cache = TourPlaceRedisCache(settings.redis_url, settings.cache_ttl_seconds)
     # 변수 의미: TourAPI 조회 클라이언트다.
@@ -1566,6 +1662,7 @@ def build_state(settings: AppSettings) -> AppState:
         ocr=ocr,
         translation=translation,
         weather=weather,
+        crowding=CrowdingClient(settings.tourapi_service_key),
     )
 
 

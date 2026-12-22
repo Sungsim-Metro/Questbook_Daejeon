@@ -92,7 +92,7 @@
   width: 4px;
   height: 4px;
   /* palette_v2.json 의 body_lt. 새 색을 만들지 마라 */
-  background: #fec335;
+  background: #ffb7cb;
   pointer-events: none;
   opacity: 0;
   animation: spark 380ms ease-out 260ms both;
@@ -242,8 +242,8 @@
   display: block;
   flex: 0 0 120px;
   height: 8px;
-  background: #eee6d2;
-  border: 2px solid #2c1d16;
+  background: #ece6f7;
+  border: 2px solid #5d4c80;
 }
 
 @keyframes xp-fill {
@@ -259,7 +259,7 @@
   display: block;
   height: 100%;
   width: var(--p, 0%);
-  background: #fec335;
+  background: #ffb7cb;
   animation: xp-fill 320ms ease-out 470ms both;
 }
 

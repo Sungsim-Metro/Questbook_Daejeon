@@ -57,14 +57,14 @@ class TestAccountNicknameTest(unittest.TestCase):
             with self.subTest(candidate=candidate):
                 self.assertFalse(is_test_account_nickname(candidate, "qb-open-sesame"))
 
-    def test_test_account_is_separate_from_shared_demo_account(self) -> None:
+    def test_test_account_is_separate_from_guest_accounts(self) -> None:
         """
         입력: 없음.
         출력: 없음.
-        역할: 테스트 계정이 모든 체험 사용자가 공유하는 demo-user와 다른 계정인지 확인한다.
+        역할: 테스트 계정 ID가 게스트마다 새로 만드는 계정 ID와 겹칠 수 없는지 확인한다.
         호출 예시: self.test_test_account_is_separate_from_shared_demo_account()
         """
-        self.assertNotEqual(TEST_ACCOUNT_USER_ID, "demo-user")
+        self.assertFalse(TEST_ACCOUNT_USER_ID.startswith("usr_"))
 
 
 if __name__ == "__main__":

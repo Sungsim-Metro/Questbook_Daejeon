@@ -5,6 +5,7 @@ import json
 import math
 import re
 from concurrent.futures import Future
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from threading import Lock, Thread
 from time import monotonic
@@ -34,10 +35,12 @@ UPSTREAM_TIMEOUT_SECONDS = 5
 TOURAPI_SUCCESS_RESULT_CODE = "0000"
 # 변수 의미: TourAPI 오퍼레이션 URL을 조립할 기준 URL이다.
 TOURAPI_BASE_URL = "https://apis.data.go.kr/B551011"
-# 변수 의미: 지원하는 언어별 TourAPI 서비스 호스트다. 국문+영문만 지원한다.
+# 변수 의미: 지원하는 언어별 TourAPI 서비스 호스트다. 국문·영문·일문·중문 간체를 지원한다.
 LANGUAGE_SERVICE_HOSTS: dict[str, str] = {
     "kor": "KorService2",
     "eng": "EngService2",
+    "jpn": "JpnService2",
+    "chs": "ChsService2",
 }
 # 변수 의미: 국문 장소를 영문 서비스에서 이름으로 매칭할 때 사용하는 검색 반경이다.
 LANGUAGE_MATCH_SEARCH_RADIUS_METERS = 1000
@@ -90,12 +93,12 @@ DETAIL_AMENITY_FIELD_LABELS: tuple[tuple[str, str], ...] = (
 
 # 변수 의미: TourAPI가 없을 때 baseline 흐름을 검증하기 위한 대전 장소 후보 목록이다.
 FALLBACK_PLACES: list[TourPlaceCandidate] = [
-    TourPlaceCandidate("fallback-hanbat-arboretum", "한밭수목원", 36.3671, 127.3882, "nature", "자연 관찰", "도심 속 녹지를 걷고 식물 관찰 기록을 남기는 추천 장소입니다.", None, "fallback"),
-    TourPlaceCandidate("fallback-science-museum", "국립중앙과학관", 36.3762, 127.3745, "science", "과학 문화", "전시와 체험을 연결해 과학 탐험 퀘스트를 만들기 좋은 장소입니다.", None, "fallback"),
-    TourPlaceCandidate("fallback-eunhaeng-dong", "은행동 스카이로드", 36.3284, 127.4277, "downtown", "원도심 걷기", "원도심 산책과 야간 기록을 연결할 수 있는 중심 거리입니다.", None, "fallback"),
-    TourPlaceCandidate("fallback-sungsimdang", "성심당 본점", 36.3275, 127.4273, "market", "지역 상권", "대전 로컬 상권 방문과 소비형 퀘스트를 시연하기 좋은 장소입니다.", None, "fallback"),
+    TourPlaceCandidate("fallback-hanbat-arboretum", "한밭수목원", 36.3671, 127.3882, "nature", "자연 관찰", "도심 속 녹지를 걷고 식물 관찰 기록을 남기는 추천 장소입니다.", None, "fallback", address="대전광역시 서구 둔산대로 169"),
+    TourPlaceCandidate("fallback-science-museum", "국립중앙과학관", 36.3762, 127.3745, "science", "과학 문화", "전시와 체험을 연결해 과학 탐험 퀘스트를 만들기 좋은 장소입니다.", None, "fallback", address="대전광역시 유성구 대덕대로 481"),
+    TourPlaceCandidate("fallback-eunhaeng-dong", "은행동 스카이로드", 36.3284, 127.4277, "downtown", "원도심 걷기", "원도심 산책과 야간 기록을 연결할 수 있는 중심 거리입니다.", None, "fallback", address="대전광역시 중구 은행동 216"),
+    TourPlaceCandidate("fallback-sungsimdang", "성심당 본점", 36.3275, 127.4273, "market", "지역 상권", "대전 로컬 상권 방문과 소비형 퀘스트를 시연하기 좋은 장소입니다.", None, "fallback", address="대전광역시 중구 대종로480번길 15"),
     TourPlaceCandidate("fallback-tashu-station", "타슈 중앙로 거점", 36.3267, 127.4262, "mobility", "이동형", "자전거 이동 퀘스트의 시작점으로 사용할 수 있는 도심 거점입니다.", None, "fallback"),
-    TourPlaceCandidate("fallback-bomunsan-observatory", "보문산 전망대", 36.3016, 127.4218, "nightview", "야경 기록", "대전 전망과 야경 기록을 남길 수 있는 활동형 관광지입니다.", None, "fallback"),
+    TourPlaceCandidate("fallback-bomunsan-observatory", "보문산 전망대", 36.3016, 127.4218, "nightview", "야경 기록", "대전 전망과 야경 기록을 남길 수 있는 활동형 관광지입니다.", None, "fallback", address="대전광역시 중구 사정공원로 160"),
 ]
 
 # 변수 의미: contentId로 fallback 장소를 바로 찾기 위한 색인이다.
@@ -106,26 +109,38 @@ FALLBACK_PLACE_DETAILS: dict[str, dict[str, str]] = {
     "fallback-hanbat-arboretum": {
         "kor": "한밭수목원은 대전 시민들이 즐겨 찾는 도심 속 대형 생태공원으로, 다양한 수목과 계절 꽃을 산책하며 관찰할 수 있는 자연 학습 공간입니다.",
         "eng": "Hanbat Arboretum is a large urban ecological park beloved by Daejeon residents, offering a peaceful place to walk among diverse trees and seasonal flowers.",
+        "jpn": "ハンバッ樹木園は大田市民に愛される都心の大きな生態公園です。さまざまな樹木と季節の花を眺めながら、のんびり散歩できます。",
+        "chs": "韩巴树木园是深受大田市民喜爱的大型城市生态公园，可以一边散步一边欣赏各种树木和四季花卉。",
     },
     "fallback-science-museum": {
         "kor": "국립중앙과학관은 다양한 과학 전시와 체험 프로그램을 통해 어린이부터 성인까지 즐길 수 있는 대전의 대표 과학 문화 공간입니다.",
         "eng": "The National Science Museum offers hands-on exhibits and programs for all ages, making it one of Daejeon's leading science and culture destinations.",
+        "jpn": "国立中央科学館は、体験型の展示やプログラムがそろい、子どもから大人まで楽しめる大田を代表する科学文化スポットです。",
+        "chs": "国立中央科学馆拥有丰富的互动展览和体验项目，老少皆宜，是大田代表性的科学文化场所。",
     },
     "fallback-eunhaeng-dong": {
         "kor": "은행동 스카이로드는 대전 원도심의 중심 상권 거리로, 아케이드 조명과 다양한 상점이 어우러진 산책과 야간 나들이의 명소입니다.",
         "eng": "Eunhaeng-dong Sky Road is the heart of Daejeon's old downtown shopping street, known for its arcade lighting and lively evening atmosphere.",
+        "jpn": "銀杏洞スカイロードは大田旧市街の中心にある商店街です。アーケードの照明とにぎやかなお店が並び、夜の散歩にもぴったりです。",
+        "chs": "银杏洞天空之路是大田老城区的中心商业街，拱廊灯光与各式店铺相映成趣，非常适合夜晚散步。",
     },
     "fallback-sungsimdang": {
         "kor": "성심당 본점은 대전을 대표하는 베이커리로, 튀김소보로 등 지역 명물 빵을 맛보려는 방문객들이 늘 찾는 곳입니다.",
         "eng": "Sungsimdang's flagship store is Daejeon's most iconic bakery, famous for its fried soboro bread and other local specialties.",
+        "jpn": "聖心堂本店は大田を代表するベーカリーです。揚げソボロパンなどの名物パンを求めて、いつも多くの人が訪れます。",
+        "chs": "圣心堂总店是大田最具代表性的面包店，许多游客专程前来品尝炸酥粒面包等招牌面包。",
     },
     "fallback-tashu-station": {
         "kor": "타슈 중앙로 거점은 대전의 공공자전거 타슈를 대여할 수 있는 도심 거점으로, 자전거로 원도심을 둘러보기 좋은 출발점입니다.",
         "eng": "The Tashu Jungang-ro station is a public bike-share hub in downtown Daejeon, a convenient starting point for exploring the old town by bicycle.",
+        "jpn": "タシュ中央路ステーションは、大田の公共シェアサイクル「タシュ」を借りられる都心の拠点です。自転車で旧市街を巡る出発点に便利です。",
+        "chs": "Tashu中央路站是大田公共自行车“Tashu”的市中心租借点，适合作为骑行游览老城区的起点。",
     },
     "fallback-bomunsan-observatory": {
         "kor": "보문산 전망대는 대전 시내와 야경을 한눈에 내려다볼 수 있는 명소로, 해질 무렵 방문객들에게 특히 인기가 많습니다.",
         "eng": "Bomunsan Observatory offers a sweeping view of downtown Daejeon and its night skyline, especially popular around sunset.",
+        "jpn": "宝文山展望台は大田市内と夜景を一望できるスポットで、夕暮れ時に特に人気があります。",
+        "chs": "宝文山观景台可以俯瞰大田市区和夜景，黄昏时分尤其受欢迎。",
     },
 }
 
@@ -246,21 +261,7 @@ def with_distances(places: list[TourPlaceCandidate], latitude: float, longitude:
     for place in places:
         # 변수 의미: 기준 좌표와 장소 사이 거리다.
         distance_meters = haversine_meters(latitude, longitude, place.latitude, place.longitude)
-        places_with_distances.append(
-            TourPlaceCandidate(
-                place.content_id,
-                place.title,
-                place.latitude,
-                place.longitude,
-                place.category_code,
-                place.category_name,
-                place.summary,
-                round(distance_meters, 1),
-                place.source,
-                place.content_type_id,
-                place.image_url,
-            )
-        )
+        places_with_distances.append(replace(place, distance_meters=round(distance_meters, 1)))
     return places_with_distances
 
 
@@ -379,7 +380,7 @@ def extract_parenthetical_name(title: str) -> str:
     역할: 영문 서비스 결과에서 매칭 기준이 되는 국문 이름을 뽑아낸다.
     호출 예시: extract_parenthetical_name("Hanbat Arboretum (한밭수목원)") == "한밭수목원"
     """
-    match = re.search(r"\(([^()]+)\)\s*$", title or "")
+    match = re.search(r"[(（]([^()（）]+)[)）]\s*$", title or "")
     return match.group(1).strip() if match else ""
 
 
@@ -390,7 +391,7 @@ def strip_localized_parenthetical(title: str) -> str:
     역할: extract_parenthetical_name()과 반대로, 매칭용이 아니라 화면에 보여줄 영문 이름을 만든다.
     호출 예시: strip_localized_parenthetical("Hanbat Arboretum (한밭수목원)") == "Hanbat Arboretum"
     """
-    return re.sub(r"\s*\([^()]+\)\s*$", "", title or "").strip()
+    return re.sub(r"\s*[(（][^()（）]+[)）]\s*$", "", title or "").strip()
 
 
 def extract_result_code(payload: dict[str, Any]) -> str:
@@ -753,6 +754,51 @@ class TourApiClient:
         except (HTTPError, URLError, TimeoutError, ValueError, json.JSONDecodeError):
             return None
         return strip_localized_parenthetical(matched_title) or None
+
+    def fetch_localized_place_names(self, language: str) -> dict[str, str]:
+        """
+        입력: 국문이 아닌 요청 언어 코드.
+        출력: 비교용으로 정규화한 국문 장소명별 해당 언어 장소명. 조회할 수 없으면 빈 딕셔너리.
+        역할: 장소마다 검색하지 않고 언어별 서비스의 대전 목록을 통째로 읽어, 배치 한 번에
+              언어당 몇 번의 호출로 이름을 모은다.
+        호출 예시: names = client.fetch_localized_place_names("jpn")
+        """
+        service_host = LANGUAGE_SERVICE_HOSTS.get(language)
+        if not self.service_key or not service_host or language == "kor":
+            return {}
+        # 변수 의미: 정규화한 국문명에서 화면에 보여줄 언어별 이름으로 가는 색인이다.
+        names: dict[str, str] = {}
+        for page_number in range(1, DAEJEON_MAX_PAGES + 1):
+            query_params = {
+                "serviceKey": self.service_key,
+                "MobileOS": "ETC",
+                "MobileApp": "QuestbookDaejeon",
+                "_type": "json",
+                "areaCode": DAEJEON_AREA_CODE,
+                "numOfRows": str(DAEJEON_PAGE_SIZE),
+                "pageNo": str(page_number),
+                "arrange": "A",
+            }
+            request_url = f"{build_operation_url(service_host, 'areaBasedList2')}?{urlencode(query_params)}"
+            try:
+                self._record_quota_call()
+                payload = read_payload_with_deadline(request_url, UPSTREAM_TIMEOUT_SECONDS)
+                if extract_result_code(payload) != TOURAPI_SUCCESS_RESULT_CODE:
+                    break
+                raw_items = extract_response_items(extract_response_body(payload))
+            except (HTTPError, URLError, TimeoutError, ValueError, json.JSONDecodeError):
+                break
+            for raw_item in raw_items:
+                if not isinstance(raw_item, dict):
+                    continue
+                raw_title = str(raw_item.get("title") or "")
+                korean_name = normalize_match_text(extract_parenthetical_name(raw_title))
+                localized_name = strip_localized_parenthetical(raw_title)
+                if korean_name and localized_name:
+                    names.setdefault(korean_name, localized_name)
+            if len(raw_items) < DAEJEON_PAGE_SIZE:
+                break
+        return names
 
     def fetch_localized_detail(
         self,
@@ -1150,6 +1196,10 @@ class TourApiClient:
             content_type_id = str(raw_item.get("contenttypeid") or "").strip()
             # 변수 의미: 목록 응답에 함께 오는 대표 사진이다. 원본(firstimage)이 없으면 썸네일을 쓴다.
             image_url = normalize_image_url(raw_item.get("firstimage")) or normalize_image_url(raw_item.get("firstimage2"))
+            # 변수 의미: 기본 주소와 상세 주소를 이어 붙인 국문 주소다. 상세 주소에는 동 이름이 괄호로 온다.
+            address = " ".join(
+                str(raw_item.get(field_name) or "").strip() for field_name in ("addr1", "addr2")
+            ).strip()
             places.append(
                 TourPlaceCandidate(
                     content_id,
@@ -1163,6 +1213,7 @@ class TourApiClient:
                     "tourapi",
                     content_type_id,
                     image_url,
+                    address,
                 )
             )
         return places

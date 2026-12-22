@@ -3,14 +3,14 @@
 
 :root {
   --ink: #2d3a32;
-  --sub: #756b5b;
-  --paper: #fffaf0;
-  --paper-2: #fffdf7;
-  --paper-line: #eadfcb;
+  --sub: #6d6088;
+  --paper: #ffffff;
+  --paper-2: #ffffff;
+  --paper-line: #e3dbf3;
   --green: #03c75a;
   --green-dark: #0a8f48;
   --green-soft: #e8f8ee;
-  --gold: #ead18b;
+  --gold: #ffc9d9;
   --clay: #d39172;
   --lavender: #9d91bf;
   --sky: #7fc7af;
@@ -52,7 +52,7 @@ body {
   background:
     linear-gradient(135deg, rgba(3, 199, 90, 0.1), transparent 34%),
     linear-gradient(225deg, rgba(234, 209, 139, 0.22), transparent 36%),
-    #f5efe2;
+    #f4effb;
 }
 
 body,
@@ -213,7 +213,7 @@ p {
 .level-pill {
   padding: 6px 11px 7px;
   color: var(--green-dark);
-  background: #fffdf5;
+  background: #ffffff;
   font-size: 17px;
   line-height: 1;
 }
@@ -316,7 +316,7 @@ p {
 
 .section-title {
   margin: 18px 2px 10px;
-  color: #5f523d;
+  color: #5a4d78;
   font-size: 20px;
   line-height: 1;
 }
@@ -467,7 +467,7 @@ p {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  color: #7a6a4d;
+  color: #6d6088;
   font-size: 16px;
   line-height: 1;
 }
@@ -477,7 +477,7 @@ p {
   height: clamp(9px, 2.5vw, 12px);
   overflow: hidden;
   border-radius: 999px;
-  background: #eadfc9;
+  background: #e3dbf3;
 }
 
 .progress-fill {
@@ -504,7 +504,7 @@ p {
   padding: var(--card-padding);
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: #fff8e5;
+  background: #fbf8ff;
 }
 
 .stat-value,
@@ -613,9 +613,9 @@ p {
 .card-action[disabled],
 .ggumdori-select[disabled],
 .social-login-button[disabled] {
-  color: #8a7f6e;
+  color: #7a6d95;
   cursor: not-allowed;
-  background: #eee6d5;
+  background: #ece6f7;
   box-shadow: none;
 }
 
@@ -702,7 +702,7 @@ p {
   border: 1px solid var(--line);
   border-radius: 18px;
   text-align: center;
-  background: #fff8e5;
+  background: #fbf8ff;
 }
 
 .badge-symbol {
@@ -768,8 +768,8 @@ p {
 
 .distance-tag,
 .type-chip {
-  color: #725d28;
-  background: #fff4d2;
+  color: #6d6088;
+  background: #fff0f5;
 }
 
 .status-tag--done {
@@ -778,8 +778,8 @@ p {
 }
 
 .status-tag--accepted {
-  color: #725d28;
-  background: #f5e9bd;
+  color: #6d6088;
+  background: #ffe3ec;
 }
 
 .card-title,
@@ -813,8 +813,8 @@ p {
 .note-badges span {
   padding: 5px 8px 6px;
   border-radius: 999px;
-  color: #5f523d;
-  background: #fff4d2;
+  color: #5a4d78;
+  background: #fff0f5;
   font-size: 15px;
   line-height: 1;
 }
@@ -837,7 +837,7 @@ p {
   border: 1px solid rgba(10, 143, 72, 0.24);
   border-radius: 12px;
   color: var(--green-dark);
-  background: #fffdf7;
+  background: #ffffff;
   cursor: pointer;
   line-height: 1;
 }
@@ -852,9 +852,9 @@ p {
 }
 
 .evidence-upload-button:has(input:disabled) {
-  color: #8a7f6e;
+  color: #7a6d95;
   cursor: progress;
-  background: #eee6d5;
+  background: #ece6f7;
 }
 
 .evidence-status {
@@ -876,7 +876,7 @@ p {
 .chip-button {
   flex: 0 0 auto;
   background: var(--paper-2);
-  color: #5f523d;
+  color: #5a4d78;
 }
 
 .chip-button.is-active {
@@ -897,7 +897,7 @@ p {
   padding: 10px;
   border: 1px solid rgba(10, 143, 72, 0.1);
   border-radius: 14px;
-  background: #fff8e5;
+  background: #fbf8ff;
 }
 
 .quest-row strong {
@@ -939,7 +939,7 @@ p {
   padding: 10px;
   border: 1px solid rgba(10, 143, 72, 0.1);
   border-radius: 14px;
-  background: #fff8e5;
+  background: #fbf8ff;
   touch-action: none;
 }
 
@@ -1014,8 +1014,8 @@ p {
 
 .map-provider-pill {
   padding: 7px 10px 8px;
-  color: #74633e;
-  background: #f5e9bd;
+  color: #6d6088;
+  background: #ffe3ec;
   font-size: 15px;
   line-height: 1;
 }
@@ -1053,7 +1053,7 @@ p {
   background:
     linear-gradient(90deg, rgba(255, 255, 255, 0.56) 1px, transparent 1px) 0 0 / 42px 42px,
     linear-gradient(0deg, rgba(255, 255, 255, 0.56) 1px, transparent 1px) 0 0 / 42px 42px,
-    linear-gradient(160deg, #e7f8ed 0%, #fffaf0 48%, #eef7e6 100%);
+    linear-gradient(160deg, #e7f8ed 0%, #ffffff 48%, #eef7e6 100%);
   box-shadow: var(--shadow-soft);
 }
 
@@ -1166,7 +1166,7 @@ p {
 .naver-marker.is-itinerary .map-badge {
   width: 22px;
   height: 22px;
-  background: #e0a72b;
+  background: #ffb7cb;
   font-family: var(--font-display, inherit);
   font-size: 12px;
   font-weight: 700;
@@ -1174,7 +1174,7 @@ p {
 
 .naver-marker.is-itinerary .naver-marker-label {
   font-weight: 700;
-  background: #fff8e5;
+  background: #fbf8ff;
 }
 
 .map-marker-label,
@@ -1408,7 +1408,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   border: 5px solid rgba(255, 255, 255, 0.88);
   border-radius: 40px;
   color: var(--green-dark);
-  background: linear-gradient(145deg, #fffdf7, #e9faef);
+  background: linear-gradient(145deg, #ffffff, #e9faef);
   box-shadow: 0 18px 32px rgba(45, 58, 50, 0.18), 0 0 0 12px rgba(255, 255, 255, 0.13);
   font-size: 52px;
   line-height: 1;
@@ -1512,7 +1512,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   overflow: hidden;
   border: 1px solid rgba(94, 78, 54, 0.16);
   border-radius: 10px;
-  background: #f3eee3;
+  background: #f4effb;
 }
 
 .note-photo-image {
@@ -1520,7 +1520,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   aspect-ratio: 4 / 3;
   display: block;
   object-fit: contain;
-  background: #ede6d8;
+  background: #ece6f7;
 }
 
 .note-photo-caption,
@@ -1537,7 +1537,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 
 .note-photo-caption {
   padding: 7px 9px;
-  background: #fffdf7;
+  background: #ffffff;
 }
 
 .note-photo-status {
@@ -1575,7 +1575,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 }
 
 .note-entry-rating {
-  color: #ba7915;
+  color: #a8486c;
   font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
   font-size: 17px;
   letter-spacing: 0.05em;
@@ -1601,7 +1601,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   overflow: hidden;
   border: 1px solid rgba(10, 143, 72, 0.24);
   border-radius: 12px;
-  background: #fffdf7;
+  background: #ffffff;
 }
 
 .note-editor-summary {
@@ -1659,7 +1659,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 
 .note-field input::placeholder,
 .note-field textarea::placeholder {
-  color: #978d7d;
+  color: #85789f;
   opacity: 1;
 }
 
@@ -1692,7 +1692,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 }
 
 .note-editor-status--pending {
-  color: #725d28;
+  color: #6d6088;
 }
 
 .note-save-button {
@@ -1802,7 +1802,7 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 .action-dialog-details li {
   padding: 7px 9px 8px;
   border-radius: 10px;
-  background: #fff4d2;
+  background: #fff0f5;
 }
 
 .primary-action:focus-visible,

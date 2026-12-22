@@ -1,0 +1,204 @@
+// 관광객용 화면 조각(기사님 주소 카드, 날씨 안내, 한산한 날, 반나절 코스)을 만듭니다.
+// 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
+// 숫자가 끼워지는 문장은 app.js의 message()를 t로 받아 화면 언어에 맞춥니다.
+
+// 실내 장소를 먼저 권하는 날씨입니다. 서버 application/weather_fit.py와 같은 값입니다.
+const INDOOR_FIRST_NOTES = {
+  rain: "비 예보가 있어 실내 퀘스트를 먼저 보여드려요.",
+  snow: "눈 예보가 있어 실내 퀘스트를 먼저 보여드려요.",
+  hot: "많이 더워서 실내 퀘스트를 먼저 보여드려요.",
+  cold: "많이 추워서 실내 퀘스트를 먼저 보여드려요.",
+};
+
+// 집중률 단계의 표시 이름입니다.
+const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
+
+// 반나절 코스에서 고를 수 있는 남은 시간(분)입니다.
+export const COURSE_MINUTES = [120, 180, 240];
+
+/**
+ * 입력: 태그 이름, 클래스, 글자.
+ * 출력: DOM 요소.
+ * 역할: 글자를 textContent로만 넣어 서버 문자열이 마크업으로 해석되지 않게 한다.
+ * 호출 예시: element("p", "data-note", "안내")
+ */
+function element(tagName, className = "", text = "") {
+  const node = document.createElement(tagName);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+/**
+ * 입력: 클래스, 글자, 눌렀을 때 할 일.
+ * 출력: 버튼 요소.
+ * 역할: 화면 조각 안의 버튼을 같은 방식으로 만든다.
+ * 호출 예시: button("primary-action", "담기", save)
+ */
+function button(className, text, onClick) {
+  const node = element("button", className, text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+/**
+ * 입력: 날씨 상황 코드.
+ * 출력: 실내를 먼저 권해야 하는지 여부.
+ * 역할: 목록 정렬과 안내 문구가 같은 기준을 쓰게 한다.
+ * 호출 예시: isIndoorFirst("rain") === true
+ */
+export function isIndoorFirst(situation) {
+  return Object.hasOwn(INDOOR_FIRST_NOTES, situation);
+}
+
+/**
+ * 입력: 날씨 상황 코드.
+ * 출력: 안내 요소. 평소 날씨면 null.
+ * 역할: 순서가 바뀐 이유를 목록 바로 위에서 알린다.
+ * 호출 예시: const note = createWeatherNote("rain")
+ */
+export function createWeatherNote(situation) {
+  return isIndoorFirst(situation) ? element("p", "weather-note", INDOOR_FIRST_NOTES[situation]) : null;
+}
+
+/**
+ * 입력: 국문 장소명, 국문 주소, 화면 언어로 된 장소명, 주소 복사 동작.
+ * 출력: 기사님께 보여 줄 카드 본문.
+ * 역할: 한국어를 못해도 화면만 보여 주면 목적지가 전해지게 한다. 카드 안의 큰 글자는 번역하지 않는다.
+ * 호출 예시: panel.append(createTaxiCardBody({ nameKo: "성심당 본점", address: "...", localName: "Sungsimdang", onCopy }))
+ */
+export function createTaxiCardBody({ nameKo, address, localName, onCopy }) {
+  const body = element("div", "quest-sheet__body taxi-card");
+  body.append(element("p", "px-body", "이 화면을 기사님께 보여 주세요."));
+
+  const card = element("section", "taxi-card__board");
+  card.lang = "ko";
+  card.translate = false;
+  // 화면 번역이 이 영역의 국문을 바꾸지 않게 하는 표시입니다. (applyUiLanguage)
+  card.dataset.keepKorean = "true";
+  card.append(element("p", "taxi-card__ask", "기사님, 여기로 가 주세요."), element("strong", "taxi-card__name", nameKo));
+  if (address) {
+    card.append(element("p", "taxi-card__address", address));
+  }
+  body.append(card);
+
+  if (localName && localName !== nameKo) {
+    body.append(element("p", "data-note", localName));
+  }
+  if (address) {
+    body.append(button("px-button px-button--ghost", "주소 복사", onCopy));
+  } else {
+    body.append(element("p", "data-note", "정확한 주소가 없는 곳이라 이름만 보여드려요."));
+  }
+  return body;
+}
+
+/**
+ * 입력: 혼잡 예보 응답, 날짜 표기 로케일, 오늘 날짜 키, 문장 틀 번역 함수.
+ * 출력: 일주일 혼잡 패널. 예보가 없으면 null.
+ * 역할: 가장 한산한 날을 문장으로 먼저 말하고, 날짜별 단계는 색과 글자로 함께 보여 준다.
+ * 호출 예시: const panel = createCrowdPanel({ forecast, locale: "ko-KR", todayKey, t: message })
+ */
+export function createCrowdPanel({ forecast, locale, todayKey, t }) {
+  if (!forecast?.available) {
+    return null;
+  }
+  // 날짜 키를 요일과 날짜로 바꿉니다. 한국 날짜라 정오 기준으로 풀어 시간대에 흔들리지 않게 합니다.
+  const toDate = (dateKey) => new Date(`${dateKey}T12:00:00+09:00`);
+  const dayName = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "Asia/Seoul" });
+  const fullDay = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday: "short", timeZone: "Asia/Seoul" });
+
+  const panel = element("section", "px-panel crowd-panel");
+  panel.append(
+    element("h3", "section-title", "언제 가면 한산할까요?"),
+    element("p", "px-body", forecast.quietestDate === todayKey
+      ? t("일주일 중 오늘이 가장 한산해요.")
+      : t("가장 한산한 날은 {date}이에요.", { date: fullDay.format(toDate(forecast.quietestDate)) })),
+  );
+
+  const list = element("ol", "crowd-days");
+  forecast.days.forEach((day) => {
+    const row = element("li", "crowd-day");
+    row.dataset.level = day.level;
+    row.classList.toggle("is-quietest", day.date === forecast.quietestDate);
+    const bar = element("span", "crowd-day__bar");
+    bar.setAttribute("aria-hidden", "true");
+    bar.style.setProperty("--rate", `${Math.max(8, day.rate)}%`);
+    row.append(
+      bar,
+      element("span", "crowd-day__level", CROWD_LABELS[day.level]),
+      element("span", "crowd-day__name", day.date === todayKey ? "오늘" : dayName.format(toDate(day.date))),
+    );
+    list.append(row);
+  });
+  panel.append(list, element("p", "data-note", "한국관광공사 방문 집중률 예측이에요. 실제와 다를 수 있어요."));
+  return panel;
+}
+
+/**
+ * 입력: 코스 상태(status, minutes, course, stops), 담기·시간 변경·퀘스트 열기 동작, 시간·거리 표기 함수.
+ * 출력: 반나절 코스 시트 본문.
+ * 역할: 남은 시간을 고르면 이동 순서대로 갈 곳과 걸리는 시간을 보여 주고 한 번에 계획에 담게 한다.
+ * 호출 예시: panel.append(createCourseBody({ view: state.courseSheet, t: message, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave }))
+ */
+export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave }) {
+  const body = element("div", "quest-sheet__body course");
+  body.append(element("p", "px-body", "시간이 얼마나 있나요?"));
+
+  const choices = element("div", "chip-row");
+  choices.setAttribute("role", "group");
+  choices.setAttribute("aria-label", "남은 시간");
+  COURSE_MINUTES.forEach((minutes) => {
+    const chip = button("chip-button", t("{hours}시간", { hours: minutes / 60 }), () => onMinutes(minutes));
+    chip.classList.toggle("is-active", minutes === view.minutes);
+    chip.setAttribute("aria-pressed", String(minutes === view.minutes));
+    choices.append(chip);
+  });
+  body.append(choices);
+
+  if (view.status === "loading") {
+    body.append(element("p", "empty-message", "코스를 만드는 중이에요."));
+    return body;
+  }
+  if (view.status === "failed") {
+    body.append(
+      element("p", "empty-message", "코스를 만들지 못했어요."),
+      button("px-button px-button--primary", "다시 시도", () => onMinutes(view.minutes)),
+    );
+    return body;
+  }
+  if (view.stops.length === 0) {
+    body.append(element("p", "empty-message", "이 시간 안에 들를 만한 퀘스트가 없어요. 시간을 늘려 보세요."));
+    return body;
+  }
+
+  const { course } = view;
+  body.append(element("p", "course__summary", t("{count}곳 · 모두 {total} · +{xp} XP", {
+    count: view.stops.length, total: formatDuration(course.totalMinutes), xp: course.rewardXp,
+  })));
+  const note = createWeatherNote(course.situation);
+  if (note) {
+    body.append(note);
+  }
+
+  const list = element("ol", "course__stops");
+  view.stops.forEach(({ quest, leg }) => {
+    const travel = leg.travelMode === "walk" ? "걸어서 {minutes}분" : "버스·택시로 {minutes}분";
+    const card = button("course-stop__card", "", () => onOpenQuest(quest.instanceId));
+    card.append(
+      element("strong", "course-stop__place", quest.placeName),
+      element("span", "course-stop__quest", quest.questTitle),
+      element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
+    );
+    const row = element("li", "course-stop");
+    row.append(element("span", "course-stop__leg", t(travel, { minutes: leg.travelMinutes })), card);
+    list.append(row);
+  });
+  body.append(
+    list,
+    button("primary-action", saveLabel, onSave),
+    element("p", "data-note", "이동 시간은 직선거리로, 머무는 시간은 장소 종류로 어림한 값이에요."),
+  );
+  return body;
+}

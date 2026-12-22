@@ -260,7 +260,6 @@ class BaselineHttpSmokeTest(unittest.TestCase):
                 f"http://127.0.0.1:{cls.web_port}/api/auth/demo-login",
                 method="POST",
                 payload={
-                    "providerUserId": "demo-user",
                     "displayName": "꼬마 탐험가",
                     "ageConfirmed": True,
                     "privacyConsent": True,
@@ -329,9 +328,8 @@ class BaselineHttpSmokeTest(unittest.TestCase):
         역할: 데모 계정의 관심사 저장과 재로그인 유지, 대전 추천 및 계획점 주변 조회를 검증한다.
         호출 예시: pytest tests/smoke/test_baseline_http.py -k preferences_and_planning
         """
-        # 변수 의미: 공통 데모 계정에 접속하는 로그인 본문이다.
+        # 변수 의미: 게스트 ID 없이 새 체험 계정을 만드는 로그인 본문이다.
         login_body = {
-            "providerUserId": "demo-user",
             "ageConfirmed": True,
             "privacyConsent": True,
             "locationConsent": True,
@@ -354,7 +352,9 @@ class BaselineHttpSmokeTest(unittest.TestCase):
         self.assertEqual(saved["preference"]["categories"], ["science"])
         self.assertTrue(saved["preference"]["isConfigured"])
         # 변수 의미: 다시 로그인한 사용자의 서버 저장 선호도다.
-        relogin = fetch_json(f"{api_url}/auth/demo-login", "POST", login_body)
+        relogin = fetch_json(
+            f"{api_url}/auth/demo-login", "POST", {**login_body, "guestId": login["guestId"]},
+        )
         token = str(relogin["accessToken"])
         persisted = fetch_json(f"{api_url}/me", access_token=token)["user"]
         self.assertEqual(persisted["preference"], saved["preference"])

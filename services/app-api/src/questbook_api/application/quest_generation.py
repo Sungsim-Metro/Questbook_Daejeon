@@ -28,19 +28,64 @@ QUEST_TEMPLATE_TEXT_EN: dict[str, tuple[str, str]] = {
     "nightview": ("Night View Record at {place_name}", "Capture an evening view record at {place_name}."),
 }
 
+# 변수 의미: 같은 6개 템플릿의 일문 버전이다.
+QUEST_TEMPLATE_TEXT_JA: dict[str, tuple[str, str]] = {
+    "nature": ("{place_name}で自然観察チェックイン", "{place_name}の周辺で今日見つけた自然を記録して、みどりの探検家XPを獲得しましょう。"),
+    "science": ("{place_name}で科学探検", "{place_name}の展示からキーワードをひとつ手帳に残して、科学探検家XPを獲得しましょう。"),
+    "downtown": ("{place_name}で旧市街さんぽ", "{place_name}の周辺を歩いて、旧市街さんぽの記録を完成させましょう。"),
+    "market": ("{place_name}で地元のお店めぐり", "{place_name}を訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。"),
+    "mobility": ("{place_name}から移動ルート", "{place_name}を出発点に、近くの観光スポットをつなぐ移動クエストです。"),
+    "nightview": ("{place_name}で夜景の記録", "{place_name}で夕方以降の眺めを記録しましょう。"),
+}
 
-def build_localized_quest_text(category_code: str, place_name: str) -> tuple[str, str]:
+# 변수 의미: 같은 6개 템플릿의 중문 간체 버전이다.
+QUEST_TEMPLATE_TEXT_ZH: dict[str, tuple[str, str]] = {
+    "nature": ("{place_name} 自然观察打卡", "在{place_name}周边记录今天发现的自然线索，获得绿色探险家XP。"),
+    "science": ("{place_name} 科学探险", "在{place_name}把一个展览关键词记入手册，获得科学探险家XP。"),
+    "downtown": ("{place_name} 老城区漫步", "在{place_name}周边走一走，完成老城区漫步记录。"),
+    "market": ("{place_name} 本地商圈打卡", "用到访{place_name}的照片或小票完成认证，获得本地商圈XP。"),
+    "mobility": ("{place_name} 出行路线", "以{place_name}为起点，串联附近景点的出行任务。"),
+    "nightview": ("{place_name} 夜景记录", "傍晚以后在{place_name}记录眼前的景色。"),
+}
+
+# 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
+LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
+    "eng": QUEST_TEMPLATE_TEXT_EN,
+    "jpn": QUEST_TEMPLATE_TEXT_JA,
+    "chs": QUEST_TEMPLATE_TEXT_ZH,
+}
+
+# 변수 의미: 카테고리별로 보통 머무는 시간(분)이다. TourAPI에 체류 시간이 없어 직접 정한
+# 추정값이며, 화면에도 예상 시간이라고 밝힌다.
+ESTIMATED_STAY_MINUTES: dict[str, int] = {
+    "nature": 60, "science": 90, "downtown": 40, "market": 30, "mobility": 40, "nightview": 40,
+}
+# 변수 의미: 카테고리를 알 수 없을 때 쓰는 체류 시간(분)이다.
+DEFAULT_STAY_MINUTES = 40
+
+
+def estimated_stay_minutes(category_code: str) -> int:
     """
-    입력: 퀘스트 카테고리 코드, 영문으로 표시할 장소명.
-    출력: (영문 제목, 영문 설명).
-    역할: 저장된 국문 title/description 대신, 요청 시점에 영문 템플릿 + 장소명으로 다시 조립한다.
+    입력: 퀘스트 카테고리 코드.
+    출력: 예상 체류 시간(분).
+    역할: 퀘스트 카드와 반나절 코스가 같은 예상 시간을 쓰게 한다.
+    호출 예시: estimated_stay_minutes("science") == 90
+    """
+    return ESTIMATED_STAY_MINUTES.get(category_code, DEFAULT_STAY_MINUTES)
+
+
+def build_localized_quest_text(category_code: str, place_name: str, language: str = "eng") -> tuple[str, str]:
+    """
+    입력: 퀘스트 카테고리 코드, 해당 언어로 표시할 장소명, 앱 언어 코드(eng, jpn, chs).
+    출력: (해당 언어 제목, 해당 언어 설명).
+    역할: 저장된 국문 title/description 대신, 요청 시점에 언어별 템플릿 + 장소명으로 다시 조립한다.
           카테고리가 없는 예외 상황은 발생하지 않지만(퀘스트는 항상 지원 카테고리에서만 생성됨),
           방어적으로 downtown 템플릿을 기본값으로 둔다.
     호출 예시: title, description = build_localized_quest_text("nature", "Hanbat Arboretum")
     """
-    title_template, description_template = QUEST_TEMPLATE_TEXT_EN.get(
-        category_code, QUEST_TEMPLATE_TEXT_EN["downtown"],
-    )
+    # 변수 의미: 요청 언어의 카테고리별 템플릿이다. 모르는 언어는 영문으로 보여준다.
+    templates = LOCALIZED_QUEST_TEMPLATE_TEXTS.get(language, QUEST_TEMPLATE_TEXT_EN)
+    title_template, description_template = templates.get(category_code, templates["downtown"])
     return title_template.format(place_name=place_name), description_template.format(place_name=place_name)
 
 def build_template_quest(

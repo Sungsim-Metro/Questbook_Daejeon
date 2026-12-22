@@ -15,8 +15,8 @@ from questbook_api.settings import AppSettings
 # 변수 의미: Google Cloud Translation API(v2 Basic) 호출 URL이다. API 키 하나로 인증하는
 # 가장 단순한 버전이라, 글로서리 같은 고급 기능이 필요 없는 이 앱의 용도에 맞다.
 GOOGLE_TRANSLATE_INVOKE_URL = "https://translation.googleapis.com/language/translate/v2"
-# 변수 의미: 지원하는 번역 대상 언어다. 국문+영문만 지원하므로 영문만 둔다.
-GOOGLE_TRANSLATE_LANGUAGE_CODES = {"eng": "en"}
+# 변수 의미: 앱 언어 코드별 Google 번역 대상 언어 코드다.
+GOOGLE_TRANSLATE_LANGUAGE_CODES = {"eng": "en", "jpn": "ja", "chs": "zh-CN"}
 # 변수 의미: 번역 기능이 켜져 있으려면 필요한 환경 변수 목록이다.
 REQUIRED_TRANSLATION_ENV = ["GOOGLE_TRANSLATE_API_KEY"]
 # 변수 의미: 번역 결과 캐시 키 접두어다.
@@ -28,7 +28,7 @@ REDIS_TIMEOUT_SECONDS = 2
 class TranslationClient:
     """
     입력: 앱 설정.
-    출력: 국문 텍스트를 영문으로 번역하는 클라이언트.
+    출력: 국문 텍스트를 영어·일본어·중국어로 번역하는 클라이언트.
     역할: TourAPI에 해당 언어 데이터가 없을 때 국문 설명을 기계번역으로 대체한다. 요청마다
           호출하는 대신 호출부가 Redis/DB 캐시를 먼저 확인하도록 캐시-우선 구조로 만들어서,
           Google Cloud Translation의 월 500,000자 무료 할당량을 최대한 아낀다.

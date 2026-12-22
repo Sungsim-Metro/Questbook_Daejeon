@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20260921-ggumdori-gif-72";
+const RELEASE_VERSION = "20261222-pixel-5";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -30,11 +30,29 @@ const STATIC_ASSETS = [
   `../src/scroll-fab.js?v=${RELEASE_VERSION}`,
   // app.js 가 그냥 import 하므로 요청 주소에 ?v= 가 붙지 않습니다. 쿼리 없이 담습니다.
   "../src/reward-fx.js",
+  "../src/day-plan.js",
+  "../src/tourist-tools.js",
+  "../src/i18n/index.js",
+  "../src/i18n/en.js",
+  "../src/i18n/ja.js",
+  "../src/i18n/zh.js",
   // 완료 연출이 300ms 에 바로 쓰는 스프라이트입니다. 첫 완료에서 늦으면 안 됩니다.
   "./assets/fx/dumdori_cheer_96x96_4f.png",
   // TAP-TO-START 시작 화면은 앱을 열 때마다 가장 먼저 보이므로 미리 담아 둡니다.
   // 배경음악 mp3는 preload="none"이라 재생 시점에만 받으면 되므로 여기 넣지 않습니다.
   "./assets/splash/start-screen.png",
+  // 픽셀 테마가 첫 화면부터 쓰는 글꼴과 배경 장면입니다.
+  `../src/pixel-theme.css?v=${RELEASE_VERSION}`,
+  "./assets/fonts/Galmuri11.woff2",
+  "./assets/fonts/Galmuri11-Bold.woff2",
+  "./assets/fonts/qb-pixel-icons.woff2",
+  `../src/pixel-world.js?v=${RELEASE_VERSION}`,
+  `../src/companion.js?v=${RELEASE_VERSION}`,
+  "../src/ggumdori-sprite.js",
+  "../src/ggumdori-emote.js",
+  "./assets/ggumdori/face/default-1.png",
+  ...["day", "sunset", "night"].flatMap((time) =>
+    ["back", "front", "clouds"].map((layer) => `./assets/scene/daejeon-${time}-${layer}.png`)),
 ];
 
 /**

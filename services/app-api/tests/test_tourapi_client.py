@@ -436,7 +436,7 @@ class TourApiDaejeonTest(unittest.TestCase):
         self.assertEqual(
             set(places[-1].to_public_dict()),
             {"contentId", "title", "latitude", "longitude", "categoryCode", "categoryName", "summary",
-             "distanceMeters", "source", "contentTypeId", "imageUrl"},
+             "distanceMeters", "source", "contentTypeId", "imageUrl", "titleKo", "address", "environment"},
         )
         # 주소 같은 원본 필드는 여전히 빠지고, URL이 아닌 이미지 값은 버린다.
         self.assertEqual(places[-1].image_url, "")

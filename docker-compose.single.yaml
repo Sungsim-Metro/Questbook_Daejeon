@@ -1,0 +1,67 @@
+# 서버 1대 운영용 오버라이드다. HTTPS 입구(caddy)와 매일 DB 백업(db-backup)을 더하고,
+# 외부에는 80/443만 연다. Docker Compose 2.24.4 이상이 필요하다(!override, !reset).
+# 사용법: docker compose -f docker-compose.yaml -f docker-compose.single.yaml up -d --build
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${QUESTBOOK_POSTGRES_PASSWORD:?.env에 강한 DB 비밀번호를 넣어 주세요}
+
+  redis:
+    ports: !reset []
+
+  web:
+    # 서버 안에서만 확인할 수 있게 한다.
+    ports: !override
+      - "127.0.0.1:8000:8000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: questbook-caddy
+    restart: unless-stopped
+    environment:
+      QBOOK_DOMAIN: ${QBOOK_DOMAIN:?.env에 QBOOK_DOMAIN을 넣어 주세요}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/ncp/single/Caddyfile:/etc/caddy/Caddyfile:ro
+      - questbook-caddy-data:/data
+      - questbook-caddy-config:/config
+    depends_on:
+      - web
+
+  db-backup:
+    image: postgres:16-alpine
+    container_name: questbook-db-backup
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: ${QUESTBOOK_POSTGRES_USER:-questbook}
+      PGPASSWORD: ${QUESTBOOK_POSTGRES_PASSWORD}
+      PGDATABASE: ${QUESTBOOK_POSTGRES_DB:-questbook}
+      TZ: Asia/Seoul
+    volumes:
+      - ./backups:/backups
+    # 하루 한 번 날짜별 파일로 백업한다. 실패하면 10분 뒤 다시 시도한다.
+    # 오래된 파일은 자동으로 지우지 않으므로 디스크 사용량을 가끔 확인한다.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          file="/backups/questbook-$$(date +%Y%m%d-%H%M%S).dump"
+          if pg_dump -Fc -f /backups/in-progress.tmp && mv /backups/in-progress.tmp "$$file"; then
+            echo "backup ok: $$file"
+            sleep 86400
+          else
+            echo "backup failed" >&2
+            sleep 600
+          fi
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  questbook-caddy-data:
+  questbook-caddy-config:

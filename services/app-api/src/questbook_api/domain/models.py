@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from questbook_api.domain.place_environment import place_environment
+
 
 @dataclass(frozen=True)
 class TourPlaceCandidate:
@@ -37,6 +39,8 @@ class TourPlaceCandidate:
     content_type_id: str = ""
     # 변수 의미: 대표 사진 https URL이다. TourAPI firstimage 또는 관광사진 캐시에서 채우며 없으면 빈 문자열이다.
     image_url: str = ""
+    # 변수 의미: 국문 주소(addr1·addr2)다. 외국인이 기사님께 보여줄 카드에도 쓰므로 번역하지 않는다.
+    address: str = ""
 
     def to_public_dict(self) -> dict[str, Any]:
         """
@@ -48,6 +52,9 @@ class TourPlaceCandidate:
         return {
             "contentId": self.content_id,
             "title": self.title,
+            "titleKo": self.title,
+            "address": self.address,
+            "environment": place_environment(self.category_code, self.title, self.content_type_id),
             "latitude": self.latitude,
             "longitude": self.longitude,
             "categoryCode": self.category_code,
