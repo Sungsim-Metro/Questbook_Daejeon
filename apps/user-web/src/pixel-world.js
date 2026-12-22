@@ -1,4 +1,4 @@
-// 앱 뒤에서 움직이는 대전 픽셀 배경입니다. 엑스포다리, 한빛탑, 대전역 쌍둥이 빌딩, 국립중앙과학관이 이어집니다.
+// 상단 무대에서 움직이는 대전 픽셀 배경입니다. 엑스포다리, 한빛탑, 대전역 쌍둥이 빌딩, 국립중앙과학관이 이어집니다.
 //
 // - 그림은 scripts/pixel-scene 에서 만든 층(back·front·clouds) PNG 이고, 여기서는 움직이는 것만 그립니다.
 // - 도트 한 칸은 CSS 2px 입니다. 화면 절반 크기의 작은 canvas 를 2배로 늘려 그려서 가볍습니다.
@@ -7,12 +7,12 @@
 
 const SCALE = 2;
 const SCENE_WIDTH = 400;
-// 장면 원본의 산책로가 꿈돌이 발밑에 오도록 위로 올린 칸 수입니다.
-const SCENE_TOP = -16;
+// 장면 원본에서 꿈돌이가 걷는 산책로의 높이(칸)입니다. 무대 높이가 달라도 이 줄이 바닥에 옵니다.
+const PATH_ROW = 117;
 const FRAME_MS = 1000 / 12;
 
 // 화면마다 파노라마에서 보여 줄 왼쪽 끝 위치입니다. 탭을 옮기면 카메라가 이 사이를 훑습니다.
-const CAMERA = { start: 30, home: 118, adventure: 4, quests: 66, collection: 205, me: 170 };
+const CAMERA = { start: 30, home: 118, today: 145, games: 4, quests: 66, collection: 205, me: 170 };
 
 const TIMES = {
   day: {
@@ -92,7 +92,7 @@ const sprites = Object.fromEntries(Object.entries(ART).map(([name, rows]) => {
   return [name, canvas];
 }));
 
-function startWorld(canvas, main) {
+function startWorld(canvas, stage) {
   const context = canvas.getContext("2d");
   const body = document.body;
   const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -103,6 +103,8 @@ function startWorld(canvas, main) {
   let meadow = null;
   let width = 0;
   let height = 0;
+  // 장면을 위로 올린 칸 수입니다. 무대가 낮을수록 하늘이 잘리고 산책로는 그대로 보입니다.
+  let sceneTop = 0;
   let camera = CAMERA.start;
   let lastFrame = 0;
   let request = 0;
@@ -128,7 +130,7 @@ function startWorld(canvas, main) {
       }
     }
 
-    const top = 120 + SCENE_TOP;
+    const top = 120 + sceneTop;
     meadow = makeCanvas(SCENE_WIDTH, Math.max(1, height - top));
     const g = meadow.getContext("2d");
     g.fillStyle = colors.grass;
@@ -168,12 +170,12 @@ function startWorld(canvas, main) {
   }
 
   function resize() {
-    canvas.style.top = `${main.offsetTop}px`;
-    const nextWidth = Math.ceil(main.clientWidth / SCALE);
-    const nextHeight = Math.ceil(main.clientHeight / SCALE);
+    const nextWidth = Math.ceil(stage.clientWidth / SCALE);
+    const nextHeight = Math.ceil(stage.clientHeight / SCALE);
     if (!nextWidth || !nextHeight) return;
     width = nextWidth;
     height = nextHeight;
+    sceneTop = height - PATH_ROW;
     canvas.width = width;
     canvas.height = height;
     canvas.style.width = `${width * SCALE}px`;
@@ -214,14 +216,14 @@ function startWorld(canvas, main) {
           for (let i = 0; i < 9; i += 1) dot(i < 3 ? "#ffffff" : "#8c9cd8", width * 0.8 - meteor * 90 + i, 12 + meteor * 26 - i * 0.4);
         }
         // 달은 멀리 있어 카메라가 움직여도 조금만 밀립니다.
-        const x = Math.round(width * 0.78 - camera * 0.05);
+        const x = Math.round(width * 0.6 - camera * 0.05);
         context.fillStyle = "#f4ecc8";
         [[2, 0, 5], [1, 1, 7], [0, 2, 9], [0, 3, 9], [0, 4, 9], [0, 5, 9], [0, 6, 9], [1, 7, 7], [2, 8, 5]].forEach(([dx, dy, w]) => context.fillRect(x + dx, 16 + dy, w, 1));
         dot("#d8cca0", x + 5, 19, 2, 2);
         dot("#d8cca0", x + 2, 21, 1, 1);
       }
     } else if (!isWet) {
-      const x = Math.round((time === "day" ? width * 0.8 : 236) - camera * (time === "day" ? 0.05 : 0.6));
+      const x = Math.round((time === "day" ? width * 0.62 : 236) - camera * (time === "day" ? 0.05 : 0.6));
       const y = time === "day" ? 14 : 24;
       const r = time === "day" ? 6 : 9;
       for (let dy = -r; dy <= r; dy += 1) {
@@ -253,18 +255,18 @@ function startWorld(canvas, main) {
 
   function drawCity(t) {
     const x = -Math.round(camera);
-    context.drawImage(layers.back, x, SCENE_TOP);
+    context.drawImage(layers.back, x, sceneTop);
 
     // 강물은 한 줄씩 좌우로 밀어 물결을 만듭니다.
     for (let y = 91; y < 103; y += 1) {
       const shift = Math.round(Math.sin(t / 620 + y * 0.9) * (y > 96 ? 1.4 : 0.8));
-      if (shift) context.drawImage(layers.back, 0, y, SCENE_WIDTH, 1, x + shift, y + SCENE_TOP, SCENE_WIDTH, 1);
+      if (shift) context.drawImage(layers.back, 0, y, SCENE_WIDTH, 1, x + shift, y + sceneTop, SCENE_WIDTH, 1);
     }
     const colors = TIMES[time];
     for (let i = 0; i < 26; i += 1) {
       const step = Math.floor(t / 900 + i * 0.37);
       const glintX = hash(i, step) * SCENE_WIDTH;
-      dot(colors.glint, glintX + x, 92 + SCENE_TOP + Math.floor(hash(i, step + 9) * 10), 2 + (i % 3));
+      dot(colors.glint, glintX + x, 92 + sceneTop + Math.floor(hash(i, step + 9) * 10), 2 + (i % 3));
     }
 
     if (time === "night") {
@@ -273,44 +275,44 @@ function startWorld(canvas, main) {
           const tickAt = Math.floor(t / 3400 + b * 0.6 + k * 0.5);
           const column = Math.floor(hash(b * 7 + k, tickAt) * Math.floor((w - 3) / 3));
           const row = Math.floor(hash(b * 5 + k, tickAt + 3) * Math.floor((80 - top) / 4));
-          dot(tickAt % 2 ? "#ffe6a8" : "#565a9e", left + 2 + column * 3 + x, top + 3 + row * 4 + SCENE_TOP, 2, 2);
+          dot(tickAt % 2 ? "#ffe6a8" : "#565a9e", left + 2 + column * 3 + x, top + 3 + row * 4 + sceneTop, 2, 2);
         }
       });
       [272, 290].forEach((left, i) => {
         for (let k = 0; k < 9; k += 1) {
           if (hash(k + i * 20, Math.floor(t / 5200 + k * 0.3)) > 0.35) {
-            dot("#ffe0a0", left + (k % 2 ? 2 : 9) + x, 44 + k * 4 + SCENE_TOP, 2, 1);
+            dot("#ffe0a0", left + (k % 2 ? 2 : 9) + x, 44 + k * 4 + sceneTop, 2, 1);
           }
         }
       });
     }
     // 한빛탑 꼭대기 항공등입니다.
-    if (Math.floor(t / 900) % 2) dot("#ff6050", 151 + x, 36 + SCENE_TOP, 3, 2);
+    if (Math.floor(t / 900) % 2) dot("#ff6050", 151 + x, 36 + sceneTop, 3, 2);
 
     context.save();
     context.beginPath();
-    context.rect(24 + x, 70 + SCENE_TOP, 116, 16);
+    context.rect(24 + x, 70 + sceneTop, 116, 16);
     context.clip();
     const bus = travel(t, 10, 142, 11, 6);
-    if (bus !== null) put("bus", bus + x, 80 + SCENE_TOP);
+    if (bus !== null) put("bus", bus + x, 80 + sceneTop);
     const bike = travel(t, 142, 14, 17, 5, 8);
-    if (bike !== null) put("bike", bike + x, 81 + SCENE_TOP);
+    if (bike !== null) put("bike", bike + x, 81 + sceneTop);
     context.restore();
 
     const train = travel(t, 164, SCENE_WIDTH + 4, 6, 15, 4);
     if (train !== null) {
       context.save();
       context.beginPath();
-      context.rect(164 + x, 70 + SCENE_TOP, SCENE_WIDTH, 30);
+      context.rect(164 + x, 70 + sceneTop, SCENE_WIDTH, 30);
       context.clip();
-      put("train", train + x, 85 + SCENE_TOP);
+      put("train", train + x, 85 + sceneTop);
       context.restore();
     }
     const boat = travel(t, -12, SCENE_WIDTH + 12, 70, 3, 22);
-    if (boat !== null) put("boat", boat + x, 93 + SCENE_TOP + (Math.floor(t / 700) % 2));
+    if (boat !== null) put("boat", boat + x, 93 + sceneTop + (Math.floor(t / 700) % 2));
 
-    context.drawImage(layers.front, x, 80 + SCENE_TOP);
-    context.drawImage(meadow, x, 120 + SCENE_TOP);
+    context.drawImage(layers.front, x, 80 + sceneTop);
+    context.drawImage(meadow, x, 120 + sceneTop);
   }
 
   function drawAir(t, weather) {
@@ -329,7 +331,7 @@ function startWorld(canvas, main) {
     } else if (time === "night") {
       for (let i = 0; i < 14; i += 1) {
         if (Math.sin(t / 620 + i * 1.7) > -0.1) {
-          dot("#ffe890", hash(i, 31) * width + Math.sin(t / 2100 + i) * 9, 84 + hash(i, 32) * (height - 90) + Math.cos(t / 1700 + i) * 6, i % 4 ? 1 : 2, i % 4 ? 1 : 2);
+          dot("#ffe890", hash(i, 31) * width + Math.sin(t / 2100 + i) * 9, height * (0.55 + hash(i, 32) * 0.4) + Math.cos(t / 1700 + i) * 6, i % 4 ? 1 : 2, i % 4 ? 1 : 2);
         }
       }
     } else {
@@ -378,7 +380,7 @@ function startWorld(canvas, main) {
     schedule();
   }
 
-  new ResizeObserver(resize).observe(main);
+  new ResizeObserver(resize).observe(stage);
   new MutationObserver(refresh).observe(body, {
     attributes: true, attributeFilter: ["data-active-view", "data-reduced-motion", "data-weather"],
   });
@@ -395,7 +397,7 @@ function startWorld(canvas, main) {
 }
 
 const canvas = document.querySelector("#pixel-world");
-const main = document.querySelector("#main-content");
-if (canvas && main) {
-  startWorld(canvas, main);
+const stage = document.querySelector("#app-stage");
+if (canvas && stage) {
+  startWorld(canvas, stage);
 }

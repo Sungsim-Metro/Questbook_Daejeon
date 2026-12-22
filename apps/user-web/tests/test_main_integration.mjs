@@ -13,6 +13,7 @@ import * as travelEstimate from "../src/travel-estimate.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
 import * as mapPlaces from "../src/map-places.js";
+import * as questView from "../src/quest-view.js";
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
 const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8")
@@ -65,7 +66,7 @@ function createApp() {
     ...touristTools,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces,
+    ...locationWalker, ...mapPlaces, ...questView,
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },
@@ -75,6 +76,8 @@ function createApp() {
       localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
       addEventListener() {},
+      scrollTo() {},
+      requestAnimationFrame() {},
     },
     document: {
       body: { dataset: {}, classList: { add() {}, remove() {}, toggle() {} } },
@@ -89,9 +92,12 @@ function createApp() {
   vm.runInContext(source, context);
   vm.runInContext(`
     state.accessToken = "user-a";
+    // 짧은 이름을 토큰으로 쓰므로 만료 판정은 건너뜁니다.
+    isAccessTokenExpired = () => false;
     var actualRenderMapView = renderMapView;
-    renderAll = renderRecommendationMeta = renderHomeMetrics = renderHomeRecommendations =
-      renderRecommendations = renderAdventure = renderQuestBoard = renderMapView = renderHomeContext =
+    var actualRenderHomeRecommendations = renderHomeRecommendations;
+    renderAll = renderRecommendationMeta = renderHomeRecommendations =
+      renderRecommendations = renderAdventure = renderMapView = renderHomeContext =
       renderPlanSheet = renderNotes = renderCatalog = renderCatalogSheet = renderAccountPanel =
       renderActionDialog = renderGgumdori = renderProfile = renderWeather = updateSystemStatus =
       syncNaverPositionMarker = () => {};
@@ -141,7 +147,7 @@ test("계획 추천은 별도 위치와 planning 모드를 사용하고 정상 �
   assert.equal(app.run("state.location.lat"), 36.35);
 });
 
-test("기존 카테고리는 서버 코드로 역변환하고 미지원 카테고리는 요청하지 않는다", async () => {
+test("카테고리는 서버의 테마 코드로 요청하고 퀘스트가 없는 카테고리는 요청하지 않는다", async () => {
   // 변수 의미: 실제 API 요청 목록입니다.
   const paths = [];
   // 변수 의미: 카테고리 전환을 실행할 앱입니다.
@@ -152,10 +158,14 @@ test("기존 카테고리는 서버 코드로 역변환하고 미지원 카테�
   };
   app.run("state.selectedCategory='heritage'");
   await app.run("loadRecommendations()");
-  assert.match(paths.at(-1), /category=downtown/);
-  app.run("setCategory('bread')");
-  assert.equal(paths.length, 1);
-  assert.equal(app.run("state.selectedCategory"), "heritage");
+  assert.match(paths.at(-1), /reach=city&theme=downtown/);
+  app.run("state.selectedCategory='all'");
+  await app.run("loadRecommendations()");
+  assert.doesNotMatch(paths.at(-1), /theme=/);
+  app.run("state.selectedCategory='family'");
+  await app.run("loadRecommendations()");
+  assert.equal(paths.length, 2);
+  assert.equal(app.run("state.recommendations.length"), 0);
 });
 
 test("계획 위치 검색은 기존 NAVER geocode의 x y 응답을 좌표로 사용한다", async () => {
@@ -433,13 +443,12 @@ test("정상 빈 추천은 지도 마커와 선택 장소에도 예시 퀘스트
   // 변수 의미: 실제 지도 렌더러의 DOM 경계를 제공할 앱입니다.
   const app = createApp();
   app.element("#quest-map");
-  const detail = app.element("#map-detail");
-  const list = app.element("#map-place-list");
-  app.run("state.recommendations=[]; var markerCount=-1; renderMockMapView=(_canvas,places)=>{markerCount=places.length;}; actualRenderMapView()");
+  const cards = app.element("#home-recommendation-list");
+  app.run("state.recommendations=[]; var markerCount=-1; renderMockMapView=(_canvas,places)=>{markerCount=places.length;}; actualRenderMapView(); actualRenderHomeRecommendations()");
   assert.equal(app.run("markerCount"), 0);
   assert.equal(app.run("state.selectedMapInstanceId"), "");
-  assert.equal(list.children.length, 0);
-  assert.match(detail.children[0].textContent, /추천 퀘스트가 없습니다/);
+  assert.equal(cards.children.length, 1);
+  assert.match(cards.children[0].textContent, /추천 퀘스트가 없습니다/);
 });
 
 test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 그림을 쓴다", () => {

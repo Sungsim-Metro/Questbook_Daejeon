@@ -172,6 +172,3 @@
 .place-info__list dt { font-weight: 700; color: var(--px-ink-sub); }
 .place-info__list dd { margin: 0; overflow-wrap: anywhere; }
 .place-info__list dd span { display: block; }
-
-/* 보라색 머리말 위에서 회색 부제가 묻히지 않게 제목과 같은 색을 쓴다. */
-.place-detail__sub { color: inherit; }

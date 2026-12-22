@@ -281,16 +281,30 @@ paths:
             default: 5000
             minimum: 100
             maximum: 20000
+        - name: reach
+          in: query
+          required: false
+          description: city면 반경 밖 대전 전체에서도 고른다. 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 항목마다 travel(band, mode, minutes, distanceMeters)을 붙인다. 진행 중인 퀘스트는 항상 포함한다.
+          schema:
+            type: string
+            enum: [city]
+        - name: theme
+          in: query
+          required: false
+          description: 도감 테마로만 채운다. 섞기 전에 거르므로 드문 테마도 대전 전체에서 찾는다.
+          schema:
+            type: string
+            enum: [science, bread, food, nature, sport, downtown, culture, market, mobility, hotspring, festival]
       responses:
         "200":
           description: 기존 추천 결과에 mode와 referenceLocation(latitude, longitude, radiusMeters)을 포함한다. 거리는 이 기준 위치에서의 거리이며 실제 GPS를 증명하지 않는다.
         "400":
-          description: 잘못된 모드, planning 좌표 누락 또는 범위를 벗어난 좌표
+          description: 잘못된 모드나 테마, planning 좌표 누락 또는 범위를 벗어난 좌표
         "401":
           description: 유효한 인증 토큰 없음
   /api/courses:
     get:
-      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 최대 3개 반환한다.
+      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 최대 3개, 하루 코스는 최대 4개 반환한다.
       description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다.
       security:
         - bearerAuth: []

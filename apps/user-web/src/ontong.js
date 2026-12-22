@@ -220,37 +220,3 @@ export function getPaymentFilters(quests, selected) {
     .filter(({ key }) => key === selected || filterPayment(quests, key).length > 0)
     .map(({ key, label }) => ({ key, label }));
 }
-
-/**
- * 입력: 필터 영역, 전체 퀘스트, 고른 필터 값, 고를 때 부를 함수.
- * 출력: 없음.
- * 역할: 고를 것이 없으면 필터를 숨긴다. 선택지가 그대로면 버튼을 다시 만들지 않아 초점이 유지된다.
- * 호출 예시: syncPaymentFilter(section, state.recommendations, state.questsPayment, onSelect)
- */
-export function syncPaymentFilter(section, quests, selected, onSelect) {
-  if (!section) {
-    return;
-  }
-  const filters = getPaymentFilters(quests, selected);
-  section.hidden = filters.length === 0;
-  const signature = filters.map(({ key }) => key).join(",");
-  const row = section.querySelector(".chip-row");
-  if (row.dataset.filters !== signature) {
-    row.dataset.filters = signature;
-    section.querySelector(".section-title").textContent = "쓸 수 있는 상품권";
-    section.setAttribute("aria-label", "쓸 수 있는 상품권");
-    row.setAttribute("aria-label", "쓸 수 있는 상품권");
-    row.replaceChildren(...[{ key: "", label: "전체" }, ...filters].map(({ key, label }) => {
-      const button = element("button", "chip-button", label);
-      button.type = "button";
-      button.dataset.paymentFilter = key;
-      button.addEventListener("click", () => onSelect(key));
-      return button;
-    }));
-  }
-  row.querySelectorAll("[data-payment-filter]").forEach((button) => {
-    const isActive = button.dataset.paymentFilter === selected;
-    button.classList.toggle("is-active", isActive);
-    button.setAttribute("aria-pressed", String(isActive));
-  });
-}

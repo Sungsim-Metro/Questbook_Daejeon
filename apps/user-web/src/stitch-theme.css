@@ -134,13 +134,10 @@ textarea {
 }
 
 /* 픽셀 서체는 제목·숫자·짧은 라벨·게임 상태에만 씁니다. (§3.1) */
-.px-display,
 .px-counter,
 .px-label,
 .section-title,
-.page-title,
-.app-title,
-.app-eyebrow {
+.page-title {
   font-family: var(--font-display);
   font-weight: 400;
   letter-spacing: 0.01em;
@@ -170,11 +167,6 @@ p {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-}
-
-.app-shell::before,
-.app-shell::after {
-  display: none;
 }
 
 @media (min-width: 560px) {
@@ -216,7 +208,6 @@ p {
 }
 
 /* 픽셀 에셋은 정수배 확대와 nearest-neighbor 로만 키웁니다. (§3.3) */
-.px-art,
 img[data-pixel-art="true"] {
   image-rendering: pixelated;
 }
@@ -224,8 +215,7 @@ img[data-pixel-art="true"] {
 /* 지도 타일·카메라 영상·사진은 픽셀화하지 않습니다. (§3.1) */
 .map-canvas,
 .map-canvas img,
-video,
-.photo-surface img {
+video {
   image-rendering: auto;
 }
 
@@ -241,14 +231,6 @@ video,
   padding: var(--u3);
 }
 
-.px-panel--paper {
-  background: var(--px-paper);
-}
-
-.px-panel--muted {
-  background: var(--px-panel-muted);
-}
-
 /* 안쪽이 파인 HUD 상자. 수치·요약을 담습니다. */
 .px-panel--inset {
   background: var(--px-paper);
@@ -261,13 +243,6 @@ video,
   display: flex;
   flex-direction: column;
   gap: var(--u3);
-}
-
-/* 제목 줄이 잉크색으로 반전된 대화창형 패널. */
-.px-dialog {
-  background: var(--px-panel);
-  border: 3px solid var(--px-outline);
-  box-shadow: 4px 4px 0 var(--px-outline);
 }
 
 .px-dialog__bar {
@@ -285,13 +260,6 @@ video,
   color: var(--px-panel);
   font-size: 12px;
   letter-spacing: 0.08em;
-}
-
-.px-dialog__body {
-  padding: var(--u3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
 }
 
 /* 카테고리 색을 왼쪽 띠로만 쓰는 목록 카드. */
@@ -385,7 +353,6 @@ video,
   translate: 2px 2px;
 }
 
-.px-chip,
 .chip-button {
   min-height: 32px;
   display: inline-flex;
@@ -402,7 +369,6 @@ video,
   cursor: pointer;
 }
 
-.px-chip.is-active,
 .chip-button.is-active {
   background: var(--cat-color, var(--px-gold));
   box-shadow: inset 0 0 0 2px var(--px-panel), 2px 2px 0 var(--px-outline);
@@ -457,101 +423,10 @@ html:not(.fonts-icons-ready) .px-icon {
 }
 
 .px-icon--sm { font-size: 16px; }
-.px-icon--lg { font-size: 24px; }
-
-/* 잉크색 사각 아이콘 배지. 드로어와 목록에서 씁니다. */
-.px-icon-box {
-  inline-size: 24px;
-  block-size: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--px-ink);
-  background: var(--cat-color, var(--px-panel-muted));
-  border: 1px solid var(--px-outline);
-}
 
 /* ────────────────────────────────────────────────
    6. 헤더 HUD
    ──────────────────────────────────────────────── */
-
-.app-header {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  min-height: var(--header-height);
-  padding: calc(var(--safe-top) + var(--u2)) var(--gutter-page) var(--u2);
-  background: var(--px-panel);
-  border: 0;
-  border-bottom: 2px solid var(--px-outline);
-  box-shadow: 0 2px 0 var(--px-outline);
-}
-
-.app-mark {
-  inline-size: 28px;
-  block-size: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  color: var(--px-panel);
-  background: var(--cat-bread);
-  border: 2px solid var(--px-outline);
-  box-shadow: 1px 1px 0 var(--px-outline);
-}
-
-/* 이전 화면으로 돌아가는 버튼이다. 되돌아갈 화면이 있을 때만 좌측 상단에 나타난다. */
-.app-back-button {
-  inline-size: 28px;
-  block-size: 28px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  padding: 0;
-  color: var(--px-ink);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  box-shadow: 1px 1px 0 var(--px-outline);
-}
-
-.app-back-button[hidden] {
-  display: none;
-}
-
-.app-back-button:active {
-  box-shadow: none;
-  translate: 1px 1px;
-}
-
-.app-title-group {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.15;
-}
-
-.app-eyebrow {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  color: var(--px-ink-sub);
-}
-
-/* 헤더에서는 감춥니다. 각 화면 본문에 이미 같은 이름의 접근성 전용 h2 제목(예:
-   #home-title)이 있어서, 화면 낭독기 안내는 그대로 유지됩니다. */
-.app-title {
-  display: none;
-}
-
-.header-status {
-  margin-inline-start: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-}
 
 .level-pill {
   font-family: var(--font-display);
@@ -560,51 +435,6 @@ html:not(.fonts-icons-ready) .px-icon {
   color: var(--px-ink);
   background: var(--px-gold);
   border: 1px solid var(--px-outline);
-}
-
-.system-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u1);
-  font-size: 11px;
-  color: var(--px-ink-sub);
-}
-
-.status-dot {
-  inline-size: 8px;
-  block-size: 8px;
-  border: 1px solid var(--px-outline);
-  background: var(--px-panel-muted);
-}
-
-.status-dot--ok { background: var(--px-success); }
-.status-dot--pending { background: var(--px-gold); }
-.status-dot--error { background: var(--px-danger); }
-
-/* EXP 바는 칸이 보이는 픽셀 게이지로 표현합니다. */
-.px-exp {
-  display: flex;
-  align-items: center;
-  gap: var(--u1);
-}
-
-.px-exp__track {
-  inline-size: 64px;
-  block-size: 8px;
-  display: flex;
-  gap: 1px;
-  padding: 1px;
-  background: var(--px-panel-muted);
-  border: 1px solid var(--px-outline);
-}
-
-.px-exp__cell {
-  flex: 1;
-  background: var(--px-panel);
-}
-
-.px-exp__cell.is-filled {
-  background: var(--cat-festival);
 }
 
 /* ────────────────────────────────────────────────
@@ -636,12 +466,6 @@ html:not(.fonts-icons-ready) .px-icon {
   .bookmark-handle {
     inset-inline-end: max(0px, calc(50vw - var(--shell-max-width) / 2));
   }
-}
-
-.bookmark-handle__letter {
-  font-family: var(--font-display);
-  font-size: 11px;
-  line-height: 1.1;
 }
 
 .bookmark-handle[aria-expanded="true"] {
@@ -721,23 +545,6 @@ html:not(.fonts-icons-ready) .px-icon {
   display: none;
 }
 
-.drawer-header {
-  flex: 0 0 auto;
-  padding: var(--u3) var(--u3) var(--u3) var(--u4);
-  background: var(--px-paper);
-  border-bottom: 2px solid var(--px-outline);
-  display: flex;
-  flex-direction: column;
-  gap: var(--u2);
-}
-
-.drawer-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u2);
-}
-
 .drawer-close {
   min-inline-size: 36px;
   min-block-size: 36px;
@@ -753,13 +560,6 @@ html:not(.fonts-icons-ready) .px-icon {
 
 .onboarding-language-row {
   margin-bottom: var(--u3);
-}
-
-.drawer-mode-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u2);
 }
 
 .ui-language-select {
@@ -807,89 +607,6 @@ html:not(.fonts-icons-ready) .px-icon {
   line-height: 1.25;
 }
 
-.drawer-body {
-  flex: 1 1 auto;
-  /* 목차 항목이 스크롤 없이 전부 고정으로 보이도록 내부 스크롤을 두지 않습니다.
-     .app-drawer의 max-block-size가 뷰포트 기준 여유값이라 보통은 넘치지 않습니다. */
-  overflow: visible;
-  padding: var(--u2) var(--u3) var(--u4) var(--u4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-}
-
-.drawer-section-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: #6d6088;
-}
-
-.drawer-nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* 바인더 색인 페이지 한 장. 오른쪽 끝에 색깔 있는 색인 탭(.nav-link__index)이 튀어나와
-   있어서, 실제 바인더에서 원하는 페이지를 탭으로 찾아가는 느낌을 준다. */
-.nav-link {
-  position: relative;
-  inline-size: 100%;
-  min-block-size: var(--touch-min);
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  padding: var(--u2);
-  /* 왼쪽은 원형 아이콘이, 오른쪽은 색인 탭이 튀어나올 자리를 비워 둔다. */
-  padding-inline-start: 26px;
-  padding-inline-end: 40px;
-  text-align: start;
-  color: var(--px-ink);
-  background: #ffffff;
-  border: 2px solid var(--px-outline);
-  border-radius: 0;
-  box-shadow: 2px 2px 0 var(--px-bevel-dark);
-  cursor: pointer;
-}
-
-/* 왼쪽 아이콘을 원형으로 바꿔서 페이지 왼쪽 밖으로 반원처럼 튀어나오게 한다.
-   오른쪽의 화살촉형 색인 탭(.nav-link__index)과 대칭을 이루는 바인더 표식이다. */
-.nav-link .px-icon-box {
-  position: absolute;
-  inset-inline-start: -16px;
-  top: 50%;
-  translate: 0 -50%;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: 50%;
-  border: 2px solid var(--px-outline);
-  box-shadow: 1px 1px 0 rgba(74, 58, 112, 0.25);
-}
-
-.nav-link:active {
-  translate: 1px 1px;
-  box-shadow: 1px 1px 0 var(--px-bevel-dark);
-}
-
-.nav-link.is-active {
-  background: var(--px-gold);
-  box-shadow: inset 0 0 0 2px var(--px-panel), 2px 2px 0 var(--px-outline);
-}
-
-.nav-link__text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
 .nav-link__label {
   font-family: var(--font-display);
   font-size: 13px;
@@ -898,42 +615,6 @@ html:not(.fonts-icons-ready) .px-icon {
 .nav-link__desc {
   font-size: 11px;
   color: var(--px-ink-sub);
-}
-
-.nav-link.is-active .nav-link__desc {
-  color: var(--px-ink);
-}
-
-/* 바인더 색인 탭. 화살촉(플래그) 모양으로 페이지 오른쪽 밖까지 튀어나와서, 진짜 바인더
-   색인지처럼 보이게 한다. 색은 화면마다 다른 --cat-color(VIEW_META.accent)를 쓴다. */
-.nav-link__index {
-  position: absolute;
-  inset-inline-end: -2px;
-  inset-block: 5px;
-  inline-size: 34px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 0 0 0 var(--u1);
-  color: var(--px-ink);
-  background: var(--cat-color, var(--px-panel-muted));
-  border: 2px solid var(--px-outline);
-  border-inline-end: 0;
-  clip-path: polygon(0 0, 68% 0, 100% 50%, 68% 100%, 0 100%);
-  box-shadow: 1px 0 0 rgba(74, 58, 112, 0.25);
-}
-
-.nav-link.is-active .nav-link__index {
-  outline: 2px solid var(--px-panel);
-  outline-offset: -4px;
-}
-
-/* 하단 고정 탭은 v2 에서 폐기합니다. (§0.1) */
-.bottom-nav {
-  display: none;
 }
 
 /* ────────────────────────────────────────────────
@@ -1008,72 +689,21 @@ html:not(.fonts-icons-ready) .px-icon {
   color: var(--px-ink-sub);
 }
 
-.hero-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-  padding: var(--u3);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  border-radius: 0;
-  box-shadow: var(--px-shadow);
-}
-
 .data-note {
   margin: var(--u2) 0 0;
   font-size: 12px;
   color: var(--px-ink-sub);
 }
 
-.card-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-}
-
 /* ────────────────────────────────────────────────
    9. 탐색 컨텍스트 바 (§6)
    ──────────────────────────────────────────────── */
-
-.context-bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u2);
-}
 
 .context-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--u2);
-}
-
-/* 탐색 컨텍스트 줄은 계획 중 라벨이 늘어나도 글자가 접히지 않게 줄을 넘깁니다. */
-.context-bar .context-row {
-  flex-wrap: wrap;
-}
-
-.context-bar .mode-toggle {
-  flex: 0 0 auto;
-}
-
-.context-bar .plan-flag,
-.context-bar .context-pill {
-  flex: 0 1 auto;
-  white-space: nowrap;
-}
-
-/* 계획 날짜와 위치 검색 줄. 입력이 늘어나고 버튼은 제 크기를 지킵니다. */
-#home-plan-controls {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
-
-#home-plan-controls > input[type="date"] {
-  flex: 1 1 150px;
-  inline-size: auto;
-  min-inline-size: 0;
-  min-block-size: var(--touch-min);
 }
 
 /* 현위치 / 계획 모드 토글. */
@@ -1108,70 +738,6 @@ html:not(.fonts-icons-ready) .px-icon {
   background: var(--px-plan);
 }
 
-/* 계획 모드일 때는 탐색 컨텍스트 전체를 한색으로 물들여 모드를 분명히 합니다. */
-body[data-exploration-mode="planned"] .context-bar {
-  padding: var(--u2);
-  background: var(--px-plan-soft);
-  border: 2px solid var(--px-plan);
-  box-shadow: 2px 2px 0 var(--px-outline);
-}
-
-body[data-exploration-mode="planned"] .context-place {
-  border-inline-start: 6px solid var(--px-plan);
-}
-
-/* 계획 중임을 지속 표시하는 라벨입니다. 색 외에 글자로도 알립니다. (명세 §6.3, §3.2) */
-.plan-flag {
-  display: none;
-  align-items: center;
-  gap: var(--u1);
-  padding: var(--u1) var(--u2);
-  font-family: var(--font-display);
-  font-size: 11px;
-  color: var(--px-panel);
-  background: var(--px-plan);
-  border: 2px solid var(--px-outline);
-  box-shadow: 2px 2px 0 var(--px-outline);
-}
-
-body[data-exploration-mode="planned"] .plan-flag {
-  display: inline-flex;
-}
-
-.context-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u1);
-  padding: var(--u1) var(--u2);
-  font-family: var(--font-display);
-  font-size: 12px;
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  box-shadow: 2px 2px 0 var(--px-outline);
-}
-
-.context-place {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u2);
-  padding: var(--u1) var(--u2);
-  background: var(--px-panel-muted);
-  border: 2px solid var(--px-outline);
-  box-shadow: 2px 2px 0 var(--px-outline);
-}
-
-.context-place__name {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--u1);
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ────────────────────────────────────────────────
    10. 지도와 3단 시트 (§10 S03)
    ──────────────────────────────────────────────── */
@@ -1189,64 +755,6 @@ body[data-exploration-mode="planned"] .plan-flag {
   background: #d9f0e0;
 }
 
-/* 지도 위에 겹쳐 뜨는 현재 위치 버튼입니다. 지도 앱들의 통상적인 재중심 버튼처럼
-   지도 영역 우측 하단에 원형으로 띄웁니다. */
-.map-location-button {
-  position: absolute;
-  inset-block-end: var(--u3);
-  inset-inline-end: var(--u3);
-  z-index: 5;
-  inline-size: 40px;
-  block-size: 40px;
-  display: grid;
-  place-items: center;
-  color: var(--px-ink);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  border-radius: 50%;
-  box-shadow: var(--px-shadow);
-  cursor: pointer;
-}
-
-.map-location-button:active {
-  translate: 2px 2px;
-  box-shadow: 1px 1px 0 var(--px-outline);
-}
-
-.home-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u3);
-  padding: var(--u3);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  box-shadow: var(--px-shadow);
-}
-
-.home-sheet__grip {
-  align-self: center;
-  inline-size: 48px;
-  block-size: 6px;
-  background: var(--px-panel-muted);
-  border: 2px solid var(--px-outline);
-}
-
-/* 3스냅: 접힘 / 중간 / 전체. 높이만 바꾸고 내용은 유지합니다. */
-.home-sheet[data-snap="collapsed"] .home-sheet__body {
-  max-block-size: 0;
-  overflow: hidden;
-}
-
-.home-sheet[data-snap="mid"] .home-sheet__body {
-  max-block-size: 40dvh;
-  overflow-y: auto;
-}
-
-.home-sheet[data-snap="full"] .home-sheet__body {
-  max-block-size: none;
-  overflow: visible;
-}
-
 /* ────────────────────────────────────────────────
    11. 대표 꿈돌이와 도감 (§5, §10 S09)
    ──────────────────────────────────────────────── */
@@ -1260,121 +768,11 @@ body[data-exploration-mode="planned"] .plan-flag {
   gap: var(--u3);
 }
 
-/* 그림 칸은 실제 그림 크기(96px)에 맞추고 글 칸이 남은 폭을 씁니다. */
-.profile-panel .profile-main {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-}
-
-/* 대표 꿈돌이는 약 96px. 지면에서 뜨지 않도록 바닥 그림자를 붙입니다. (§3.2) */
-.ggumdori-figure {
-  position: relative;
-  inline-size: 96px;
-  block-size: 96px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: var(--px-paper);
-  border: 2px solid var(--px-outline);
-  box-shadow: var(--px-shadow);
-}
-
-.ggumdori-figure img {
-  inline-size: 88px;
-  block-size: 88px;
-  object-fit: contain;
-  position: relative;
-  z-index: 1;
-}
-
-.ggumdori-figure::after {
-  content: "";
-  position: absolute;
-  bottom: 6px;
-  inline-size: 44px;
-  block-size: 4px;
-  background: rgba(74, 58, 112, 0.45);
-}
-
-.ggumdori-figure--sm {
-  inline-size: 48px;
-  block-size: 48px;
-}
-
-.ggumdori-figure--sm img {
-  inline-size: 42px;
-  block-size: 42px;
-}
-
 /* 도감은 3열 고정입니다. (§19) */
-.collection-grid,
 .ggumdori-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--u2);
-}
-
-.ggumdori-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--u1);
-  padding: var(--u2);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  box-shadow: 2px 2px 0 var(--px-outline);
-  cursor: pointer;
-}
-
-.ggumdori-card__no {
-  align-self: flex-start;
-  font-family: var(--font-display);
-  font-size: 10px;
-  color: var(--px-ink-sub);
-}
-
-.ggumdori-card__name {
-  font-family: var(--font-display);
-  font-size: 11px;
-  text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  inline-size: 100%;
-}
-
-/* 잠긴 항목: 무채색 + 어두운 오버레이 + 자물쇠 + 텍스트를 함께 씁니다. (§5.3) */
-.ggumdori-card.is-locked img {
-  filter: grayscale(1) contrast(0.85) brightness(0.75);
-}
-
-.ggumdori-card.is-locked .ggumdori-figure::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  background: rgba(74, 58, 112, 0.45);
-}
-
-.ggumdori-card__lock {
-  position: absolute;
-  top: var(--u2);
-  inset-inline-end: var(--u2);
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 20px;
-  block-size: 20px;
-  color: var(--px-panel);
-  background: var(--px-outline);
-  border: 1px solid var(--px-outline);
-}
-
-.ggumdori-card.is-locked .ggumdori-card__name {
-  color: var(--px-ink-sub);
 }
 
 .collection-count {
@@ -1476,42 +874,12 @@ body[data-exploration-mode="planned"] .plan-flag {
   white-space: nowrap;
 }
 
-.quest-sheet__tags {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--u1);
-}
-
 .quest-sheet__close {
   flex: 0 0 auto;
   min-inline-size: 36px;
   min-block-size: 28px;
   padding: 0 var(--u2);
   box-shadow: none;
-}
-
-.quest-sheet__eyebrow {
-  display: block;
-  font-size: 10px;
-  color: var(--px-ink-sub);
-}
-
-.quest-sheet__address {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--u2);
-  padding: var(--u2);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  box-shadow: 1px 1px 0 var(--px-outline);
-}
-
-.quest-sheet__address p {
-  min-width: 0;
-  margin: 0;
-  font-size: 13px;
 }
 
 /* Clipboard API 가 막힌 환경의 대체 표시. 사용자가 직접 선택해 복사합니다. */
@@ -1528,67 +896,6 @@ body[data-exploration-mode="planned"] .plan-flag {
 
 .quest-sheet__message:empty {
   display: none;
-}
-
-/* ────────────────────────────────────────────────
-   12b. 관광지 상세 모달 (지도 마커 클릭)
-   퀘스트 상세 시트와 같은 scrim/panel 뼈대를 재사용합니다.
-   ──────────────────────────────────────────────── */
-
-.place-detail__sub {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--px-ink-sub);
-}
-
-.place-detail__audio {
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  padding: var(--u2);
-  font-size: 13px;
-  background: var(--px-panel-muted);
-  border: 2px solid var(--px-outline);
-}
-
-.place-detail__audio-button {
-  flex: 0 0 auto;
-  padding: var(--u1) var(--u2);
-  font-size: 12px;
-  border: 2px solid var(--px-outline);
-  background: var(--px-panel);
-}
-
-.place-detail__audio-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--px-ink-sub);
-}
-
-.place-detail__status {
-  margin: 0;
-  font-size: 12px;
-  color: var(--px-ink-sub);
-}
-
-.place-detail__status:empty {
-  display: none;
-}
-
-/* 관광지 상세 모달만 하단 시트가 아니라 화면 중앙 다이얼로그로 띄웁니다.
-   다른 quest-sheet 계열(퀘스트 상세, 도감 상세 등)은 기존 하단 시트를 그대로 유지합니다. */
-#place-detail-sheet {
-  justify-content: center;
-  align-items: center;
-  padding: var(--u3);
-}
-
-#place-detail-sheet .quest-sheet__panel {
-  max-block-size: 85dvh;
-  border-bottom: 3px solid var(--px-outline);
-  box-shadow: 4px 4px 0 rgba(74, 58, 112, 0.35);
 }
 
 /* 보상 쌍: 미니 뱃지와 꿈돌이를 같은 규격으로 나란히 둡니다. */
@@ -1662,21 +969,6 @@ body[data-exploration-mode="planned"] .plan-flag {
   color: var(--px-ink-sub);
 }
 
-/* 목록 카드의 요약 행과 미니 뱃지. */
-.card-topline {
-  display: flex;
-  align-items: center;
-  gap: var(--u1);
-  margin-bottom: var(--u1);
-}
-
-.card-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 400;
-}
-
 .card-place {
   margin: 2px 0 var(--u2);
   font-size: 13px;
@@ -1720,50 +1012,6 @@ body[data-quest-sheet-open="true"] {
   overflow: hidden;
 }
 
-/* 모험 중 카드. 본문 버튼과 행동 버튼을 세로로 쌓습니다. (명세 §10 S04) */
-.recommendation-card--adventure {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u2);
-}
-
-/* 카드 본문 전체가 상세 시트를 여는 버튼입니다. 테두리는 바깥 카드가 갖습니다. */
-.recommendation-card__body {
-  display: block;
-  inline-size: 100%;
-  padding: 0;
-  text-align: start;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.recommendation-card__body:focus-visible {
-  outline: 2px solid var(--px-outline);
-  outline-offset: 2px;
-}
-
-/* 퀘스트를 언제 시작했는지 보여 주는 줄입니다. */
-.card-started {
-  margin: var(--u1) 0 0;
-  font-size: 11px;
-  color: var(--px-ink-sub);
-}
-
-/* 모험 중 카드의 주소 복사와 완료 인증 버튼 줄입니다. */
-.recommendation-card--adventure .card-actions {
-  display: flex;
-  gap: var(--u2);
-  padding-block-start: var(--u2);
-  border-block-start: 2px dashed var(--px-outline);
-}
-
-.recommendation-card--adventure .card-actions > .px-button {
-  flex: 1 1 0;
-}
-
 /* 진행 중 퀘스트가 없을 때의 빈 상태입니다. */
 .empty-state {
   display: flex;
@@ -1777,32 +1025,6 @@ body[data-quest-sheet-open="true"] {
 }
 
 /* ── S05 퀘스트 탐색: 보기 전환 · 정렬 · 목록형 (명세 §10 S05) ── */
-
-/* 보기 전환 칩과 정렬 선택을 한 줄에 둡니다. 좁으면 접힙니다. */
-.quests-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--u2);
-}
-
-.quests-toolbar .chip-row {
-  flex: 1 1 auto;
-}
-
-/* 정렬 선택은 줄 전체를 차지하지 않게 폭을 줄입니다. */
-.quests-toolbar .px-select {
-  flex: 0 1 auto;
-  inline-size: auto;
-  min-inline-size: 8.5rem;
-}
-
-/* 목록형은 카드형보다 촘촘한 한 줄 목록입니다. */
-.quest-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--u1);
-}
 
 .quest-line {
   display: flex;
@@ -1874,32 +1096,6 @@ body[data-quest-sheet-open="true"] {
   white-space: nowrap;
 }
 
-/* 목록형 미니 뱃지는 그림만 남기고 이름은 접근성 텍스트로 둡니다. */
-.mini-badge--compact {
-  flex: 0 0 auto;
-  margin-inline-start: 0;
-  padding: 2px;
-}
-
-/* 32도트 뱃지와 20도트 분류 그림이 흐려지지 않게 도트의 정수배로 씁니다. */
-.mini-badge--compact img {
-  inline-size: 32px;
-  block-size: 32px;
-  image-rendering: pixelated;
-}
-
-.mini-badge--compact .place-icon {
-  inline-size: 40px;
-  block-size: 40px;
-}
-
-/* 공통 축제 퀘스트의 참여 가능 행사 수 보조 문구입니다. (명세 §11.1) */
-.card-festival-note {
-  margin: var(--u1) 0 0;
-  font-size: 11px;
-  color: var(--px-ink-sub);
-}
-
 /* 오프라인 안내는 목록 맨 위에 한 줄로 둡니다. (명세 §13.2) */
 .quest-offline-note {
   margin: 0 0 var(--u2);
@@ -1953,7 +1149,6 @@ body[data-quest-sheet-open="true"] {
 .status-badge--active { background: var(--px-gold); }
 .status-badge--done { color: var(--px-panel); background: var(--px-success); }
 .status-badge--locked { color: var(--px-panel); background: var(--px-ink-sub); }
-.status-badge--error { color: var(--px-panel); background: var(--px-danger); }
 
 /* ────────────────────────────────────────────────
    14. 폼
@@ -2096,8 +1291,6 @@ body[data-reduced-motion="true"] .app-drawer {
 
 /* ── S09 꿈돌이 도감 · S10 도감 상세 (명세 §5.3, §5.4, §10 S09·S10) ── */
 
-/* 3열 그리드는 위쪽 .ggumdori-grid 정의를 그대로 씁니다. (명세 §10 S09) */
-
 /* 더 보기 버튼과 빈 문구는 그리드 폭 전체를 씁니다. */
 .ggumdori-grid > .catalog-more,
 .ggumdori-grid > .empty-message {
@@ -2198,17 +1391,6 @@ body[data-reduced-motion="true"] .app-drawer {
   align-items: center;
   justify-content: center;
   gap: var(--u1);
-}
-
-.catalog-card__art > .catalog-card__badge {
-  position: absolute;
-  inset-inline-start: 2px;
-  inset-block-end: 2px;
-  z-index: 2;
-  inline-size: 32px;
-  block-size: 32px;
-  image-rendering: pixelated;
-  object-fit: contain;
 }
 
 .catalog-card__name {
@@ -2952,28 +2134,20 @@ body[data-record-sheet-open="true"] {
 /* 1. 모든 조작은 최소 44x44 입니다. 시각 크기는 그대로 두고 눌리는 범위만 넓힙니다. */
 .mode-toggle__button,
 .profile-customize-link,
-#home-weather-pill,
-.home-sheet__grip {
+#home-weather-pill {
   position: relative;
 }
 
 /* 보이는 모양을 키우지 않고 히트 영역만 44px 로 넓힙니다. */
 .mode-toggle__button::after,
 .profile-customize-link::after,
-#home-weather-pill::after,
-.home-sheet__grip::after,
-.scroll-fab::after {
+#home-weather-pill::after {
   content: "";
   position: absolute;
   inset-block: 50%;
   inset-inline: 0;
   block-size: var(--touch-min);
   translate: 0 -50%;
-}
-
-/* 시트 손잡이는 얇은 선이라 위아래로 더 넓혀 줍니다. */
-.home-sheet__grip::after {
-  inset-inline: -20%;
 }
 
 /* 2. 본문 성격의 안내 문구는 최소 14px 입니다. 라벨·카운터 같은 보조 표기는 예외입니다. */
@@ -3106,24 +2280,6 @@ body[data-record-sheet-open="true"] {
    관광지 사진 (한국관광공사 TourAPI 대표 사진 / 관광사진 정보)
    ──────────────────────────────────────────────── */
 
-/* 퀘스트 카드 맨 위 사진입니다. 비율을 고정해 사진마다 카드 높이가 들쭉날쭉하지 않게 한다. */
-.card-photo {
-  aspect-ratio: 16 / 9;
-  margin-block-end: var(--u2);
-  overflow: hidden;
-  background: var(--px-panel-muted);
-  border: 2px solid var(--px-outline);
-}
-
-/* 실제 사진이라 픽셀아트용 보간 끄기를 적용하지 않는다. */
-.card-photo img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  image-rendering: auto;
-}
-
 /* ────────────────────────────────────────────────
    화면별 스포트라이트 튜토리얼
    화면을 처음(또는 "다시 보지 않기" 전까지 매번) 보여줄 때, 소개할 버튼 주위를
@@ -3152,8 +2308,7 @@ body[data-record-sheet-open="true"] {
   pointer-events: none;
 }
 
-/* 설명 카드입니다. 대상 위치에 따라 화면 곳곳에 걸치지 않도록, 항상 화면 하단
-   고정 자리에 둔다. */
+/* 설명 카드입니다. 기본은 화면 아래이고, 대상이 아래쪽이면 app-shell.css가 위로 옮긴다. */
 .tutorial-callout {
   position: fixed;
   z-index: 152;
@@ -3181,15 +2336,6 @@ body[data-record-sheet-open="true"] {
   margin: 0;
   font-size: 13px;
   color: var(--px-ink-sub);
-}
-
-.tutorial-callout__dismiss {
-  display: flex;
-  align-items: center;
-  gap: var(--u2);
-  font-size: 12px;
-  color: var(--px-ink-sub);
-  cursor: pointer;
 }
 
 .tutorial-callout__confirm {

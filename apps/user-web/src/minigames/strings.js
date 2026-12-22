@@ -2,7 +2,6 @@
 // 엑스포다리·한밭수목원·대전역·국립중앙과학관·타슈·난이도는 i18n 사전에 이미 있어 적지 않습니다.
 
 export const GAME_STRINGS_EN = {
-  "쉬어 가는 미니 게임": "Mini games for a break",
   "최고 {score}점": "Best {score} pts",
   "{level} · 최고 {score}점": "{level} · Best {score}",
   "아직 기록이 없어요": "No record yet",
@@ -135,7 +134,6 @@ export const GAME_STRINGS_EN = {
 };
 
 export const GAME_STRINGS_JA = {
-  "쉬어 가는 미니 게임": "ひと休みミニゲーム",
   "최고 {score}점": "最高 {score}点",
   "{level} · 최고 {score}점": "{level} · 最高 {score}点",
   "아직 기록이 없어요": "まだ記録がありません",
@@ -268,7 +266,6 @@ export const GAME_STRINGS_JA = {
 };
 
 export const GAME_STRINGS_ZH = {
-  "쉬어 가는 미니 게임": "休息一下，玩个小游戏",
   "최고 {score}점": "最高 {score}分",
   "{level} · 최고 {score}점": "{level} · 最高 {score}分",
   "아직 기록이 없어요": "还没有记录",

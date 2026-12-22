@@ -14,7 +14,8 @@ const INDOOR_FIRST_NOTES = {
 const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
 
 // 반나절 코스에서 고를 수 있는 남은 시간(분)입니다.
-export const COURSE_MINUTES = [120, 180, 240];
+export const COURSE_MINUTES = [120, 240, 480];
+const COURSE_LABELS = { 120: "2시간", 240: "반나절", 480: "하루" };
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -166,7 +167,7 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   choices.setAttribute("role", "group");
   choices.setAttribute("aria-label", "남은 시간");
   COURSE_MINUTES.forEach((minutes) => {
-    const chip = button("chip-button", t("{hours}시간", { hours: minutes / 60 }), () => onMinutes(minutes));
+    const chip = button("chip-button", COURSE_LABELS[minutes], () => onMinutes(minutes));
     chip.classList.toggle("is-active", minutes === view.minutes);
     chip.setAttribute("aria-pressed", String(minutes === view.minutes));
     choices.append(chip);
