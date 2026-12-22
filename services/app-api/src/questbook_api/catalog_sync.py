@@ -13,6 +13,7 @@ from typing import Any
 from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.domain.ontong import load_ontong_directory
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.ontong.client import OntongApiError, fetch_ontong_directory
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
 from questbook_api.integrations.translation.client import TranslationClient
@@ -174,15 +175,25 @@ def sync_place_images(
     repository.upsert_place_images(found_rows)
 
 
-def sync_ontong_places(repository: QuestbookRepository, places: list) -> set[str]:
+def sync_ontong_places(
+    repository: QuestbookRepository, places: list, service_key: str = "", stop_event: Event | None = None,
+) -> set[str]:
     """
-    입력: 저장소와 이번 관측의 전체 장소.
+    입력: 저장소와 이번 관측의 전체 장소, 공공데이터포털 서비스 키, 종료 이벤트.
     출력: 온통대전 가맹점으로 확인된 contentId 집합.
-    역할: 대전시 가맹점 목록과 이름·주소를 대조해 결과를 저장한다. 외부 호출은 없다.
-          자료 파일이 없으면 표시를 모두 지워 오래된 결과가 남지 않게 한다.
-    호출 예시: ontong_ids = sync_ontong_places(repository, places)
+    역할: 공개 API로 받은 대전시 가맹점 목록과 이름·주소를 대조해 결과를 저장한다.
+          API가 실패하면 앱에 넣어 둔 파일을 쓰고, 파일도 없으면 지난 결과를 그대로 둔다.
+          키와 파일이 모두 없으면 표시를 모두 지운다.
+    호출 예시: ontong_ids = sync_ontong_places(repository, places, service_key)
     """
-    directory = load_ontong_directory()
+    try:
+        directory = fetch_ontong_directory(service_key, stop_event) or load_ontong_directory()
+    except OntongApiError as error:
+        # 요청 주소에는 키가 있으므로 고정된 문구만 남긴다.
+        print(json.dumps({"status": "warning:ontong_api", "reason": str(error)}), flush=True)
+        directory = load_ontong_directory()
+        if directory is None:
+            return set(repository.get_ontong_places([place.content_id for place in places]))
     rows = [] if directory is None else [
         (place.content_id, merchant) for place in places
         if (merchant := directory.find_merchant(place)) is not None
@@ -200,6 +211,7 @@ def run_catalog_sync(
     force: bool = False,
     stop_event: Event | None = None,
     translation_client: TranslationClient | None = None,
+    ontong_service_key: str = "",
 ) -> dict[str, Any]:
     """
     입력: 별도 연결의 저장소와 클라이언트, 관측 시각·누락 유예일·수동 강제·종료 이벤트.
@@ -256,7 +268,7 @@ def run_catalog_sync(
                     # 변수 의미: 온통대전 가맹점 퀘스트로 바꿔 만들 장소 ID다. 실패하면 일반 퀘스트를 만든다.
                     ontong_ids: set[str] = set()
                     try:
-                        ontong_ids = sync_ontong_places(repository, places)
+                        ontong_ids = sync_ontong_places(repository, places, ontong_service_key, stop_event)
                     except Exception:
                         _raise_if_database_unavailable(repository)
                     # 변수 의미: 사용자를 지정하지 않는 공용 재사용 퀘스트 정의 목록이다.
@@ -296,6 +308,7 @@ def run_daily(
     stop_event: Event | None = None,
     clock: Callable[[], datetime] | None = None,
     translation_client: TranslationClient | None = None,
+    ontong_service_key: str = "",
 ) -> None:
     """
     입력: 독립 저장소·클라이언트·유예일과 종료 이벤트, 선택적 시계, 선택적 번역 클라이언트.
@@ -319,7 +332,7 @@ def run_daily(
             result = run_catalog_sync(
                 repository, client, now=current_time,
                 missing_grace_days=missing_grace_days, stop_event=shutdown_event,
-                translation_client=translation_client,
+                translation_client=translation_client, ontong_service_key=ontong_service_key,
             )
             print(json.dumps(result, ensure_ascii=False, sort_keys=True), flush=True)
             checked_date = current_date
@@ -380,6 +393,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         repository.initialize()
         # 변수 의미: 환경에 주입된 키를 가진 백그라운드 전용 TourAPI 클라이언트다.
         client = TourApiClient(os.getenv("TOURAPI_SERVICE_KEY", ""))
+        # 변수 의미: 온통대전 가맹점 API도 같은 공공데이터포털 계정 키를 쓴다. 활용신청은 따로 해야 한다.
+        ontong_service_key = os.getenv("TOURAPI_SERVICE_KEY", "")
         # 변수 의미: 장소명 영문화 배치가 쓸 번역 클라이언트다. 키가 없어도 TourAPI 영문
         # 매칭만으로 일부는 채워지므로, 미설정이어도 배치 자체는 계속 진행한다.
         translation_client = TranslationClient(AppSettings.from_env())
@@ -387,6 +402,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             run_daily(
                 repository, client, missing_grace_days=missing_grace_days,
                 stop_event=shutdown_event, translation_client=translation_client,
+                ontong_service_key=ontong_service_key,
             )
             exit_code = 0
         else:
@@ -394,7 +410,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = run_catalog_sync(
                 repository, client, missing_grace_days=missing_grace_days,
                 force=arguments.force, stop_event=shutdown_event,
-                translation_client=translation_client,
+                translation_client=translation_client, ontong_service_key=ontong_service_key,
             )
             print(json.dumps(result, ensure_ascii=False, sort_keys=True), flush=True)
             exit_code = 0 if result["status"] in {

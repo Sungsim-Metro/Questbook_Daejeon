@@ -3,16 +3,20 @@
 ## 자료
 
 - 원본: 공공데이터포털 [대전광역시_온통대전 가맹점 정보](https://www.data.go.kr/data/15178402/fileData.do). 분기마다 갱신되고 이용허락범위 제한이 없다.
-- 앱에는 상호와 주소만 남긴 `services/app-api/src/questbook_api/data/ontong_merchants_YYYYMMDD.csv.gz`를 넣는다. 날짜는 자료 기준일이고, 가장 최근 파일을 쓴다.
-- `docs/Design.md`의 "서버에 저장하지 않는다"는 제약은 한국관광공사 OpenAPI에 대한 것이다. 이 자료는 출처가 다른 파일 데이터라 앱에 넣되, 관광공사 응답은 저장하지 않고 대조 결과(`ontong_places`)에 contentId만 남긴다.
+- 매일 도는 `catalog-sync`가 공공데이터포털 API(`api.odcloud.kr`)로 전체 목록을 받아 관광공사 장소와 대조한다. 키는 `TOURAPI_SERVICE_KEY`를 같이 쓰고, 위 자료 페이지에서 **활용신청**을 따로 해야 한다.
+- 분기마다 자료 주소(uddi)가 바뀌므로 API 명세(`infuser.odcloud.kr`)에서 기준일이 가장 최근인 자료를 찾는다. 화면의 기준일도 이 날짜다.
+- 목록을 끝까지 받지 못하면 지난 결과를 그대로 두고 로그에 `warning:ontong_api`를 남긴다.
+- 가맹점 목록과 관광공사 응답은 저장하지 않고, 대조 결과(`ontong_places`)에 contentId와 짝지은 상호만 남긴다.
 
-## 새 분기 자료로 바꾸기
+## API를 쓸 수 없을 때
+
+내려받은 CSV를 앱에 넣으면 API가 실패하거나 키가 없을 때 대신 쓴다.
 
 ```sh
 python scripts/update_ontong_merchants.py <내려받은 CSV> 20261106
 ```
 
-이전 날짜 파일을 지우고 배포하면 다음 일일 수집(`catalog-sync`)부터 반영된다. 바로 반영하려면 `docs/quest-catalog-operations.md`의 수동 재실행을 쓴다.
+바로 반영하려면 `docs/quest-catalog-operations.md`의 수동 재실행을 쓴다.
 
 ## 가맹점으로 보는 기준
 
