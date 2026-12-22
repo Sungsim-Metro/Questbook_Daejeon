@@ -5511,7 +5511,7 @@ function formatContextDate(dateKey) {
     return dateKey;
   }
 
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric" });
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -5527,7 +5527,7 @@ function formatDateFieldDisplay(dateKey) {
   if (Number.isNaN(parsed.getTime())) {
     return dateKey;
   }
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", day: "numeric" });
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
