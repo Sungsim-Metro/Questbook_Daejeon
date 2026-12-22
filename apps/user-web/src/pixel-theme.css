@@ -337,8 +337,14 @@ body {
   padding: 0;
   background: none;
   border: 0;
+  /* 캐릭터 위에서 시작한 손짓은 화면을 넘기지 않고 캐릭터를 끕니다. */
+  touch-action: none;
   transition: translate 0s linear;
 }
+
+/* 들려 있는 동안 그림자는 바닥에 남지 않고 흐려집니다. */
+.companion.is-held { cursor: grabbing; }
+.companion.is-held::after { opacity: 0.35; }
 
 /* 그림 둘레의 빈 곳은 눌리지 않고 몸만 눌립니다. */
 .companion::before {
@@ -389,12 +395,6 @@ body {
   background-clip: padding-box;
   box-shadow: var(--px-lift);
   animation: px-pop 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* 홈에서는 말풍선이 옆 프로필 카드를 가리지 않게 좁힙니다. */
-.companion-stage[data-place="home"] .companion__bubble {
-  max-inline-size: 92px;
-  padding-inline: 6px;
 }
 
 @keyframes px-pop {
@@ -460,31 +460,53 @@ body {
   order: -1;
   inline-size: auto;
   align-self: stretch;
-  display: flex;
-  align-items: flex-end;
-  block-size: 156px;
-  margin: -168px 0 12px 88px;
+  /* 배경 띠의 위쪽에 얇게 얹어, 아래 산책로 전체를 캐릭터가 걸을 자리로 비웁니다. */
+  block-size: 72px;
+  margin: calc(28px - var(--stage-height)) 0 calc(var(--stage-height) - 100px);
 }
 
 #view-home .home-profile-strip #profile-panel {
-  display: block;
-  padding: 10px 12px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 2px var(--u2);
+  padding: 4px 6px 6px 10px;
 }
 
-#view-home .home-profile-strip .profile-main > div:last-child { padding-inline-end: 0; }
+#view-home .home-profile-strip .profile-main { grid-column: 1 / -1; display: block; margin: 0; }
+
+#view-home .home-profile-strip .profile-main > div:last-child {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 0 6px;
+  padding-inline-end: 0;
+}
+
+#view-home .home-profile-strip .selected-ggumdori-name {
+  grid-column: 1 / 3;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 #view-home .home-profile-strip .profile-customize-link {
   position: static;
-  grid-column: 1 / -1;
-  grid-row: 3;
-  justify-self: start;
+  grid-column: 3;
+  grid-row: 1 / 3;
   inline-size: auto;
   min-block-size: 44px;
-  margin-block: 0 4px;
+  margin: 0;
   padding-inline: var(--u3);
 }
 
-#view-home .home-profile-strip .profile-name { font-size: 18px; }
+#view-home .home-profile-strip .profile-name {
+  overflow: hidden;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #view-home .home-profile-strip .profile-meta,
 #view-home .home-profile-strip .progress-caption,
 #view-home .home-profile-strip .selected-ggumdori-name { font-size: 12px; }
@@ -786,10 +808,19 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 #nickname-step .context-row,
 .card-actions { flex-wrap: wrap; }
 
+/* 경험치 막대와 숫자를 한 줄에 둡니다. 막대 옆이라 "EXP PROGRESS" 글자는 숨깁니다. */
 #view-home .home-profile-strip .progress-caption {
-  flex-wrap: wrap;
-  gap: 0 8px;
-  margin-block: 4px;
+  grid-column: 2;
+  grid-row: 2;
+  margin: 0;
+}
+
+#view-home .home-profile-strip .progress-caption > span:first-child { display: none; }
+
+#view-home .home-profile-strip .progress-bar {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0;
 }
 
 @media (max-width: 380px) {
@@ -851,6 +882,40 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 .taxi-card__ask { margin: 0; font-size: 20px; }
 .taxi-card__name { font-size: clamp(32px, 10vw, 44px); line-height: 1.2; }
 .taxi-card__address { margin: 0; font-size: clamp(22px, 6.4vw, 28px); font-weight: 700; line-height: 1.4; }
+
+.taxi-card__estimate { display: grid; gap: var(--u1, 4px); text-align: center; font-size: 18px; }
+
+/* 네이버 후기 */
+.naver-reviews__list {
+  display: grid;
+  gap: var(--u2);
+  margin: var(--u3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.naver-reviews__item {
+  display: grid;
+  gap: 4px;
+  padding: var(--u3);
+  color: inherit;
+  text-decoration: none;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  overflow-wrap: anywhere;
+}
+
+.naver-reviews__title,
+.naver-reviews__snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.naver-reviews__snippet { font-size: 14px; line-height: 1.5; }
+.naver-reviews__meta { font-size: 12px; opacity: 0.75; }
+.naver-reviews__map { inline-size: 100%; margin-block-start: var(--u2); text-decoration: none; }
 
 .crowd-days {
   display: grid;
@@ -962,35 +1027,210 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 
 .today-summary.is-complete { font-weight: 700; background: #cdeedd; }
 
-.today-list { display: grid; gap: var(--u2); }
+/* 예상 이동 합계입니다. */
+.today-travel { display: grid; gap: var(--u2); padding: var(--u3); }
 
-.today-row {
+.today-travel__list {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--u2);
+  margin: 0;
+}
+
+.today-travel .section-title { margin: 0; }
+.today-travel__cell { padding: var(--u2) 4px; text-align: center; background: #e9f6fd; }
+.today-travel__cell:nth-child(2) { background: #fff3c4; }
+.today-travel__cell:nth-child(3) { background: #ffe3eb; }
+.today-travel__cell dt { color: var(--px-ink-sub); font-size: 13px; }
+.today-travel__cell dd { margin: 2px 0 0; color: var(--px-ink); font-size: 15px; font-weight: 700; }
+.today-travel__notes { margin: 0; padding: 0; color: var(--px-ink-sub); font-size: 13px; line-height: 1.5; list-style: none; }
+
+/* 계획한 장소를 순서대로 이동하는 지도입니다. */
+.route-map { display: grid; padding: 0; overflow: hidden; }
+
+.route-map__canvas {
+  position: relative;
+  block-size: clamp(220px, 34dvh, 320px);
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 38px, #fffdf6 38px 44px),
+    repeating-linear-gradient(90deg, transparent 0 54px, #fffdf6 54px 60px),
+    #d9f0e0;
+}
+
+.route-map__lines { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.route-map__lines polyline { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+
+.route-map__bar {
+  display: flex;
   gap: var(--u2);
   align-items: center;
-  padding: var(--u3);
-  background: #fff;
+  justify-content: space-between;
+  padding: var(--u2) var(--u3);
+  border-bottom: 2px solid var(--px-outline);
+}
+
+.route-map__caption { min-inline-size: 0; margin: 0; color: var(--px-ink); font-size: 14px; }
+.route-map__play { flex: none; }
+
+/* 핀과 꿈돌이는 좌표가 왼쪽 위 모서리에 오게 놓이므로, 가운데와 발끝을 좌표에 맞춥니다. */
+.route-pin { position: absolute; inline-size: 0; block-size: 0; }
+
+.route-pin__order {
+  position: absolute;
+  inset: -13px auto auto -13px;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  color: var(--px-ink);
+  font-size: 14px;
+  font-weight: 700;
+  background: #ffd9e4;
+  border: 2px solid var(--px-outline);
+  border-radius: 50%;
+}
+
+.route-pin.is-visited .route-pin__order { background: #93dcb8; }
+
+.route-pin__name {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  inset: 15px auto auto 0;
+  max-inline-size: 150px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--px-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.88);
+  translate: -50% 0;
+  inline-size: max-content;
+}
+
+.route-pin.is-active .route-pin__name { display: block; }
+.route-pin.is-active .route-pin__order { background: #ffd45c; }
+
+.route-walker { position: absolute; z-index: 2; inline-size: 0; block-size: 0; pointer-events: none; }
+
+.route-walker canvas,
+.route-walker img {
+  position: absolute;
+  inset: calc(-1 * var(--walker-feet)) auto auto calc(var(--walker-size) / -2);
+  max-inline-size: none;
+  inline-size: var(--walker-size);
+  block-size: var(--walker-size);
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* 손으로 쓴 노트 한 장입니다. 장소 이름과 이동 글만 손글씨로 쓰고, 설명과 버튼은 읽기 쉬운 본문 글꼴을 둡니다. */
+.today-page {
+  --hand: Gaegu, Yomogi, "ZCOOL KuaiLe", var(--font-body);
+  position: relative;
+  padding: 28px var(--u3) var(--u3);
+  background:
+    radial-gradient(circle at 50% 14px, var(--px-outline) 0 4px, transparent 5px) 0 0 / 28px 28px round no-repeat,
+    radial-gradient(circle, #dcd3ee 0 1px, transparent 1.5px) 0 28px / 16px 16px,
+    #fffdf6;
   border: 2px solid var(--px-outline);
   box-shadow: var(--px-lift);
 }
 
-.today-row.is-visited { background: #f1fbf5; }
-.today-row.is-dragging { position: relative; z-index: 10; opacity: 0.95; }
+html:lang(ja) .today-page { --hand: Yomogi, Gaegu, var(--font-body); }
+/* 숫자와 국문은 Gaegu, 한자만 읽기 쉬운 ZCOOL KuaiLe로 씁니다. */
+html:lang(zh) .today-page { --hand: Gaegu, "ZCOOL KuaiLe", var(--font-body); }
+
+.today-list { display: grid; gap: var(--u1, 4px); }
+
+.today-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  column-gap: var(--u2);
+  align-items: center;
+}
+
+.today-row.is-dragging { position: relative; z-index: 10; background: #fffdf6; opacity: 0.95; }
+/* 끄는 동안에는 앞뒤 장소가 달라지므로 이동 글과 꿈돌이를 감춥니다. */
+.today-list:has(.is-dragging) .today-leg,
+.today-list:has(.is-dragging) ~ .today-walker { visibility: hidden; }
+
+.today-leg {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  min-block-size: 76px;
+}
+
+.today-leg__path { flex: none; inline-size: 96px; block-size: 76px; overflow: visible; }
+.today-leg__path path { fill: none; }
+.today-leg__line { stroke-linecap: round; stroke: #a78fd6; stroke-width: 4; stroke-dasharray: 1 9; }
+.today-leg__reveal { stroke: #fff; stroke-width: 12; stroke-dasharray: 1; stroke-dashoffset: 0; }
+.today-leg__text { display: flex; flex-wrap: wrap; gap: 2px var(--u2); align-items: center; min-inline-size: 0; }
+.today-leg__move { flex: 1 0 100%; color: #7356b0; font-family: var(--hand); font-size: 21px; font-weight: 700; line-height: 1.2; }
+.today-leg__detail { color: var(--px-ink-sub); font-size: 14px; }
+.today-leg__source { padding: 0 6px; color: var(--px-ink); font-size: 12px; background: #ece6f7; }
+.today-leg__source[data-source="naver"] { background: #cdeedd; }
 
 .today-row__stamp {
   inline-size: 44px;
   block-size: 44px;
   color: var(--px-ink);
-  font-size: 24px;
+  font-family: var(--hand);
+  font-size: 26px;
+  font-weight: 700;
   line-height: 1;
-  background: var(--px-paper);
-  border: 2px dashed var(--px-outline);
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  /* 손으로 그린 동그라미처럼 살짝 찌그러뜨립니다. */
+  border-radius: 48% 52% 46% 54% / 53% 47% 53% 47%;
   cursor: pointer;
 }
 
-.today-row__stamp:disabled { opacity: 0.45; cursor: default; }
-.is-visited .today-row__stamp { background: #93dcb8; border-style: solid; }
+.today-row__stamp:disabled { cursor: default; }
+.is-visited .today-row__stamp { background: #93dcb8; }
+
+.today-walker {
+  position: absolute;
+  inline-size: 52px;
+  block-size: 52px;
+  offset-rotate: 0deg;
+  pointer-events: none;
+}
+
+.today-walker canvas,
+.today-walker img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; image-rendering: pixelated; }
+
+/* 16칸 도트 연필입니다. 왼쪽 아래 끝이 글씨를 씁니다. */
+.today-pencil {
+  position: absolute;
+  inline-size: 24px;
+  block-size: 24px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath fill='%235d4c80' d='M0 9h1v3h-1zM1 11h2v1h-2zM1 7h1v2h-1zM2 6h1v1h-1zM3 5h1v1h-1zM4 4h1v1h-1zM5 3h1v1h-1zM6 2h1v1h-1zM7 1h1v1h-1zM8 0h2v1h-2zM10 1h1v1h-1zM11 2h1v2h-1zM10 4h1v1h-1zM9 5h1v1h-1zM8 6h1v1h-1zM7 7h1v1h-1zM6 8h1v1h-1zM5 9h1v1h-1zM3 10h2v1h-2z'/%3E%3Cpath fill='%23fff3c4' d='M1 9h2v2h-2zM2 7h1v2h-1zM3 9h1v1h-1z'/%3E%3Cpath fill='%23ffd45c' d='M3 6h1v3h-1zM4 5h1v5h-1zM5 4h1v5h-1zM6 3h1v5h-1zM7 4h1v3h-1zM8 5h1v1h-1z'/%3E%3Cpath fill='%23ff9db8' d='M7 2h1v2h-1zM8 1h1v4h-1zM9 1h1v4h-1zM10 2h1v2h-1z'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+  pointer-events: none;
+}
+
+/* 아직 쓰지 않은 줄입니다. 자리는 그대로 두어 글이 나타날 때 화면이 밀리지 않습니다. */
+.is-unwritten .today-leg__move,
+.is-unwritten .today-row__main strong { opacity: 0; }
+.is-unwritten .today-leg__reveal { stroke-dashoffset: 1; }
+.is-unwritten > *:not(.today-leg):not(.today-row__main),
+.is-unwritten .today-leg__detail,
+.is-unwritten .today-leg__source,
+.is-unwritten .today-row__main > span { opacity: 0; pointer-events: none; }
+
+.today-row > *,
+.today-leg__text > *,
+.today-row__main > span { transition: opacity 0.25s; }
+
+body[data-reduced-motion="true"] .today-page * { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .today-page * { transition: none; }
+}
 
 .today-row__main {
   display: grid;
@@ -1004,7 +1244,12 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 }
 
 button.today-row__main { cursor: pointer; }
-.today-row__main strong { font-size: 17px; overflow-wrap: anywhere; }
+.today-row__main strong {
+  font-family: var(--hand);
+  font-size: 25px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
 .today-row__quest,
 .today-row__detail { color: var(--px-ink-sub); font-size: 14px; }
 
@@ -1015,7 +1260,7 @@ button.today-row__main { cursor: pointer; }
   justify-content: flex-end;
 }
 
-.today-row__memo { flex: 1; min-inline-size: 0; }
+.app-shell .today-row__memo { flex: 1; min-inline-size: 0; font-family: var(--hand); font-size: 20px; }
 
 .today-add {
   display: grid;
@@ -1068,3 +1313,6 @@ html:lang(zh) body [data-keep-korean] * { word-break: keep-all; }
 /* 분홍 바탕의 레벨 표시도 잉크색 글자로 읽히게 합니다. */
 #view-home .profile-panel .profile-meta,
 .app-shell #profile-panel .profile-meta { color: var(--px-ink); }
+
+/* 캐릭터 고르기에서는 긴 이름도 잘리지 않게 두 줄까지 보여 줍니다. */
+#character-sheet .catalog-card__name { overflow: visible; white-space: normal; }

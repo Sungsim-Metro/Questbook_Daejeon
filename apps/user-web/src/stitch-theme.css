@@ -35,6 +35,9 @@
   --cat-market: #ffb0ae;
   --cat-tashu: #9fe0dc;
   --cat-festival: #ffe08a;
+  --cat-noodle: #ffb8a0;
+  --cat-sport: #b3c1f7;
+  --cat-spa: #a5dcf4;
 
   --font-display: "Galmuri11", "Noto Sans KR", sans-serif;
   --font-body: "Pretendard Variable", Pretendard, "Noto Sans KR", system-ui, sans-serif;
@@ -92,6 +95,9 @@
 [data-category="market"] { --cat-color: var(--cat-market); }
 [data-category="tashu"] { --cat-color: var(--cat-tashu); }
 [data-category="festival"] { --cat-color: var(--cat-festival); }
+[data-category="noodle"] { --cat-color: var(--cat-noodle); }
+[data-category="sport"] { --cat-color: var(--cat-sport); }
+[data-category="spa"] { --cat-color: var(--cat-spa); }
 
 /* ────────────────────────────────────────────────
    2. 기본 타이포와 셸
@@ -1741,8 +1747,8 @@ body[data-exploration-mode="planned"] .plan-flag {
 }
 
 .mini-badge img {
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: 20px;
+  block-size: 20px;
   object-fit: contain;
 }
 
@@ -1921,9 +1927,16 @@ body[data-quest-sheet-open="true"] {
   padding: 2px;
 }
 
+/* 32도트 뱃지와 20도트 분류 그림이 흐려지지 않게 도트의 정수배로 씁니다. */
 .mini-badge--compact img {
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 32px;
+  block-size: 32px;
+  image-rendering: pixelated;
+}
+
+.mini-badge--compact .place-icon {
+  inline-size: 40px;
+  block-size: 40px;
 }
 
 /* 공통 축제 퀘스트의 참여 가능 행사 수 보조 문구입니다. (명세 §11.1) */
@@ -2233,10 +2246,14 @@ body[data-reduced-motion="true"] .app-drawer {
   gap: var(--u1);
 }
 
-.catalog-card__badge {
-  flex: 0 0 auto;
-  inline-size: 16px;
-  block-size: 16px;
+.catalog-card__art > .catalog-card__badge {
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-end: 2px;
+  z-index: 2;
+  inline-size: 32px;
+  block-size: 32px;
+  image-rendering: pixelated;
   object-fit: contain;
 }
 
@@ -2302,8 +2319,9 @@ body[data-reduced-motion="true"] .app-drawer {
 
 .catalog-detail__badge {
   flex: 0 0 auto;
-  inline-size: 48px;
-  block-size: 48px;
+  inline-size: 64px;
+  block-size: 64px;
+  image-rendering: pixelated;
   object-fit: contain;
 }
 

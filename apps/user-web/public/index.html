@@ -24,13 +24,15 @@
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
           onload="document.documentElement.classList.add('fonts-icons-ready')"
   />
-  <link rel="stylesheet" href="../src/styles.css?v=20261222-pixel-5" />
-  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261222-pixel-5" />
-  <link rel="stylesheet" href="../src/reward-fx.css?v=20261222-pixel-5" />
-  <link rel="stylesheet" href="../src/home-layout.css?v=20261222-pixel-5"/>
+  <link rel="stylesheet" href="../src/styles.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/reward-fx.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/home-layout.css?v=20261222-all-1"/>
   <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
   <!-- 픽셀 테마는 앞선 스타일을 덮어쓰므로 항상 마지막에 읽습니다. -->
-  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261222-pixel-5" />
+  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/ontong.css?v=20261222-all-1" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -92,9 +94,9 @@
   <canvas class="pixel-world" id="pixel-world" aria-hidden="true"></canvas>
 
   <main class="app-main" id="main-content">
-    <!-- 산책로의 대표 꿈돌이입니다. 다섯 화면이 함께 쓰며 companion.js가 움직입니다. -->
+    <!-- 산책로의 대표 캐릭터입니다. 모든 화면이 함께 쓰며 companion.js가 움직입니다. -->
     <div class="companion-stage" id="companion-stage">
-      <button class="companion" type="button" aria-label="꿈돌이에게 인사하기">
+      <button class="companion" type="button" aria-label="꿈돌이에게 인사하기" aria-keyshortcuts="ArrowLeft ArrowRight">
         <canvas class="companion__sprite"></canvas>
         <img class="companion__image" alt="" hidden />
         <span class="companion__bubble" aria-hidden="true" hidden></span>
@@ -284,10 +286,10 @@
           </div>
         </section>
 
-        <!-- 대표 꿈돌이: 기존 홈 시트 내부에서 지도 위로 이동 -->
+        <!-- 대표 캐릭터 머리글: 산책로 위쪽에 얇게 두어 캐릭터가 걸을 자리를 비웁니다. -->
         <section
                 class="home-profile-strip"
-                aria-label="대표 꿈돌이"
+                aria-label="대표 캐릭터"
         >
           <div
                   class="profile-panel"
@@ -443,7 +445,24 @@
 
         <p class="today-summary" id="today-summary" aria-live="polite" hidden></p>
 
-        <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
+        <!-- 지도 위에서 꿈돌이가 순서대로 이동합니다. route-map.js가 그립니다. -->
+        <section class="px-panel route-map" id="today-map" aria-label="지도로 보는 동선" hidden>
+          <div class="route-map__bar">
+            <p class="route-map__caption"></p>
+            <button class="px-button px-button--ghost route-map__play" type="button" hidden>이동 보기</button>
+          </div>
+          <div class="route-map__canvas" aria-hidden="true"></div>
+        </section>
+
+        <!-- 노트 한 장입니다. 동선 연출은 today-route.js, 줄 내용은 app.js가 그립니다. -->
+        <div class="today-page" id="today-page">
+          <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
+          <span class="today-walker" aria-hidden="true" hidden><canvas></canvas><img alt="" hidden /></span>
+          <span class="today-pencil" aria-hidden="true" hidden></span>
+        </div>
+        <button class="px-button px-button--ghost" type="button" id="today-replay" hidden>동선 다시 보기</button>
+
+        <section class="px-panel today-travel" id="today-travel" aria-label="예상 이동" hidden></section>
 
         <form class="today-add" id="today-add-form">
           <label class="px-sr-only" for="today-add-input">갈 곳이나 다녀온 곳 직접 적기</label>
@@ -469,6 +488,9 @@
           <h2 class="page-title" id="adventure-title">진행 중인 모험</h2>
           <p class="page-copy">시작한 퀘스트를 모아 봐요.</p>
         </section>
+
+        <!-- 이동하거나 기다리는 동안 하는 미니 게임입니다. minigames/index.js가 채웁니다. -->
+        <section id="minigame-entry" aria-label="쉬어 가는 미니 게임"></section>
 
         <section aria-label="진행 중 퀘스트 정렬">
           <div class="chip-row" role="group" aria-label="정렬 기준">
@@ -555,6 +577,19 @@
           </div>
         </section>
 
+        <!-- 주변에 온통대전 가맹점이 있을 때만 보입니다. -->
+        <section id="ontong-filter" aria-label="온통대전 가맹점 필터" hidden>
+          <h3 class="section-title">온통대전</h3>
+          <div class="chip-row" role="group" aria-label="온통대전 가맹점 필터">
+            <button type="button" class="chip-button is-active" data-ontong-only="false" aria-pressed="true">
+              전체
+            </button>
+            <button type="button" class="chip-button" data-ontong-only="true" aria-pressed="false">
+              온통대전 사용 가능
+            </button>
+          </div>
+        </section>
+
         <section aria-label="퀘스트 목록">
           <h3 class="section-title">퀘스트</h3>
           <div class="card-list" id="recommendation-list" aria-live="polite"></div>
@@ -589,6 +624,7 @@
           <div class="chip-row" role="group" aria-label="도감 카테고리 필터">
             <button class="chip-button is-active" type="button" data-collection-category="all" aria-pressed="true">전체</button>
             <button class="chip-button" type="button" data-collection-category="default" aria-pressed="false">기본</button>
+            <button class="chip-button" type="button" data-collection-category="family" aria-pressed="false">꿈씨패밀리</button>
             <button class="chip-button" type="button" data-collection-category="science" aria-pressed="false">과학</button>
             <button class="chip-button" type="button" data-collection-category="bread" aria-pressed="false">빵</button>
             <button class="chip-button" type="button" data-collection-category="noodle" aria-pressed="false">음식</button>
@@ -698,6 +734,7 @@
 
 <!-- ── 도감 상단 "사진 찍기"로 여는 꿈돌이 선택 시트. 여기서 고르면 바로 S11로 넘어간다. ── -->
 <div class="quest-sheet" id="ggumdori-picker-sheet" hidden></div>
+<div class="quest-sheet" id="character-sheet" hidden></div>
 
 <!-- ── S13 나의 모험 기록 시트 (명세 §10 S13) ── -->
 <div class="quest-sheet" id="record-sheet" hidden></div>
@@ -710,10 +747,14 @@
 <!-- ── 관광지 상세 모달 (지도 마커 클릭 시) ── -->
 <div class="quest-sheet" id="place-detail-sheet" hidden></div>
 
+<!-- ── 미니 게임 화면. minigames/index.js가 열 때 채운다. ── -->
+<div class="minigame-layer" id="minigame-layer" hidden></div>
+
 <!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
-<script type="module" src="../src/pixel-world.js?v=20261222-pixel-5"></script>
-<script type="module" src="../src/companion.js?v=20261222-pixel-5"></script>
-<script type="module" src="../src/app.js?v=20261222-pixel-5"></script>
+<script type="module" src="../src/pixel-world.js?v=20261222-all-1"></script>
+<script type="module" src="../src/companion.js?v=20261222-all-1"></script>
+<script type="module" src="../src/minigames/index.js?v=20261222-all-1"></script>
+<script type="module" src="../src/app.js?v=20261222-all-1"></script>
 <script src="../src/scroll-fab.js?v=20260928-cast-2"></script>
 </body>
 </html>

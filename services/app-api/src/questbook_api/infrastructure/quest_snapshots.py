@@ -85,5 +85,5 @@ def place_snapshot(place: TourPlaceCandidate | None) -> dict[str, Any] | None:
         "contentId": place.content_id, "title": place.title,
         "latitude": place.latitude, "longitude": place.longitude,
         "categoryCode": place.category_code, "categoryName": place.category_name,
-        "source": place.source, "address": place.address,
+        "source": place.source, "address": place.address, "placeKind": place.place_kind,
     }

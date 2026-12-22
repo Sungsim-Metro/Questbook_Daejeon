@@ -993,7 +993,10 @@ class BaselineQuestbookService:
             "description": reusable_quest["description"],
             "type": reusable_quest["type"],
             "categoryCode": reusable_quest["category_code"],
-            "rewardCategory": completion_theme(reusable_quest["category_code"], reusable_quest["place_name"], reusable_quest["title"]),
+            "rewardCategory": completion_theme(
+                reusable_quest["category_code"], reusable_quest["place_name"], reusable_quest["title"],
+                (instance.get("place_snapshot_json") or {}).get("placeKind", ""),
+            ),
             "rewardXp": reusable_quest["reward_xp"],
             "estimatedMinutes": estimated_stay_minutes(reusable_quest["category_code"]),
             "verificationType": reusable_quest["verification_type"],
@@ -1024,7 +1027,10 @@ class BaselineQuestbookService:
             "description": instance["description"],
             "type": instance["type"],
             "categoryCode": instance["category_code"],
-            "rewardCategory": completion_theme(instance["category_code"], instance["place_name"], instance["title"]),
+            "rewardCategory": completion_theme(
+                instance["category_code"], instance["place_name"], instance["title"],
+                (instance.get("place_snapshot") or {}).get("placeKind", ""),
+            ),
             "rewardXp": instance["reward_xp"],
             "estimatedMinutes": estimated_stay_minutes(instance["category_code"]),
             "verificationType": instance["verification_type"],

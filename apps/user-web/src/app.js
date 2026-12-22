@@ -10,6 +10,14 @@ import {
 import {
   COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
 } from "./tourist-tools.js";
+import { createRouteMap } from "./route-map.js";
+import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
+import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
+import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import {
+  createOntongPanel, createOntongPin, createOntongTag, filterOntong, readOntongDate, syncOntongFilter, withOntongPin,
+} from "./ontong.js";
+import { createLocationWalker } from "./location-walker.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -41,25 +49,31 @@ const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 
 // 퀘스트와 도감이 함께 사용하는 카테고리 이름과 표시 순서입니다.
 const CATEGORY_LABELS = {
-  all: "전체", default: "기본", science: "과학", bread: "빵", noodle: "음식",
+  all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "음식",
   nature: "자연", sport: "스포츠", heritage: "역사", culture: "문화",
   market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제",
 };
 
 const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
 
-// 지도 마커로 쓰는 카테고리별 픽셀아트 핀입니다. culture/nature는 아직 전용 마커가
-// 없어서 테이블에 없고, 이 경우 지도 코드가 기존 이모지(getCategoryIcon)로 폴백합니다.
-const CATEGORY_MARKER_ICONS = {
-  science: "/assets/markers/marker-science.svg",
-  bread: "/assets/markers/marker-bread.svg",
-  noodle: "/assets/markers/marker-food.svg",
-  sport: "/assets/markers/marker-baseball.svg",
-  heritage: "/assets/markers/marker-history.svg",
-  market: "/assets/markers/marker-shopping.svg",
-  tashu: "/assets/markers/marker-tashu.svg",
-  spa: "/assets/markers/marker-spa.svg",
-  festival: "/assets/markers/marker-festival.svg",
+// 지도 핀과 목록 아이콘의 그림 이름입니다. scripts/build_pixel_markers.py 가 만듭니다.
+// 여기에 없는 분류는 기본 별 그림을 씁니다.
+const CATEGORY_ART_NAMES = {
+  science: "science", bread: "bread", noodle: "food", nature: "nature", sport: "sport",
+  heritage: "heritage", culture: "culture", market: "market", tashu: "tashu", spa: "spa",
+  festival: "festival",
+};
+
+// 서버가 알려 주는 세부 장소 종류입니다. 카페와 숙소는 분류는 그대로 두고 그림만 따로 씁니다.
+const PLACE_KINDS = {
+  food: { category: "noodle", art: "food", label: "음식" },
+  cafe: { category: "noodle", art: "cafe", label: "카페" },
+  bread: { category: "bread", art: "bread", label: "빵" },
+  market: { category: "market", art: "market", label: "시장·쇼핑" },
+  stay: { category: "heritage", art: "stay", label: "숙소" },
+  sport: { category: "sport", art: "sport", label: "스포츠" },
+  festival: { category: "festival", art: "festival", label: "축제" },
+  culture: { category: "culture", art: "culture", label: "문화" },
 };
 
 const DEFAULT_GGUMDORI_IMAGE = "/assets/ggumdori/default-1.svg";
@@ -790,10 +804,19 @@ const state = {
   ggumdoriPickerMode: "new",
   // 선택 시트에서 지금까지 고른 꿈돌이 식별자입니다. 고른 순서대로 무대에 섭니다.
   ggumdoriPickerSelection: [],
+  // 홈의 "캐릭터 바꾸기" 시트가 열려 있는지와 닫은 뒤 포커스를 되돌릴 요소입니다.
+  isCharacterSheetOpen: false,
+  characterSheetReturnFocus: null,
+  // 대표 캐릭터 저장이 끝나기 전에 다시 누르지 못하게 막습니다.
+  isSavingCharacter: false,
+  // 지도에서 내 캐릭터가 걸어간 자리입니다. 화면 표시에만 쓰고 저장하지 않습니다.
+  walkPosition: null,
   // S05 퀘스트 목록의 보기 방식입니다. 목록형과 카드형이 같은 데이터를 씁니다. (명세 §10 S05)
   questsViewMode: "card",
   // S05 난이도 필터입니다. "all" 이면 전체입니다. (명세 §4.2, §10 S05)
   questsDifficulty: "all",
+  // 온통대전 가맹점 퀘스트만 볼지 여부입니다.
+  questsOntongOnly: false,
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -818,6 +841,10 @@ const state = {
   taxiCard: null,
   // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
   crowdForecasts: {},
+  // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
+  naverReviews: {},
+  // 계획한 장소 사이의 택시 예상입니다. 이동 key -> { requestedAt, response }.
+  travelEstimates: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
   // 전의 지도 중심/줌을 mapViewModeSavedView에 잠깐 저장해 뒀다가, 되돌아갈 때 복원한다.
   mapViewMode: "search",
@@ -1536,6 +1563,8 @@ function clearAccountActions() {
   state.catalogSheetId = "";
   state.ggumdoriPickerOpen = false;
   state.ggumdoriPickerReturnFocus = null;
+  state.isCharacterSheetOpen = false;
+  state.characterSheetReturnFocus = null;
   state.questSheetId = "";
   state.planSheetOpen = false;
   state.weatherSheetOpen = false;
@@ -2080,13 +2109,17 @@ function normalizeRecommendation(rawItem) {
     placeNameKo: String(place.titleKo || place.title || item.placeName || ""),
     // 날씨에 따라 순서를 정할 때 쓰는 실내 여부입니다. indoor | outdoor | mixed | "".
     environment: String(place.environment || ""),
+    // 온통대전 가맹점 자료 기준일입니다. 가맹점이 아니면 "" 입니다.
+    ontongAsOf: readOntongDate(place),
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
     // 관광지 대표 사진입니다. 카드와 상세 시트에 쓰며, 없으면 사진 없이 그립니다.
     placeImageUrl: toSafeImageUrl(item.placeImageUrl || place.imageUrl),
+    // 음식점과 쇼핑처럼 서버 카테고리 하나에 섞인 장소를 구분하는 세부 종류입니다.
+    placeKind: String(place.placeKind || item.placeKind || ""),
     category: normalizeCategory(
-      quest.rewardCategory || item.rewardCategory || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
+      quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
     ),
     // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
     difficulty: String(item.difficulty || quest.difficulty || "discover"),
@@ -2435,11 +2468,13 @@ function normalizeGgumdori(rawGgumdori) {
     unlocked: Boolean(ggumdori.unlocked ?? ggumdori.earnedAt),
     tier: toNumber(ggumdori.tier, 1),
     completedCount: toNumber(ggumdori.completedCount, 0),
+    description: String(ggumdori.description || ""),
     requiredCount: toNumber(ggumdori.requiredCount, ggumdori.themeCategory === "default" ? 0 : toNumber(ggumdori.tier, 1)),
     unlockedAt: String(ggumdori.unlockedAt || ggumdori.unlocked_at || ""),
     condition: ggumdori.condition || ggumdori.unlockCondition || "뱃지 조건 달성",
     imageRef: ggumdori.imageRef || ggumdori.imageUrl || "",
     detailImageRef: ggumdori.detailImageRef || ggumdori.imageRef || ggumdori.imageUrl || "",
+    badgeImageRef: String(ggumdori.badgeImageRef || ""),
   };
 }
 
@@ -2606,25 +2641,24 @@ function buildNaverPlaceMarkerIcon(place, isSelected, itineraryOrder) {
   const itineraryClass = itineraryOrder ? " is-itinerary" : "";
   // HTML 마커에 넣을 안전한 장소명입니다.
   const safePlaceName = escapeHtml(place.placeName);
-  // 변수 의미: 뱃지 안에 넣을 마크업입니다. 일정에 담긴 장소는 순번을, 그 외에는 카테고리
-  // 마커(SVG 있으면 그 이미지, 없으면 이모지)를 보여줘서 지도에서 바로 몇 번째
-  // 방문지인지, 또는 어떤 종류의 장소인지 알 수 있게 한다.
-  const badgeMarkup = itineraryOrder
-    ? `<span class="map-badge">${itineraryOrder}</span>`
-    : buildCategoryBadgeMarkup(place.category);
+  // 일정에 담긴 장소는 핀 위에 방문 순번을 얹어, 순서와 장소 종류를 함께 보여 줍니다.
+  const orderMarkup = itineraryOrder ? `<span class="map-pin-order">${itineraryOrder}</span>` : "";
+  // 화면 낭독기가 읽을 장소 종류입니다.
+  const kindLabel = getPlaceKindLabel(place);
+  const accessibleName = kindLabel ? `${safePlaceName}, ${escapeHtml(kindLabel)}` : safePlaceName;
   // NAVER Maps가 렌더링할 HTML 마커입니다.
   const content = `
-    <button class="naver-marker${selectedClass}${itineraryClass}" type="button" aria-label="${safePlaceName}">
-      ${badgeMarkup}
+    <button class="naver-marker${selectedClass}${itineraryClass}" type="button" aria-label="${accessibleName}">
+      <img class="map-pin" src="/assets/markers/marker-${getPlaceArtName(place)}.svg" alt="" draggable="false" />
+      ${orderMarkup}
       <span class="naver-marker-label">${safePlaceName}</span>
     </button>
   `;
 
   return {
     content,
-    // 카테고리 SVG 마커(32x40, 꼬리 달린 핀)는 기존 원형 배지(34px)보다 세로로 길어서
-    // 핀 끝점이 좌표에 고정되도록 anchor y를 함께 늘렸다.
-    anchor: new window.naver.maps.Point(24, 64),
+    // 핀(44x52px)의 뾰족한 끝이 좌표에 놓이게 한다. 이름표 길이와 상관없이 버튼 폭은 핀 폭이다.
+    anchor: new window.naver.maps.Point(22, 50),
   };
 }
 
@@ -2988,7 +3022,7 @@ function renderDrawerProfile() {
     const image = document.createElement("img");
     // 드로어와 마이페이지 둘 다(이 함수가 공유) 다른 곳과 동일하게 움직이는 GIF로 보여준다.
     setGgumdoriImageSource(image, getGgumdoriImageRef(selected, false, true));
-    image.alt = `${selected?.name || "기본 꿈돌이"} 대표 꿈돌이`;
+    image.alt = `${selected?.name || "기본 꿈돌이"} 대표 캐릭터`;
     art.append(image);
 
     // 닉네임과 레벨을 담는 영역입니다.
@@ -3217,6 +3251,12 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
 
   renderAppHeader();
   renderIndexTabs();
+  syncLocationWalker();
+
+  if (viewId === "today") {
+    // 숨은 화면에서는 동선을 그릴 자리를 잴 수 없어, 화면이 보인 뒤 시작합니다.
+    renderToday();
+  }
 
   if (!isSameView) {
     // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
@@ -3492,28 +3532,25 @@ function renderProfile() {
   const selectedName = createElement(
       "span",
       "selected-ggumdori-name",
-      message("대표 꿈돌이 · {name}", { name: message(selectedGgumdoriName) }),
+      message("대표 캐릭터 · {name}", { name: message(selectedGgumdoriName) }),
   );
 
-  // 기존 도감 이동 클래스와 이벤트 연결 값을 유지합니다.
+  // 고를 수 있는 캐릭터 시트를 바로 엽니다.
   const customizeLink = createElement(
       "button",
       "profile-customize-link",
-      "도감에서 바꾸기",
+      "캐릭터 바꾸기",
   );
 
   customizeLink.type = "button";
-  customizeLink.dataset.viewTarget = "collection";
-  customizeLink.setAttribute(
-      "aria-label",
-      "도감에서 대표 꿈돌이 바꾸기",
-  );
+  customizeLink.id = "profile-customize-link";
+  customizeLink.addEventListener("click", openCharacterSheet);
 
   /*
    * 순서:
    * 레벨 | 닉네임
-   * 대표 꿈돌이 이름
-   * 도감에서 바꾸기
+   * 대표 캐릭터 이름
+   * 캐릭터 바꾸기
    */
   profileText.append(
       meta,
@@ -3660,7 +3697,7 @@ function renderRecentBadges() {
     // 최근 뱃지 카드입니다.
     const card = createElement("article", "recent-badge-card");
     card.append(
-      createElement("span", "badge-symbol", getCategoryIcon(badge.category)),
+      createBadgeArt(badge.imageRef, "recent-badge-card__art"),
       createElement("strong", "", badge.name),
       createElement("span", "", `Lv.${badge.tier}`),
     );
@@ -3669,81 +3706,56 @@ function renderRecentBadges() {
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 카테고리에 맞는 표시 아이콘(이모지).
- * 역할: 뱃지 스탬프와, 전용 SVG 마커가 없는 카테고리(culture/nature/all)의 지도 마커
- * 폴백으로 쓴다. 실제 카테고리 체계인 CATEGORY_LABELS(11종)에 맞춰뒀다.
- * 호출 예시: const icon = getCategoryIcon("science")
+ * 입력: 추천 항목(category, placeKind).
+ * 출력: 픽셀 그림 이름.
+ * 역할: 세부 장소 종류를 먼저 보고, 없으면 카테고리로 지도 핀과 목록 아이콘의 그림을 정한다.
+ * 호출 예시: getPlaceArtName({ category: "noodle", placeKind: "cafe" }) === "cafe"
  */
-function getCategoryIcon(category) {
-  // 카테고리별 아이콘입니다.
-  const icons = {
-    all: "✦",
-    default: "✦",
-    science: "🔭",
-    bread: "🍞",
-    noodle: "🍜",
-    nature: "🌿",
-    sport: "⚾",
-    heritage: "🏛️",
-    culture: "🎭",
-    market: "🥐",
-    tashu: "🚲",
-    spa: "♨️",
-    festival: "🎉",
-  };
-
-  return icons[category] || "✦";
+function getPlaceArtName(place) {
+  return PLACE_KINDS[place?.placeKind]?.art || CATEGORY_ART_NAMES[place?.category] || "default";
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 해당 카테고리의 지도 마커 SVG 경로, 없으면 null.
- * 역할: 카테고리별로 준비된 픽셀아트 지도 마커 이미지를 찾는다. culture/nature처럼
- * 아직 전용 마커가 없는 카테고리는 null을 반환해 호출부가 이모지로 폴백하게 한다.
- * 호출 예시: const src = getCategoryMarkerImage("science")
+ * 입력: 추천 항목.
+ * 출력: 화면 언어로 옮긴 장소 종류 이름. 모르면 빈 문자열.
+ * 역할: 핀 그림만으로 종류를 알리지 않도록 접근성 이름에 덧붙인다. (명세 §3.2)
+ * 호출 예시: getPlaceKindLabel({ category: "noodle" }) === "음식"
  */
-function getCategoryMarkerImage(category) {
-  return CATEGORY_MARKER_ICONS[category] || null;
+function getPlaceKindLabel(place) {
+  const label = PLACE_KINDS[place?.placeKind]?.label
+    || (CATEGORY_ART_NAMES[place?.category] ? CATEGORY_LABELS[place.category] : "");
+  return label ? message(label) : "";
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 지도 마커 배지의 HTML 조각(문자열).
- * 역할: NAVER Maps HTML 마커처럼 문자열 템플릿으로 마커를 조립하는 곳에서 쓴다.
- * 전용 SVG 마커가 있으면 <img>로, 없으면 기존 이모지 <span>으로 만든다.
- * 호출 예시: buildCategoryBadgeMarkup("science")
+ * 입력: 뱃지 그림 경로와 CSS 클래스.
+ * 출력: 뱃지 img 요소.
+ * 역할: 서버가 준 뱃지 그림을 보여 준다. 경로가 없으면 기본 별 그림으로 대신한다.
+ * 호출 예시: card.append(createBadgeArt(badge.imageRef, "recent-badge-card__art"))
  */
-function buildCategoryBadgeMarkup(category) {
-  const markerImage = getCategoryMarkerImage(category);
-
-  if (markerImage) {
-    return `<img class="map-badge map-badge--icon" src="${markerImage}" alt="" draggable="false" />`;
-  }
-
-  return `<span class="map-badge">${getCategoryIcon(category)}</span>`;
+function createBadgeArt(imageRef, className) {
+  const image = document.createElement("img");
+  image.className = className;
+  image.src = imageRef || "/assets/markers/icon-default.svg";
+  image.alt = "";
+  image.dataset.pixelArt = "true";
+  image.loading = "lazy";
+  return image;
 }
 
 /**
- * 입력: 카테고리 코드.
- * 출력: 지도 마커 배지 DOM 요소.
- * 역할: 간단 지도처럼 DOM 요소를 직접 append하는 곳에서 쓴다. buildCategoryBadgeMarkup과
- * 같은 규칙(전용 SVG가 있으면 이미지, 없으면 이모지)을 DOM 요소로 만들어준다.
- * 호출 예시: marker.append(createCategoryBadgeElement("science"))
+ * 입력: 추천 항목과 그림 종류("marker" 지도 핀 | "icon" 목록 아이콘).
+ * 출력: 픽셀 그림 img 요소.
+ * 역할: 지도와 목록에서 같은 장소를 같은 그림으로 보여 준다.
+ * 호출 예시: marker.append(createPlaceArt(place, "marker"))
  */
-function createCategoryBadgeElement(category) {
-  const markerImage = getCategoryMarkerImage(category);
-
-  if (markerImage) {
-    const image = document.createElement("img");
-    image.className = "map-badge map-badge--icon";
-    image.src = markerImage;
-    image.alt = "";
-    image.draggable = false;
-    return image;
-  }
-
-  return createElement("span", "map-badge", getCategoryIcon(category));
+function createPlaceArt(place, shape) {
+  const image = document.createElement("img");
+  image.className = shape === "marker" ? "map-pin" : "place-icon";
+  image.src = `/assets/markers/${shape}-${getPlaceArtName(place)}.svg`;
+  image.alt = "";
+  image.draggable = false;
+  return image;
 }
 
 /**
@@ -3986,6 +3998,11 @@ function createRecommendationCard(recommendation, options = {}) {
   }
 
   body.append(topline, title, place, summary);
+  // 번역하면 길어지므로 요약 행과 섞지 않고 한 줄을 따로 씁니다.
+  const ontongTag = createOntongTag(recommendation);
+  if (ontongTag) {
+    body.append(ontongTag);
+  }
 
   // 행사 개최 상태를 함께 알립니다. (명세 §6.5)
   const cardEventStatus = getEventStatusLabel(recommendation);
@@ -4094,6 +4111,7 @@ function openQuestSheet(instanceId) {
   state.questSheetMessage = "";
   renderQuestSheet();
   loadCrowdForecast(getQuestSheetTarget());
+  loadNaverReviews(getQuestSheetTarget());
 }
 
 /**
@@ -4222,6 +4240,7 @@ function openPlaceDetailSheet(place) {
   };
   renderPlaceDetailSheet();
   loadPlaceDetail(place);
+  loadNaverReviews(place);
 }
 
 /**
@@ -4554,6 +4573,7 @@ function renderPlaceDetailSheet() {
   body.append(amenitiesSection);
 
   body.append(createAudioGuideSlot(audioGuide));
+  body.append(createPlaceReviewPanel(place));
 
   const statusMessages = {
     loading: "불러오는 중...",
@@ -4630,6 +4650,12 @@ function createQuestSheetBody(quest, questStatus) {
   // 1. 관광지명, 2. 장소명과 도로명주소, 주소 복사
   body.append(createQuestPlacePanel(quest));
 
+  // 온통대전 가맹점이면 카드 설명과 자료 기준일을 알립니다.
+  const ontongPanel = createOntongPanel(quest, message);
+  if (ontongPanel) {
+    body.append(ontongPanel);
+  }
+
   // 3. 거리·예상 소요시간·난이도
   const stats = createElement("div", "stat-row");
   stats.append(
@@ -4644,6 +4670,9 @@ function createQuestSheetBody(quest, questStatus) {
   if (crowdPanel) {
     body.append(crowdPanel);
   }
+
+  // 네이버 블로그 후기와 네이버 지도 링크입니다.
+  body.append(createPlaceReviewPanel(quest));
 
   // 4. 고유 미니 뱃지와 꿈돌이 미리보기
   body.append(createRewardPairPanel(quest, questStatus));
@@ -5048,6 +5077,9 @@ function createMiniBadge(recommendation, options = {}) {
     image.dataset.pixelArt = "true";
     image.loading = "lazy";
     wrapper.append(image);
+  } else {
+    // 아직 정해진 뱃지가 없으면 지도 핀과 같은 분류 그림으로 퀘스트를 구분합니다.
+    wrapper.append(createPlaceArt(recommendation, "icon"));
   }
 
   if (options.compact) {
@@ -5192,6 +5224,14 @@ function renderAdventure() {
     renderRecommendations();
   });
 
+  // S05 온통대전 가맹점 필터입니다.
+  document.querySelectorAll("[data-ontong-only]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.questsOntongOnly = button.dataset.ontongOnly === "true";
+      renderRecommendations();
+    });
+  });
+
   // 연결 상태가 바뀌면 퀘스트 목록의 오프라인 안내를 갱신합니다. (명세 §13.2)
   window.addEventListener("online", () => {
     state.isOnline = true;
@@ -5293,7 +5333,7 @@ function getVisibleQuests() {
     return true;
   });
 
-  return [...filtered].sort(compareQuestsForSort);
+  return [...filterOntong(filtered, state.questsOntongOnly)].sort(compareQuestsForSort);
 }
 
 /**
@@ -5400,6 +5440,9 @@ function renderRecommendations() {
  * 호출 예시: const message = getQuestEmptyMessage()
  */
 function getQuestEmptyMessage() {
+  if (state.questsOntongOnly) {
+    return "조건에 맞는 온통대전 가맹점이 없습니다. 필터를 넓혀 보세요.";
+  }
   if (state.selectedCategory !== "all" && state.questsDifficulty !== "all") {
     return "이 카테고리와 난이도에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.";
   }
@@ -5468,7 +5511,7 @@ function formatContextDate(dateKey) {
     return dateKey;
   }
 
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric" });
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -5484,7 +5527,7 @@ function formatDateFieldDisplay(dateKey) {
   if (Number.isNaN(parsed.getTime())) {
     return dateKey;
   }
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", day: "numeric" });
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -5638,6 +5681,8 @@ function renderQuestsControls() {
     button.setAttribute("aria-pressed", buttonDifficulty === state.questsDifficulty ? "true" : "false");
   });
 
+  syncOntongFilter(select("#ontong-filter"), state.recommendations, state.questsOntongOnly);
+
   // 정렬 선택 요소입니다.
   const sortSelect = select("#quests-sort");
   if (sortSelect instanceof HTMLSelectElement && sortSelect.value !== state.questsSort) {
@@ -5673,6 +5718,10 @@ function createQuestListRow(quest, availability) {
     createElement("span", "px-counter", formatDuration(quest.estimatedMinutes)),
   );
   main.append(meta);
+  const ontongTag = createOntongTag(quest);
+  if (ontongTag) {
+    main.append(ontongTag);
+  }
 
   // 행사 개최 상태를 함께 알립니다. (명세 §6.5)
   const eventStatus = getEventStatusLabel(quest);
@@ -5860,9 +5909,13 @@ function renderMockMapView(canvas, places) {
     marker.style.top = `${toMapPercent(place.placeLatitude, minLatitude, maxLatitude, true)}%`;
     marker.addEventListener("click", () => selectMapPlace(place.instanceId));
     marker.append(
-      createCategoryBadgeElement(place.category),
+      createPlaceArt(place, "marker"),
       createElement("span", "map-marker-label", place.placeName),
     );
+    const ontongPin = createOntongPin(place);
+    if (ontongPin) {
+      marker.append(ontongPin);
+    }
     canvas.append(marker);
   });
 }
@@ -5925,6 +5978,7 @@ async function renderNaverMapView(canvas, places) {
   }
 
   syncNaverPositionMarker();
+  syncLocationWalker();
   syncNaverPlaceMarkers(places);
   renderRecommendationMeta();
 }
@@ -5941,7 +5995,9 @@ function syncNaverPositionMarker() {
   }
 
   const planned = state.explorationMode === "planned";
-  const position = new window.naver.maps.LatLng(state.location.lat, state.location.lng);
+  // 걷고 있었다면 걸어간 자리를, 아니면 기준 위치를 씁니다.
+  const here = state.walkPosition || state.location;
+  const position = new window.naver.maps.LatLng(here.lat, here.lng);
   const selected = getSelectedGgumdori();
   const iconKey = JSON.stringify([selected?.id, selected?.name, getGgumdoriImageRef(selected), state.location.measured]);
   const playerMap = !planned || state.location.measured ? state.naverMapInstance : null;
@@ -5980,6 +6036,36 @@ function syncNaverPositionMarker() {
   } else {
     state.naverPlanningMarker?.setMap(null);
   }
+}
+
+// 지도 위 캐릭터가 실제 위치를 따라 걷게 합니다. 좌표는 서버로 보내지 않습니다.
+const locationWalker = createLocationWalker({
+  getPosition: () => state.walkPosition || state.location,
+  isStill: () => prefersReducedMotion(),
+  onMove: ({ lat, lng, isWalking, facing }) => {
+    state.walkPosition = { lat, lng };
+    const marker = state.naverPositionMarker;
+    if (!marker || !hasNaverMaps()) {
+      return;
+    }
+    marker.setPosition(new window.naver.maps.LatLng(lat, lng));
+    const element = select("#quest-map .player-location-marker");
+    element?.classList.toggle("is-walking", isWalking);
+    element?.style.setProperty("--facing", String(facing));
+  },
+});
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 실측 위치로 홈 지도를 보고 있을 때만 위치 변화를 받고, 그 밖에는 멈춘다.
+ * 호출 예시: syncLocationWalker()
+ */
+function syncLocationWalker() {
+  locationWalker.setActive(
+    !document.hidden && Boolean(state.accessToken) && state.activeView === "home"
+      && state.explorationMode !== "planned" && Boolean(state.location.measured) && hasNaverMaps(),
+  );
 }
 
 /**
@@ -6029,7 +6115,9 @@ function syncNaverPlaceMarkers(places) {
     const marker = new window.naver.maps.Marker({
       map: state.naverMapInstance,
       position: toNaverLatLng(place),
-      icon: buildNaverPlaceMarkerIcon(place, place.instanceId === state.selectedMapInstanceId, itineraryOrder),
+      icon: withOntongPin(
+        buildNaverPlaceMarkerIcon(place, place.instanceId === state.selectedMapInstanceId, itineraryOrder), place,
+      ),
       // 일정에 담긴 마커를 다른 마커들 위로 올려서, 많은 추천 마커 사이에서도 겹치지 않고
       // 클릭/식별이 쉽게 한다.
       zIndex: itineraryOrder ? 90 : 10,
@@ -6165,7 +6253,7 @@ function renderMapView() {
     placeButton.type = "button";
     placeButton.addEventListener("click", () => selectMapPlace(place.instanceId));
     placeButton.append(
-      createElement("span", "map-badge", getCategoryIcon(place.category)),
+      createPlaceArt(place, "icon"),
       createMapPlaceCopy(place),
       createElement("span", "distance-tag", formatDistance(place.distanceMeters)),
     );
@@ -6221,7 +6309,7 @@ function createMapDetailCard(place) {
   const card = createElement("article", "map-detail-card");
   // 지도 상세 헤더입니다.
   const head = createElement("div", "map-detail-head");
-  head.append(createElement("span", "map-badge", getCategoryIcon(place.category)), createMapPlaceCopy(place));
+  head.append(createPlaceArt(place, "icon"), createMapPlaceCopy(place));
 
   // 지도 상세 메타 정보입니다.
   const meta = createElement("div", "reward-row");
@@ -6230,6 +6318,10 @@ function createMapDetailCard(place) {
     createElement("span", "", place.badgeName),
     createElement("span", "", QUEST_TYPE_LABELS[place.questType] || "방문형"),
   );
+  const ontongTag = createOntongTag(place);
+  if (ontongTag) {
+    meta.append(ontongTag);
+  }
 
   // 퀘스트 화면으로 이동하는 버튼입니다.
   const questButton = createElement("button", "primary-action", "퀘스트 보기");
@@ -7105,6 +7197,7 @@ function normalizeCatalogEntry(rawEntry) {
     equipped: Boolean(entry.equipped),
     questTitle: String(entry.questTitle || ""),
     placeName: String(entry.placeName || ""),
+    description: String(entry.description || ""),
     unlockDescription: String(entry.unlockDescription || "연결된 퀘스트를 완료하면 얻을 수 있어요."),
     catalogOrder: toNumber(entry.catalogOrder, 0),
     // 이 도감 항목으로 이동할 수 있는 퀘스트 인스턴스입니다. "이 퀘스트 보기"에 씁니다.
@@ -7174,20 +7267,28 @@ function buildServerCatalog() {
       ggumdoriStillImageRef: item.imageRef,
       ggumdoriDetailImageRef: item.detailImageRef,
       badgeName: badge?.name || CATEGORY_LABELS[category] || "탐험 뱃지",
+      // 얻기 전에는 같은 뱃지의 잠긴 그림을 보여 줍니다.
+      badgeImageRef: item.unlocked
+        ? item.badgeImageRef
+        : String(item.badgeImageRef || "").replace(/_lv\d_64\.png$/, "_locked_64.png"),
       category,
       state: item.unlocked ? "earned" : "locked",
       unlockedAt: item.unlockedAt || "",
       equipped: item.id === state.selectedGgumdoriId,
       unlockDescription: item.condition,
+      description: item.description,
       completedCount: item.completedCount,
       requiredCount: item.requiredCount,
       catalogOrder: index,
     });
   });
 
+  // 처음부터 고를 수 있는 꿈씨패밀리는 모은 수에 넣지 않습니다.
+  const collectible = entries.filter((item) => item.category !== "family");
+
   return {
-    earnedCount: entries.filter((item) => item.state === "earned").length,
-    totalCount: entries.length,
+    earnedCount: collectible.filter((item) => item.state === "earned").length,
+    totalCount: collectible.length,
     entries,
     nextCursor: "",
   };
@@ -7456,18 +7557,15 @@ function createCatalogCard(entry) {
     art.append(featured);
   }
 
+  // 미니 뱃지는 이름 자리를 줄이지 않도록 그림 칸 왼쪽 아래에 얹습니다.
+  if (entry.badgeImageRef) {
+    art.append(createBadgeArt(entry.badgeImageRef, "catalog-card__badge"));
+  }
+
   card.append(art);
 
-  // 미니 뱃지와 짧은 이름입니다.
+  // 짧은 이름입니다.
   const meta = createElement("div", "catalog-card__meta");
-  if (entry.badgeImageRef) {
-    const badge = document.createElement("img");
-    badge.className = "catalog-card__badge";
-    badge.src = entry.badgeImageRef;
-    badge.alt = "";
-    badge.loading = "lazy";
-    meta.append(badge);
-  }
   meta.append(createElement("span", "catalog-card__name", entry.ggumdoriName));
   card.append(meta);
 
@@ -7799,6 +7897,156 @@ function renderGgumdoriPickerSheet() {
 /**
  * 입력: 없음.
  * 출력: 없음.
+ * 역할: 홈에서 바로 대표 캐릭터를 고르는 시트를 연다. (명세 §5.4)
+ * 호출 예시: openCharacterSheet()
+ */
+function openCharacterSheet() {
+  state.characterSheetReturnFocus = document.activeElement;
+  state.isCharacterSheetOpen = true;
+  state.catalogMessage = "";
+  renderCharacterSheet();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 캐릭터 고르기 시트를 닫고 포커스를 되돌린다.
+ * 호출 예시: closeCharacterSheet()
+ */
+function closeCharacterSheet() {
+  if (!state.isCharacterSheetOpen) {
+    return;
+  }
+  state.isCharacterSheetOpen = false;
+  renderCharacterSheet();
+  // 저장하면 홈 머리글을 다시 그리므로 같은 자리의 새 버튼으로 돌아갑니다.
+  const target = state.characterSheetReturnFocus?.isConnected
+    ? state.characterSheetReturnFocus
+    : select("#profile-customize-link");
+  target?.focus?.({ preventScroll: true });
+  state.characterSheetReturnFocus = null;
+}
+
+/**
+ * 입력: 도감 항목.
+ * 출력: 저장 Promise.
+ * 역할: 누른 캐릭터를 대표로 저장하고, 성공하면 시트를 닫아 바뀐 모습을 보여 준다.
+ * 호출 예시: await chooseCharacter(entry)
+ */
+async function chooseCharacter(entry) {
+  if (state.isSavingCharacter) {
+    return;
+  }
+  if (entry.ggumdoriId === getSelectedGgumdori()?.id) {
+    closeCharacterSheet();
+    return;
+  }
+  state.isSavingCharacter = true;
+  try {
+    await setFeaturedGgumdori(entry);
+  } finally {
+    state.isSavingCharacter = false;
+  }
+  if (state.selectedGgumdoriId === entry.ggumdoriId) {
+    closeCharacterSheet();
+    notifyCompanion("emote", { emotion: "excited", text: message("같이 여행해요!") });
+  } else if (state.isCharacterSheetOpen) {
+    renderCharacterSheet();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 꿈씨패밀리와 지금까지 모은 꿈돌이를 나눠 보여 준다. 한 번 누르면 바로 바뀐다.
+ * 호출 예시: renderCharacterSheet()
+ */
+function renderCharacterSheet() {
+  const sheet = select("#character-sheet");
+  if (!sheet) {
+    return;
+  }
+  sheet.hidden = !state.isCharacterSheetOpen;
+  sheet.replaceChildren();
+  if (!state.isCharacterSheetOpen) {
+    return;
+  }
+
+  const scrim = createElement("div", "quest-sheet__scrim");
+  scrim.addEventListener("click", closeCharacterSheet);
+
+  const panel = createElement("section", "quest-sheet__panel");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-labelledby", "character-sheet-title");
+
+  const head = createElement("header", "quest-sheet__head px-dialog__bar");
+  const titleGroup = createElement("div", "quest-sheet__title-group");
+  const title = createElement("h2", "px-label", "누구와 여행할까요?");
+  title.id = "character-sheet-title";
+  title.tabIndex = -1;
+  titleGroup.append(title);
+  const closeButton = createElement("button", "px-button px-button--ghost quest-sheet__close");
+  closeButton.type = "button";
+  closeButton.append(createElement("span", "px-sr-only", "선택 닫기"));
+  const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
+  closeIcon.setAttribute("aria-hidden", "true");
+  closeButton.append(closeIcon);
+  closeButton.addEventListener("click", closeCharacterSheet);
+  head.append(titleGroup, closeButton);
+
+  const body = createElement("div", "quest-sheet__body");
+  const selectedId = getSelectedGgumdori()?.id;
+  const earned = state.catalog.entries.filter((entry) => entry.state === "earned");
+  const isFamily = (entry) => entry.category === "family" || entry.category === "default";
+  [
+    ["꿈씨패밀리", earned.filter(isFamily)],
+    ["모은 꿈돌이", earned.filter((entry) => !isFamily(entry))],
+  ].forEach(([label, entries]) => {
+    if (entries.length === 0) {
+      return;
+    }
+    body.append(createElement("h3", "section-title", label));
+    const grid = createElement("div", "ggumdori-grid");
+    entries.forEach((entry) => {
+      const isSelected = entry.ggumdoriId === selectedId;
+      const card = createElement("button", `catalog-card${isSelected ? " is-selected" : ""}`);
+      card.type = "button";
+      card.dataset.category = entry.category;
+      card.dataset.character = entry.ggumdoriId;
+      card.setAttribute("aria-pressed", String(isSelected));
+      const art = createElement("div", "catalog-card__art");
+      const image = document.createElement("img");
+      setGgumdoriImageSource(image, getGgumdoriImageRef(entry, false, true));
+      image.alt = "";
+      image.loading = "lazy";
+      art.append(image);
+      const meta = createElement("div", "catalog-card__meta");
+      meta.append(createElement("span", "catalog-card__name", entry.ggumdoriName));
+      card.append(art, meta);
+      card.addEventListener("click", () => chooseCharacter(entry));
+      grid.append(card);
+    });
+    body.append(grid);
+  });
+
+  if (!earned.some((entry) => !isFamily(entry))) {
+    body.append(createElement("p", "data-note", "퀘스트를 완료하면 새로운 옷을 입은 꿈돌이도 여기에 모여요."));
+  }
+  const notice = createElement("p", "data-note quest-sheet__message", state.catalogMessage);
+  notice.setAttribute("aria-live", "polite");
+  body.append(notice);
+
+  panel.append(head, body);
+  sheet.append(scrim, panel);
+  // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
+  trapFocus(panel);
+  panel.querySelector("#character-sheet-title")?.focus({ preventScroll: true });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
  * 역할: 미획득과 획득을 다르게 보여 주는 도감 상세를 그린다. (명세 §10 S10)
  * 호출 예시: renderCatalogSheet()
  */
@@ -7930,7 +8178,7 @@ function renderCatalogSheet() {
 
   // 미획득은 해금 조건을, 보유 보상은 서버에 기록된 획득일을 보여 줍니다.
   const conditionPanel = createElement("section", "px-panel");
-  conditionPanel.append(createElement("h3", "section-title", isEarned ? "획득 기록" : "해금 조건"));
+  conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "획득 기록" : "해금 조건"));
   conditionPanel.append(
     createElement(
       "p",
@@ -7938,7 +8186,7 @@ function renderCatalogSheet() {
       isEarned
         ? entry.unlockedAt
           ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
-          : "보유한 꿈돌이입니다."
+          : (entry.category === "family" && entry.description) || "보유한 꿈돌이입니다."
         : entry.unlockDescription,
     ),
   );
@@ -7961,7 +8209,7 @@ function renderCatalogSheet() {
     const featureButton = createElement(
       "button",
       "px-button px-button--primary",
-      isFeatured ? "현재 홈 대표" : "홈 대표 꿈돌이로 설정",
+      isFeatured ? "현재 홈 대표" : "홈 대표 캐릭터로 설정",
     );
     featureButton.type = "button";
     featureButton.disabled = isFeatured;
@@ -8016,14 +8264,14 @@ async function setFeaturedGgumdori(entry) {
     return;
   }
 
-  state.catalogMessage = "대표 꿈돌이를 저장하는 중입니다.";
+  state.catalogMessage = "대표 캐릭터를 저장하는 중이에요.";
   renderCatalogSheet();
   const saved = await saveFeaturedGgumdori(entry.ggumdoriId);
   if (!isCurrentSession()) {
     return;
   }
   if (!saved) {
-    state.catalogMessage = "대표 꿈돌이를 저장하지 못했어요.";
+    state.catalogMessage = "대표 캐릭터를 저장하지 못했어요.";
     renderCatalogSheet();
     return;
   }
@@ -8033,7 +8281,7 @@ async function setFeaturedGgumdori(entry) {
   state.catalog.entries.forEach((item) => {
     item.equipped = item.ggumdoriId === entry.ggumdoriId;
   });
-  state.catalogMessage = "홈 대표 꿈돌이를 바꿨어요.";
+  state.catalogMessage = "홈 대표 캐릭터를 바꿨어요.";
   state.catalogEmotion = "love";
   syncNaverPositionMarker();
   renderAll();
@@ -8057,7 +8305,7 @@ async function saveFeaturedGgumdori(ggumdoriId) {
     return sessionVersion === state.sessionVersion && accessToken === state.accessToken;
   } catch (error) {
     if (sessionVersion === state.sessionVersion && accessToken === state.accessToken) {
-      updateSystemStatus(state.apiHealthy, "대표 꿈돌이를 저장하지 못했어요.");
+      updateSystemStatus(state.apiHealthy, "대표 캐릭터를 저장하지 못했어요.");
     }
     return false;
   }
@@ -8984,6 +9232,75 @@ function openTaxiCard(place) {
     }),
     closeTaxiCard,
   );
+  loadTaxiEstimate(place);
+}
+
+/**
+ * 입력: 추천 항목 또는 하루 계획 항목.
+ * 출력: 택시 예상 로드 Promise.
+ * 역할: GPS로 잰 위치가 있을 때만 예상 시간·요금을 카드 아래에 붙인다. 실패하면 카드만 그대로 쓴다.
+ * 호출 예시: loadTaxiEstimate(quest)
+ */
+async function loadTaxiEstimate(place) {
+  if (!state.location.measured || !state.accessToken || !place.placeLatitude || !place.placeLongitude) {
+    return;
+  }
+  const query = new URLSearchParams({
+    startLat: String(state.location.lat), startLng: String(state.location.lng),
+    goalLat: String(place.placeLatitude), goalLng: String(place.placeLongitude),
+  });
+  let estimate;
+  try {
+    estimate = await fetchJson(`/api/naver-map/taxi-estimate?${query}`);
+  } catch (error) {
+    return;
+  }
+  const note = createTaxiEstimate({ estimate, locale: getLanguageMeta(state.uiLanguage).locale, t: message });
+  // 기다리는 동안 카드를 닫았거나 다른 장소를 열었으면 붙이지 않습니다.
+  if (note && state.taxiCard === place) {
+    select("#taxi-sheet .taxi-card__board")?.after(note);
+  }
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 블로그 후기 로드 Promise.
+ * 역할: 상세를 연 장소의 후기만 한 번 받고, 열려 있는 후기 패널만 갈아 끼운다.
+ * 호출 예시: loadNaverReviews(quest)
+ */
+async function loadNaverReviews(place) {
+  const contentId = place?.placeContentId;
+  if (!contentId || !place.placeNameKo || !state.accessToken || state.naverReviews[contentId]) {
+    return;
+  }
+  state.naverReviews[contentId] = "loading";
+  const query = new URLSearchParams({ name: place.placeNameKo });
+  try {
+    state.naverReviews[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/reviews?${query}`);
+  } catch (error) {
+    // 지우면 다음에 상세를 열 때 다시 받습니다.
+    delete state.naverReviews[contentId];
+    return;
+  }
+  document.querySelectorAll("[data-naver-reviews]").forEach((panel) => {
+    if (panel.dataset.naverReviews === contentId) {
+      panel.replaceWith(createPlaceReviewPanel(place));
+    }
+  });
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 네이버 후기 패널.
+ * 역할: 퀘스트 상세와 지도 장소 상세가 같은 후기 패널을 쓰게 한다.
+ * 호출 예시: body.append(createPlaceReviewPanel(quest))
+ */
+function createPlaceReviewPanel(place) {
+  return createNaverReviewPanel({
+    contentId: place.placeContentId || "",
+    nameKo: place.placeNameKo || place.placeName,
+    reviews: state.naverReviews[place.placeContentId],
+  });
 }
 
 /**
@@ -9198,6 +9515,138 @@ function bindTodayEvents() {
   select("#today-note")?.addEventListener("change", (event) => {
     saveDayPlans(updateDayPlan(state.dayPlans, getTodayViewDate(), { note: event.target.value.trim() }));
   });
+
+  todayRoute = createTodayRoute(select("#today-page"), prefersReducedMotion);
+  todayMap = createRouteMap(select("#today-map"), prefersReducedMotion, async () => {
+    if (!state.naverMapConfig.dynamicMapConfigured || !state.naverMapConfig.keyId || state.naverMapLoadState === "failed") {
+      return false;
+    }
+    await loadNaverMapsSdk(state.naverMapConfig.keyId);
+    return true;
+  });
+  select("#today-replay")?.addEventListener("click", () => todayRoute.replay());
+}
+
+// 오늘 탭의 동선 연출입니다. bindTodayEvents()가 한 번 만듭니다.
+let todayRoute = null;
+// 오늘 탭의 지도입니다. bindTodayEvents()가 한 번 만듭니다.
+let todayMap = null;
+
+// 교통 상황이 바뀌므로 이 시간이 지난 택시 예상은 다시 받습니다. 서버 캐시와 같은 5분입니다.
+const TRAVEL_ESTIMATE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * 입력: 하루 계획 항목.
+ * 출력: 장소마다 앞 장소에서 오는 이동. 받아 둔 네이버 값이 있으면 그 값을 쓴다.
+ * 역할: 동선의 줄과 합계가 같은 숫자를 쓰게 한다.
+ * 호출 예시: const legs = getTodayLegs(items)
+ */
+function getTodayLegs(items) {
+  return buildLegs(items).map((leg) => applyNaverEstimate(leg, state.travelEstimates[leg?.key]?.response));
+}
+
+/**
+ * 입력: 하루 계획 항목, 지난 날인지 여부.
+ * 출력: 없음.
+ * 역할: 하루 이동 합계를 그린다. 지난 날은 실제로 무엇을 탔는지 모르므로 보여 주지 않는다.
+ * 호출 예시: renderTodayTravel(items, false)
+ */
+function renderTodayTravel(items, isPast) {
+  const legs = getTodayLegs(items);
+  renderTravelTotals(select("#today-travel"), {
+    totals: isPast ? null : sumLegs(legs),
+    legs, formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message,
+  });
+}
+
+/**
+ * 입력: 하루 계획 항목, 날짜.
+ * 출력: 지도 갱신 Promise.
+ * 역할: 위치를 아는 장소만 방문 순서대로 지도에 넘긴다. 직접 적은 곳은 건너뛰고 앞뒤를 잇는다.
+ * 호출 예시: await updateTodayMap(items, "2026-12-22")
+ */
+async function updateTodayMap(items, dateKey) {
+  const located = items.filter((item) => Number.isFinite(item.placeLatitude) && Number.isFinite(item.placeLongitude));
+  if (!todayMap || state.activeView !== "today") {
+    return;
+  }
+  const isPast = dateKey < toKstDateKey(new Date());
+  const names = located.map((item) =>
+    state.recommendations.find((quest) => quest.instanceId === item.instanceId)?.placeName || item.placeName);
+  const legs = getTodayLegs(located).slice(1);
+  await todayMap.update(located.length === 0 ? null : {
+    key: [dateKey, ...located.map((item) => item.instanceId)].join("|"),
+    stops: located.map((item, index) => ({
+      point: { latitude: item.placeLatitude, longitude: item.placeLongitude }, name: names[index], isVisited: item.visited,
+    })),
+    legs: legs.map((leg, index) => ({
+      path: leg.path,
+      isRoad: leg.path.length > 2,
+      distanceMeters: leg.distanceMeters,
+      caption: `${names[index + 1]} · ${isPast
+        ? message("약 {distance}", { distance: formatDistance(leg.distanceMeters) })
+        : message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })}`,
+    })),
+    idleCaption: legs.some((leg) => leg.path.length > 2)
+      ? "실선은 자동차 도로, 점선은 직선으로 이은 구간이에요."
+      : "장소를 직선으로 이었어요. 실제 길과 달라요.",
+  });
+}
+
+/**
+ * 입력: 하루 계획 항목.
+ * 출력: 택시 예상 로드 Promise.
+ * 역할: 차로 갈 구간만 네이버 값을 받아, 쓰던 글이나 연출을 끊지 않게 숫자만 바꾼다.
+ *       실패하면 어림값을 그대로 둔다.
+ * 호출 예시: loadTravelEstimates(items)
+ */
+async function loadTravelEstimates(items) {
+  const isStale = (leg) => !(Date.now() - state.travelEstimates[leg.key]?.requestedAt < TRAVEL_ESTIMATE_TTL_MS);
+  const legs = buildLegs(items).filter((leg) => leg?.mode === "taxi" && isStale(leg));
+  if (!state.accessToken || legs.length === 0) {
+    return;
+  }
+  await Promise.all(legs.map(async (leg) => {
+    // 기다리는 동안 다시 그려도 같은 구간을 또 부르지 않게 먼저 적어 둡니다. 앞서 받은 값은 남겨 둡니다.
+    const entry = { requestedAt: Date.now(), response: state.travelEstimates[leg.key]?.response };
+    state.travelEstimates[leg.key] = entry;
+    const query = new URLSearchParams({
+      startLat: String(leg.from.latitude), startLng: String(leg.from.longitude),
+      goalLat: String(leg.to.latitude), goalLng: String(leg.to.longitude),
+    });
+    try {
+      entry.response = await fetchJson(`/api/naver-map/taxi-estimate?${query}`);
+    } catch (error) {
+      // 어림값을 계속 보여 줍니다.
+    }
+  }));
+
+  // 기다리는 동안 날짜나 순서가 바뀌었을 수 있어 지금 보이는 계획으로 다시 맞춥니다.
+  const dateKey = getTodayViewDate();
+  if (dateKey < toKstDateKey(new Date())) {
+    return;
+  }
+  const { items: shownItems } = getDayPlan(state.dayPlans, dateKey);
+  const shownLegs = getTodayLegs(shownItems);
+  [...document.querySelectorAll("#today-list .today-row")].forEach((row) => {
+    const index = shownItems.findIndex((item) => item.instanceId === row.dataset.instanceId);
+    // 연출이 이 글을 쓰는 중일 수 있어, 값이 네이버로 바뀐 줄만 고칩니다.
+    if (shownLegs[index]?.isNaver) {
+      fillLegText(row.querySelector(".today-leg__text"), getLegOptions(shownLegs[index], index, false));
+    }
+  });
+  renderTodayTravel(shownItems, false);
+  await updateTodayMap(shownItems, dateKey);
+}
+
+/**
+ * 입력: 이동, 순서, 지난 날인지 여부.
+ * 출력: 이동 글을 그리는 데 필요한 값.
+ * 역할: 처음 그릴 때와 숫자만 바꿀 때 같은 표기를 쓴다.
+ * 호출 예시: createLeg(getLegOptions(leg, 1, false))
+ */
+function getLegOptions(leg, index, isPast) {
+  return { leg, index, isPast, formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message };
 }
 
 /**
@@ -9223,7 +9672,7 @@ function renderToday() {
     state.todayViewDate = next;
   }, renderToday));
 
-  // 아직 안 간 곳의 머무는 시간만 더합니다. 이동 시간은 순서에 따라 달라 넣지 않습니다.
+  // 아직 안 간 곳의 머무는 시간만 더합니다. 이동 시간은 아래 "예상 이동"에서 따로 보여 줍니다.
   const remainingMinutes = items.filter((item) => !item.visited)
     .reduce((total, item) => total + toNumber(item.estimatedMinutes, 0), 0);
   const summary = [message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: items.length })];
@@ -9246,23 +9695,40 @@ function renderToday() {
   }
   noteInput.maxLength = MEMO_MAX_LENGTH;
 
+  renderTodayTravel(items, dateKey < todayKey);
+  select("#today-replay").hidden = items.length === 0 || prefersReducedMotion();
+
+  // 실제 도로를 받은 뒤 재생해야 꿈돌이가 길을 따라갑니다. 받지 못하면 직선으로 재생합니다.
+  void updateTodayMap(items, dateKey)
+    .then(() => (state.activeView === "today" && dateKey >= todayKey ? loadTravelEstimates(items) : undefined))
+    .then(() => todayMap?.autoplay());
+
   list.replaceChildren();
   if (items.length === 0) {
+    todayRoute?.show();
     list.append(createElement("p", "empty-message", dateKey < todayKey
       ? "이날 적은 것이 없어요. 다녀온 곳을 아래에 적어 보세요."
       : "아직 비어 있어요. 코스로 채우거나, 갈 곳을 아래에 적어 보세요."));
     return;
   }
-  items.forEach((item) => list.append(createTodayRow(item, list, dateKey, todayKey)));
+  const legs = getTodayLegs(items);
+  items.forEach((item, index) => {
+    const row = createTodayRow(item, list, dateKey, todayKey, index);
+    // 앞 장소까지 같아야 이미 써 놓은 줄로 봅니다. 순서를 바꾸면 달라진 구간만 다시 씁니다.
+    row.dataset.routeKey = [dateKey, items[index - 1]?.instanceId || "", item.instanceId].join("|");
+    row.prepend(createLeg(getLegOptions(legs[index], index, dateKey < todayKey)));
+    list.append(row);
+  });
+  todayRoute?.show();
 }
 
 /**
- * 입력: 하루 계획 항목, 목록 컨테이너, 보고 있는 날짜, 오늘 날짜.
+ * 입력: 하루 계획 항목, 목록 컨테이너, 보고 있는 날짜, 오늘 날짜, 방문 순서(0부터).
  * 출력: 계획 한 줄 요소.
  * 역할: 체크, 장소 이름, 순서 바꾸기, 메모, 기사님 카드, 빼기를 한 줄에 모은다.
- * 호출 예시: list.append(createTodayRow(item, list, dateKey, todayKey))
+ * 호출 예시: list.append(createTodayRow(item, list, dateKey, todayKey, index))
  */
-function createTodayRow(item, list, dateKey, todayKey) {
+function createTodayRow(item, list, dateKey, todayKey, index) {
   // 추천 목록에 같은 퀘스트가 있으면 현재 화면 언어로 된 이름을 씁니다.
   const quest = state.recommendations.find((candidate) => candidate.instanceId === item.instanceId);
   const placeName = quest?.placeName || item.placeName;
@@ -9271,8 +9737,8 @@ function createTodayRow(item, list, dateKey, todayKey) {
   row.dataset.instanceId = item.instanceId;
   row.dataset.category = item.category;
 
-  // 다녀왔는지 표시하는 도장입니다. 앞으로 올 날짜에는 찍을 수 없습니다.
-  const stamp = createElement("button", "today-row__stamp", item.visited ? "✓" : "");
+  // 방문 순서를 적어 두고, 누르면 다녀왔다고 표시하는 도장입니다. 앞으로 올 날짜에는 찍을 수 없습니다.
+  const stamp = createElement("button", "today-row__stamp", item.visited ? "✓" : String(index + 1));
   stamp.type = "button";
   stamp.setAttribute("role", "checkbox");
   stamp.setAttribute("aria-checked", String(Boolean(item.visited)));
@@ -11892,8 +12358,16 @@ function trapFocus(panel) {
  */
 function closeTopOverlay() {
   // 나중에 연 것이 위에 있으므로 이 순서로 검사합니다. 꿈돌이 선택 시트는 촬영 화면 위에도 뜹니다.
+  if (document.body.dataset.minigameOpen) {
+    notifyCompanion("close-game");
+    return true;
+  }
   if (state.taxiCard) {
     closeTaxiCard();
+    return true;
+  }
+  if (state.isCharacterSheetOpen) {
+    closeCharacterSheet();
     return true;
   }
   if (state.ggumdoriPickerOpen) {
@@ -12311,6 +12785,7 @@ async function buildCompletionBody(recommendation) {
   // 화면과 지도에 반영할 실측 위치입니다.
   const measuredLocation = normalizeMeasuredLocation(position);
   state.location = measuredLocation;
+  state.walkPosition = null;
   syncNaverPositionMarker();
 
   // 변수 의미: 현재 퀘스트에 업로드된 사진 증빙 상태입니다.
@@ -12610,6 +13085,7 @@ function requestLocation() {
   readCurrentPositionWithRetry({ enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }, 1)
     .then((position) => {
       state.location = normalizeMeasuredLocation(position);
+      state.walkPosition = null;
       syncNaverPositionMarker();
       recenterNaverMapOnLocation(state.location);
       renderRecommendationMeta();
@@ -12617,6 +13093,7 @@ function requestLocation() {
     })
     .catch(() => {
       state.location = { ...FALLBACK_LOCATION, label: "위치 확인 불가, 대전광역시청 기준" };
+      state.walkPosition = null;
       syncNaverPositionMarker();
       recenterNaverMapOnLocation(state.location);
       renderRecommendationMeta();
@@ -12642,10 +13119,12 @@ function prefetchLocation() {
   readCurrentPositionWithRetry({ enableHighAccuracy: true, timeout: 7000, maximumAge: 300000 }, 0)
     .then((position) => {
       state.location = normalizeMeasuredLocation(position);
+      state.walkPosition = null;
       syncNaverPositionMarker();
     })
     .catch(() => {
       state.location = { ...FALLBACK_LOCATION, label: "위치 확인 불가, 대전광역시청 기준" };
+      state.walkPosition = null;
       syncNaverPositionMarker();
     })
     .finally(() => {
@@ -12927,7 +13406,7 @@ async function loadAttractions() {
         placeName: String(place.title || place.placeName || place.name || place.address || "관광지"),
         lat: Number(place.latitude ?? place.lat),
         lng: Number(place.longitude ?? place.lng),
-        category: place.categoryCode || place.category || item.category || category,
+        category: PLACE_KINDS[place.placeKind]?.category || place.categoryCode || place.category || item.category || category,
       };
     });
     state.attractionLimit = 5;
@@ -13188,6 +13667,9 @@ async function loadInitialData(forceRefresh = false) {
  * 호출 예시: bindEvents()
  */
 function bindEvents() {
+  // 앱을 가리면 위치 받기를 멈추고, 돌아오면 이어서 따라갑니다.
+  document.addEventListener("visibilitychange", syncLocationWalker);
+
   // 직접 그린 날짜 필드(buildDateField)의 팝오버 바깥을 누르거나 Escape를 누르면 닫습니다.
   document.addEventListener("click", () => {
     if (!state.activeDatePickerField) {
@@ -13396,6 +13878,11 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === "Escape" && state.isCharacterSheetOpen) {
+      closeCharacterSheet();
+      return;
+    }
+
     if (event.key === "Escape" && state.ggumdoriPickerOpen) {
       closeGgumdoriPickerSheet();
       return;
@@ -13558,6 +14045,11 @@ function bindSettingEvents() {
 
   // 모험 기록은 마이페이지에서만 들어갑니다. (명세 §10 S13)
   select("#me-record-open")?.addEventListener("click", openRecordSheet);
+  // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
+  document.addEventListener("questbook:show-quests", (event) => {
+    setActiveView("quests");
+    setCategory(event.detail.category);
+  });
 
   // 권한 상태는 화면을 열 때 한 번 읽습니다. 여기서 권한을 요청하지는 않습니다. (명세 §9.5)
   refreshPermissionStates();

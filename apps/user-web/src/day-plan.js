@@ -71,6 +71,7 @@ export function toPlanItem(quest) {
     questTitle: quest.questTitle,
     rewardXp: quest.rewardXp,
     category: quest.category,
+    placeKind: quest.placeKind || "",
     placeLatitude: quest.placeLatitude,
     placeLongitude: quest.placeLongitude,
     estimatedMinutes: quest.estimatedMinutes || 0,

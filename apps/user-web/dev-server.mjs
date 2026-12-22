@@ -156,6 +156,35 @@ http
         }));
         return json(200, { available: true, days, quietestDate: days[2].date });
       }
+      // 네이버 블로그 후기 목업입니다. REVIEWS=none 이면 키가 없는 서버를 흉내냅니다.
+      if (/^\/api\/places\/[^/]+\/reviews$/.test(apiPath)) {
+        if (process.env.REVIEWS === "none") return json(200, { available: false, reason: "not_configured", items: [] });
+        const name = new URL(req.url, "http://localhost").searchParams.get("name");
+        return json(200, {
+          available: true,
+          reason: "",
+          items: ["주말에 다녀온 후기", "아이와 함께 가기 좋은 곳", "사진 찍기 좋은 시간대"].map((title, index) => ({
+            title: `${name} ${title}`,
+            snippet: "목업 글입니다. 실제 서버에서는 블로그 요약이 이 자리에 두세 줄로 나옵니다. 길면 말줄임표로 줄어듭니다.",
+            url: `https://blog.naver.com/mock/${index}`,
+            bloggerName: `목업 블로그 ${index + 1}`,
+            postedOn: `2026-12-0${index + 1}`,
+          })),
+        });
+      }
+      // 택시 예상 목업입니다.
+      // TAXI=none 이면 Directions 5를 켜지 않은 서버를 흉내내 어림값이 나오는지 봅니다.
+      if (apiPath === "/api/naver-map/taxi-estimate" && process.env.TAXI === "none")
+        return json(200, { available: false, reason: "not_configured", minutes: 0, distanceMeters: 0, fareWon: 0 });
+      if (apiPath === "/api/naver-map/taxi-estimate")
+        {
+        // 실제 도로처럼 꺾이는 경로를 출발·도착 좌표 사이에 만들어 줍니다.
+        const query = new URL(req.url, "http://localhost").searchParams;
+        const [startLat, startLng, goalLat, goalLng] = ["startLat", "startLng", "goalLat", "goalLng"].map((name) => Number(query.get(name)));
+        const path = [[0, 0], [0, 0.35], [0.45, 0.35], [0.45, 0.8], [1, 0.8], [1, 1]].map(([x, y]) =>
+          [startLng + (goalLng - startLng) * x, startLat + (goalLat - startLat) * y]);
+        return json(200, { available: true, reason: "", minutes: 12, distanceMeters: 4300, fareWon: 8900, path });
+      }
       // 위치 검색 목업입니다.
       if (apiPath === "/api/places/search") {
         const q = decodeURIComponent((req.url.split("query=")[1] || "").split("&")[0]);

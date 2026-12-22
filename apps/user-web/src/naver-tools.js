@@ -1,0 +1,95 @@
+// 네이버 연동 화면 조각(블로그 후기, 네이버 지도 링크, 택시 예상)을 만듭니다.
+// 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
+// 네이버 지도 방문자 리뷰는 공식 API가 없어 화면에 옮기지 않고 네이버 지도로 연결합니다.
+
+/**
+ * 입력: 태그 이름, 클래스, 글자.
+ * 출력: DOM 요소.
+ * 역할: 블로그 글이 마크업으로 해석되지 않게 textContent로만 넣는다.
+ * 호출 예시: element("p", "data-note", "안내")
+ */
+function element(tagName, className = "", text = "") {
+  const node = document.createElement(tagName);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+/**
+ * 입력: 링크 주소, 클래스, 글자.
+ * 출력: 새 창으로 여는 링크 요소.
+ * 역할: 외부 페이지가 이 앱 창을 조작하지 못하게 한다.
+ * 호출 예시: externalLink("https://map.naver.com", "px-button", "열기")
+ */
+function externalLink(url, className, text = "") {
+  const link = element("a", className, text);
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
+/**
+ * 입력: 국문 장소명.
+ * 출력: 네이버 지도 장소 검색 주소.
+ * 역할: 다른 지역의 같은 이름이 먼저 나오지 않게 대전을 붙인다.
+ * 호출 예시: naverMapSearchUrl("성심당 본점")
+ */
+export function naverMapSearchUrl(nameKo) {
+  const query = nameKo.startsWith("대전") ? nameKo : `대전 ${nameKo}`;
+  return `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
+}
+
+/**
+ * 입력: 장소 ID, 국문 장소명, 후기 응답(아직 없으면 undefined).
+ * 출력: 네이버 후기 패널.
+ * 역할: 블로그 후기가 있으면 목록을, 없거나 키가 없으면 네이버 지도 링크만 보여 준다.
+ * 호출 예시: body.append(createNaverReviewPanel({ contentId, nameKo: "성심당 본점", reviews }))
+ */
+export function createNaverReviewPanel({ contentId, nameKo, reviews }) {
+  const panel = element("section", "px-panel naver-reviews");
+  // 응답이 오면 이 패널만 갈아 끼우는 데 씁니다. 시트를 다시 그리면 읽던 위치가 처음으로 돌아갑니다.
+  panel.dataset.naverReviews = contentId;
+  panel.append(element("h3", "section-title", "네이버 후기"));
+
+  if (reviews?.available) {
+    const list = element("ul", "naver-reviews__list");
+    // 글 제목과 요약은 원문 그대로 둡니다. (applyUiLanguage)
+    list.lang = "ko";
+    list.dataset.keepKorean = "true";
+    reviews.items.forEach((review) => {
+      const link = externalLink(review.url, "naver-reviews__item");
+      link.append(
+        element("strong", "naver-reviews__title", review.title),
+        element("span", "naver-reviews__snippet", review.snippet),
+        element("span", "naver-reviews__meta", [review.bloggerName, review.postedOn.replaceAll("-", ".")].filter(Boolean).join(" · ")),
+      );
+      const row = element("li");
+      row.append(link);
+      list.append(row);
+    });
+    panel.append(list, element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."));
+  }
+
+  panel.append(externalLink(naverMapSearchUrl(nameKo), "px-button px-button--ghost naver-reviews__map", "네이버 지도에서 리뷰 보기"));
+  return panel;
+}
+
+/**
+ * 입력: 택시 예상 응답, 숫자 표기 로케일, 문장 틀 번역 함수.
+ * 출력: 예상 시간·요금 요소. 예상 값이 없으면 null.
+ * 역할: 타기 전에 걸리는 시간과 요금을 가늠하게 한다.
+ * 호출 예시: const note = createTaxiEstimate({ estimate, locale: "ko-KR", t: message })
+ */
+export function createTaxiEstimate({ estimate, locale, t }) {
+  if (!estimate?.available) {
+    return null;
+  }
+  const box = element("div", "taxi-card__estimate");
+  const minutes = t("지금 위치에서 택시로 약 {minutes}분", { minutes: estimate.minutes });
+  box.append(element("strong", "", estimate.fareWon > 0
+    ? `${minutes} · ${t("약 {fare}원", { fare: estimate.fareWon.toLocaleString(locale) })}`
+    : minutes));
+  box.append(element("p", "data-note", "네이버 지도 실시간 교통 기준이에요. 실제 요금과 다를 수 있어요."));
+  return box;
+}

@@ -1,0 +1,28 @@
+/* 온통대전 가맹점 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
+.px-tag.ontong-tag {
+  color: #1d4b3a;
+  background: #c9f0d8;
+  border-color: #1d4b3a;
+  inline-size: fit-content;
+}
+
+.quest-line .ontong-tag { justify-self: start; align-self: flex-start; }
+
+.ontong-panel { display: grid; justify-items: start; gap: 8px; }
+.ontong-panel > p { margin: 0; }
+
+/* 핀 왼쪽 위에 놓습니다. 오른쪽 위는 "내 일정" 순번 자리입니다. */
+.ontong-pin {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: calc(50% + 8px);
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 2px solid #1d4b3a;
+  color: #1d4b3a;
+  background: #c9f0d8;
+  font: 700 10px/1 var(--font-display, sans-serif);
+  pointer-events: none;
+}

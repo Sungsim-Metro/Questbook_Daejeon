@@ -24,6 +24,8 @@ from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
+from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
+from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
@@ -86,6 +88,10 @@ class AppState:
     weather: WeatherClient | None = None
     # 변수 의미: 관광지 집중률(혼잡 예보) 조회 클라이언트다.
     crowding: CrowdingClient | None = None
+    # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
+    blog_reviews: NaverBlogReviewClient | None = None
+    # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
+    taxi_estimate: TaxiEstimateClient | None = None
 
 
 def build_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -203,7 +209,7 @@ def translate_recommendation_texts(
         quest = item.get("quest")
         if isinstance(quest, dict) and quest.get("categoryCode"):
             title, description = build_localized_quest_text(
-                quest["categoryCode"], localized_place_name, language,
+                quest["categoryCode"], localized_place_name, language, str(quest.get("type") or ""),
             )
             quest["title"] = title
             quest["description"] = description
@@ -234,6 +240,22 @@ def attach_place_images(payload: dict[str, Any], repository: QuestbookRepository
         cached = images.get(str(place["contentId"]))
         if cached:
             place["imageUrl"] = cached
+
+
+def attach_ontong_places(payload: dict[str, Any], repository: QuestbookRepository) -> None:
+    """
+    입력: 추천 또는 코스 응답 딕셔너리, 저장소.
+    출력: 없음. payload를 제자리에서 수정한다.
+    역할: 일일 배치가 온통대전 가맹점으로 확인한 장소에 자료 기준일을 붙인다. 아닌 곳은 null이다.
+    호출 예시: attach_ontong_places(payload, state.repository)
+    """
+    places = [
+        item["place"] for item in payload.get("recommendations", payload.get("stops", []))
+        if isinstance(item.get("place"), dict)
+    ]
+    as_of_by_id = repository.get_ontong_places([str(place.get("contentId", "")) for place in places])
+    for place in places:
+        place["ontongAsOf"] = as_of_by_id.get(str(place.get("contentId", "")))
 
 
 # 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.
@@ -569,6 +591,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         mode,
                     )
                     attach_place_images(recommendations_payload, state.repository)
+                    attach_ontong_places(recommendations_payload, state.repository)
                     translate_recommendation_texts(recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, recommendations_payload)
                     return
@@ -585,6 +608,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         user_id, category_key, force_refresh,
                     )
                     attach_place_images(place_recommendations_payload, state.repository)
+                    attach_ontong_places(place_recommendations_payload, state.repository)
                     translate_recommendation_texts(place_recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, place_recommendations_payload)
                     return
@@ -595,6 +619,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "crowd":
                     self._handle_place_crowd(query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
+                    self._handle_place_reviews(query)
                     return
                 if path == "/api/courses":
                     self._handle_half_day_course(query)
@@ -642,6 +669,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if path == "/api/naver-map/reverse-geocode":
                     self._handle_naver_reverse_geocode(query)
+                    return
+                if path == "/api/naver-map/taxi-estimate":
+                    self._handle_taxi_estimate(query)
                     return
                 if path == "/api/weather":
                     self._handle_weather(query)
@@ -1459,6 +1489,40 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 first_query_value(query, "name"), first_query_value(query, "address"),
             ))
 
+        def _handle_place_reviews(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 국문 장소명(name)이 담긴 쿼리.
+            출력: 없음. 네이버 블로그 후기 JSON을 직접 전송한다.
+            역할: 네이버 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 후기를 준다.
+            호출 예시: GET /api/places/2788044/reviews?name=성심당 본점
+            """
+            self._required_user_id()
+            if state.blog_reviews is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured", "items": []})
+                return
+            self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
+
+        def _handle_taxi_estimate(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 출발(startLat, startLng)과 도착(goalLat, goalLng) 좌표가 담긴 쿼리.
+            출력: 없음. 택시 예상 시간·요금 JSON을 직접 전송한다.
+            역할: 네이버 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 예상 값을 준다.
+            호출 예시: GET /api/naver-map/taxi-estimate?startLat=36.3324&startLng=127.4342&goalLat=36.3275&goalLng=127.4273
+            """
+            self._required_user_id()
+            # 변수 의미: 검증한 출발과 도착의 (위도, 경도)다.
+            start, goal = (
+                (
+                    parse_required_float(first_query_value(query, f"{point}Lat"), f"{point}Lat", -90.0, 90.0),
+                    parse_required_float(first_query_value(query, f"{point}Lng"), f"{point}Lng", -180.0, 180.0),
+                )
+                for point in ("start", "goal")
+            )
+            if state.taxi_estimate is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured"})
+                return
+            self._send_json(HTTPStatus.OK, state.taxi_estimate.estimate(start, goal))
+
         def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
             """
             입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date)이 담긴 쿼리.
@@ -1486,6 +1550,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 first_query_value(query, "mode", "nearby"), situation, start_hour,
             )
             attach_place_images(course, state.repository)
+            attach_ontong_places(course, state.repository)
             translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))
             self._send_json(HTTPStatus.OK, course)
 
@@ -1663,6 +1728,10 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        blog_reviews=NaverBlogReviewClient(
+            settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
+        ),
+        taxi_estimate=TaxiEstimateClient(settings.naver_maps_key_id, settings.naver_maps_key, request_naver_json),
     )
 
 

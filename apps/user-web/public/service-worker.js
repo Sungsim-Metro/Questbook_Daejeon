@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261222-pixel-5";
+const RELEASE_VERSION = "20261222-all-1";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -32,6 +32,12 @@ const STATIC_ASSETS = [
   "../src/reward-fx.js",
   "../src/day-plan.js",
   "../src/tourist-tools.js",
+  "../src/naver-tools.js",
+  "../src/today-route.js",
+  "../src/route-map.js",
+  "../src/travel-estimate.js",
+  "../src/ontong.js",
+  `../src/ontong.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",
   "../src/i18n/ja.js",
@@ -49,7 +55,12 @@ const STATIC_ASSETS = [
   `../src/pixel-world.js?v=${RELEASE_VERSION}`,
   `../src/companion.js?v=${RELEASE_VERSION}`,
   "../src/ggumdori-sprite.js",
+  "../src/family-figures.js",
+  "../src/location-walker.js",
   "../src/ggumdori-emote.js",
+  `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
+  `../src/minigames/index.js?v=${RELEASE_VERSION}`,
+  ...["art", "mole", "sound", "strings", "tashu"].map((name) => `../src/minigames/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>
     ["back", "front", "clouds"].map((layer) => `./assets/scene/daejeon-${time}-${layer}.png`)),

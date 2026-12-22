@@ -15,6 +15,7 @@ from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 
 from questbook_api.domain.models import TourPlaceCandidate
+from questbook_api.domain.place_kind import classify_place_kind
 
 
 # 변수 의미: TourAPI 위치 기반 목록 조회 엔드포인트다.
@@ -1215,6 +1216,12 @@ class TourApiClient:
                     content_type_id,
                     image_url,
                     address,
+                    place_kind=classify_place_kind(
+                        category_code, title, content_type_id,
+                        _normalize_classification_codes(
+                            raw_item, ("lclsSystm1", "lclsSystm2", "lclsSystm3", "cat1", "cat2", "cat3"),
+                        ),
+                    ),
                 )
             )
         return places

@@ -11,16 +11,24 @@ import "./ggumdori-emote.js";
 const BADGE_BASE = "/assets/badge";
 
 // 화면 카테고리를 뱃지 에셋 카테고리로 옮기는 표입니다.
-// 앱은 9종(CATEGORY_LABELS), 에셋은 taxonomy.json 의 8종이라 이름이 1:1이 아닙니다.
+// 화면 카테고리(CATEGORY_LABELS)와 서버 카테고리 이름을 모두 받습니다.
 const BADGE_CATEGORY_BY_VIEW_CATEGORY = {
   nature: "nature",
   science: "science",
   market: "market",
-  mobility: "tashu",
+  bread: "bread",
+  noodle: "food",
+  food: "food",
+  sport: "sport",
+  culture: "culture",
+  festival: "festival",
+  heritage: "heritage",
   downtown: "heritage",
-  // 아래 3종은 대응하는 에셋 카테고리가 없어 가까운 것으로 임시 지정했습니다.
-  hotspring: "festival",
-  nightview: "culture",
+  tashu: "tashu",
+  mobility: "tashu",
+  spa: "spa",
+  hotspring: "spa",
+  nightview: "nightview",
   default: "culture",
 };
 

@@ -6,7 +6,7 @@ from threading import Barrier
 import pytest
 import data_services
 
-from questbook_api.domain.ggumdori_rewards import GGUMDORI_SEEDS, completion_theme
+from questbook_api.domain.ggumdori_rewards import FREE_VARIANT_IDS, GGUMDORI_SEEDS, THEME_CODES, completion_theme
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.application.baseline_service import BaselineQuestbookService
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -86,8 +86,10 @@ def test_seed_upgrade_keeps_existing_ownership_and_selection(store):
     assert payload["selectedVariantId"] == "ggumdori_science_1"
     assert variants(store)[0]["unlockedAt"] == before
     assert variants(store)[0]["imageRef"].endswith("science_lv1_128.png")
-    assert len(payload["variants"]) == 34
-    assert len({(v["themeCategory"], v["tier"]) for v in payload["variants"]}) == 34
+    assert len(payload["variants"]) == 45
+    # 꿈씨패밀리는 단계가 없으므로 모으는 꿈돌이만 분류와 단계가 겹치지 않는지 본다.
+    collectible = [v for v in payload["variants"] if v["themeCategory"] != "family"]
+    assert len({(v["themeCategory"], v["tier"]) for v in collectible}) == len(collectible) == 34
     assert all("nightview" not in v["id"] for v in payload["variants"])
 
 
@@ -109,7 +111,7 @@ def test_simultaneous_different_quest_completions_do_not_miss_next_level(store):
 
 def test_artwork_files_and_unique_variants():
     root = Path(__file__).resolve().parents[3] / "apps/user-web/public"
-    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 34
+    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 45
     assert all((root / row[5].lstrip("/")).is_file() for row in GGUMDORI_SEEDS)
 
 
@@ -147,6 +149,38 @@ def test_legacy_quest_has_one_reward_category(category, name, expected):
     assert completion_theme(category, name) == expected
 
 
+@pytest.mark.parametrize("kind,expected", [
+    ("food", "food"), ("cafe", "food"), ("bread", "bread"), ("market", "market"),
+    ("sport", "sport"), ("stay", "market"), ("", "market"), (None, "market"),
+])
+def test_known_place_kind_decides_reward_category(kind, expected):
+    # 이름에 음식 단어가 없는 밥집도 시장·쇼핑이 아니라 음식으로 집계한다.
+    assert completion_theme("market", "훈불", "", kind) == expected
+
+
+def test_restaurant_completion_counts_as_food_not_market(store):
+    place = TourPlaceCandidate(
+        "restaurant", "훈불", 36.36, 127.35, "market", "지역 상권", "", None, "tourapi", "39", place_kind="food",
+    )
+    quest = store.get_or_create_reusable_quest("owner", {
+        "title": "훈불 로컬 상권 방문", "description": "", "type": "소비형", "categoryCode": "market",
+        "rewardXp": 60, "verificationType": "receipt_or_sign_photo", "placeContentId": "restaurant",
+        "placeName": "훈불", "source": "template", "reviewStatus": "approved",
+    })
+    instance = store.get_or_create_user_quest_instance("owner", quest["id"], "2099-01-01T00:00:00+00:00", place=place)
+    accepted_instance = store.accept_quest("owner", instance["id"])
+    result = store.complete_quest("owner", accepted_instance, {"decision": "approved"}, 0)
+    assert [v["id"] for v in result["unlockedGgumdori"]] == ["ggumdori_food_1"]
+    assert not any(v["unlocked"] for v in variants(store, category="market"))
+
+
+def test_every_badge_and_variant_points_to_existing_art(store):
+    root = Path(__file__).resolve().parents[3] / "apps/user-web/public"
+    refs = [b["imageRef"] for b in store.list_badges("owner")]
+    refs += [v["badgeImageRef"] for v in store.list_ggumdori("owner")["variants"] if v["themeCategory"] in THEME_CODES]
+    assert all(ref and (root / ref.lstrip("/")).is_file() for ref in refs)
+
+
 def test_test_account_unlock_grants_everything_only_to_that_account(store):
     store.unlock_everything_for_testing("owner")
     assert all(v["unlocked"] for v in store.list_ggumdori("owner")["variants"])
@@ -157,4 +191,23 @@ def test_test_account_unlock_grants_everything_only_to_that_account(store):
     assert all(v["completedCount"] == 0 for v in variants(store))
     # 여러 번 불러도 오류 없이 같은 상태다.
     store.unlock_everything_for_testing("owner")
-    assert len(store.list_ggumdori("owner")["variants"]) == 34
+    assert len(store.list_ggumdori("owner")["variants"]) == 45
+
+
+def test_family_characters_are_selectable_without_any_completion(store):
+    family = variants(store, category="family")
+    assert len(family) == 11
+    assert {v["id"] for v in family} <= set(FREE_VARIANT_IDS)
+    assert all(v["unlocked"] and v["description"] for v in family)
+    store.select_ggumdori("owner", "family_kkumsuni")
+    store.initialize()
+    assert store.list_ggumdori("owner")["selectedVariantId"] == "family_kkumsuni"
+    # 다른 계정의 선택은 그대로이고, 모으는 꿈돌이는 여전히 잠겨 있다.
+    assert store.list_ggumdori("other")["selectedVariantId"] != "family_kkumsuni"
+    with pytest.raises(ValueError):
+        store.select_ggumdori("owner", "ggumdori_science_1")
+
+
+def test_family_characters_are_never_given_as_completion_rewards(store):
+    result = store.complete_quest("owner", accepted(store, "reward"), {"decision": "approved"}, 0)
+    assert [v["id"] for v in result["unlockedGgumdori"]] == ["ggumdori_science_1"]
