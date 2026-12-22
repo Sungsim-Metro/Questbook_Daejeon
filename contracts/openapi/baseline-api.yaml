@@ -295,6 +295,18 @@ paths:
           schema:
             type: string
             enum: [science, bread, food, nature, sport, downtown, culture, market, mobility, hotspring, festival]
+        - name: date
+          in: query
+          required: false
+          description: 가는 날(YYYY-MM-DD). 생략하면 오늘이다. 그날 열지 않는 축제는 뺀다.
+          schema:
+            type: string
+        - name: placeId
+          in: query
+          required: false
+          description: 지도나 검색에서 고른 장소의 contentId. 보내면 그 장소의 퀘스트만 반환하며, 퀘스트가 없으면 빈 목록이다.
+          schema:
+            type: string
       responses:
         "200":
           description: 기존 추천 결과에 mode와 referenceLocation(latitude, longitude, radiusMeters)을 포함한다. 거리는 이 기준 위치에서의 거리이며 실제 GPS를 증명하지 않는다.
@@ -304,8 +316,8 @@ paths:
           description: 유효한 인증 토큰 없음
   /api/courses:
     get:
-      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 최대 3개, 하루 코스는 최대 4개 반환한다.
-      description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다.
+      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 반환한다. 4시간 미만은 최대 3개, 4시간부터 4개, 6시간부터 7개다.
+      description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다. 점심(11~14시)과 저녁(17~20시)에 음식점을 한 곳씩 넣을 수 있다.
       security:
         - bearerAuth: []
       parameters:
@@ -348,7 +360,7 @@ paths:
         - name: date
           in: query
           required: false
-          description: 가는 날(YYYY-MM-DD). 생략하면 오늘이며 다른 날은 오전 10시 출발로 계산한다.
+          description: 가는 날(YYYY-MM-DD). 생략하면 오늘이며 다른 날은 오전 10시 출발로 계산한다. 오늘 출발하기에 늦은 시각이면 다음 날 코스를 만들고 startsTomorrow를 true로 준다.
           schema:
             type: string
       responses:
@@ -358,7 +370,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [budgetMinutes, totalMinutes, travelMinutes, stayMinutes, rewardXp, situation, startHour, stops]
+                required: [budgetMinutes, totalMinutes, travelMinutes, stayMinutes, rewardXp, situation, startHour, startsTomorrow, stops]
                 properties:
                   budgetMinutes:
                     type: integer
@@ -373,6 +385,9 @@ paths:
                   situation:
                     type: string
                     enum: [rain, snow, hot, cold, clear, unknown]
+                  startsTomorrow:
+                    type: boolean
+                    description: 지금 출발하기에는 늦어 다음 날 코스를 만들었는지 여부
                   startHour:
                     type: integer
                   stops:

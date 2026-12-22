@@ -14,12 +14,19 @@ from urllib.parse import unquote, urlencode
 from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 
-from questbook_api.domain.models import TourPlaceCandidate
+from questbook_api.domain.models import FESTIVAL_CONTENT_TYPE_ID, TourPlaceCandidate
 from questbook_api.domain.place_kind import classify_place_kind
 
 
 # 변수 의미: TourAPI 위치 기반 목록 조회 엔드포인트다.
 TOURAPI_LOCATION_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/locationBasedList2"
+# 변수 의미: 축제가 열리는 기간을 조회하는 공식 엔드포인트다. 목록 조회 응답에는 기간이 없다.
+TOURAPI_FESTIVAL_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/searchFestival2"
+# 변수 의미: 축제 기간을 다시 조회하기까지의 시간(초)과, 실패한 뒤 다시 시도하기까지의 시간(초)이다.
+FESTIVAL_REFRESH_SECONDS = 6 * 60 * 60
+FESTIVAL_RETRY_SECONDS = 10 * 60
+# 변수 의미: 오래 열리는 축제도 찾도록 며칠 전에 시작한 축제부터 조회할지다.
+FESTIVAL_LOOKBACK_DAYS = 365
 # 변수 의미: 대전 전체 관광지를 법정동 시도 코드로 조회하는 공식 엔드포인트다.
 TOURAPI_AREA_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/areaBasedList2"
 # 변수 의미: 법정동 시도 코드(lDongRegnCd)의 대전광역시 값이다.
@@ -250,6 +257,28 @@ def haversine_meters(latitude_a: float, longitude_a: float, latitude_b: float, l
     # 변수 의미: 두 지점 사이의 중심각이다.
     central_angle = 2 * math.atan2(math.sqrt(haversine_value), math.sqrt(1 - haversine_value))
     return earth_radius_meters * central_angle
+
+
+def parse_festival_periods(raw_items: list[Any]) -> dict[str, tuple[str, str]]:
+    """
+    입력: 축제 조회 응답의 항목 목록.
+    출력: contentId별 (시작일, 종료일). 날짜 형식이 잘못된 항목은 뺀다.
+    역할: YYYYMMDD 날짜를 화면과 비교에 함께 쓰는 YYYY-MM-DD로 바꾼다.
+    호출 예시: parse_festival_periods([{"contentid": "1", "eventstartdate": "20261224", "eventenddate": "20261225"}])
+    """
+    periods: dict[str, tuple[str, str]] = {}
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start, end = (
+                datetime.strptime(str(item.get(name) or ""), "%Y%m%d").date().isoformat()
+                for name in ("eventstartdate", "eventenddate")
+            )
+        except ValueError:
+            continue
+        periods[str(item.get("contentid") or "")] = (start, end)
+    return periods
 
 
 def with_distances(places: list[TourPlaceCandidate], latitude: float, longitude: float) -> list[TourPlaceCandidate]:
@@ -509,6 +538,9 @@ class TourApiClient:
         self._daily_call_count = 0
         # 변수 의미: 상태 값 접근을 보호하는 잠금이다.
         self._lock = Lock()
+        # 변수 의미: contentId별 축제 기간과, 이 값을 다시 조회할 시각(monotonic 초)이다.
+        self._festival_periods: dict[str, tuple[str, str]] = {}
+        self._festival_refresh_at = 0.0
 
     def fetch_nearby(
         self,
@@ -560,7 +592,7 @@ class TourApiClient:
                     self._record_failure()
                     return self._fallback_places(latitude, longitude, category_key), f"fallback:result_code_{result_code}"
                 # 변수 의미: 정규화된 장소 후보 목록이다.
-                places = self._parse_tourapi_payload(payload)
+                places = self._with_festival_periods(self._parse_tourapi_payload(payload))
                 self._record_success()
                 if places:
                     return self._filter_places(with_distances(places, latitude, longitude), category_key), "live"
@@ -671,7 +703,8 @@ class TourApiClient:
             if not has_successful_page:
                 return fallback_places, failure_status
             break
-        return self._filter_places(list(places_by_id.values()), category_key, strict=True), source_status
+        dated_places = self._with_festival_periods(list(places_by_id.values()))
+        return self._filter_places(dated_places, category_key, strict=True), source_status
 
     def fetch_detail(self, content_id: str, content_type_id: str) -> dict[str, Any]:
         """
@@ -1157,6 +1190,61 @@ class TourApiClient:
         if self._quota_date != today:
             self._quota_date = today
             self._daily_call_count = 0
+
+    def _with_festival_periods(self, places: list[TourPlaceCandidate]) -> list[TourPlaceCandidate]:
+        """
+        입력: 장소 후보 목록.
+        출력: 축제에 시작일과 종료일을 채운 같은 순서의 목록.
+        역할: 이미 끝난 축제를 거를 수 있게 한다. 축제가 없으면 외부 호출을 하지 않는다.
+        호출 예시: places = self._with_festival_periods(places)
+        """
+        if not any(place.content_type_id == FESTIVAL_CONTENT_TYPE_ID for place in places):
+            return places
+        # 변수 의미: contentId별 축제 기간이다.
+        periods = self._get_festival_periods()
+        return [
+            replace(place, event_start=periods[place.content_id][0], event_end=periods[place.content_id][1])
+            if place.content_type_id == FESTIVAL_CONTENT_TYPE_ID and place.content_id in periods else place
+            for place in places
+        ]
+
+    def _get_festival_periods(self) -> dict[str, tuple[str, str]]:
+        """
+        입력: 없음.
+        출력: contentId별 (시작일, 종료일). 날짜는 YYYY-MM-DD 형식이다.
+        역할: 대전 축제 기간을 몇 시간에 한 번만 조회한다. 실패하면 앞서 받은 값을 계속 쓴다.
+        호출 예시: periods = self._get_festival_periods()
+        """
+        with self._lock:
+            if monotonic() < self._festival_refresh_at:
+                return self._festival_periods
+            # 동시에 들어온 요청이 같은 조회를 되풀이하지 않게 먼저 시각을 미룬다.
+            self._festival_refresh_at = monotonic() + FESTIVAL_RETRY_SECONDS
+        query_params = {
+            "serviceKey": self.service_key,
+            "MobileOS": "ETC",
+            "MobileApp": "QuestbookDaejeon",
+            "_type": "json",
+            "lDongRegnCd": DAEJEON_LDONG_REGION_CODE,
+            "eventStartDate": (date.today() - timedelta(days=FESTIVAL_LOOKBACK_DAYS)).strftime("%Y%m%d"),
+            "numOfRows": str(DAEJEON_PAGE_SIZE),
+            "pageNo": "1",
+            "arrange": "A",
+        }
+        try:
+            self._record_quota_call()
+            payload = read_payload_with_deadline(
+                f"{TOURAPI_FESTIVAL_ENDPOINT}?{urlencode(query_params)}", UPSTREAM_TIMEOUT_SECONDS,
+            )
+            if extract_result_code(payload) != TOURAPI_SUCCESS_RESULT_CODE:
+                raise ValueError("TourAPI did not report success")
+            periods = parse_festival_periods(extract_response_items(extract_response_body(payload)))
+        except (HTTPError, URLError, TimeoutError, ValueError, TypeError):
+            return self._festival_periods
+        with self._lock:
+            self._festival_periods = periods
+            self._festival_refresh_at = monotonic() + FESTIVAL_REFRESH_SECONDS
+        return periods
 
     def _parse_tourapi_payload(self, payload: dict[str, Any]) -> list[TourPlaceCandidate]:
         """

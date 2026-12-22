@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import hashlib
 import hmac
 import json
@@ -17,9 +17,12 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from questbook_api.application.baseline_service import BaselineQuestbookService
+from questbook_api.application.course_planner import DAY_COURSE_MINUTES
 from questbook_api.application.quest_generation import LOCALIZED_QUEST_TEMPLATE_TEXTS, build_localized_quest_text
 from questbook_api.application.weather_fit import weather_situation
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
+from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
+from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -177,8 +180,7 @@ def translate_recommendation_texts(
           QUEST_TEMPLATES), 매 요청마다 기계번역을 부르지 않고 언어별 템플릿(LOCALIZED_QUEST_TEMPLATE_TEXTS)에
           장소명만 끼워 재조립한다. 장소명 자체는 매일 배치(catalog_sync.sync_place_name_translations)가
           미리 채워 둔 place_name_translations 캐시에서 읽는다 — 실시간 호출이 전혀 없다.
-          배치가 아직 못 채운 아주 새 장소는 국문 장소명을 그대로 영문 템플릿에 끼워 넣어
-          완전히 빈 텍스트가 되는 것만 피한다(다음 배치에서 자연히 채워짐).
+          관광공사 외국어 자료에 없는 장소는 직접 정리한 이름이나 로마자 표기로 보여 준다.
     호출 예시: translate_recommendation_texts(payload, state.repository, "eng")
     """
     if language not in LOCALIZED_QUEST_TEMPLATE_TEXTS:
@@ -190,12 +192,16 @@ def translate_recommendation_texts(
         for item in recommendations
         if isinstance(item.get("place"), dict) and item["place"].get("contentId")
     ]
-    # 변수 의미: contentId별 화면 표시용 이름이다. 일문·중문 이름이 아직 없으면 영문명으로 보여준다.
+    # 변수 의미: contentId별 화면 표시용 이름이다. 일문·중문 이름이 아직 없으면 직접 정리한 이름, 영문명 순서로 쓴다.
     localized_names = {
         content_id: cached["nameEng"]
         for content_id, cached in repository.get_place_name_translations(content_ids).items()
     }
     if language != "eng":
+        localized_names.update({
+            content_id: CURATED_PLACE_NAMES[content_id][LANGUAGE_COLUMNS[language]]
+            for content_id in content_ids if content_id in CURATED_PLACE_NAMES
+        })
         localized_names.update({
             content_id: cached["nameLocal"]
             for content_id, cached in repository.get_place_name_localizations(content_ids, language).items()
@@ -205,9 +211,8 @@ def translate_recommendation_texts(
         if not isinstance(place, dict) or not place.get("title"):
             continue
         content_id = str(place.get("contentId", ""))
-        # 변수 의미: 캐시에 없으면 다음 배치가 채울 때까지 국문 장소명을 그대로 쓴다.
         # 기사님께 보여줄 국문명은 place["titleKo"]에 그대로 남아 있다.
-        localized_place_name = localized_names.get(content_id, place["title"])
+        localized_place_name = localized_names.get(content_id) or fallback_place_name(place, language)
         place["title"] = localized_place_name
         quest = item.get("quest")
         if isinstance(quest, dict) and quest.get("categoryCode"):
@@ -304,6 +309,31 @@ def guest_identity_key(guest_id: str) -> str:
 TEST_ACCOUNT_USER_ID = "test-account"
 # 변수 의미: 다른 날의 코스를 미리 짤 때 쓰는 출발 시(한국 시각)다.
 PLANNED_COURSE_START_HOUR = 10
+# 변수 의미: 오늘 출발하는 코스를 짜는 시간대다. 하루 코스는 오후가 되면 다 돌 수 없어 더 일찍 마감한다.
+COURSE_FIRST_HOUR = 7
+COURSE_LAST_HOUR = 20
+DAY_COURSE_LAST_HOUR = 12
+
+
+def is_too_late_for_course(hour: int, budget_minutes: int) -> bool:
+    """
+    입력: 지금 시(0~23, 한국 시각)와 남은 시간(분).
+    출력: 지금 출발하면 문을 닫은 곳만 돌게 되는지 여부.
+    역할: 밤이나 오후 늦게 연 하루 코스를 내일 아침 출발로 짜게 한다.
+    호출 예시: is_too_late_for_course(22, 120) is True
+    """
+    last_hour = DAY_COURSE_LAST_HOUR if budget_minutes >= DAY_COURSE_MINUTES else COURSE_LAST_HOUR
+    return not COURSE_FIRST_HOUR <= hour <= last_hour
+
+
+def parse_visit_date(value: str) -> str:
+    """
+    입력: 쿼리로 받은 날짜 문자열.
+    출력: YYYY-MM-DD 날짜. 비어 있으면 빈 문자열.
+    역할: 형식이 틀린 날짜를 400으로 응답하게 ValueError를 낸다.
+    호출 예시: parse_visit_date("2026-12-24")
+    """
+    return date.fromisoformat(value).isoformat() if value else ""
 # 변수 의미: 테스트 계정 화면에 표시할 닉네임이다. 비밀 닉네임 자체는 화면·DB에 남기지 않는다.
 TEST_ACCOUNT_DISPLAY_NICKNAME = "테스트 계정"
 
@@ -606,6 +636,8 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마로만 채운다.
                         include_city=first_query_value(query, "reach") == "city",
                         theme=first_query_value(query, "theme"),
+                        visit_date=parse_visit_date(first_query_value(query, "date")),
+                        place_id=first_query_value(query, "placeId"),
                     )
                     attach_place_images(recommendations_payload, state.repository)
                     attach_ontong_places(recommendations_payload, state.repository)
@@ -1582,7 +1614,13 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             raw_date = first_query_value(query, "date")
             visit_date = date.fromisoformat(raw_date) if raw_date else None
             # 변수 의미: 다른 날을 미리 계획하면 지금 시각 대신 쓰는 출발 시다.
-            start_hour = None if visit_date in (None, datetime.now(KST).date()) else PLANNED_COURSE_START_HOUR
+            now = datetime.now(KST)
+            starts_today = visit_date in (None, now.date())
+            # 변수 의미: 오늘 돌기에는 늦어 내일 아침 출발로 짜는지 여부다.
+            starts_tomorrow = starts_today and is_too_late_for_course(now.hour, budget_minutes)
+            if starts_tomorrow:
+                visit_date = now.date() + timedelta(days=1)
+            start_hour = None if starts_today and not starts_tomorrow else PLANNED_COURSE_START_HOUR
             # 변수 의미: 가는 날 예보로 판단한 날씨 상황이다. 예보가 없으면 순위를 바꾸지 않는다.
             situation = (
                 weather_situation(state.weather.fetch_forecast(latitude, longitude, visit_date)[0])
@@ -1591,7 +1629,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             course = state.service.get_half_day_course(
                 user_id, latitude, longitude, radius_meters, budget_minutes,
                 first_query_value(query, "mode", "nearby"), situation, start_hour,
+                visit_date.isoformat() if visit_date else "",
             )
+            course["startsTomorrow"] = starts_tomorrow
             attach_place_images(course, state.repository)
             attach_ontong_places(course, state.repository)
             translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))

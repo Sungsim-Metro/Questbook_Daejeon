@@ -13,9 +13,10 @@ const INDOOR_FIRST_NOTES = {
 // 집중률 단계의 표시 이름입니다.
 const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
 
-// 반나절 코스에서 고를 수 있는 남은 시간(분)입니다.
-export const COURSE_MINUTES = [120, 240, 480];
-const COURSE_LABELS = { 120: "2시간", 240: "반나절", 480: "하루" };
+// 추천 코스에서 고를 수 있는 남은 시간(분)입니다. 1시간은 기차를 기다리는 사람이 씁니다.
+const COURSE_MINUTES = [60, 120, 240, 480];
+export const DEFAULT_COURSE_MINUTES = 240;
+const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -154,12 +155,26 @@ export function createCrowdPanel({ contentId, forecast, locale, todayKey, t }) {
 }
 
 /**
- * 입력: 코스 상태(status, minutes, course, stops), 담기·시간 변경·퀘스트 열기 동작, 시간·거리 표기 함수.
+ * 입력: 코스 정류장 목록과 출발 시각("HH:MM").
+ * 출력: 정류장마다 도착하는 시각 목록. 5분 단위로 맞춘다.
+ * 역할: "몇 분 뒤"보다 읽기 쉬운 시각을 코스와 공유 글에 함께 쓴다.
+ * 호출 예시: getStopTimes(stops, "10:00") // ["10:05", "10:50"]
+ */
+export function getStopTimes(stops, startTime) {
+  const [hour, minute] = startTime.split(":").map(Number);
+  return stops.map(({ leg }) => {
+    const total = Math.round((hour * 60 + minute + Number(leg.arrivalMinutes || 0)) / 5) * 5;
+    return `${String(Math.floor(total / 60) % 24).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  });
+}
+
+/**
+ * 입력: 코스 상태(status, minutes, course, stops, times), 담기·보내기·시간 변경·퀘스트 열기 동작, 시간·거리 표기 함수.
  * 출력: 반나절 코스 시트 본문.
  * 역할: 남은 시간을 고르면 이동 순서대로 갈 곳과 걸리는 시간을 보여 주고 한 번에 계획에 담게 한다.
- * 호출 예시: panel.append(createCourseBody({ view: state.courseSheet, t: message, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave }))
+ * 호출 예시: panel.append(createCourseBody({ view: state.courseSheet, t: message, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave, onShare }))
  */
-export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave }) {
+export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave, onShare }) {
   const body = element("div", "quest-sheet__body course");
   body.append(element("p", "px-body", "시간이 얼마나 있나요?"));
 
@@ -194,13 +209,16 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   body.append(element("p", "course__summary", t("{count}곳 · 모두 {total} · +{xp} XP", {
     count: view.stops.length, total: formatDuration(course.totalMinutes), xp: course.rewardXp,
   })));
+  if (course.startsTomorrow) {
+    body.append(element("p", "data-note", "지금 출발하기에는 늦어서, 내일 아침 10시에 출발하는 코스로 만들었어요."));
+  }
   const note = createWeatherNote(course.situation);
   if (note) {
     body.append(note);
   }
 
   const list = element("ol", "course__stops");
-  view.stops.forEach(({ quest, leg }) => {
+  view.stops.forEach(({ quest, leg }, index) => {
     const travel = leg.travelMode === "walk" ? "걸어서 {minutes}분" : "버스·택시로 {minutes}분";
     const card = button("course-stop__card", "", () => onOpenQuest(quest.instanceId));
     card.append(
@@ -209,12 +227,15 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
       element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
     );
     const row = element("li", "course-stop");
-    row.append(element("span", "course-stop__leg", t(travel, { minutes: leg.travelMinutes })), card);
+    const legLine = element("span", "course-stop__leg", t(travel, { minutes: leg.travelMinutes }));
+    legLine.append(element("strong", "course-stop__time", t("{time} 도착", { time: view.times[index] })));
+    row.append(legLine, card);
     list.append(row);
   });
   body.append(
     list,
     button("primary-action", saveLabel, onSave),
+    button("px-button px-button--ghost course__share", "일행에게 보내기", onShare),
     element("p", "data-note", "이동 시간은 직선거리로, 머무는 시간은 장소 종류로 어림한 값이에요."),
   );
   return body;

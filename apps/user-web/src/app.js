@@ -3,12 +3,14 @@
 // GPS 인증 성공 연출(지침서 T2-B)의 DOM 조립 함수입니다.
 import { createRewardFx, playRewardFlash } from "./reward-fx.js";
 import { detectUiLanguage, formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES, translateText } from "./i18n/index.js";
+import { toTraditionalPayload } from "./i18n/traditional.js";
 import {
   addPlanItems, createOwnPlanItem, DAY_PLAN_KEY, getDayPlan, MEMO_MAX_LENGTH, parseDayPlans, removePlanItem,
   reorderPlanItems, toPlanItem, updateDayPlan, updatePlanItem,
 } from "./day-plan.js";
 import {
-  COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
+  createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, DEFAULT_COURSE_MINUTES,
+  getStopTimes, isIndoorFirst,
 } from "./tourist-tools.js";
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
@@ -25,6 +27,8 @@ import "./map-companion.js";
 import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
 } from "./quest-view.js";
+import { searchPlaces } from "./place-search.js";
+import { buildPlanText, sharePlanText } from "./plan-share.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -680,7 +684,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, planSearch: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0,
+    mapPlaces: 0, mapQuest: 0,
   },
 
   badges: [...FALLBACK_BADGES],
@@ -1524,6 +1528,9 @@ async function fetchJson(path, options = {}) {
     headers,
   };
 
+  // 번체 화면에서는 중국어로 받은 응답만 번체로 바꿉니다.
+  const isTraditional = state.uiLanguage === "cht" && /[?&]lang=chs\b/.test(path);
+
   // 같은 origin API에서 받은 응답입니다.
   const response = await fetch(path, requestOptions);
 
@@ -1536,7 +1543,8 @@ async function fetchJson(path, options = {}) {
     throw error;
   }
 
-  return response.json();
+  const payload = await response.json();
+  return isTraditional ? toTraditionalPayload(payload) : payload;
 }
 
 /**
@@ -2157,8 +2165,8 @@ function normalizeRecommendation(rawItem) {
     status: item.status || quest.status || "recommended",
     startedAt: String(item.startedAt || quest.startedAt || ""),
     // 수행 가능 기간입니다. YYYY-MM-DD 형식이며 없으면 상시 수행으로 봅니다. (명세 §16.1)
-    availableFrom: normalizeDateKey(item.availableFrom || quest.availableFrom),
-    availableUntil: normalizeDateKey(item.availableUntil || quest.availableUntil),
+    availableFrom: normalizeDateKey(item.availableFrom || quest.availableFrom || place.eventStart),
+    availableUntil: normalizeDateKey(item.availableUntil || quest.availableUntil || place.eventEnd),
     // 신뢰 가능한 운영시간입니다. 둘 다 있어야 지금 참여 가능을 판정합니다. (명세 §6.5)
     openTime: String(item.startTime || quest.startTime || ""),
     closeTime: String(item.endTime || quest.endTime || ""),
@@ -4133,7 +4141,7 @@ async function loadPlaceDetail(place) {
   try {
     const query = new URLSearchParams({
       contentTypeId: place.placeContentTypeId || "",
-      lang: state.uiLanguage,
+      lang: getLanguageMeta(state.uiLanguage).api,
       lat: String(place.placeLatitude),
       lng: String(place.placeLongitude),
     });
@@ -4465,7 +4473,7 @@ function createQuestPlacePanel(quest) {
   copyButton.addEventListener("click", () => copyQuestAddress(quest));
   addressRow.append(createElement("p", "px-body", quest.roadAddress || "주소 정보가 없습니다."), copyButton);
 
-  panel.append(kind, createElement("h3", "quest-place__name", quest.placeName), facts, addressRow, createQuestPlaceActions(quest));
+  panel.append(kind, createElement("h3", "quest-place__name", quest.placeName), ...createKoreanName(quest), facts, addressRow, createQuestPlaceActions(quest));
 
   // Clipboard API가 막힌 환경에서는 선택 가능한 텍스트를 대신 보여 줍니다.
   if (state.questSheetFallbackText) {
@@ -4484,6 +4492,21 @@ function createQuestPlacePanel(quest) {
 
   // 외부 길찾기는 제공하지 않습니다. (명세 §1.4, §19)
   return panel;
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 국문 이름 줄 하나 또는 빈 목록.
+ * 역할: 외국어로 보는 사람이 간판과 지도에서 같은 이름을 찾을 수 있게 국문 이름을 함께 둔다.
+ * 호출 예시: panel.append(...createKoreanName(quest))
+ */
+function createKoreanName(quest) {
+  if (!quest.placeNameKo || quest.placeNameKo === quest.placeName) {
+    return [];
+  }
+  const name = createElement("p", "quest-place__korean", quest.placeNameKo);
+  name.lang = "ko";
+  return [name];
 }
 
 /**
@@ -4732,11 +4755,11 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
 function getVerificationGuide(questType) {
   // 인증 5종별 안내 문구입니다.
   const guides = {
-    visit: "지정 반경 안에서 현재 위치로 인증합니다.",
-    move: "출발지와 도착지에서 각각 위치를 확인합니다.",
-    activity: "현장에서 사진을 촬영하거나 파일을 선택합니다.",
-    spend: "영수증 또는 간판 사진에서 상호명을 확인합니다.",
-    theme: "연결된 하위 퀘스트를 모두 완료합니다.",
+    visit: "장소에 도착해서 완료 인증을 누르면 현재 위치로 확인해요.",
+    move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
+    activity: "그곳에서 찍은 사진을 올리면 확인해요.",
+    spend: "영수증이나 간판 사진에서 가게 이름을 확인해요.",
+    theme: "이어진 퀘스트를 모두 마치면 완료돼요.",
   };
 
   return guides[questType] || guides.visit;
@@ -5914,7 +5937,8 @@ function readNaverMapBounds() {
  * 호출 예시: pickMapPlaces({ mapPlaces: getVisibleMapPlaces(), ... })
  */
 function getVisibleMapPlaces() {
-  if (state.explorationMode === "planned" && state.plannedLocation?.isPlaceSearch) {
+  if (state.explorationMode === "planned" && state.plannedLocation?.isPlaceSearch
+    && state.recommendations.some((item) => isSamePlaceName(item.placeName, state.plannedLocation.label))) {
     return [];
   }
   return state.selectedCategory === "all"
@@ -5939,13 +5963,14 @@ async function loadMapPlaces() {
   state.mapPlacesKey = key;
 
   try {
-    const payload = await fetchJson(`/api/places/map?lang=${encodeURIComponent(state.uiLanguage)}`);
+    const payload = await fetchJson(`/api/places/map?lang=${getLanguageMeta(state.uiLanguage).api}`);
     if (!isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
       return;
     }
     state.mapPlaces = unwrapList(payload).map((item) =>
       normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }));
     syncNaverPlaceMarkers(state.recommendations);
+    renderPlanResults();
   } catch {
     if (isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
       state.mapPlacesKey = "";
@@ -6072,14 +6097,44 @@ function focusMapPlace(instanceId) {
 }
 
 /**
- * 입력: 추천 항목 또는 지도에서 고른 장소.
- * 출력: 없음.
- * 역할: 퀘스트가 있는 곳은 퀘스트 상세를, 없는 곳은 장소 상세를 연다.
- * 호출 예시: openMapPlace(place)
+ * 입력: 추천 항목, 지도에서 고른 장소 또는 검색한 장소.
+ * 출력: 상세를 여는 Promise.
+ * 역할: 추천 목록에 없던 곳도 퀘스트를 받아 와 바로 시작할 수 있게 한다. 받지 못하면 장소 소개를 연다.
+ * 호출 예시: await openMapPlace(place)
  */
-function openMapPlace(place) {
-  if (state.recommendations.some((item) => item.instanceId === place.instanceId)) {
-    openQuestSheet(place.instanceId);
+async function openMapPlace(place) {
+  const requestId = ++state.requestVersions.mapQuest;
+  const sessionVersion = state.sessionVersion;
+  const findQuest = () => state.recommendations.find((item) =>
+    item.instanceId === place.instanceId || (place.placeContentId && item.placeContentId === place.placeContentId));
+
+  if (!findQuest()) {
+    updateSystemStatus(true, "퀘스트를 불러오는 중이에요.");
+    try {
+      const location = getRecommendationLocation();
+      const query = new URLSearchParams({
+        lat: String(location.lat), lng: String(location.lng), category: "all", placeId: place.placeContentId,
+        mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, reach: "city",
+      });
+      const quests = unwrapList(await fetchJson(`/api/recommendations?${query}`)).map(normalizeRecommendation);
+      if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
+        return;
+      }
+      // 기다리는 사이 추천이 새로 왔을 수 있으므로 한 번 더 확인하고 담습니다.
+      if (!findQuest()) {
+        state.recommendations.push(...quests.filter((quest) => quest.placeContentId === place.placeContentId));
+      }
+    } catch {
+      if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
+        return;
+      }
+    }
+    updateSystemStatus(true);
+  }
+
+  const quest = findQuest();
+  if (quest) {
+    openQuestSheet(quest.instanceId);
   } else {
     openPlaceDetailSheet(place);
   }
@@ -9180,24 +9235,29 @@ function createQuestCrowdPanel(
  * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다.
  * 호출 예시: openCourseSheet(180, "2026-09-22")
  */
-async function openCourseSheet(minutes = COURSE_MINUTES[1], dateKey = getQuestReferenceDate()) {
+async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate()) {
   if (!ensureSessionReady()) {
     return;
   }
   // 이 요청의 화면입니다. 응답이 오기 전에 시간을 바꾸거나 닫으면 다른 객체가 됩니다.
-  const view = { minutes, dateKey, status: "loading", course: null, stops: [] };
+  // requestedDate는 고른 날이고, dateKey는 늦은 시간이라 내일로 넘어가면 달라지는 실제 출발일입니다.
+  const view = { minutes, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [] };
   state.courseSheet = view;
   renderCourseSheet();
 
   const location = getRecommendationLocation();
   const query = new URLSearchParams({
     lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
-    mode: getApiRecommendationMode(), lang: state.uiLanguage, date: dateKey,
+    mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, date: dateKey,
   });
   try {
     const course = await fetchJson(`/api/courses?${query}`);
     view.course = course;
+    if (course.startsTomorrow) {
+      view.dateKey = toKstDateKey(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    }
     view.stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
+    view.times = getStopTimes(view.stops, view.dateKey === toKstDateKey(new Date()) ? getKstTime() : `${course.startHour}:00`);
     // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
     const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
     state.recommendations.push(...view.stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
@@ -9233,7 +9293,10 @@ function renderCourseSheet() {
     saveLabel: state.courseSheet.dateKey === toKstDateKey(new Date())
       ? "오늘 계획에 담기"
       : message("{date} 계획에 담기", { date: formatContextDate(state.courseSheet.dateKey) }),
-    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.dateKey),
+    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate),
+    onShare: () => sharePlan(state.courseSheet.dateKey, state.courseSheet.stops.map(({ quest }, index) => ({
+      ...quest, time: state.courseSheet.times[index],
+    }))),
     onOpenQuest: (instanceId) => {
       state.returnToCourse = true;
       renderCourseSheet();
@@ -9260,6 +9323,29 @@ function closeCourseSheet() {
   state.courseSheet = null;
   state.returnToCourse = false;
   renderCourseSheet();
+}
+
+/**
+ * 입력: 날짜 키와 갈 곳 목록(추천 항목이나 계획 항목. time과 memo가 있으면 함께 보낸다).
+ * 출력: 공유 Promise.
+ * 역할: 계획을 일행에게 보낸다. 공유 기능이 없으면 복사하고 결과를 알린다.
+ * 호출 예시: await sharePlan("2026-12-27", items)
+ */
+async function sharePlan(dateKey, items) {
+  const title = message("대전 여행 {date} 계획", { date: formatContextDate(dateKey) });
+  const text = buildPlanText({
+    title,
+    stops: items.map((item) => ({
+      time: item.time, name: item.placeName, koreanName: item.placeNameKo, address: item.roadAddress, note: item.memo,
+    })),
+    url: window.location.origin,
+  });
+  const result = await sharePlanText(title, text);
+  if (result === "copied") {
+    updateSystemStatus(true, "계획을 복사했어요. 메신저에 붙여 넣어 보내세요.");
+  } else if (result === "failed") {
+    updateSystemStatus(false, "계획을 보내지 못했어요. 다시 시도해주세요.");
+  }
 }
 
 /* ──────────────────────────────────────────────
@@ -9343,6 +9429,10 @@ function bindTodayEvents() {
     return true;
   });
   select("#today-replay")?.addEventListener("click", () => todayRoute.replay());
+  select("#today-share")?.addEventListener("click", () => {
+    const dateKey = getTodayViewDate();
+    sharePlan(dateKey, getDayPlan(state.dayPlans, dateKey).items);
+  });
 }
 
 // 오늘 탭의 동선 연출입니다. bindTodayEvents()가 한 번 만듭니다.
@@ -9514,6 +9604,7 @@ function renderToday() {
   noteInput.maxLength = MEMO_MAX_LENGTH;
 
   renderTodayTravel(items, dateKey < todayKey);
+  select("#today-share").hidden = items.length === 0;
   select("#today-replay").hidden = items.length === 0 || prefersReducedMotion();
 
   // 실제 도로를 받은 뒤 재생해야 꿈돌이가 길을 따라갑니다. 받지 못하면 직선으로 재생합니다.
@@ -9708,6 +9799,10 @@ function isNowWithinOperatingHours(quest) {
  * 호출 예시: openPlanSheet()
  */
 function openPlanSheet() {
+  state.planSheetReturnFocus = document.activeElement;
+  // 앞서 띄운 알림이 새로 연 화면을 가리지 않게 치웁니다.
+  updateSystemStatus(true);
+  loadMapPlaces();
   state.planSheetOpen = true;
   state.planSearchQuery = "";
   state.planSearchResults = [];
@@ -9724,7 +9819,9 @@ function openPlanSheet() {
 function closePlanSheet() {
   state.planSheetOpen = false;
   renderPlanSheet();
-  select("#home-plan-search")?.focus({ preventScroll: true });
+  if (state.planSheetReturnFocus?.isConnected) {
+    state.planSheetReturnFocus.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -9741,12 +9838,12 @@ async function searchPlanLocation(keyword) {
   if (!query) {
     state.planSearchResults = [];
     state.planMessage = "찾을 장소나 지역을 입력해주세요.";
-    renderPlanSheet();
+    renderPlanResults();
     return;
   }
 
   state.planMessage = "검색 중입니다.";
-  renderPlanSheet();
+  renderPlanResults();
 
   try {
     // 변수 의미: NAVER Geocoding에 넘길 응답 언어입니다. 이 파라미터가 빠지면 백엔드가
@@ -9776,16 +9873,20 @@ async function searchPlanLocation(keyword) {
         isPlaceSearch,
       }))
       .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-    state.planMessage = state.planSearchResults.length === 0 ? "검색 결과가 없어요." : "";
+    state.planMessage = state.planSearchResults.length === 0 && searchPlaces(state.mapPlaces, query).length === 0
+      ? "검색 결과가 없어요. 다른 이름이나 주소로 찾아보세요."
+      : "";
   } catch (error) {
     if (!isCurrentRequest("planSearch", requestId, sessionVersion)) {
       return;
     }
     state.planSearchResults = [];
-    state.planMessage = "위치를 검색하지 못했어요. 다시 시도해주세요.";
+    state.planMessage = searchPlaces(state.mapPlaces, query).length === 0
+      ? "위치를 검색하지 못했어요. 다시 시도해주세요."
+      : "";
   }
 
-  renderPlanSheet();
+  renderPlanResults();
 }
 
 /**
@@ -9798,8 +9899,8 @@ function applyPlanLocation(candidate) {
   const lat = Number(candidate?.lat);
   const lng = Number(candidate?.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    state.planMessage = "올바른 위도와 경도를 입력해주세요.";
-    renderPlanSheet();
+    state.planMessage = "이 위치는 쓸 수 없어요. 다른 곳을 골라 주세요.";
+    renderPlanResults();
     return;
   }
 
@@ -9824,7 +9925,7 @@ function applyPlanLocation(candidate) {
 /**
  * 입력: 선택한 위도, 경도와 표시 이름.
  * 출력: 없음.
- * 역할: 프리셋, 직접 좌표와 지도 클릭을 같은 계획 위치 설정 흐름으로 연결합니다.
+ * 역할: 지도에서 누른 곳을 검색과 같은 계획 위치 설정 흐름으로 연결합니다.
  * 호출 예시: setPlanningLocation(36.3321, 127.4344, "대전역")
  */
 function setPlanningLocation(lat, lng, label = localize("선택한 계획 위치", "Selected plan location")) {
@@ -9866,7 +9967,7 @@ function readPlanContext() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 계획 위치 검색과 날짜 선택 시트를 그린다. (명세 §10 S15)
+ * 역할: 장소 검색, 추천 기준 위치, 계획 날짜 시트를 그린다. (명세 §10 S15)
  * 호출 예시: renderPlanSheet()
  */
 function renderPlanSheet() {
@@ -9897,7 +9998,7 @@ function renderPlanSheet() {
   // 상단 고정 머리말입니다.
   const head = createElement("header", "quest-sheet__head px-dialog__bar");
   const titleGroup = createElement("div", "quest-sheet__title-group");
-  const title = createElement("h2", "px-label", "계획 위치와 날짜");
+  const title = createElement("h2", "px-label", "장소 찾기");
   title.id = "plan-sheet-title";
   title.tabIndex = -1;
   titleGroup.append(title);
@@ -9914,22 +10015,25 @@ function renderPlanSheet() {
 
   const body = createElement("div", "quest-sheet__body");
 
-  // 검색 줄입니다. 장소·주소·행정구역을 함께 찾습니다. (명세 §6.3)
+  // 검색 줄입니다. 장소 이름은 적는 대로 바로 찾고, 주소와 지역은 검색을 누르면 찾습니다. (명세 §6.3)
   const searchPanel = createElement("section", "px-panel");
-  searchPanel.append(createElement("h3", "section-title", "위치 검색"));
-
   const searchRow = createElement("div", "account-field__controls");
   const searchInput = document.createElement("input");
   searchInput.type = "search";
   searchInput.id = "plan-search-input";
-  searchInput.placeholder = "장소, 주소, 지역";
+  searchInput.placeholder = "장소 이름이나 주소";
   searchInput.value = state.planSearchQuery;
-  searchInput.setAttribute("aria-label", "계획 위치 검색");
+  searchInput.setAttribute("aria-label", "장소 이름이나 주소");
   searchInput.addEventListener("input", (event) => {
     state.planSearchQuery = event.target.value || "";
+    // 앞서 찾은 주소는 지금 적는 말과 다르므로 지웁니다.
+    state.requestVersions.planSearch += 1;
+    state.planSearchResults = [];
+    state.planMessage = "";
+    renderPlanResults();
   });
   searchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       searchPlanLocation(state.planSearchQuery);
     }
@@ -9940,72 +10044,33 @@ function renderPlanSheet() {
   searchButton.addEventListener("click", () => searchPlanLocation(state.planSearchQuery));
 
   searchRow.append(searchInput, searchButton);
-  searchPanel.append(searchRow);
-  searchPanel.append(
-    createElement(
-      "p",
-      "data-note",
-      message("현재 계획 위치: {place}", { place: message(state.plannedLocation.label) }),
-    ),
-  );
-  const presets = createElement("div", "chip-row");
+  const results = createElement("div", "plan-results");
+  results.id = "plan-results";
+  results.setAttribute("aria-live", "polite");
+  searchPanel.append(searchRow, results);
+
+  // 추천 기준 위치를 바꾸는 단추입니다. 위치를 못 쓰는 사람도 여기서 출발점을 고릅니다.
+  const presets = createElement("div", "chip-row chip-row--wrap");
+  const currentButton = createElement("button", "chip-button", "내 위치");
+  currentButton.type = "button";
+  currentButton.addEventListener("click", () => {
+    closePlanSheet();
+    state.explorationMode = "current";
+    renderAll();
+    requestLocation();
+  });
+  presets.append(currentButton);
   PLAN_LOCATION_PRESETS.forEach((preset) => {
     const button = createElement("button", "chip-button", preset.label);
     button.type = "button";
     button.addEventListener("click", () => applyPlanLocation(preset));
     presets.append(button);
   });
-  searchPanel.append(presets);
-
-  const coordinateRow = createElement("div", "account-field__controls");
-  const latitudeInput = document.createElement("input");
-  latitudeInput.type = "number";
-  latitudeInput.step = "any";
-  latitudeInput.value = String(state.plannedLocation.lat);
-  latitudeInput.setAttribute("aria-label", "계획 위치 위도");
-  latitudeInput.placeholder = "위도";
-  const longitudeInput = document.createElement("input");
-  longitudeInput.type = "number";
-  longitudeInput.step = "any";
-  longitudeInput.value = String(state.plannedLocation.lng);
-  longitudeInput.setAttribute("aria-label", "계획 위치 경도");
-  longitudeInput.placeholder = "경도";
-  const coordinateButton = createElement("button", "px-button px-button--ghost", "좌표 적용");
-  coordinateButton.type = "button";
-  coordinateButton.addEventListener("click", () => {
-    setPlanningLocation(
-      latitudeInput.value,
-      longitudeInput.value,
-      `${latitudeInput.value}, ${longitudeInput.value}`,
-    );
-  });
-  coordinateRow.append(latitudeInput, longitudeInput, coordinateButton);
-  searchPanel.append(coordinateRow);
   searchPanel.append(
-    createElement("p", "data-note", "계획 모드에서는 지도에서 지점을 눌러 위치를 정할 수도 있습니다."),
+    createElement("h3", "section-title", "어디를 기준으로 추천할까요?"),
+    createElement("p", "data-note", message("지금 기준: {place}", { place: getShortPlaceLabel() })),
+    presets,
   );
-
-  if (state.planMessage) {
-    searchPanel.append(createElement("p", "data-note", state.planMessage));
-  }
-
-  // 검색 결과 목록입니다.
-  if (state.planSearchResults.length > 0) {
-    const list = createElement("div", "plan-result-list");
-    state.planSearchResults.forEach((candidate) => {
-      const row = createElement("button", "quest-line");
-      row.type = "button";
-      const main = createElement("div", "quest-line__main");
-      main.append(createElement("span", "quest-line__title", candidate.label));
-      if (candidate.address) {
-        main.append(createElement("span", "quest-line__place", candidate.address));
-      }
-      row.append(main);
-      row.addEventListener("click", () => applyPlanLocation(candidate));
-      list.append(row);
-    });
-    searchPanel.append(list);
-  }
 
   body.append(searchPanel);
 
@@ -10023,6 +10088,7 @@ function renderPlanSheet() {
         persistPlanContext();
         renderHomeContext();
         renderRecommendations();
+        loadRecommendations();
         loadWeather(true);
       },
       renderPlanSheet,
@@ -10032,13 +10098,68 @@ function renderPlanSheet() {
   datePanel.append(
     createElement("p", "data-note", "고른 날짜와 위치로 추천해 드려요. 완료 인증은 그 장소에 가서 할 수 있어요."),
   );
-  body.append(datePanel);
+  // 현위치로 볼 때는 언제나 오늘이라 날짜를 고르지 않습니다.
+  if (state.explorationMode === "planned") {
+    body.append(datePanel);
+  }
 
   panel.append(head, body);
   sheet.append(scrim, panel);
+  renderPlanResults();
   // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
   trapFocus(panel);
   panel.querySelector("#plan-sheet-title")?.focus({ preventScroll: true });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 검색 결과만 다시 그린다. 시트를 통째로 그리면 적던 글자와 키보드가 사라진다.
+ * 호출 예시: renderPlanResults()
+ */
+function renderPlanResults() {
+  const container = select("#plan-results");
+  if (!container) {
+    return;
+  }
+  container.replaceChildren();
+
+  const createRow = (label, detail, onClick) => {
+    const row = createElement("button", "quest-line");
+    row.type = "button";
+    const main = createElement("span", "quest-line__main");
+    main.append(createElement("span", "quest-line__title", label));
+    if (detail) {
+      main.append(createElement("span", "quest-line__place", detail));
+    }
+    row.append(main);
+    row.addEventListener("click", onClick);
+    return row;
+  };
+
+  searchPlaces(state.mapPlaces, state.planSearchQuery).forEach((place) => {
+    const row = createElement("div", "plan-result");
+    const centerButton = createElement("button", "px-button px-button--ghost", "기준으로");
+    centerButton.type = "button";
+    centerButton.setAttribute("aria-label", message("{place} 주변 추천 보기", { place: place.placeName }));
+    centerButton.addEventListener("click", () => applyPlanLocation({
+      label: place.placeName, lat: place.placeLatitude, lng: place.placeLongitude,
+    }));
+    row.append(
+      createRow(place.placeName, place.placeNameKo !== place.placeName ? place.placeNameKo : place.roadAddress, () => {
+        closePlanSheet();
+        openMapPlace(place);
+      }),
+      centerButton,
+    );
+    container.append(row);
+  });
+  state.planSearchResults.forEach((candidate) => {
+    container.append(createRow(candidate.label, candidate.address, () => applyPlanLocation(candidate)));
+  });
+  if (state.planMessage) {
+    container.append(createElement("p", "data-note", state.planMessage));
+  }
 }
 
 /* ──────────────────────────────────────────────
@@ -12731,9 +12852,7 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
     title: succeeded
       ? additionalVisit
         ? "추가 방문 기록됨"
-        : isComplete
-          ? "퀘스트 완료 확인"
-          : "퀘스트 수락 확인"
+        : "퀘스트 완료 확인"
       : "퀘스트 처리 실패",
     message: messageText || (succeeded ? "처리되었어요." : "처리하지 못했어요."),
     details: details.filter(Boolean),
@@ -13002,12 +13121,16 @@ async function loadRecommendations(forceRefresh = false) {
     lng: String(location.lng),
     category: "all",
     mode: getApiRecommendationMode(),
-    lang: state.uiLanguage,
+    lang: getLanguageMeta(state.uiLanguage).api,
     // 걸어서 갈 곳만이 아니라 대전 전체에서 고릅니다.
     reach: "city",
   });
   if (theme) {
     query.set("theme", theme);
+  }
+  // 그날 열지 않는 축제를 서버가 빼도록 가는 날을 보냅니다.
+  if (mode === "planned") {
+    query.set("date", getQuestReferenceDate());
   }
   if (forceRefresh) {
     query.set("refresh", "1");
@@ -13027,8 +13150,10 @@ async function loadRecommendations(forceRefresh = false) {
     }
     // 변수 의미: 계획 위치가 상호명 검색 결과면, 반경 안에 있는 다른 장소가 섞여 나오지
     // 않도록 검색한 이름과 실제로 일치하는 장소만 남긴다("그 장소만" 요구사항).
+    // 퀘스트가 없는 가게를 골랐으면 빈 화면 대신 그 주변을 추천합니다.
     if (mode === "planned" && location.isPlaceSearch) {
-      state.recommendations = state.recommendations.filter((item) => isSamePlaceName(item.placeName, location.label));
+      const samePlaces = state.recommendations.filter((item) => isSamePlaceName(item.placeName, location.label));
+      state.recommendations = samePlaces.length > 0 ? samePlaces : state.recommendations;
     }
     state.dataSource = "api";
     state.recommendationMeta = normalizeRecommendationMeta(payload);
@@ -13140,9 +13265,12 @@ async function handleQuestAction(instanceId, action) {
       ? "추가 방문으로 기록했어요"
       : action === "complete"
         ? "위치 인증 완료"
-        : "퀘스트 수락됨";
+        : "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.";
     updateSystemStatus(true, successMessage);
-    showQuestActionDialog(action, recommendation, actionResult, successMessage, additionalVisit);
+    // 시작은 짧은 알림이면 충분합니다. 보상이 있는 완료만 확인 창을 띄웁니다.
+    if (action === "complete") {
+      showQuestActionDialog(action, recommendation, actionResult, successMessage, additionalVisit);
+    }
   } catch (error) {
     if (
       sessionVersion === state.sessionVersion &&
@@ -13224,7 +13352,7 @@ async function loadAttractions() {
 
   try {
     const payload = await fetchJson(
-      `/api/places/recommendations?category=${encodeURIComponent(category)}&lang=${encodeURIComponent(state.uiLanguage)}`,
+      `/api/places/recommendations?category=${encodeURIComponent(category)}&lang=${getLanguageMeta(state.uiLanguage).api}`,
     );
     if (
       !isCurrentRequest("attraction", requestId, sessionVersion) ||
@@ -13630,7 +13758,6 @@ function bindEvents() {
   select("#home-weather-pill")?.addEventListener("click", openWeatherSheet);
 
   // 계획 위치·날짜 설정 시트를 엽니다. (명세 §10 S15)
-  select("#home-plan-search")?.addEventListener("click", openPlanSheet);
 
   // S02 닉네임 단계 컨트롤입니다. (명세 §9.4, §10 S02)
   select("#nickname-input")?.addEventListener("input", (event) => {
@@ -13930,12 +14057,8 @@ function bindHomeContextEvents() {
     });
   });
 
-  select("#home-place-button")?.addEventListener("click", () => {
-    if (state.explorationMode === "planned") {
-      openPlanSheet();
-    } else {
-      requestLocation();
-    }
+  document.querySelectorAll("#home-place-button, [data-open-place-search]").forEach((button) => {
+    button.addEventListener("click", openPlanSheet);
   });
   select("#home-category-clear")?.addEventListener("click", () => setCategory("all"));
   select("#character-button")?.addEventListener("click", openCharacterSheet);
@@ -14048,6 +14171,7 @@ function renderHomeContext() {
           persistPlanContext();
           renderHomeContext();
           renderRecommendations();
+          loadRecommendations();
           loadWeather(true);
         },
         renderHomeContext,

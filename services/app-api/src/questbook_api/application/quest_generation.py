@@ -93,17 +93,21 @@ LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
 ESTIMATED_STAY_MINUTES: dict[str, int] = {
     "nature": 60, "science": 90, "downtown": 40, "market": 30, "mobility": 40, "nightview": 40,
 }
+# 변수 의미: 카테고리보다 먼저 보는 장소 종류별 체류 시간(분)이다. 식사는 가게 구경보다 오래 걸린다.
+STAY_MINUTES_BY_PLACE_KIND: dict[str, int] = {"food": 60, "cafe": 40}
 # 변수 의미: 카테고리를 알 수 없을 때 쓰는 체류 시간(분)이다.
 DEFAULT_STAY_MINUTES = 40
 
 
-def estimated_stay_minutes(category_code: str) -> int:
+def estimated_stay_minutes(category_code: str, place_kind: str = "") -> int:
     """
-    입력: 퀘스트 카테고리 코드.
+    입력: 퀘스트 카테고리 코드와 장소 세부 종류.
     출력: 예상 체류 시간(분).
     역할: 퀘스트 카드와 반나절 코스가 같은 예상 시간을 쓰게 한다.
     호출 예시: estimated_stay_minutes("science") == 90
     """
+    if place_kind in STAY_MINUTES_BY_PLACE_KIND:
+        return STAY_MINUTES_BY_PLACE_KIND[place_kind]
     return ESTIMATED_STAY_MINUTES.get(category_code, DEFAULT_STAY_MINUTES)
 
 
