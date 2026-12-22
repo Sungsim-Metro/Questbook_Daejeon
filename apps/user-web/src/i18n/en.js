@@ -926,11 +926,21 @@ export const UI_STRINGS_EN = {
   "동선 다시 보기": "Replay the route",
   // 미니 게임
   ...GAME_STRINGS_EN,
-  // 온통대전 가맹점 표시와 필터입니다.
+  // 온통대전, 온누리상품권 등 결제 수단 표시와 필터입니다.
+  "온누리상품권": "Onnuri Gift Certificate",
+  "쓸 수 있는 상품권": "Local payment options",
+  "전통시장·상점가": "Traditional market",
+  "온누리상품권 사용 가능": "Onnuri accepted",
+  "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.": "No matching places take these. Try widening the filters.",
+  "온누리상품권은 전통시장과 상점가 가맹점에서 쓰는 상품권이에요.": "Onnuri Gift Certificates are vouchers used at member shops in traditional markets and shopping streets.",
+  "이 가게는 종이와 디지털 상품권을 모두 받아요.": "This shop takes both paper and digital certificates.",
+  "이 가게는 디지털 상품권만 받아요.": "This shop takes digital certificates only.",
+  "이 가게는 종이 상품권만 받아요.": "This shop takes paper certificates only.",
+  "이곳에는 온누리상품권을 받는 가게가 {count}곳 있어요. 받지 않는 가게도 있으니 가게마다 확인해 주세요.": "Shops here that take Onnuri Gift Certificates: {count}. Some shops don't, so please check at each one.",
+  "소상공인시장진흥공단 온누리상품권 가맹점 목록 {date} 기준이에요. 그 뒤로 바뀌었을 수 있으니 결제 전에 매장에서 확인해 주세요.": "Based on the Small Enterprise and Market Service's Onnuri shop list as of {date}. It may have changed, so please check with the shop before paying.",
   "온통대전": "Ontong Daejeon",
   "온통대전 가맹점 필터": "Ontong Daejeon shop filter",
   "온통대전 사용 가능": "Ontong Daejeon accepted",
-  "조건에 맞는 온통대전 가맹점이 없습니다. 필터를 넓혀 보세요.": "No Ontong Daejeon shops match. Try widening the filters.",
   "온통대전은 대전에서 쓰는 지역화폐 카드예요. 이 가게에서 쓸 수 있어요.": "Ontong Daejeon is Daejeon's local currency card. This shop accepts it.",
   "대전광역시 온통대전 가맹점 목록 {date} 기준이에요. 그 뒤로 바뀌었을 수 있으니 결제 전에 매장에서 확인해 주세요.": "Based on Daejeon City's Ontong Daejeon shop list as of {date}. It may have changed since, so please check with the shop before paying.",
   // 꿈씨패밀리와 캐릭터 고르기·움직이기

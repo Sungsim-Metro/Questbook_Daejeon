@@ -15,7 +15,7 @@ import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./
 import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
 import {
-  createOntongPanel, createOntongPin, createOntongTag, filterOntong, readOntongDate, syncOntongFilter, withOntongPin,
+  createOntongPanel, createOntongPin, createOntongTag, filterPayment, readPayments, syncPaymentFilter, withOntongPin,
 } from "./ontong.js";
 import { createLocationWalker } from "./location-walker.js";
 
@@ -815,8 +815,8 @@ const state = {
   questsViewMode: "card",
   // S05 난이도 필터입니다. "all" 이면 전체입니다. (명세 §4.2, §10 S05)
   questsDifficulty: "all",
-  // 온통대전 가맹점 퀘스트만 볼지 여부입니다.
-  questsOntongOnly: false,
+  // 쓸 수 있는 결제 수단 필터입니다. ""은 전체이고 값은 ontong.js가 정합니다.
+  questsPayment: "",
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -2109,8 +2109,8 @@ function normalizeRecommendation(rawItem) {
     placeNameKo: String(place.titleKo || place.title || item.placeName || ""),
     // 날씨에 따라 순서를 정할 때 쓰는 실내 여부입니다. indoor | outdoor | mixed | "".
     environment: String(place.environment || ""),
-    // 온통대전 가맹점 자료 기준일입니다. 가맹점이 아니면 "" 입니다.
-    ontongAsOf: readOntongDate(place),
+    // 온통대전, 온누리상품권 등 쓸 수 있는 결제 수단과 자료 기준일입니다.
+    ...readPayments(place),
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
@@ -4650,7 +4650,7 @@ function createQuestSheetBody(quest, questStatus) {
   // 1. 관광지명, 2. 장소명과 도로명주소, 주소 복사
   body.append(createQuestPlacePanel(quest));
 
-  // 온통대전 가맹점이면 카드 설명과 자료 기준일을 알립니다.
+  // 쓸 수 있는 결제 수단이 있으면 설명과 자료 기준일을 알립니다.
   const ontongPanel = createOntongPanel(quest, message);
   if (ontongPanel) {
     body.append(ontongPanel);
@@ -5224,14 +5224,6 @@ function renderAdventure() {
     renderRecommendations();
   });
 
-  // S05 온통대전 가맹점 필터입니다.
-  document.querySelectorAll("[data-ontong-only]").forEach((button) => {
-    button.addEventListener("click", () => {
-      state.questsOntongOnly = button.dataset.ontongOnly === "true";
-      renderRecommendations();
-    });
-  });
-
   // 연결 상태가 바뀌면 퀘스트 목록의 오프라인 안내를 갱신합니다. (명세 §13.2)
   window.addEventListener("online", () => {
     state.isOnline = true;
@@ -5333,7 +5325,7 @@ function getVisibleQuests() {
     return true;
   });
 
-  return [...filterOntong(filtered, state.questsOntongOnly)].sort(compareQuestsForSort);
+  return [...filterPayment(filtered, state.questsPayment)].sort(compareQuestsForSort);
 }
 
 /**
@@ -5440,8 +5432,8 @@ function renderRecommendations() {
  * 호출 예시: const message = getQuestEmptyMessage()
  */
 function getQuestEmptyMessage() {
-  if (state.questsOntongOnly) {
-    return "조건에 맞는 온통대전 가맹점이 없습니다. 필터를 넓혀 보세요.";
+  if (state.questsPayment) {
+    return "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.";
   }
   if (state.selectedCategory !== "all" && state.questsDifficulty !== "all") {
     return "이 카테고리와 난이도에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.";
@@ -5681,7 +5673,11 @@ function renderQuestsControls() {
     button.setAttribute("aria-pressed", buttonDifficulty === state.questsDifficulty ? "true" : "false");
   });
 
-  syncOntongFilter(select("#ontong-filter"), state.recommendations, state.questsOntongOnly);
+  // S05 쓸 수 있는 상품권 필터입니다.
+  syncPaymentFilter(select("#ontong-filter"), state.recommendations, state.questsPayment, (payment) => {
+    state.questsPayment = payment;
+    renderRecommendations();
+  });
 
   // 정렬 선택 요소입니다.
   const sortSelect = select("#quests-sort");

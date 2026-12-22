@@ -3,10 +3,11 @@
 # 분기마다 자료가 새 주소(uddi)로 올라오므로, 명세에서 기준일이 가장 최근인 주소를 찾아 쓴다.
 from __future__ import annotations
 
+from collections.abc import Callable
 import json
 import re
 from threading import Event
-from typing import Any
+from typing import Any, TypeVar
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
@@ -24,6 +25,8 @@ UPSTREAM_TIMEOUT_SECONDS = 15
 PAGE_SIZE = 1000
 # 변수 의미: 응답이 이상할 때 끝없이 호출하지 않도록 막는 최대 쪽수다.
 MAX_PAGES = 500
+
+Row = TypeVar("Row")
 
 
 class OntongApiError(RuntimeError):
@@ -70,18 +73,22 @@ def find_latest_path(spec: dict[str, Any]) -> tuple[str, str]:
     return path, f"{day[:4]}-{day[4:6]}-{day[6:]}"
 
 
-def fetch_ontong_directory(service_key: str, stop_event: Event | None = None) -> OntongDirectory | None:
+def fetch_dataset(
+    namespace: str, service_key: str, read_row: Callable[[dict[str, Any]], Row | None], stop_event: Event | None = None,
+) -> tuple[str, list[Row]] | None:
     """
-    입력: 공공데이터포털 서비스 키, 종료 이벤트.
-    출력: 가맹점 색인. 키가 없으면 None. 끝까지 받지 못하면 OntongApiError.
+    입력: 자료 번호, 공공데이터포털 서비스 키, 필요한 값만 고르는 함수(뺄 행은 None), 종료 이벤트.
+    출력: (기준일, 고른 행 목록). 키가 없으면 None. 끝까지 받지 못하면 OntongApiError.
     역할: 일부만 받은 목록으로 가맹점 표시를 지우지 않도록 전체를 받았을 때만 돌려준다.
-    호출 예시: directory = fetch_ontong_directory(os.getenv("TOURAPI_SERVICE_KEY", ""))
+    호출 예시: fetched = fetch_dataset("15178402/v1", key, read_row)
     """
     key = normalize_service_key(service_key)
     if not key:
         return None
-    path, as_of = find_latest_path(_read_json(f"{SPEC_ENDPOINT}?{urlencode({'namespace': DATASET_NAMESPACE})}"))
-    rows: list[tuple[str, str]] = []
+    path, as_of = find_latest_path(_read_json(f"{SPEC_ENDPOINT}?{urlencode({'namespace': namespace})}"))
+    rows: list[Row] = []
+    # 변수 의미: 고르기 전 기준으로 지금까지 받은 행 수다.
+    received = 0
     for page in range(1, MAX_PAGES + 1):
         if stop_event is not None and stop_event.is_set():
             raise OntongApiError("cancelled")
@@ -90,9 +97,24 @@ def fetch_ontong_directory(service_key: str, stop_event: Event | None = None) ->
         items, total = payload.get("data"), payload.get("totalCount")
         if not isinstance(items, list) or not isinstance(total, int) or total < 1:
             raise OntongApiError("unexpected response")
-        rows.extend((str(item.get("가맹점명") or ""), str(item.get("주소") or "")) for item in items)
-        if len(rows) >= total:
-            return OntongDirectory.from_rows(as_of, rows)
+        received += len(items)
+        rows.extend(row for item in items if (row := read_row(item)) is not None)
+        if received >= total:
+            return as_of, rows
         if not items:
             break
     raise OntongApiError("incomplete rows")
+
+
+def fetch_ontong_directory(service_key: str, stop_event: Event | None = None) -> OntongDirectory | None:
+    """
+    입력: 공공데이터포털 서비스 키, 종료 이벤트.
+    출력: 가맹점 색인. 키가 없으면 None. 끝까지 받지 못하면 OntongApiError.
+    역할: 온통대전 가맹점의 상호와 주소만 골라 색인으로 만든다.
+    호출 예시: directory = fetch_ontong_directory(os.getenv("TOURAPI_SERVICE_KEY", ""))
+    """
+    fetched = fetch_dataset(
+        DATASET_NAMESPACE, service_key,
+        lambda item: (str(item.get("가맹점명") or ""), str(item.get("주소") or "")), stop_event,
+    )
+    return None if fetched is None else OntongDirectory.from_rows(*fetched)
