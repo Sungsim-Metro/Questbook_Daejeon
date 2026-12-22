@@ -1,5 +1,7 @@
 // 화면 문구의 영문 사전입니다. 키는 국문 원문이고, {이름} 자리는 formatMessage()가 채웁니다.
 // 장소명·퀘스트 문구처럼 장소명이 끼워지는 글은 서버가 번역합니다(lang 파라미터).
+import { GAME_STRINGS_EN } from "../minigames/strings.js";
+
 export const UI_STRINGS_EN = {
   // 공용
   "확인 중": "Checking",
@@ -924,4 +926,6 @@ export const UI_STRINGS_EN = {
   "걷는 길은 직선거리로 계산해서 실제와 다를 수 있어요.": "Walks are based on straight-line distance and may differ from reality.",
   "위치를 모르는 곳은 빼고 더했어요.": "Places without a known location are left out.",
   "동선 다시 보기": "Replay the route",
+  // 미니 게임
+  ...GAME_STRINGS_EN,
 };

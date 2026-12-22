@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
   <!-- 픽셀 테마는 앞선 스타일을 덮어쓰므로 항상 마지막에 읽습니다. -->
   <link rel="stylesheet" href="../src/pixel-theme.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261222-all-1" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -487,6 +488,9 @@
           <p class="page-copy">시작한 퀘스트를 모아 봐요.</p>
         </section>
 
+        <!-- 이동하거나 기다리는 동안 하는 미니 게임입니다. minigames/index.js가 채웁니다. -->
+        <section id="minigame-entry" aria-label="쉬어 가는 미니 게임"></section>
+
         <section aria-label="진행 중 퀘스트 정렬">
           <div class="chip-row" role="group" aria-label="정렬 기준">
             <button class="chip-button is-active" type="button" data-adventure-sort="distance">가까운 순</button>
@@ -727,9 +731,13 @@
 <!-- ── 관광지 상세 모달 (지도 마커 클릭 시) ── -->
 <div class="quest-sheet" id="place-detail-sheet" hidden></div>
 
+<!-- ── 미니 게임 화면. minigames/index.js가 열 때 채운다. ── -->
+<div class="minigame-layer" id="minigame-layer" hidden></div>
+
 <!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
 <script type="module" src="../src/pixel-world.js?v=20261222-all-1"></script>
 <script type="module" src="../src/companion.js?v=20261222-all-1"></script>
+<script type="module" src="../src/minigames/index.js?v=20261222-all-1"></script>
 <script type="module" src="../src/app.js?v=20261222-all-1"></script>
 <script src="../src/scroll-fab.js?v=20260928-cast-2"></script>
 </body>

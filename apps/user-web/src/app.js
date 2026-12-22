@@ -12116,6 +12116,10 @@ function trapFocus(panel) {
  */
 function closeTopOverlay() {
   // 나중에 연 것이 위에 있으므로 이 순서로 검사합니다. 꿈돌이 선택 시트는 촬영 화면 위에도 뜹니다.
+  if (document.body.dataset.minigameOpen) {
+    notifyCompanion("close-game");
+    return true;
+  }
   if (state.taxiCard) {
     closeTaxiCard();
     return true;
@@ -13782,6 +13786,11 @@ function bindSettingEvents() {
 
   // 모험 기록은 마이페이지에서만 들어갑니다. (명세 §10 S13)
   select("#me-record-open")?.addEventListener("click", openRecordSheet);
+  // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
+  document.addEventListener("questbook:show-quests", (event) => {
+    setActiveView("quests");
+    setCategory(event.detail.category);
+  });
 
   // 권한 상태는 화면을 열 때 한 번 읽습니다. 여기서 권한을 요청하지는 않습니다. (명세 §9.5)
   refreshPermissionStates();

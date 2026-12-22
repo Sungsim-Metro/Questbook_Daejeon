@@ -1,0 +1,270 @@
+/* 미니 게임의 입구 카드와 게임 화면입니다. 색과 글꼴은 pixel-theme.css 의 토큰을 씁니다. */
+
+.minigame-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--u3);
+  margin-block-start: var(--u2);
+}
+
+.minigame-card {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  padding: 0 0 10px;
+  color: var(--px-ink);
+  text-align: center;
+  cursor: pointer;
+}
+
+.minigame-card__view {
+  position: relative;
+  display: block;
+  block-size: 92px;
+  margin-block-end: 4px;
+  overflow: hidden;
+  background: linear-gradient(#aee0fb 0 40px, #7fc995 40px 42px, #a9e2b4 42px);
+  border-block-end: 2px solid var(--px-outline);
+}
+
+.minigame-card[data-game="tashu"] .minigame-card__view {
+  background:
+    linear-gradient(#aee0fb 0 30px, #83cf8f 30px 32px, transparent 32px),
+    linear-gradient(100deg, #7fcdea 0 18%, #a9e2b4 18% 26%, #f6dcbf 26% 74%, #a9e2b4 74%);
+}
+
+.minigame-card__view canvas {
+  position: absolute;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  image-rendering: pixelated;
+}
+
+.minigame-card__hole { inset-block-end: 2px; }
+.minigame-card__mole { inset-block-start: 8px; clip-path: inset(0 0 30px); }
+.minigame-card__rider { inset-block-start: -14px; }
+
+.minigame-card__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 22px;
+}
+
+/* 좁은 화면에서는 영문 제목이 테두리에 닿지 않게 한 단계 줄입니다. */
+@media (max-width: 379px) {
+  .minigame-card__title { font-size: 12px; }
+}
+
+.minigame-card__best,
+.minigame__best {
+  color: var(--px-ink-sub);
+  font-family: var(--font-display);
+  font-size: 12px;
+}
+
+/* ── 게임 화면 ── */
+
+body[data-minigame-open] { overflow: hidden; }
+
+.minigame-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  background: #e9e2f7;
+}
+
+.minigame-layer[hidden] { display: none; }
+
+.minigame {
+  position: relative;
+  inline-size: 100%;
+  max-inline-size: var(--shell-max-width);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.minigame__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+.minigame__hud {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: var(--u2);
+  padding: calc(8px + var(--safe-top)) var(--u2) 10px;
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  border-block-end: 2px solid var(--px-outline);
+}
+
+.minigame__icon-button {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--px-lift);
+  cursor: pointer;
+}
+
+.minigame__icon-button:active { translate: 0 2px; box-shadow: none; }
+
+.minigame__bars {
+  inline-size: 14px;
+  block-size: 16px;
+  background: linear-gradient(90deg, currentcolor 0 5px, transparent 5px 9px, currentcolor 9px);
+}
+
+.minigame__score {
+  min-inline-size: 72px;
+  padding: 6px 10px;
+  color: var(--px-ink);
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 24px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+}
+
+.minigame__gauge {
+  position: relative;
+  block-size: 28px;
+  overflow: hidden;
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+}
+
+.minigame__gauge::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: var(--time, 100%);
+  background: linear-gradient(#b4ebb0 0 4px, #7fcf9a 4px 18px, #5fb884 18px);
+}
+
+.minigame__gauge.is-hurry::before { background: linear-gradient(#ffc0cc 0 4px, #ff8fa3 4px 18px, #d8607a 18px); }
+
+.minigame__time {
+  position: relative;
+  display: block;
+  color: var(--px-ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+
+.minigame__gauge--hearts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+}
+
+.minigame__gauge--hearts::before { content: none; }
+.minigame__heart { inline-size: 30px; block-size: 30px; image-rendering: pixelated; }
+
+.minigame__toast {
+  position: absolute;
+  inset-block-start: calc(84px + var(--safe-top));
+  inset-inline: 0;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 8px 16px;
+  color: var(--px-ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--px-shadow);
+  pointer-events: none;
+}
+
+.minigame__toast[hidden],
+.minigame__panel[hidden] { display: none; }
+
+.minigame__panel {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: 20px;
+  translate: 0 -46%;
+  display: grid;
+  gap: var(--u3);
+  max-inline-size: 380px;
+  max-block-size: calc(100% - 100px);
+  margin: 0 auto;
+  padding: 20px 16px 24px;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.minigame__panel > * { margin: 0; }
+.minigame__panel .page-kicker { justify-self: center; }
+.minigame__result { font-size: 36px; line-height: 40px; }
+
+.minigame__guide {
+  display: grid;
+  gap: var(--u2);
+  padding: 0;
+  list-style: none;
+  text-align: start;
+}
+
+.minigame__guide li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--u3);
+  color: var(--px-ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.minigame__guide-icon {
+  display: grid;
+  place-items: center;
+  block-size: 56px;
+  background: #d9f2df;
+  border: 2px solid var(--px-outline);
+}
+
+.minigame__guide-icon canvas {
+  max-inline-size: 46px;
+  max-block-size: 46px;
+  object-fit: contain;
+}
+
+.minigame__invite {
+  padding-block-start: var(--u3);
+  color: var(--px-ink-sub);
+  font-family: var(--font-body);
+  font-size: 14px;
+  border-block-start: 2px dashed #ddd2f0;
+}
