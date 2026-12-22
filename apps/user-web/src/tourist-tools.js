@@ -95,24 +95,40 @@ export function createTaxiCardBody({ nameKo, address, localName, onCopy }) {
 }
 
 /**
- * 입력: 혼잡 예보 응답, 날짜 표기 로케일, 오늘 날짜 키, 문장 틀 번역 함수.
- * 출력: 일주일 혼잡 패널. 예보가 없으면 null.
- * 역할: 가장 한산한 날을 문장으로 먼저 말하고, 날짜별 단계는 색과 글자로 함께 보여 준다.
- * 호출 예시: const panel = createCrowdPanel({ forecast, locale: "ko-KR", todayKey, t: message })
+ * 입력: 장소 ID, 혼잡 예보 응답(아직 없으면 undefined 또는 "loading"), 날짜 표기 로케일, 오늘 날짜 키, 문장 틀 번역 함수.
+ * 출력: 혼잡도 칸. 예보가 있으면 눌러서 일주일을 펼친다.
+ * 역할: 오늘 단계와 가장 한산한 날을 한 줄로 먼저 말하고, 날짜별 단계는 색과 글자로 함께 보여 준다.
+ * 호출 예시: const panel = createCrowdPanel({ contentId, forecast, locale: "ko-KR", todayKey, t: message })
  */
-export function createCrowdPanel({ forecast, locale, todayKey, t }) {
-  if (!forecast?.available) {
-    return null;
+export function createCrowdPanel({ contentId, forecast, locale, todayKey, t }) {
+  const isReady = Boolean(forecast?.available);
+  const panel = element(isReady ? "details" : "section", "px-panel crowd-panel");
+  // 응답이 오면 이 칸만 갈아 끼우는 데 씁니다.
+  panel.dataset.crowd = contentId;
+  const summary = element(isReady ? "summary" : "div", "crowd-panel__summary");
+  summary.append(element("h3", "section-title", "혼잡도 예측"));
+  panel.append(summary);
+  if (!isReady) {
+    summary.append(element("span", "crowd-panel__best", forecast && forecast !== "loading"
+      ? "이 장소는 지금 볼 수 있는 혼잡도 예측이 없어요."
+      : "혼잡도를 불러오는 중이에요."));
+    return panel;
   }
   // 날짜 키를 요일과 날짜로 바꿉니다. 한국 날짜라 정오 기준으로 풀어 시간대에 흔들리지 않게 합니다.
   const toDate = (dateKey) => new Date(`${dateKey}T12:00:00+09:00`);
   const dayName = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "Asia/Seoul" });
   const fullDay = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric", weekday: "short", timeZone: "Asia/Seoul" });
 
-  const panel = element("section", "px-panel crowd-panel");
-  panel.append(
-    element("h3", "section-title", "언제 가면 한산할까요?"),
-    element("p", "px-body", forecast.quietestDate === todayKey
+  const today = forecast.days.find((day) => day.date === todayKey);
+  if (today) {
+    const level = element("span", "crowd-panel__level");
+    level.dataset.level = today.level;
+    level.append(element("span", "", "오늘"), " ", element("span", "", CROWD_LABELS[today.level]));
+    summary.append(level);
+  }
+  summary.append(
+    element("span", "crowd-panel__more", "일주일 보기"),
+    element("span", "crowd-panel__best", forecast.quietestDate === todayKey
       ? t("일주일 중 오늘이 가장 한산해요.")
       : t("가장 한산한 날은 {date}이에요.", { date: fullDay.format(toDate(forecast.quietestDate)) })),
   );

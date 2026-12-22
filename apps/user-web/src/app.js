@@ -14,6 +14,7 @@ import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterOntong, readOntongDate, syncOntongFilter, withOntongPin,
 } from "./ontong.js";
@@ -843,6 +844,8 @@ const state = {
   crowdForecasts: {},
   // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
   naverReviews: {},
+  // 장소 contentId별 사진 목록입니다. 대표 사진은 추천 항목에 들어 있습니다.
+  placePhotos: {},
   // 계획한 장소 사이의 택시 예상입니다. 이동 key -> { requestedAt, response }.
   travelEstimates: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
@@ -4110,6 +4113,7 @@ function openQuestSheet(instanceId) {
   state.questSheetId = instanceId;
   state.questSheetMessage = "";
   renderQuestSheet();
+  loadPlacePhotos(getQuestSheetTarget());
   loadCrowdForecast(getQuestSheetTarget());
   loadNaverReviews(getQuestSheetTarget());
 }
@@ -4211,9 +4215,6 @@ function renderQuestSheet() {
   panel.querySelector("#quest-sheet-title")?.focus({ preventScroll: true });
 }
 
-// 관광지 상세 모달 설명을 미리 보기/전체 보기로 나눌 때 미리 보여줄 문장 수입니다.
-const DESCRIPTION_PREVIEW_SENTENCE_COUNT = 3;
-
 /**
  * 입력: 지도에서 선택한 추천 항목.
  * 출력: 없음.
@@ -4235,11 +4236,12 @@ function openPlaceDetailSheet(place) {
     language: state.uiLanguage,
     translationAvailable: true,
     machineTranslated: false,
-    descriptionExpanded: false,
     audioGuide: null,
   };
   renderPlaceDetailSheet();
   loadPlaceDetail(place);
+  loadPlacePhotos(place);
+  loadCrowdForecast(place);
   loadNaverReviews(place);
 }
 
@@ -4262,33 +4264,6 @@ function closePlaceDetailSheet() {
     target.focus({ preventScroll: true });
   }
   state.placeDetailReturnFocus = null;
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 설명 더 보기/접기 상태를 토글한다.
- * 호출 예시: togglePlaceDetailDescription()
- */
-function togglePlaceDetailDescription() {
-  if (!state.placeDetailSheet) {
-    return;
-  }
-  state.placeDetailSheet.descriptionExpanded = !state.placeDetailSheet.descriptionExpanded;
-  renderPlaceDetailSheet();
-}
-
-/**
- * 입력: 설명 문단.
- * 출력: 문장 단위로 나눈 목록.
- * 역할: 마침표/물음표/느낌표 뒤에서 문장을 나눠 미리 보기를 만든다.
- * 호출 예시: splitDescriptionSentences("설명입니다. 두 번째 문장입니다.")
- */
-function splitDescriptionSentences(description) {
-  return String(description || "")
-    .split(/(?<=[.!?])\s+|(?<=[。！？])\s*/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
 }
 
 /**
@@ -4331,7 +4306,6 @@ async function loadPlaceDetail(place) {
         language: state.uiLanguage,
         translationAvailable: true,
         machineTranslated: false,
-        descriptionExpanded: false,
         audioGuide: null,
       };
       renderPlaceDetailSheet();
@@ -4359,7 +4333,6 @@ async function loadPlaceDetail(place) {
       language: payload.language || state.uiLanguage,
       translationAvailable: payload.translationAvailable !== false,
       machineTranslated: Boolean(payload.machineTranslated),
-      descriptionExpanded: false,
       audioGuide: payload.audioGuide || null,
     };
   } catch (error) {
@@ -4375,7 +4348,6 @@ async function loadPlaceDetail(place) {
       language: state.uiLanguage,
       translationAvailable: false,
       machineTranslated: false,
-      descriptionExpanded: false,
       audioGuide: null,
     };
   }
@@ -4412,7 +4384,7 @@ function toggleAudioGuidePlayback(audioGuide) {
   }
   if (state.audioGuidePlaying) {
     stopAudioGuidePlayback();
-    renderPlaceDetailSheet();
+    refreshAudioGuideSlot();
     return;
   }
 
@@ -4425,16 +4397,35 @@ function toggleAudioGuidePlayback(audioGuide) {
   utterance.lang = getLanguageMeta(state.uiLanguage).locale;
   utterance.onend = () => {
     stopAudioGuidePlayback();
-    renderPlaceDetailSheet();
+    refreshAudioGuideSlot();
   };
   utterance.onerror = () => {
     stopAudioGuidePlayback();
-    renderPlaceDetailSheet();
+    refreshAudioGuideSlot();
   };
 
   state.audioGuidePlaying = true;
   window.speechSynthesis.speak(utterance);
-  renderPlaceDetailSheet();
+  refreshAudioGuideSlot();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 재생 버튼만 갈아 끼운다. 시트를 다시 그리면 보던 사진과 읽던 위치가 처음으로 돌아간다.
+ * 호출 예시: refreshAudioGuideSlot()
+ */
+function refreshAudioGuideSlot() {
+  const slot = select("#place-detail-sheet .place-detail__audio");
+  if (!slot || !state.placeDetailSheet) {
+    return;
+  }
+  const hadFocus = slot.contains(document.activeElement);
+  const nextSlot = createAudioGuideSlot(state.placeDetailSheet.audioGuide);
+  slot.replaceWith(nextSlot);
+  if (hadFocus) {
+    nextSlot.querySelector("button")?.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -4488,10 +4479,11 @@ function renderPlaceDetailSheet() {
     language,
     translationAvailable,
     machineTranslated,
-    descriptionExpanded,
     audioGuide,
   } = state.placeDetailSheet;
 
+  // 상세 정보가 늦게 와서 다시 그려도 읽던 위치를 지킵니다.
+  const scrollTop = sheet.querySelector(".quest-sheet__body")?.scrollTop || 0;
   sheet.hidden = false;
   document.body.dataset.placeDetailSheetOpen = "true";
   sheet.replaceChildren();
@@ -4522,58 +4514,17 @@ function renderPlaceDetailSheet() {
 
   const body = createElement("div", "quest-sheet__body");
 
-  // 관광지 사진입니다. 퀘스트 상세와 같은 모양·출처 표시를 씁니다.
-  if (place.placeImageUrl) {
-    const photo = createPlacePhoto(place.placeImageUrl, "quest-sheet__photo", `${place.placeName} 사진`);
-    photo.append(createElement("span", "quest-sheet__photo-credit", "사진 제공: 한국관광공사"));
-    body.append(photo);
+  // 사진·혼잡도·후기를 먼저 보여 주고, 소개 글과 이용 정보는 그 아래에 둡니다.
+  body.append(
+    createPlacePhotoSlot(place),
+    createQuestCrowdPanel(place),
+    createPlaceReviewPanel(place),
+    createPlaceDescription({ description, loading: status === "loading" }),
+  );
+  if (status !== "loading") {
+    body.append(createPlaceAmenities(amenities));
   }
-
-  // 설명을 문장 단위로 나눠 미리 보기와 전체 보기를 구분합니다.
-  const descriptionSentences = splitDescriptionSentences(description);
-  const shouldTruncateDescription = status !== "loading" && descriptionSentences.length > DESCRIPTION_PREVIEW_SENTENCE_COUNT;
-  const visibleSentences = shouldTruncateDescription && !descriptionExpanded
-    ? descriptionSentences.slice(0, DESCRIPTION_PREVIEW_SENTENCE_COUNT)
-    : descriptionSentences;
-
-  const descriptionGroup = createElement("div", "place-detail__description-group");
-  if (status === "loading") {
-    descriptionGroup.append(createElement("p", "place-detail__description", "설명을 불러오는 중입니다."));
-  } else if (visibleSentences.length === 0) {
-    descriptionGroup.append(createElement("p", "place-detail__description", "설명을 준비 중입니다."));
-  } else {
-    visibleSentences.forEach((sentence) => {
-      descriptionGroup.append(createElement("p", "place-detail__description", sentence));
-    });
-  }
-  body.append(descriptionGroup);
-
-  if (shouldTruncateDescription) {
-    const descriptionToggle = createElement(
-      "button",
-      "place-detail__description-toggle",
-      descriptionExpanded ? "접기" : "더 보기",
-    );
-    descriptionToggle.type = "button";
-    descriptionToggle.addEventListener("click", togglePlaceDetailDescription);
-    body.append(descriptionToggle);
-  }
-
-  const amenitiesSection = createElement("div", "place-detail__amenities-section");
-  amenitiesSection.append(createElement("div", "place-detail__section-title", "추가 정보"));
-  const amenitiesList = createElement("div", "place-detail__amenities");
-  if (amenities.length > 0) {
-    amenities.forEach((amenity) => {
-      amenitiesList.append(createElement("span", "place-detail__amenity", `${amenity.label} · ${amenity.value}`));
-    });
-  } else {
-    amenitiesList.append(createElement("span", "place-detail__empty", "등록된 편의 정보가 아직 없습니다."));
-  }
-  amenitiesSection.append(amenitiesList);
-  body.append(amenitiesSection);
-
   body.append(createAudioGuideSlot(audioGuide));
-  body.append(createPlaceReviewPanel(place));
 
   const statusMessages = {
     loading: "불러오는 중...",
@@ -4585,6 +4536,7 @@ function renderPlaceDetailSheet() {
 
   panel.append(head, body);
   sheet.append(scrim, panel);
+  body.scrollTop = scrollTop;
 
   trapFocus(panel);
   panel.querySelector("#place-detail-sheet-title")?.focus({ preventScroll: true });
@@ -4641,11 +4593,8 @@ function createQuestSheetBody(quest, questStatus) {
   const body = createElement("div", "quest-sheet__body");
 
   // 0. 관광지 사진. 한국관광공사 사진은 출처 표시가 이용 조건이라 캡션을 함께 둡니다.
-  if (quest.placeImageUrl) {
-    const photo = createPlacePhoto(quest.placeImageUrl, "quest-sheet__photo", `${quest.placeName} 사진`);
-    photo.append(createElement("span", "quest-sheet__photo-credit", "사진 제공: 한국관광공사"));
-    body.append(photo);
-  }
+  // 바로 아래에서 오늘의 혼잡도를 한 줄로 알립니다.
+  body.append(createPlacePhotoSlot(quest), createQuestCrowdPanel(quest));
 
   // 1. 관광지명, 2. 장소명과 도로명주소, 주소 복사
   body.append(createQuestPlacePanel(quest));
@@ -4664,12 +4613,6 @@ function createQuestSheetBody(quest, questStatus) {
     createStatCell("난이도", DIFFICULTY_LABELS[quest.difficulty] || "발견"),
   );
   body.append(stats);
-
-  // 한산한 날 예보입니다. 자료가 있는 장소에만 나타납니다.
-  const crowdPanel = createQuestCrowdPanel(quest);
-  if (crowdPanel) {
-    body.append(crowdPanel);
-  }
 
   // 네이버 블로그 후기와 네이버 지도 링크입니다.
   body.append(createPlaceReviewPanel(quest));
@@ -9291,6 +9234,53 @@ async function loadNaverReviews(place) {
 
 /**
  * 입력: 추천 항목.
+ * 출력: 장소 사진 로드 Promise.
+ * 역할: 상세를 연 장소의 사진 목록만 한 번 받고, 열려 있는 사진 칸만 갈아 끼운다.
+ * 호출 예시: loadPlacePhotos(quest)
+ */
+async function loadPlacePhotos(place) {
+  const contentId = place?.placeContentId;
+  if (!contentId || !place.placeNameKo || !state.accessToken || state.placePhotos[contentId]) {
+    return;
+  }
+  state.placePhotos[contentId] = [];
+  const query = new URLSearchParams({ name: place.placeNameKo });
+  try {
+    const payload = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/photos?${query}`);
+    state.placePhotos[contentId] = payload.photos.filter((photo) => toSafeImageUrl(photo.url));
+  } catch (error) {
+    // 지우면 다음에 상세를 열 때 다시 받습니다. 그동안은 대표 사진만 보입니다.
+    delete state.placePhotos[contentId];
+    return;
+  }
+  if (state.placePhotos[contentId].length === 0) {
+    return;
+  }
+  document.querySelectorAll("[data-place-photos]").forEach((slot) => {
+    if (slot.dataset.placePhotos === contentId) {
+      slot.replaceWith(createPlacePhotoSlot(place));
+    }
+  });
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 사진 넘겨 보기 칸.
+ * 역할: 대표 사진을 바로 보여 주고, 사진 목록을 받아 두었으면 이어서 넘겨 볼 수 있게 한다.
+ * 호출 예시: body.append(createPlacePhotoSlot(quest))
+ */
+function createPlacePhotoSlot(place) {
+  return createPlacePhotos({
+    contentId: place.placeContentId || "",
+    photos: mergePlacePhotos(place.placeImageUrl, state.placePhotos[place.placeContentId]),
+    alt: `${place.placeName} 사진`,
+    autoAdvance: !state.reducedMotion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    t: message,
+  });
+}
+
+/**
+ * 입력: 추천 항목.
  * 출력: 네이버 후기 패널.
  * 역할: 퀘스트 상세와 지도 장소 상세가 같은 후기 패널을 쓰게 한다.
  * 호출 예시: body.append(createPlaceReviewPanel(quest))
@@ -9324,7 +9314,7 @@ function closeTaxiCard() {
  */
 async function loadCrowdForecast(quest) {
   const contentId = quest?.placeContentId;
-  if (!contentId || !quest.roadAddress || state.crowdForecasts[contentId]) {
+  if (!isCrowdSupported(quest) || state.crowdForecasts[contentId]) {
     return;
   }
   state.crowdForecasts[contentId] = "loading";
@@ -9334,22 +9324,38 @@ async function loadCrowdForecast(quest) {
   } catch (error) {
     // 지우면 다음에 상세를 열 때 다시 받습니다.
     delete state.crowdForecasts[contentId];
-    return;
   }
-  if (getQuestSheetTarget()?.placeContentId === contentId && state.crowdForecasts[contentId].available) {
-    renderQuestSheet();
-  }
+  // 열려 있는 혼잡도 칸만 갈아 끼웁니다. 실패했으면 자료가 없다고 알립니다.
+  document.querySelectorAll("[data-crowd]").forEach((panel) => {
+    if (panel.dataset.crowd === contentId) {
+      panel.replaceWith(createQuestCrowdPanel(quest, state.crowdForecasts[contentId] || { available: false }));
+    }
+  });
 }
 
 /**
  * 입력: 추천 항목.
- * 출력: 혼잡 예보 패널 또는 null.
- * 역할: 예보가 도착했고 자료가 있는 장소에만 패널을 만든다.
- * 호출 예시: const panel = createQuestCrowdPanel(quest)
+ * 출력: 혼잡 예보를 물어볼 수 있는 장소인지 여부.
+ * 역할: 예보 자료는 장소명과 구 이름으로 찾으므로 주소가 있어야 한다.
+ * 호출 예시: isCrowdSupported(quest)
  */
-function createQuestCrowdPanel(quest) {
+function isCrowdSupported(quest) {
+  return Boolean(quest?.placeContentId && quest.roadAddress);
+}
+
+/**
+ * 입력: 추천 항목, 혼잡 예보(생략하면 받아 둔 값. 없으면 불러오는 중으로 본다).
+ * 출력: 혼잡 예보 칸.
+ * 역할: 퀘스트 상세와 지도 장소 상세가 같은 혼잡도 칸을 쓰게 한다.
+ * 호출 예시: body.append(createQuestCrowdPanel(quest))
+ */
+function createQuestCrowdPanel(
+  quest,
+  forecast = isCrowdSupported(quest) ? state.crowdForecasts[quest.placeContentId] : { available: false },
+) {
   return createCrowdPanel({
-    forecast: state.crowdForecasts[quest.placeContentId],
+    contentId: quest.placeContentId || "",
+    forecast,
     locale: getLanguageMeta(state.uiLanguage).locale,
     todayKey: toKstDateKey(new Date()),
     t: message,

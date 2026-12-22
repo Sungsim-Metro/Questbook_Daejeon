@@ -156,6 +156,17 @@ http
         }));
         return json(200, { available: true, days, quietestDate: days[2].date });
       }
+      // 장소 사진 목업입니다. PHOTOS=none 이면 대표 사진만 있는 장소를 흉내냅니다.
+      if (/^\/api\/places\/[^/]+\/photos$/.test(apiPath)) {
+        return json(200, {
+          photos: process.env.PHOTOS === "none" ? [] : [
+            { url: "/assets/splash/start-screen.png", credit: "한국관광공사", keepWhole: false },
+            { url: "/assets/splash/start-screen.png?tall", credit: "한국관광공사", keepWhole: true },
+            { url: "/assets/splash/start-screen.png?credit", credit: "한국관광공사 김목업", keepWhole: false },
+            { url: "/assets/mock-photo-missing.jpg", credit: "한국관광공사", keepWhole: false },
+          ],
+        });
+      }
       // 네이버 블로그 후기 목업입니다. REVIEWS=none 이면 키가 없는 서버를 흉내냅니다.
       if (/^\/api\/places\/[^/]+\/reviews$/.test(apiPath)) {
         if (process.env.REVIEWS === "none") return json(200, { available: false, reason: "not_configured", items: [] });
