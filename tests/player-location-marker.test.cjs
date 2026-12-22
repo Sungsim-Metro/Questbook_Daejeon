@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../apps/user-web/src/app.js'), 'utf8').replace(/\r\n/g, '\n');
 
 class Element {
-  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.events = {}; this.classList = { add() {} }; }
+  constructor(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.events = {}; this.dataset = {}; this.classList = { add() {} }; }
   setAttribute(k, v) { this.attrs[k] = v; }
   append(...children) { this.children.push(...children); }
   addEventListener(type, handler) { this.events[type] = handler; }
@@ -37,10 +37,8 @@ function setup() {
     hasNaverMaps: () => true, message: (text) => text, getRecommendationLocation: () => ({lat: 35, lng: 128}),
     createElement: (tag, className, text) => Object.assign(new Element(tag), {className, textContent: text}),
   });
-  for (const name of ['DEFAULT_GGUMDORI_IMAGE', 'DEFAULT_GGUMDORI_ANIMATED_IMAGE']) {
-    vm.runInContext(source.match(new RegExp(`^const ${name} = .*;$`, 'm'))[0], context);
-  }
-  for (const name of ['getSelectedGgumdori', 'toAnimatedGgumdoriRef', 'getGgumdoriImageRef', 'setGgumdoriImageSource', 'createPlayerLocationMarker', 'buildNaverPositionMarkerIcon', 'syncNaverPositionMarker']) {
+  vm.runInContext(source.match(/^const DEFAULT_GGUMDORI_IMAGE = .*;$/m)[0], context);
+  for (const name of ['getSelectedGgumdori', 'getGgumdoriImageRef', 'setGgumdoriImageSource', 'createPlayerLocationMarker', 'buildNaverPositionMarkerIcon', 'syncNaverPositionMarker']) {
     const start = source.indexOf('function ' + name + '(');
     assert.ok(start >= 0);
     vm.runInContext(source.slice(start, source.indexOf('\n}\n', start) + 3), context);
@@ -69,7 +67,7 @@ test('wearing changes refresh the character but GPS updates do not reset its ani
   const {context, state, markers} = setup();
   context.syncNaverPositionMarker();
   const marker = markers[0];
-  assert.equal(marker.icon.content.children[2].src, context.toAnimatedGgumdoriRef('/science.png'));
+  assert.equal(marker.icon.content.children[2].dataset.ref, '/science.png');
   assert.equal(marker.icon.anchor.y, 76);
   assert.equal(marker.position.lat, 36.3);
   assert.equal(marker.zIndex, 1000);
@@ -79,7 +77,7 @@ test('wearing changes refresh the character but GPS updates do not reset its ani
   assert.equal(marker.iconChanges, 0);
   state.selectedGgumdoriId = 'ggumdori_default_1';
   context.syncNaverPositionMarker();
-  assert.ok(marker.icon.content.children[2].src.endsWith('default-1.gif'));
+  assert.ok(marker.icon.content.children[2].dataset.ref.endsWith('default-1.svg'));
   assert.equal(marker.iconChanges, 1);
 });
 

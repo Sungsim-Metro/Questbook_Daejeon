@@ -1246,103 +1246,66 @@ p {
   z-index: 1000;
 }
 
-.player-location-marker__ring {
-  position: absolute;
-  left: 22px;
-  top: 66px;
-  width: 44px;
-  height: 20px;
-  box-sizing: border-box;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: rgba(3, 199, 90, 0.26);
-  box-shadow: 0 0 0 3px #13864e;
-  animation: player-location-pulse 2s ease-out infinite;
-}
-
+/* 캐릭터가 딛고 선 도트 바닥 원입니다. 가운데가 실제 좌표입니다. 바깥 물결은 "지금 여기"를 알립니다. */
+.player-location-marker__ring,
 .player-location-marker__shadow {
   position: absolute;
-  left: 29px;
-  top: 71px;
-  width: 30px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgba(36, 64, 42, 0.3);
-  animation: player-location-shadow 1.6s ease-in-out infinite;
+  left: 18px;
+  top: 64px;
+  width: 52px;
+  height: 24px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 12' shape-rendering='crispEdges'%3E%3Cpath fill='%23fff' d='M8 0h10v1h-10zM4 1h18v1h-18zM2 2h22v1h-22zM1 3h24v1h-24zM0 4h26v1h-26zM0 5h26v1h-26zM0 6h26v1h-26zM0 7h26v1h-26zM1 8h24v1h-24zM2 9h22v1h-22zM4 10h18v1h-18zM8 11h10v1h-10z'/%3E%3Cpath fill='%235b84c4' d='M8 1h10v1h-10zM4 2h18v1h-18zM3 3h20v1h-20zM2 4h22v1h-22zM1 5h24v1h-24zM1 6h24v1h-24zM2 7h22v1h-22zM3 8h20v1h-20zM4 9h18v1h-18zM8 10h10v1h-10z'/%3E%3Cpath fill='%23bfdcfb' d='M11 2h4v1h-4zM6 3h14v1h-14zM4 4h18v1h-18zM3 5h20v1h-20zM3 6h20v1h-20zM4 7h18v1h-18zM6 8h14v1h-14zM11 9h4v1h-4z'/%3E%3Cpath fill='%238dbdf0' d='M8 4h10v1h-10zM7 5h12v1h-12zM7 6h12v1h-12zM8 7h10v1h-10z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
 }
 
+.player-location-marker__ring {
+  animation: player-location-pulse 2s steps(8) infinite;
+}
+
+/* 도트 128칸을 64px 로 줄여, 화면 배율 2배에서 도트 하나가 화소 하나에 맞습니다. 발은 바닥 원 가운데를 딛습니다. */
 .player-location-marker .player-location-marker__character {
   position: absolute;
-  left: 16px;
-  top: 10px;
+  left: 12px;
+  top: 19px;
   display: block;
-  width: 56px;
+  width: 64px;
   height: 64px;
+  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 0 2px #fff);
+}
+
+.player-location-marker__character > * {
+  display: block;
+  width: 100%;
+  height: 100%;
   max-width: none;
   object-fit: contain;
-  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 0 3px #fff);
-  transform-origin: 50% 100%;
-  animation: player-location-bounce 1.6s ease-in-out infinite;
+  image-rendering: pixelated;
 }
 
 .player-location-marker__label {
   position: absolute;
   left: 50%;
-  top: 83px;
+  top: 88px;
   transform: translateX(-50%);
   padding: 3px 8px;
   border: 2px solid #fff;
   border-radius: 999px;
-  background: #14613c;
+  background: #3f63a0;
   color: #fff;
   font: 700 11px/1.2 sans-serif;
   white-space: nowrap;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
 }
 
-@keyframes player-location-bounce {
-  0%, 65%, 100% { transform: translateY(0) scale(1); }
-  25% { transform: translateY(-12px) scale(0.98, 1.03); }
-  43% { transform: translateY(0) scale(1.06, 0.94); }
-  54% { transform: translateY(-4px) scale(1); }
-}
-
-/* 실제로 걷는 동안에는 통통 튀는 대신 좌우로 뒤뚱거립니다. */
-.player-location-marker.is-walking .player-location-marker__character {
-  animation: player-location-walk 480ms steps(6) infinite;
-}
-
-.player-location-marker.is-walking .player-location-marker__shadow {
-  animation: none;
-}
-
-@keyframes player-location-walk {
-  0%, 100% { transform: scaleX(var(--facing, 1)) rotate(-7deg); }
-  25%, 75% { transform: scaleX(var(--facing, 1)) translateY(-4px); }
-  50% { transform: scaleX(var(--facing, 1)) rotate(7deg); }
-}
-
-@keyframes player-location-shadow {
-  0%, 65%, 100% { transform: scale(1); opacity: 0.8; }
-  25% { transform: scale(0.65); opacity: 0.35; }
-  43% { transform: scale(1.08); opacity: 0.85; }
-  54% { transform: scale(0.85); opacity: 0.6; }
-}
-
 @keyframes player-location-pulse {
-  from { transform: scale(0.9); opacity: 0.9; }
-  to { transform: scale(1.8); opacity: 0; }
+  from { transform: scale(1); opacity: 0.8; }
+  to { transform: scale(1.7); opacity: 0; }
 }
 
-body[data-reduced-motion="true"] .player-location-marker__character,
-body[data-reduced-motion="true"] .player-location-marker__shadow,
 body[data-reduced-motion="true"] .player-location-marker__ring {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .player-location-marker__character,
-  .player-location-marker__shadow,
   .player-location-marker__ring { animation: none !important; }
 }
 

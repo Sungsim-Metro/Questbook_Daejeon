@@ -433,7 +433,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                 "INSERT INTO categories(code, name, description, sort_order) VALUES (%s, %s, %s, %s) ON CONFLICT (code) DO NOTHING",
                 CATEGORY_SEEDS + [
                     (code, label, f"{label} 퀘스트 누적 완료 보상", 100 + index)
-                    for index, (code, _, label, _, _) in enumerate(THEMES)
+                    for index, (code, _, label, _) in enumerate(THEMES)
                 ],
             )
             cursor.executemany(
