@@ -11,6 +11,7 @@ from threading import Event
 from typing import Any
 
 from questbook_api.application.quest_generation import build_catalog_quest
+from questbook_api.domain.ontong import load_ontong_directory
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
@@ -173,6 +174,23 @@ def sync_place_images(
     repository.upsert_place_images(found_rows)
 
 
+def sync_ontong_places(repository: QuestbookRepository, places: list) -> set[str]:
+    """
+    입력: 저장소와 이번 관측의 전체 장소.
+    출력: 온통대전 가맹점으로 확인된 contentId 집합.
+    역할: 대전시 가맹점 목록과 이름·주소를 대조해 결과를 저장한다. 외부 호출은 없다.
+          자료 파일이 없으면 표시를 모두 지워 오래된 결과가 남지 않게 한다.
+    호출 예시: ontong_ids = sync_ontong_places(repository, places)
+    """
+    directory = load_ontong_directory()
+    rows = [] if directory is None else [
+        (place.content_id, merchant) for place in places
+        if (merchant := directory.find_merchant(place)) is not None
+    ]
+    repository.replace_ontong_places(rows, directory.as_of if directory is not None else "")
+    return {content_id for content_id, _merchant in rows}
+
+
 def run_catalog_sync(
     repository: QuestbookRepository,
     client: TourApiClient,
@@ -235,18 +253,25 @@ def run_catalog_sync(
                         sync_place_images(repository, client, places)
                     except Exception:
                         _raise_if_database_unavailable(repository)
+                    # 변수 의미: 온통대전 가맹점 퀘스트로 바꿔 만들 장소 ID다. 실패하면 일반 퀘스트를 만든다.
+                    ontong_ids: set[str] = set()
+                    try:
+                        ontong_ids = sync_ontong_places(repository, places)
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
                     # 변수 의미: 사용자를 지정하지 않는 공용 재사용 퀘스트 정의 목록이다.
                     quest_definitions: list[dict[str, Any]] = []
                     # 변수 의미: 지원되는 테마인지 확인하며 생성할 현재 관광지다.
                     for place in places:
                         # 변수 의미: 지원되지 않는 카테고리이면 None인 공용 퀘스트다.
-                        definition = build_catalog_quest(place)
+                        definition = build_catalog_quest(place, place.content_id in ontong_ids)
                         if definition is not None:
                             quest_definitions.append(definition)
                     result["stats"] = repository.sync_catalog(
                         places, quest_definitions, observed_at=observed_at,
                         missing_grace_days=missing_grace_days,
                     )
+                    result["stats"]["ontong_places"] = len(ontong_ids)
             except Exception:
                 _raise_if_database_unavailable(repository)
                 # DB와 외부 예외에는 인증 정보가 들어갈 수 있으므로 원문을 출력하지 않는다.

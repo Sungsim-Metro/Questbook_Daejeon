@@ -14,6 +14,9 @@ import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import {
+  createOntongPanel, createOntongPin, createOntongTag, filterOntong, readOntongDate, syncOntongFilter, withOntongPin,
+} from "./ontong.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -804,6 +807,8 @@ const state = {
   questsViewMode: "card",
   // S05 난이도 필터입니다. "all" 이면 전체입니다. (명세 §4.2, §10 S05)
   questsDifficulty: "all",
+  // 온통대전 가맹점 퀘스트만 볼지 여부입니다.
+  questsOntongOnly: false,
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -2094,6 +2099,8 @@ function normalizeRecommendation(rawItem) {
     placeNameKo: String(place.titleKo || place.title || item.placeName || ""),
     // 날씨에 따라 순서를 정할 때 쓰는 실내 여부입니다. indoor | outdoor | mixed | "".
     environment: String(place.environment || ""),
+    // 온통대전 가맹점 자료 기준일입니다. 가맹점이 아니면 "" 입니다.
+    ontongAsOf: readOntongDate(place),
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
@@ -3982,6 +3989,11 @@ function createRecommendationCard(recommendation, options = {}) {
   }
 
   body.append(topline, title, place, summary);
+  // 번역하면 길어지므로 요약 행과 섞지 않고 한 줄을 따로 씁니다.
+  const ontongTag = createOntongTag(recommendation);
+  if (ontongTag) {
+    body.append(ontongTag);
+  }
 
   // 행사 개최 상태를 함께 알립니다. (명세 §6.5)
   const cardEventStatus = getEventStatusLabel(recommendation);
@@ -4629,6 +4641,12 @@ function createQuestSheetBody(quest, questStatus) {
   // 1. 관광지명, 2. 장소명과 도로명주소, 주소 복사
   body.append(createQuestPlacePanel(quest));
 
+  // 온통대전 가맹점이면 카드 설명과 자료 기준일을 알립니다.
+  const ontongPanel = createOntongPanel(quest, message);
+  if (ontongPanel) {
+    body.append(ontongPanel);
+  }
+
   // 3. 거리·예상 소요시간·난이도
   const stats = createElement("div", "stat-row");
   stats.append(
@@ -5197,6 +5215,14 @@ function renderAdventure() {
     renderRecommendations();
   });
 
+  // S05 온통대전 가맹점 필터입니다.
+  document.querySelectorAll("[data-ontong-only]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.questsOntongOnly = button.dataset.ontongOnly === "true";
+      renderRecommendations();
+    });
+  });
+
   // 연결 상태가 바뀌면 퀘스트 목록의 오프라인 안내를 갱신합니다. (명세 §13.2)
   window.addEventListener("online", () => {
     state.isOnline = true;
@@ -5298,7 +5324,7 @@ function getVisibleQuests() {
     return true;
   });
 
-  return [...filtered].sort(compareQuestsForSort);
+  return [...filterOntong(filtered, state.questsOntongOnly)].sort(compareQuestsForSort);
 }
 
 /**
@@ -5405,6 +5431,9 @@ function renderRecommendations() {
  * 호출 예시: const message = getQuestEmptyMessage()
  */
 function getQuestEmptyMessage() {
+  if (state.questsOntongOnly) {
+    return "조건에 맞는 온통대전 가맹점이 없습니다. 필터를 넓혀 보세요.";
+  }
   if (state.selectedCategory !== "all" && state.questsDifficulty !== "all") {
     return "이 카테고리와 난이도에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.";
   }
@@ -5643,6 +5672,8 @@ function renderQuestsControls() {
     button.setAttribute("aria-pressed", buttonDifficulty === state.questsDifficulty ? "true" : "false");
   });
 
+  syncOntongFilter(select("#ontong-filter"), state.recommendations, state.questsOntongOnly);
+
   // 정렬 선택 요소입니다.
   const sortSelect = select("#quests-sort");
   if (sortSelect instanceof HTMLSelectElement && sortSelect.value !== state.questsSort) {
@@ -5678,6 +5709,10 @@ function createQuestListRow(quest, availability) {
     createElement("span", "px-counter", formatDuration(quest.estimatedMinutes)),
   );
   main.append(meta);
+  const ontongTag = createOntongTag(quest);
+  if (ontongTag) {
+    main.append(ontongTag);
+  }
 
   // 행사 개최 상태를 함께 알립니다. (명세 §6.5)
   const eventStatus = getEventStatusLabel(quest);
@@ -5868,6 +5903,10 @@ function renderMockMapView(canvas, places) {
       createPlaceArt(place, "marker"),
       createElement("span", "map-marker-label", place.placeName),
     );
+    const ontongPin = createOntongPin(place);
+    if (ontongPin) {
+      marker.append(ontongPin);
+    }
     canvas.append(marker);
   });
 }
@@ -6034,7 +6073,9 @@ function syncNaverPlaceMarkers(places) {
     const marker = new window.naver.maps.Marker({
       map: state.naverMapInstance,
       position: toNaverLatLng(place),
-      icon: buildNaverPlaceMarkerIcon(place, place.instanceId === state.selectedMapInstanceId, itineraryOrder),
+      icon: withOntongPin(
+        buildNaverPlaceMarkerIcon(place, place.instanceId === state.selectedMapInstanceId, itineraryOrder), place,
+      ),
       // 일정에 담긴 마커를 다른 마커들 위로 올려서, 많은 추천 마커 사이에서도 겹치지 않고
       // 클릭/식별이 쉽게 한다.
       zIndex: itineraryOrder ? 90 : 10,
@@ -6235,6 +6276,10 @@ function createMapDetailCard(place) {
     createElement("span", "", place.badgeName),
     createElement("span", "", QUEST_TYPE_LABELS[place.questType] || "방문형"),
   );
+  const ontongTag = createOntongTag(place);
+  if (ontongTag) {
+    meta.append(ontongTag);
+  }
 
   // 퀘스트 화면으로 이동하는 버튼입니다.
   const questButton = createElement("button", "primary-action", "퀘스트 보기");

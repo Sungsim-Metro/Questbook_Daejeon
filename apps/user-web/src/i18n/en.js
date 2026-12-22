@@ -928,4 +928,11 @@ export const UI_STRINGS_EN = {
   "동선 다시 보기": "Replay the route",
   // 미니 게임
   ...GAME_STRINGS_EN,
+  // 온통대전 가맹점 표시와 필터입니다.
+  "온통대전": "Ontong Daejeon",
+  "온통대전 가맹점 필터": "Ontong Daejeon shop filter",
+  "온통대전 사용 가능": "Ontong Daejeon accepted",
+  "조건에 맞는 온통대전 가맹점이 없습니다. 필터를 넓혀 보세요.": "No Ontong Daejeon shops match. Try widening the filters.",
+  "온통대전은 대전에서 쓰는 지역화폐 카드예요. 이 가게에서 쓸 수 있어요.": "Ontong Daejeon is Daejeon's local currency card. This shop accepts it.",
+  "대전광역시 온통대전 가맹점 목록 {date} 기준이에요. 그 뒤로 바뀌었을 수 있으니 결제 전에 매장에서 확인해 주세요.": "Based on Daejeon City's Ontong Daejeon shop list as of {date}. It may have changed since, so please check with the shop before paying.",
 };

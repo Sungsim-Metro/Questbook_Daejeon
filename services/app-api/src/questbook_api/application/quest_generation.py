@@ -48,6 +48,22 @@ QUEST_TEMPLATE_TEXT_ZH: dict[str, tuple[str, str]] = {
     "nightview": ("{place_name} 夜景记录", "傍晚以后在{place_name}记录眼前的景色。"),
 }
 
+# 변수 의미: 온통대전 가맹점 방문 퀘스트의 유형 이름이다. 같은 장소의 일반 상권 퀘스트를 대신한다.
+ONTONG_QUEST_TYPE = "지역화폐형"
+# 변수 의미: 온통대전 가맹점으로 확인된 상권 장소에 적용하는 퀘스트다.
+# 카드가 없는 관광객도 참여할 수 있게 방문 사진 인증을 함께 받는다.
+ONTONG_QUEST_TEMPLATE = QuestTemplate(
+    "market", ONTONG_QUEST_TYPE, "receipt_or_sign_photo", 80,
+    "{place_name} 온통대전 가맹점 탐험",
+    "대전 지역화폐 온통대전을 쓸 수 있는 {place_name}에 들러 방문 사진 또는 영수증으로 인증하고 지역 상권 XP를 획득합니다. 온통대전 카드가 없어도 참여할 수 있어요.",
+)
+# 변수 의미: 온통대전 가맹점 퀘스트의 언어별 문구다.
+ONTONG_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Ontong Daejeon Shop Quest at {place_name}", "Drop by {place_name}, a shop that takes Daejeon's local currency card, Ontong Daejeon. Verify with a photo or receipt to earn Market Explorer XP. You can join without the card."),
+    "jpn": ("{place_name}でオントン大田加盟店めぐり", "大田の地域通貨「オントン大田」が使える{place_name}に立ち寄り、訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。カードがなくても参加できます。"),
+    "chs": ("{place_name} 温通大田加盟店探访", "到访可使用大田地区货币“温通大田”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有卡也可以参加。"),
+}
+
 # 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
 LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
     "eng": QUEST_TEMPLATE_TEXT_EN,
@@ -74,9 +90,11 @@ def estimated_stay_minutes(category_code: str) -> int:
     return ESTIMATED_STAY_MINUTES.get(category_code, DEFAULT_STAY_MINUTES)
 
 
-def build_localized_quest_text(category_code: str, place_name: str, language: str = "eng") -> tuple[str, str]:
+def build_localized_quest_text(
+    category_code: str, place_name: str, language: str = "eng", quest_type: str = "",
+) -> tuple[str, str]:
     """
-    입력: 퀘스트 카테고리 코드, 해당 언어로 표시할 장소명, 앱 언어 코드(eng, jpn, chs).
+    입력: 퀘스트 카테고리 코드, 해당 언어로 표시할 장소명, 앱 언어 코드(eng, jpn, chs), 선택적 퀘스트 유형.
     출력: (해당 언어 제목, 해당 언어 설명).
     역할: 저장된 국문 title/description 대신, 요청 시점에 언어별 템플릿 + 장소명으로 다시 조립한다.
           카테고리가 없는 예외 상황은 발생하지 않지만(퀘스트는 항상 지원 카테고리에서만 생성됨),
@@ -85,7 +103,10 @@ def build_localized_quest_text(category_code: str, place_name: str, language: st
     """
     # 변수 의미: 요청 언어의 카테고리별 템플릿이다. 모르는 언어는 영문으로 보여준다.
     templates = LOCALIZED_QUEST_TEMPLATE_TEXTS.get(language, QUEST_TEMPLATE_TEXT_EN)
-    title_template, description_template = templates.get(category_code, templates["downtown"])
+    if quest_type == ONTONG_QUEST_TYPE:
+        title_template, description_template = ONTONG_QUEST_TEXTS.get(language, ONTONG_QUEST_TEXTS["eng"])
+    else:
+        title_template, description_template = templates.get(category_code, templates["downtown"])
     return title_template.format(place_name=place_name), description_template.format(place_name=place_name)
 
 def build_template_quest(
@@ -113,13 +134,15 @@ def build_template_quest(
     }
 
 
-def build_catalog_quest(place: TourPlaceCandidate) -> dict[str, Any] | None:
+def build_catalog_quest(place: TourPlaceCandidate, is_ontong_merchant: bool = False) -> dict[str, Any] | None:
     """
-    입력: 일일 수집으로 확보한 관광지 후보.
+    입력: 일일 수집으로 확보한 관광지 후보와 온통대전 가맹점 확인 여부.
     출력: 사용자 귀속이 없는 저장 퀘스트 데이터 또는 미지원 카테고리의 None.
     역할: 지원 테마의 장소만 일일 공용 퀘스트 생성 대상으로 변환한다.
     호출 예시: quest = build_catalog_quest(place)
     """
+    if is_ontong_merchant and place.category_code == ONTONG_QUEST_TEMPLATE.category_code:
+        return build_template_quest(place, ONTONG_QUEST_TEMPLATE)
     # 변수 의미: 관광지 카테고리에 정의된 생성 정책이다.
     template = QUEST_TEMPLATES.get(place.category_code)
     return build_template_quest(place, template) if template is not None else None

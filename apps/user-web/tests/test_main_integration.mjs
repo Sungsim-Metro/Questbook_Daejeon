@@ -6,6 +6,7 @@ import vm from "node:vm";
 import * as dayPlan from "../src/day-plan.js";
 import * as i18n from "../src/i18n/index.js";
 import * as naverTools from "../src/naver-tools.js";
+import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
 import * as travelEstimate from "../src/travel-estimate.js";
 import * as touristTools from "../src/tourist-tools.js";
@@ -59,7 +60,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools,
-    ...naverTools, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     createRewardFx: () => createNode(),
     playRewardFlash() {},

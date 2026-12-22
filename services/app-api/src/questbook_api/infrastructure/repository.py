@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import ACTIVE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES, badge_artwork, completion_theme
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
+from questbook_api.infrastructure.ontong_places import ONTONG_SCHEMA_SQL, OntongPlacesRepositoryMixin
 from questbook_api.infrastructure.quest_snapshots import (
     QUEST_SNAPSHOT_EXPRESSION,
     SNAPSHOT_SCHEMA_SQL,
@@ -354,7 +355,7 @@ FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
 ]
 
 
-class QuestbookRepository(QuestCatalogRepositoryMixin):
+class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin):
     """
     입력: PostgreSQL 데이터베이스 접속 URL.
     출력: baseline 관계형 저장소 객체.
@@ -387,6 +388,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
             self._connection.execute(SCHEMA_SQL)
             self._connection.execute(SNAPSHOT_SCHEMA_SQL)
             self._connection.execute(CATALOG_SCHEMA_SQL)
+            self._connection.execute(ONTONG_SCHEMA_SQL)
             self._seed_reference_data()
 
     def close(self) -> None:

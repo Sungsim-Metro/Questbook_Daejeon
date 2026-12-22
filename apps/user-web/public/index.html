@@ -32,6 +32,7 @@
   <!-- 픽셀 테마는 앞선 스타일을 덮어쓰므로 항상 마지막에 읽습니다. -->
   <link rel="stylesheet" href="../src/pixel-theme.css?v=20261222-all-1" />
   <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261222-all-1" />
+  <link rel="stylesheet" href="../src/ontong.css?v=20261222-all-1" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -572,6 +573,19 @@
             </button>
             <button type="button" class="chip-button" data-quests-difficulty="conquer" aria-pressed="false">
               정복
+            </button>
+          </div>
+        </section>
+
+        <!-- 주변에 온통대전 가맹점이 있을 때만 보입니다. -->
+        <section id="ontong-filter" aria-label="온통대전 가맹점 필터" hidden>
+          <h3 class="section-title">온통대전</h3>
+          <div class="chip-row" role="group" aria-label="온통대전 가맹점 필터">
+            <button type="button" class="chip-button is-active" data-ontong-only="false" aria-pressed="true">
+              전체
+            </button>
+            <button type="button" class="chip-button" data-ontong-only="true" aria-pressed="false">
+              온통대전 사용 가능
             </button>
           </div>
         </section>
