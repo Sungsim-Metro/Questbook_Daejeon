@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.integrations.tourapi.client import (
-    DAEJEON_AREA_CODE,
+    DAEJEON_LDONG_REGION_CODE,
     DAEJEON_PAGE_SIZE,
     TOURAPI_AREA_ENDPOINT,
     TOURAPI_SUCCESS_RESULT_CODE,
@@ -72,7 +72,7 @@ def fetch_catalog(
             "MobileOS": "ETC",
             "MobileApp": "QuestbookDaejeon",
             "_type": "json",
-            "areaCode": DAEJEON_AREA_CODE,
+            "lDongRegnCd": DAEJEON_LDONG_REGION_CODE,
             "numOfRows": str(DAEJEON_PAGE_SIZE),
             "pageNo": str(page_number),
             "arrange": "A",

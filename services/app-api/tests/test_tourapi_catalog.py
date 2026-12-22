@@ -45,7 +45,8 @@ def test_catalog_reads_more_than_frontend_five_pages() -> None:
         query = parse_qs(urlparse(request_url).query)
         page_number = int(query["pageNo"][0])
         assert urlparse(request_url).path.endswith("/areaBasedList2")
-        assert query["areaCode"] == ["3"]
+        assert query["lDongRegnCd"] == ["30"]
+        assert "areaCode" not in query
         assert query["numOfRows"] == ["100"]
         assert timeout_seconds == 5
         assert "mapX" not in query

@@ -19,10 +19,11 @@ from questbook_api.domain.models import TourPlaceCandidate
 
 # 변수 의미: TourAPI 위치 기반 목록 조회 엔드포인트다.
 TOURAPI_LOCATION_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/locationBasedList2"
-# 변수 의미: 대전 전체 관광지를 지역 코드로 조회하는 공식 엔드포인트다.
+# 변수 의미: 대전 전체 관광지를 법정동 시도 코드로 조회하는 공식 엔드포인트다.
 TOURAPI_AREA_ENDPOINT = "https://apis.data.go.kr/B551011/KorService2/areaBasedList2"
-# 변수 의미: TourAPI 지역 코드 체계의 대전광역시 값이다.
-DAEJEON_AREA_CODE = "3"
+# 변수 의미: 법정동 시도 코드(lDongRegnCd)의 대전광역시 값이다.
+# 예전 areaCode=3은 새 코드로 옮겨진 장소를 빼고 돌려줘 대전 장소 대부분이 누락되므로 쓰지 않는다.
+DAEJEON_LDONG_REGION_CODE = "30"
 # 변수 의미: 대전 전체 조회에서 한 페이지에 요청하는 원천 항목 수다.
 DAEJEON_PAGE_SIZE = 100
 # 변수 의미: 한 번의 사용자 조회에서 허용하는 최대 원천 페이지 수다.
@@ -613,7 +614,7 @@ class TourApiClient:
                 "MobileOS": "ETC",
                 "MobileApp": "QuestbookDaejeon",
                 "_type": "json",
-                "areaCode": DAEJEON_AREA_CODE,
+                "lDongRegnCd": DAEJEON_LDONG_REGION_CODE,
                 "numOfRows": str(DAEJEON_PAGE_SIZE),
                 "pageNo": str(page_number),
                 "arrange": "A",
@@ -774,7 +775,7 @@ class TourApiClient:
                 "MobileOS": "ETC",
                 "MobileApp": "QuestbookDaejeon",
                 "_type": "json",
-                "areaCode": DAEJEON_AREA_CODE,
+                "lDongRegnCd": DAEJEON_LDONG_REGION_CODE,
                 "numOfRows": str(DAEJEON_PAGE_SIZE),
                 "pageNo": str(page_number),
                 "arrange": "A",
