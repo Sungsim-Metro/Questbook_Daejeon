@@ -852,6 +852,40 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 .taxi-card__name { font-size: clamp(32px, 10vw, 44px); line-height: 1.2; }
 .taxi-card__address { margin: 0; font-size: clamp(22px, 6.4vw, 28px); font-weight: 700; line-height: 1.4; }
 
+.taxi-card__estimate { display: grid; gap: var(--u1, 4px); text-align: center; font-size: 18px; }
+
+/* 네이버 후기 */
+.naver-reviews__list {
+  display: grid;
+  gap: var(--u2);
+  margin: var(--u3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.naver-reviews__item {
+  display: grid;
+  gap: 4px;
+  padding: var(--u3);
+  color: inherit;
+  text-decoration: none;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  overflow-wrap: anywhere;
+}
+
+.naver-reviews__title,
+.naver-reviews__snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.naver-reviews__snippet { font-size: 14px; line-height: 1.5; }
+.naver-reviews__meta { font-size: 12px; opacity: 0.75; }
+.naver-reviews__map { inline-size: 100%; margin-block-start: var(--u2); text-decoration: none; }
+
 .crowd-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

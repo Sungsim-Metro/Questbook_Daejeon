@@ -24,6 +24,8 @@ from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
+from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
+from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
@@ -86,6 +88,10 @@ class AppState:
     weather: WeatherClient | None = None
     # 변수 의미: 관광지 집중률(혼잡 예보) 조회 클라이언트다.
     crowding: CrowdingClient | None = None
+    # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
+    blog_reviews: NaverBlogReviewClient | None = None
+    # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
+    taxi_estimate: TaxiEstimateClient | None = None
 
 
 def build_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -596,6 +602,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "crowd":
                     self._handle_place_crowd(query)
                     return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
+                    self._handle_place_reviews(query)
+                    return
                 if path == "/api/courses":
                     self._handle_half_day_course(query)
                     return
@@ -642,6 +651,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if path == "/api/naver-map/reverse-geocode":
                     self._handle_naver_reverse_geocode(query)
+                    return
+                if path == "/api/naver-map/taxi-estimate":
+                    self._handle_taxi_estimate(query)
                     return
                 if path == "/api/weather":
                     self._handle_weather(query)
@@ -1459,6 +1471,40 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 first_query_value(query, "name"), first_query_value(query, "address"),
             ))
 
+        def _handle_place_reviews(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 국문 장소명(name)이 담긴 쿼리.
+            출력: 없음. 네이버 블로그 후기 JSON을 직접 전송한다.
+            역할: 네이버 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 후기를 준다.
+            호출 예시: GET /api/places/2788044/reviews?name=성심당 본점
+            """
+            self._required_user_id()
+            if state.blog_reviews is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured", "items": []})
+                return
+            self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
+
+        def _handle_taxi_estimate(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 출발(startLat, startLng)과 도착(goalLat, goalLng) 좌표가 담긴 쿼리.
+            출력: 없음. 택시 예상 시간·요금 JSON을 직접 전송한다.
+            역할: 네이버 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 예상 값을 준다.
+            호출 예시: GET /api/naver-map/taxi-estimate?startLat=36.3324&startLng=127.4342&goalLat=36.3275&goalLng=127.4273
+            """
+            self._required_user_id()
+            # 변수 의미: 검증한 출발과 도착의 (위도, 경도)다.
+            start, goal = (
+                (
+                    parse_required_float(first_query_value(query, f"{point}Lat"), f"{point}Lat", -90.0, 90.0),
+                    parse_required_float(first_query_value(query, f"{point}Lng"), f"{point}Lng", -180.0, 180.0),
+                )
+                for point in ("start", "goal")
+            )
+            if state.taxi_estimate is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured"})
+                return
+            self._send_json(HTTPStatus.OK, state.taxi_estimate.estimate(start, goal))
+
         def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
             """
             입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date)이 담긴 쿼리.
@@ -1663,6 +1709,10 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        blog_reviews=NaverBlogReviewClient(
+            settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
+        ),
+        taxi_estimate=TaxiEstimateClient(settings.naver_maps_key_id, settings.naver_maps_key, request_naver_json),
     )
 
 

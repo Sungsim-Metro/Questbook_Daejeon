@@ -439,6 +439,113 @@ paths:
                         level:
                           type: string
                           enum: [quiet, normal, busy]
+  /api/places/{contentId}/reviews:
+    get:
+      summary: 네이버 블로그 검색에서 장소 후기를 찾아 반환한다.
+      description: 네이버 지도 방문자 리뷰는 공식 API가 없어 제공하지 않는다. NAVER API HUB 키가 없거나 관련 글이 없으면 available=false다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: contentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: true
+          description: 국문 장소명
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 관련도 순 블로그 글 최대 5개. reason은 not_configured, no_match, upstream_error 중 하나이거나 빈 문자열이다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, reason, items]
+                properties:
+                  available:
+                    type: boolean
+                  reason:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [title, snippet, url, bloggerName, postedOn]
+                      properties:
+                        title:
+                          type: string
+                        snippet:
+                          type: string
+                        url:
+                          type: string
+                          format: uri
+                        bloggerName:
+                          type: string
+                        postedOn:
+                          type: string
+        "401":
+          description: 유효한 인증 토큰 없음
+  /api/naver-map/taxi-estimate:
+    get:
+      summary: NAVER Directions 5로 두 좌표 사이의 택시 예상 시간과 요금을 반환한다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: startLat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: startLng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: goalLat
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: goalLng
+          in: query
+          required: true
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+      responses:
+        "200":
+          description: 예상 값. 키가 없거나 경로를 찾지 못하면 available=false다. fareWon이 0이면 요금 자료가 없는 것이다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, reason]
+                properties:
+                  available:
+                    type: boolean
+                  reason:
+                    type: string
+                  minutes:
+                    type: integer
+                  distanceMeters:
+                    type: integer
+                  fareWon:
+                    type: integer
+        "400":
+          description: 좌표 형식 오류
+        "401":
+          description: 유효한 인증 토큰 없음
   /api/quests/{instanceId}/accept:
     post:
       summary: 추천 퀘스트를 수행하기로 선택한다.

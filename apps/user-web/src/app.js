@@ -10,6 +10,7 @@ import {
 import {
   COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
 } from "./tourist-tools.js";
+import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -818,6 +819,8 @@ const state = {
   taxiCard: null,
   // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
   crowdForecasts: {},
+  // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
+  naverReviews: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
   // 전의 지도 중심/줌을 mapViewModeSavedView에 잠깐 저장해 뒀다가, 되돌아갈 때 복원한다.
   mapViewMode: "search",
@@ -4094,6 +4097,7 @@ function openQuestSheet(instanceId) {
   state.questSheetMessage = "";
   renderQuestSheet();
   loadCrowdForecast(getQuestSheetTarget());
+  loadNaverReviews(getQuestSheetTarget());
 }
 
 /**
@@ -4222,6 +4226,7 @@ function openPlaceDetailSheet(place) {
   };
   renderPlaceDetailSheet();
   loadPlaceDetail(place);
+  loadNaverReviews(place);
 }
 
 /**
@@ -4554,6 +4559,7 @@ function renderPlaceDetailSheet() {
   body.append(amenitiesSection);
 
   body.append(createAudioGuideSlot(audioGuide));
+  body.append(createPlaceReviewPanel(place));
 
   const statusMessages = {
     loading: "불러오는 중...",
@@ -4644,6 +4650,9 @@ function createQuestSheetBody(quest, questStatus) {
   if (crowdPanel) {
     body.append(crowdPanel);
   }
+
+  // 네이버 블로그 후기와 네이버 지도 링크입니다.
+  body.append(createPlaceReviewPanel(quest));
 
   // 4. 고유 미니 뱃지와 꿈돌이 미리보기
   body.append(createRewardPairPanel(quest, questStatus));
@@ -8984,6 +8993,75 @@ function openTaxiCard(place) {
     }),
     closeTaxiCard,
   );
+  loadTaxiEstimate(place);
+}
+
+/**
+ * 입력: 추천 항목 또는 하루 계획 항목.
+ * 출력: 택시 예상 로드 Promise.
+ * 역할: GPS로 잰 위치가 있을 때만 예상 시간·요금을 카드 아래에 붙인다. 실패하면 카드만 그대로 쓴다.
+ * 호출 예시: loadTaxiEstimate(quest)
+ */
+async function loadTaxiEstimate(place) {
+  if (!state.location.measured || !state.accessToken || !place.placeLatitude || !place.placeLongitude) {
+    return;
+  }
+  const query = new URLSearchParams({
+    startLat: String(state.location.lat), startLng: String(state.location.lng),
+    goalLat: String(place.placeLatitude), goalLng: String(place.placeLongitude),
+  });
+  let estimate;
+  try {
+    estimate = await fetchJson(`/api/naver-map/taxi-estimate?${query}`);
+  } catch (error) {
+    return;
+  }
+  const note = createTaxiEstimate({ estimate, locale: getLanguageMeta(state.uiLanguage).locale, t: message });
+  // 기다리는 동안 카드를 닫았거나 다른 장소를 열었으면 붙이지 않습니다.
+  if (note && state.taxiCard === place) {
+    select("#taxi-sheet .taxi-card__board")?.after(note);
+  }
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 블로그 후기 로드 Promise.
+ * 역할: 상세를 연 장소의 후기만 한 번 받고, 열려 있는 후기 패널만 갈아 끼운다.
+ * 호출 예시: loadNaverReviews(quest)
+ */
+async function loadNaverReviews(place) {
+  const contentId = place?.placeContentId;
+  if (!contentId || !place.placeNameKo || !state.accessToken || state.naverReviews[contentId]) {
+    return;
+  }
+  state.naverReviews[contentId] = "loading";
+  const query = new URLSearchParams({ name: place.placeNameKo });
+  try {
+    state.naverReviews[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/reviews?${query}`);
+  } catch (error) {
+    // 지우면 다음에 상세를 열 때 다시 받습니다.
+    delete state.naverReviews[contentId];
+    return;
+  }
+  document.querySelectorAll("[data-naver-reviews]").forEach((panel) => {
+    if (panel.dataset.naverReviews === contentId) {
+      panel.replaceWith(createPlaceReviewPanel(place));
+    }
+  });
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 네이버 후기 패널.
+ * 역할: 퀘스트 상세와 지도 장소 상세가 같은 후기 패널을 쓰게 한다.
+ * 호출 예시: body.append(createPlaceReviewPanel(quest))
+ */
+function createPlaceReviewPanel(place) {
+  return createNaverReviewPanel({
+    contentId: place.placeContentId || "",
+    nameKo: place.placeNameKo || place.placeName,
+    reviews: state.naverReviews[place.placeContentId],
+  });
 }
 
 /**

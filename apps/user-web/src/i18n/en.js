@@ -888,4 +888,12 @@ export const UI_STRINGS_EN = {
 
   // 관광객 도구와 오늘 탭
   "{date} 계획에 담기": "Add to plan for {date}",
+
+  // 네이버 연동
+  "네이버 후기": "Naver reviews",
+  "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요.": "From Naver Blog search (in Korean). Some posts may be sponsored.",
+  "네이버 지도에서 리뷰 보기": "See reviews on Naver Map",
+  "지금 위치에서 택시로 약 {minutes}분": "About {minutes} min by taxi from here",
+  "약 {fare}원": "about ₩{fare}",
+  "네이버 지도 실시간 교통 기준이에요. 실제 요금과 다를 수 있어요.": "Based on live Naver Map traffic. The actual fare may differ.",
 };
