@@ -249,16 +249,27 @@ def attach_ontong_places(payload: dict[str, Any], repository: QuestbookRepositor
     """
     입력: 추천 또는 코스 응답 딕셔너리, 저장소.
     출력: 없음. payload를 제자리에서 수정한다.
-    역할: 일일 배치가 온통대전 가맹점으로 확인한 장소에 자료 기준일을 붙인다. 아닌 곳은 null이다.
+    역할: 일일 배치가 확인한 결제 수단을 장소에 붙인다. paymentMethods는 쓸 수 있는 수단의 배열이고
+          paymentDetails는 수단별 기준일 등이다. ontongAsOf는 온통대전 기준일이며 아닌 곳은 null이다.
     호출 예시: attach_ontong_places(payload, state.repository)
     """
     places = [
         item["place"] for item in payload.get("recommendations", payload.get("stops", []))
         if isinstance(item.get("place"), dict)
     ]
-    as_of_by_id = repository.get_ontong_places([str(place.get("contentId", "")) for place in places])
-    for place in places:
-        place["ontongAsOf"] = as_of_by_id.get(str(place.get("contentId", "")))
+    content_ids = [str(place.get("contentId", "")) for place in places]
+    as_of_by_id = repository.get_ontong_places(content_ids)
+    onnuri_by_id = repository.get_onnuri_places(content_ids)
+    for place, content_id in zip(places, content_ids):
+        as_of = as_of_by_id.get(content_id)
+        details: dict[str, Any] = {}
+        if as_of:
+            details["ontong"] = {"asOf": as_of}
+        if content_id in onnuri_by_id:
+            details["onnuri"] = onnuri_by_id[content_id]
+        place["ontongAsOf"] = as_of
+        place["paymentMethods"] = list(details)
+        place["paymentDetails"] = details
 
 
 # 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.
