@@ -18,6 +18,7 @@ import {
   createOntongPanel, createOntongPin, createOntongTag, filterOntong, readOntongDate, syncOntongFilter, withOntongPin,
 } from "./ontong.js";
 import { createLocationWalker } from "./location-walker.js";
+import { getPinLook, pickMapPlaces, PIN_SIZES } from "./map-places.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -678,6 +679,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, planSearch: 0, badges: 0, notes: 0, ggumdori: 0,
+    mapPlaces: 0,
   },
 
   badges: [...FALLBACK_BADGES],
@@ -861,6 +863,10 @@ const state = {
   naverMapSdkPromise: null,
   naverMapInstance: null,
   naverMapMarkers: [],
+  // 추천 반경 밖에도 그릴 대전 전체 장소입니다. key는 받아 온 세션과 언어, retryAt은 실패 후 다시 받을 시각입니다.
+  mapPlaces: [],
+  mapPlacesKey: "",
+  mapPlacesRetryAt: 0,
   naverPositionMarker: null,
   naverPositionMarkerKey: "",
   naverPlanningMarker: null,
@@ -2629,12 +2635,12 @@ function toNaverLatLng(recommendation) {
 }
 
 /**
- * 입력: 추천 항목과 선택 여부.
+ * 입력: 추천 항목, 일정 순번(없으면 null), getPinLook()이 정한 모양과 선택 여부.
  * 출력: NAVER Maps HTML 마커 아이콘.
  * 역할: 기존 간단 지도와 같은 배지형 마커를 실제 NAVER 지도 위에 올린다.
- * 호출 예시: const icon = buildNaverPlaceMarkerIcon(place, true)
+ * 호출 예시: const icon = buildNaverPlaceMarkerIcon(place, null, getPinLook(place, 14, true, null), true)
  */
-function buildNaverPlaceMarkerIcon(place, isSelected, itineraryOrder) {
+function buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected) {
   // 선택 상태 클래스입니다.
   const selectedClass = isSelected ? " is-selected" : "";
   // 변수 의미: 계획한 퀘스트 목록에 담긴 순번(1부터)입니다. 없으면 null입니다.
@@ -2648,17 +2654,17 @@ function buildNaverPlaceMarkerIcon(place, isSelected, itineraryOrder) {
   const accessibleName = kindLabel ? `${safePlaceName}, ${escapeHtml(kindLabel)}` : safePlaceName;
   // NAVER Maps가 렌더링할 HTML 마커입니다.
   const content = `
-    <button class="naver-marker${selectedClass}${itineraryClass}" type="button" aria-label="${accessibleName}">
+    <button class="naver-marker is-${look.size}${look.isMarket ? " is-market" : ""}${selectedClass}${itineraryClass}" type="button" aria-label="${accessibleName}">
       <img class="map-pin" src="/assets/markers/marker-${getPlaceArtName(place)}.svg" alt="" draggable="false" />
       ${orderMarkup}
-      <span class="naver-marker-label">${safePlaceName}</span>
+      ${look.hasLabel ? `<span class="naver-marker-label">${safePlaceName}</span>` : ""}
     </button>
   `;
 
   return {
     content,
-    // 핀(44x52px)의 뾰족한 끝이 좌표에 놓이게 한다. 이름표 길이와 상관없이 버튼 폭은 핀 폭이다.
-    anchor: new window.naver.maps.Point(22, 50),
+    // 핀의 뾰족한 끝이 좌표에 놓이게 한다. 이름표 길이와 상관없이 버튼 폭은 핀 폭이다.
+    anchor: new window.naver.maps.Point(PIN_SIZES[look.size].anchorX, PIN_SIZES[look.size].anchorY),
   };
 }
 
@@ -5902,16 +5908,22 @@ function renderMockMapView(canvas, places) {
   places.forEach((place) => {
     // 현재 추천 장소가 선택 상태인지 여부입니다.
     const isSelected = place.instanceId === state.selectedMapInstanceId;
+    // 간단 지도는 배율이 없어 기본 배율의 크기를 씁니다.
+    const look = getPinLook(place, NAVER_MAP_DEFAULT_ZOOM, isSelected, null);
     // 지도 마커 버튼입니다.
-    const marker = createElement("button", `map-marker${isSelected ? " is-selected" : ""}`.trim());
+    const marker = createElement(
+      "button", `map-marker is-${look.size}${look.isMarket ? " is-market" : ""}${isSelected ? " is-selected" : ""}`,
+    );
+    marker.style.zIndex = String(look.zIndex);
+    marker.setAttribute("aria-label", place.placeName);
     marker.type = "button";
     marker.style.left = `${toMapPercent(place.placeLongitude, minLongitude, maxLongitude)}%`;
     marker.style.top = `${toMapPercent(place.placeLatitude, minLatitude, maxLatitude, true)}%`;
     marker.addEventListener("click", () => selectMapPlace(place.instanceId));
-    marker.append(
-      createPlaceArt(place, "marker"),
-      createElement("span", "map-marker-label", place.placeName),
-    );
+    marker.append(createPlaceArt(place, "marker"));
+    if (look.hasLabel) {
+      marker.append(createElement("span", "map-marker-label", place.placeName));
+    }
     const ontongPin = createOntongPin(place);
     if (ontongPin) {
       marker.append(ontongPin);
@@ -5961,6 +5973,11 @@ async function renderNaverMapView(canvas, places) {
       }
       setPlanningLocation(event.coord.lat(), event.coord.lng(), localize("지도에서 선택한 위치", "Location selected on the map"));
     });
+    // 지도를 옮기거나 확대하면 새로 보이는 자리의 장소를 그리고, 배율에 맞춰 핀 크기를 바꾼다.
+    window.naver.maps.Event.addListener(state.naverMapInstance, "idle", () => {
+      syncNaverPlaceMarkers(state.recommendations);
+      loadMapPlaces();
+    });
   } else {
     // 추천 기준 위치가 실제로 바뀐 경우(GPS 갱신, 계획 위치 변경, 현위치/계획 모드 전환)에만
     // 센터를 옮긴다. 모달을 열고 닫는 것처럼 위치와 무관한 재렌더링마다 센터를 리셋하면
@@ -5980,6 +5997,7 @@ async function renderNaverMapView(canvas, places) {
   syncNaverPositionMarker();
   syncLocationWalker();
   syncNaverPlaceMarkers(places);
+  loadMapPlaces();
   renderRecommendationMeta();
 }
 
@@ -6097,30 +6115,44 @@ function syncNaverPlaceMarkers(places) {
     return;
   }
 
+  const zoom = state.naverMapInstance.getZoom();
   // 변수 의미: "내 일정" 보기 모드면 검색 결과 대신 계획한 퀘스트 목록만 마커로 그린다.
   // 계획 항목은 이미 placeName/category/좌표를 갖고 있어 그대로 쓸 수 있다.
-  const markerPlaces = state.mapViewMode === "itinerary" ? getPlannedQuests() : places;
+  const isItinerary = state.mapViewMode === "itinerary";
+  const markerPlaces = isItinerary ? getPlannedQuests() : pickMapPlaces({
+    recommendations: places,
+    mapPlaces: getVisibleMapPlaces(),
+    bounds: readNaverMapBounds(),
+    zoom,
+    selectedId: state.selectedMapInstanceId,
+  });
 
-  state.naverMapMarkers.forEach((entry) => entry.marker.setMap(null));
-  state.naverMapMarkers = markerPlaces.map((place) => {
+  // 변수 의미: 아직 화면에 남아 있는 마커다. 지도를 옮길 때마다 전부 다시 만들면 깜빡이므로 재사용한다.
+  const previousEntries = new Map(state.naverMapMarkers.map((entry) => [entry.place.instanceId, entry]));
+  state.naverMapMarkers = markerPlaces.map((place, index) => {
     // 변수 의미: 계획한 퀘스트 목록에서의 순번입니다(1부터). "내 일정" 보기일 때만 번호
     // 뱃지를 쓴다 — 검색 결과 화면에서는 일정에 담긴 것만 번호가 섞여 나오면 오히려
     // 더 지저분해 보인다는 피드백을 받아, 검색 결과에서는 항상 일반 카테고리 아이콘을 쓴다.
-    const itineraryIndex =
-      state.mapViewMode === "itinerary"
-        ? getPlannedQuests().findIndex((item) => item.instanceId === place.instanceId)
-        : -1;
-    const itineraryOrder = itineraryIndex === -1 ? null : itineraryIndex + 1;
+    const itineraryOrder = isItinerary ? index + 1 : null;
+    const isSelected = place.instanceId === state.selectedMapInstanceId;
+    const look = getPinLook(place, zoom, isSelected, itineraryOrder);
+    const icon = withOntongPin(buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected), place);
+    const previous = previousEntries.get(place.instanceId);
+    if (previous) {
+      previousEntries.delete(place.instanceId);
+      if (previous.content !== icon.content) {
+        previous.marker.setIcon(icon);
+        previous.marker.setZIndex(look.zIndex);
+      }
+      return { marker: previous.marker, place, content: icon.content };
+    }
     // 장소 마커입니다.
     const marker = new window.naver.maps.Marker({
       map: state.naverMapInstance,
       position: toNaverLatLng(place),
-      icon: withOntongPin(
-        buildNaverPlaceMarkerIcon(place, place.instanceId === state.selectedMapInstanceId, itineraryOrder), place,
-      ),
-      // 일정에 담긴 마커를 다른 마커들 위로 올려서, 많은 추천 마커 사이에서도 겹치지 않고
-      // 클릭/식별이 쉽게 한다.
-      zIndex: itineraryOrder ? 90 : 10,
+      icon,
+      // 고른 곳, 일정에 담긴 곳, 시장 순으로 다른 마커들 위에 올려 겹쳐도 식별과 클릭이 쉽게 한다.
+      zIndex: look.zIndex,
     });
 
     window.naver.maps.Event.addListener(marker, "click", () => {
@@ -6128,8 +6160,69 @@ function syncNaverPlaceMarkers(places) {
       selectMapPlace(place.instanceId);
     });
 
-    return { marker, place };
+    return { marker, place, content: icon.content };
   });
+  previousEntries.forEach((entry) => entry.marker.setMap(null));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 지금 보이는 NAVER 지도의 남서·북동 좌표.
+ * 역할: 지도 SDK의 범위 객체를 map-places.js가 쓰는 모양으로 바꾼다.
+ * 호출 예시: const { south, west, north, east } = readNaverMapBounds()
+ */
+function readNaverMapBounds() {
+  const bounds = state.naverMapInstance.getBounds();
+  const southWest = bounds.getSW();
+  const northEast = bounds.getNE();
+  return { south: southWest.lat(), west: southWest.lng(), north: northEast.lat(), east: northEast.lng() };
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 지금 고른 분류에 맞는 대전 전체 장소.
+ * 역할: 추천 목록과 같은 분류 필터를 쓰고, 상호명으로 "그 장소만" 찾는 중이면 다른 장소를 섞지 않는다.
+ * 호출 예시: pickMapPlaces({ mapPlaces: getVisibleMapPlaces(), ... })
+ */
+function getVisibleMapPlaces() {
+  if (state.explorationMode === "planned" && state.plannedLocation?.isPlaceSearch) {
+    return [];
+  }
+  return state.selectedCategory === "all"
+    ? state.mapPlaces
+    : state.mapPlaces.filter((place) => place.category === state.selectedCategory);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 대전 전체 장소 로드 Promise.
+ * 역할: 지도를 멀리 옮겨도 마커가 보이도록 전체 장소를 세션과 언어마다 한 번만 받는다.
+ *       실패하면 추천 장소만 그대로 보여 주고, 1분 뒤 지도를 움직일 때 다시 받는다.
+ * 호출 예시: loadMapPlaces()
+ */
+async function loadMapPlaces() {
+  const sessionVersion = state.sessionVersion;
+  const key = `${sessionVersion}:${state.uiLanguage}`;
+  if (!state.accessToken || state.mapPlacesKey === key || Date.now() < state.mapPlacesRetryAt) {
+    return;
+  }
+  const requestId = ++state.requestVersions.mapPlaces;
+  state.mapPlacesKey = key;
+
+  try {
+    const payload = await fetchJson(`/api/places/map?lang=${encodeURIComponent(state.uiLanguage)}`);
+    if (!isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
+      return;
+    }
+    state.mapPlaces = unwrapList(payload).map((item) =>
+      normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }));
+    syncNaverPlaceMarkers(state.recommendations);
+  } catch {
+    if (isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
+      state.mapPlacesKey = "";
+      state.mapPlacesRetryAt = Date.now() + 60_000;
+    }
+  }
 }
 
 /**
@@ -6161,7 +6254,8 @@ function toggleMapViewMode() {
       getPlannedQuests().forEach((item) => {
         bounds.extend(new window.naver.maps.LatLng(item.placeLatitude, item.placeLongitude));
       });
-      state.naverMapInstance.fitBounds(bounds, { top: 60, right: 40, bottom: 60, left: 40 });
+      // 위쪽 약 100px과 아래쪽 약 140px에는 지도 위에 겹쳐 놓는 요소가 있어 그만큼 비운다.
+      state.naverMapInstance.fitBounds(bounds, { top: 110, right: 40, bottom: 150, left: 40 });
     }
   } else {
     state.mapViewMode = "search";
@@ -6209,7 +6303,7 @@ function selectMapPlace(instanceId) {
   renderMapView();
 
   // 선택한 추천 장소입니다.
-  const selectedPlace = state.recommendations.find((item) => item.instanceId === instanceId);
+  const selectedPlace = [...state.recommendations, ...state.mapPlaces].find((item) => item.instanceId === instanceId);
   if (selectedPlace) {
     // 모달을 여느라 지도를 확대/이동시키지 않는다. 사용자가 직접 옮겨 둔 지도 상태(확대/이동)를
     // 그대로 보존해야 모달을 보고 나서도 하던 흐름을 이어갈 수 있다.
@@ -6238,7 +6332,7 @@ function renderMapView() {
   // 지도에 표시할 추천 항목입니다.
   const places = state.recommendations;
 
-  if (!places.some((item) => item.instanceId === state.selectedMapInstanceId)) {
+  if (![...places, ...state.mapPlaces].some((item) => item.instanceId === state.selectedMapInstanceId)) {
     state.selectedMapInstanceId = places[0]?.instanceId || "";
   }
 
