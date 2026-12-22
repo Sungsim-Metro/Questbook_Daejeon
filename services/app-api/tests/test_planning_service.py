@@ -213,6 +213,24 @@ def test_citywide_updates_rank_from_cached_candidates(service: BaselineQuestbook
     service.tour_client.fetch_daejeon.assert_called_once_with(category_key="all")
 
 
+def test_citywide_candidates_are_shared_between_guests(service: BaselineQuestbookService) -> None:
+    """
+    입력: 서비스.
+    출력: 여러 사용자의 첫 조회와 실패 뒤 조회의 외부 호출 횟수 검증 결과.
+    역할: 게스트마다 계정이 달라도 같은 대전 목록을 다시 요청하지 않고, 실패 목록은 퍼뜨리지 않는지 확인한다.
+    호출 예시: pytest services/app-api/tests/test_planning_service.py
+    """
+    # 변수 의미: 외부 관광지 조회 대역이다.
+    fetch = service.tour_client.fetch_daejeon
+    fetch.return_value = (PLACES, "fallback:error")
+    service.get_place_recommendations("alice")
+    fetch.return_value = (PLACES, "live")
+    service.get_place_recommendations("bob")
+    assert fetch.call_count == 2
+    service.get_place_recommendations("carol")
+    assert fetch.call_count == 2
+
+
 def test_citywide_filters_strictly_and_limits_results(service: BaselineQuestbookService) -> None:
     """
     입력: 서비스.

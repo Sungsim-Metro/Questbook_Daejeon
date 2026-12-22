@@ -337,6 +337,22 @@ FALLBACK_PLACE_NAME_TRANSLATION_SEEDS = [
     ("fallback-bomunsan-observatory", "보문산 전망대", "Bomunsan Observatory", "fallback"),
 ]
 
+# 변수 의미: 위와 같은 이유로 직접 옮긴 fallback 장소의 일문·중문 간체 이름이다.
+FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
+    ("fallback-hanbat-arboretum", "jpn", "한밭수목원", "ハンバッ樹木園", "fallback"),
+    ("fallback-hanbat-arboretum", "chs", "한밭수목원", "韩巴树木园", "fallback"),
+    ("fallback-science-museum", "jpn", "국립중앙과학관", "国立中央科学館", "fallback"),
+    ("fallback-science-museum", "chs", "국립중앙과학관", "国立中央科学馆", "fallback"),
+    ("fallback-eunhaeng-dong", "jpn", "은행동 스카이로드", "銀杏洞スカイロード", "fallback"),
+    ("fallback-eunhaeng-dong", "chs", "은행동 스카이로드", "银杏洞天空之路", "fallback"),
+    ("fallback-sungsimdang", "jpn", "성심당 본점", "聖心堂 本店", "fallback"),
+    ("fallback-sungsimdang", "chs", "성심당 본점", "圣心堂 总店", "fallback"),
+    ("fallback-tashu-station", "jpn", "타슈 중앙로 거점", "タシュ中央路ステーション", "fallback"),
+    ("fallback-tashu-station", "chs", "타슈 중앙로 거점", "Tashu中央路站", "fallback"),
+    ("fallback-bomunsan-observatory", "jpn", "보문산 전망대", "宝文山展望台", "fallback"),
+    ("fallback-bomunsan-observatory", "chs", "보문산 전망대", "宝文山观景台", "fallback"),
+]
+
 
 class QuestbookRepository(QuestCatalogRepositoryMixin):
     """
@@ -445,6 +461,14 @@ class QuestbookRepository(QuestCatalogRepositoryMixin):
                 ON CONFLICT (content_id) DO NOTHING
                 """,
                 [(*row, datetime.now(timezone.utc)) for row in FALLBACK_PLACE_NAME_TRANSLATION_SEEDS],
+            )
+            cursor.executemany(
+                """
+                INSERT INTO place_name_localizations(content_id, language, name_kor, name_local, source, translated_at)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (content_id, language) DO NOTHING
+                """,
+                [(*row, datetime.now(timezone.utc)) for row in FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS],
             )
 
     def ensure_user(self, user_id: str = "demo-user") -> dict[str, Any]:

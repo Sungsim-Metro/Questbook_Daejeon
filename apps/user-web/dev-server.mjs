@@ -63,7 +63,7 @@ http
         res.writeHead(code, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
-      if (apiPath === "/api/auth/demo-login") return json(200, { accessToken: "guest-token-abc" });
+      if (apiPath === "/api/auth/demo-login") return json(200, { accessToken: "guest-token-abc", guestId: "guest_dev-server" });
       if (apiPath === "/api/me" && req.method === "GET")
         return json(200, {
           nickname: MOCK.nickname,
@@ -100,7 +100,19 @@ http
       if (apiPath === "/api/weather") {
         if (process.env.WEATHER === "fail") return json(500, { ok: false });
         if (process.env.WEATHER === "none") return json(200, { outOfRange: true });
+        // WEATHER=rain 이면 비 예보를 흉내내 실내 퀘스트가 먼저 나오는지 봅니다.
+        if (process.env.WEATHER === "rain") {
+          return json(200, {
+            temperatureC: 19,
+            precipitationProbability: 80,
+            condition: "비",
+            situation: "rain",
+            outdoorNote: "비 소식이 있어요. 우산을 꼭 챙기세요.",
+            hourly: [{ time: "15시", temperatureC: 19, pop: 80 }],
+          });
+        }
         return json(200, {
+          situation: "clear",
           temperatureC: 21.4,
           precipitationProbability: 20,
           condition: "구름 조금",
@@ -113,6 +125,36 @@ http
             { time: "21시", temperatureC: 16, pop: 10 },
           ],
         });
+      }
+      // 반나절 코스 목업입니다. 실제 서버의 /api/courses 와 같은 모양입니다.
+      if (apiPath === "/api/courses") {
+        const stop = (id, title, address, walk, stay) => ({
+          travelMode: "walk",
+          travelMinutes: walk,
+          distanceMeters: walk * 60,
+          stayMinutes: stay,
+          weatherFit: "good",
+          quest: { instanceId: `mock-${id}`, title: `${title} 둘러보기`, categoryCode: "downtown", rewardXp: 40, estimatedMinutes: stay },
+          place: { contentId: id, title, titleKo: title, address, environment: "indoor", latitude: 36.3277, longitude: 127.4273 },
+        });
+        return json(200, {
+          totalMinutes: 95,
+          rewardXp: 80,
+          situation: "clear",
+          stops: [
+            stop("mock-bakery", "성심당 본점", "대전광역시 중구 대종로480번길 15", 10, 30),
+            stop("mock-museum", "대전근현대사전시관", "대전광역시 중구 중앙로 101", 10, 45),
+          ],
+        });
+      }
+      // 한산한 날 목업입니다. 오늘부터 7일을 냅니다.
+      if (/^\/api\/places\/[^/]+\/crowd$/.test(apiPath)) {
+        const days = [82, 75, 31, 48, 55, 66, 90].map((rate, offset) => ({
+          date: new Date(Date.now() + (9 * 60 + offset * 24 * 60) * 60000).toISOString().slice(0, 10),
+          rate,
+          level: rate < 40 ? "quiet" : rate >= 70 ? "busy" : "normal",
+        }));
+        return json(200, { available: true, days, quietestDate: days[2].date });
       }
       // 위치 검색 목업입니다.
       if (apiPath === "/api/places/search") {

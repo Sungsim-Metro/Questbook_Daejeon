@@ -2,11 +2,19 @@
 
 // GPS 인증 성공 연출(지침서 T2-B)의 DOM 조립 함수입니다.
 import { createRewardFx, playRewardFlash } from "./reward-fx.js";
+import { detectUiLanguage, formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES, translateText } from "./i18n/index.js";
+import {
+  addPlanItems, createOwnPlanItem, DAY_PLAN_KEY, getDayPlan, MEMO_MAX_LENGTH, parseDayPlans, removePlanItem,
+  reorderPlanItems, toPlanItem, updateDayPlan, updatePlanItem,
+} from "./day-plan.js";
+import {
+  COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
+} from "./tourist-tools.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
   nickname: "대전 탐험가",
-  // demo | social. demo는 서버가 제공하는 공용 체험 계정입니다.
+  // demo | social. demo는 로그인 없이 시작한 사람마다 따로 생기는 체험 계정입니다.
   accountType: "demo",
   // 소셜 사용자만 값이 있습니다. 마이페이지에서만 표시합니다. (명세 §9.4)
   email: "",
@@ -28,8 +36,6 @@ const FALLBACK_LOCATION = {
   measured: false,
 };
 
-// 화면 전체 표시 언어로 지원하는 값입니다. 국문+영문만 지원합니다.
-const SUPPORTED_UI_LANGUAGES = ["kor", "eng"];
 // 화면 언어 선택을 저장하는 localStorage 키입니다.
 const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 
@@ -77,10 +83,14 @@ const DIFFICULTY_LABELS = {
 
 // S05 정렬 기준의 표시 이름입니다. (명세 §10 S05)
 const QUEST_SORT_LABELS = {
+  recommended: "추천 순",
   distance: "가까운 순",
   duration: "짧은 순",
   reward: "보상 높은 순",
 };
+
+// 퀘스트 카드에 쓰는 실내 여부 이름입니다. 섞인 곳은 확실하지 않아 표시하지 않습니다.
+const ENVIRONMENT_LABELS = { indoor: "실내", outdoor: "야외" };
 
 // v1 콘텐츠의 카테고리 값을 v2 8종으로 옮기는 표입니다. (명세 §4.1)
 const LEGACY_CATEGORY_MAP = {
@@ -138,11 +148,21 @@ const VIEW_META = {
     description: "현위치·계획 지도와 주변 퀘스트",
     accent: "var(--cat-festival)",
   },
+  today: {
+    title: "오늘의 계획",
+    eyebrow: "TODAY",
+    icon: "event",
+    label: "오늘의 계획",
+    tabLabel: ["오늘", "Today"],
+    description: "가기로 한 곳과 다녀온 곳",
+    accent: "var(--cat-nature)",
+  },
   adventure: {
     title: "모험 중",
     eyebrow: "ADVENTURE",
     icon: "swords",
     label: "모험 중",
+    tabLabel: ["모험 중", "Active"],
     description: "진행 중인 퀘스트",
     accent: "var(--cat-bread)",
   },
@@ -151,7 +171,7 @@ const VIEW_META = {
     eyebrow: "QUEST",
     icon: "explore",
     label: "퀘스트",
-    description: "탐색 컨텍스트 기준 추천",
+    description: "지금 위치에 맞는 추천",
     accent: "var(--cat-science)",
   },
   collection: {
@@ -159,6 +179,7 @@ const VIEW_META = {
     eyebrow: "COLLECTION",
     icon: "auto_awesome_motion",
     label: "도감",
+    tabLabel: ["도감", "Dex"],
     description: "꿈돌이와 연결 뱃지",
     accent: "var(--cat-culture)",
   },
@@ -167,13 +188,15 @@ const VIEW_META = {
     eyebrow: "MY PAGE",
     icon: "person",
     label: "마이페이지",
+    // 폭이 좁은 색인 탭에서만 쓰는 짧은 이름입니다. [국문, 영문]
+    tabLabel: ["마이", "My"],
     description: "계정·기록·설정·권한",
     accent: "var(--cat-tashu)",
   },
 };
 
-// 드로어 메뉴의 표시 순서입니다. (명세 §7.1)
-const NAVIGATION_ITEMS = ["home", "adventure", "quests", "collection", "me"];
+// 상단 색인 탭의 표시 순서입니다. (명세 §7.1)
+const NAVIGATION_ITEMS = ["home", "today", "adventure", "quests", "collection", "me"];
 
 // v1 해시를 v2 라우트로 넘겨 주는 표입니다. 설치된 PWA의 북마크를 깨뜨리지 않습니다.
 const LEGACY_VIEW_MAP = {
@@ -183,13 +206,18 @@ const LEGACY_VIEW_MAP = {
   notes: "me",
 };
 
-// 화면마다 처음(또는 "다시 보지 않기" 전까지 매번) 보여 줄 스포트라이트 안내입니다.
+// 화면마다 처음 한 번만 보여 줄 스포트라이트 안내입니다.
 // targetSelector가 가리키는 요소만 밝게 남기고 나머지는 어둡게 덮어 게임 튜토리얼처럼 보여 줍니다.
 const VIEW_TUTORIAL_TIPS = {
   home: {
     targetSelector: "#map-location-button",
     title: "현재 위치로 이동",
     text: "지도가 다른 곳을 보고 있어도 이 버튼을 누르면 바로 내 위치로 돌아와요.",
+  },
+  today: {
+    targetSelector: "#today-course-button",
+    title: "하루를 수첩에 적기",
+    text: "가고 싶은 곳을 담으면 계획이 되고, 다녀와서 체크하면 기록이 돼요.",
   },
   adventure: {
     targetSelector: "[data-adventure-sort]",
@@ -212,6 +240,16 @@ const VIEW_TUTORIAL_TIPS = {
     text: "여기서 완료한 퀘스트를 월별로 모아 다시 볼 수 있어요.",
   },
 };
+
+// 도감 상세에서 고를 수 있는 꿈돌이 표정입니다. ggumdori-sprite.js 의 감정 이름과 같습니다.
+const EMOTION_OPTIONS = [
+  ["happy", "기쁨", "Happy"],
+  ["love", "사랑", "Love"],
+  ["excited", "신남", "Excited"],
+  ["surprised", "놀람", "Surprised"],
+  ["sad", "슬픔", "Sad"],
+  ["sleepy", "졸림", "Sleepy"],
+];
 
 // NAVER Maps JavaScript SDK URL입니다.
 const NAVER_MAPS_SDK_URL = "https://oapi.map.naver.com/openapi/v3/maps.js";
@@ -245,7 +283,7 @@ const FALLBACK_RECOMMENDATIONS = [
       ggumdoriName: "연구원 꿈돌이",
       ggumdoriStillImageRef: "/assets/ggumdori/science-1.png",
     },
-    verificationType: "GPS 방문",
+    verificationType: "위치 인증",
     score: 94,
     status: "recommended",
   },
@@ -270,7 +308,7 @@ const FALLBACK_RECOMMENDATIONS = [
       ggumdoriName: "빵집 꿈돌이",
       ggumdoriStillImageRef: "/assets/ggumdori/market-2.png",
     },
-    verificationType: "영수증 OCR",
+    verificationType: "영수증 인증",
     score: 88,
     status: "recommended",
   },
@@ -295,7 +333,7 @@ const FALLBACK_RECOMMENDATIONS = [
       ggumdoriName: "산책 꿈돌이",
       ggumdoriStillImageRef: "/assets/ggumdori/nature-2.png",
     },
-    verificationType: "GPS 방문",
+    verificationType: "위치 인증",
     score: 91,
     status: "accepted",
     startedAt: "2026-09-10T09:20:00+09:00",
@@ -346,7 +384,7 @@ const FALLBACK_RECOMMENDATIONS = [
       ggumdoriName: "축제 꿈돌이",
       ggumdoriStillImageRef: "/assets/ggumdori/nature-1.png",
     },
-    verificationType: "GPS 방문",
+    verificationType: "위치 인증",
     score: 96,
     status: "recommended",
     // 공통 축제 퀘스트는 목록에서 카드 하나로만 보여 줍니다. (명세 §11.1)
@@ -427,7 +465,7 @@ const FALLBACK_RECOMMENDATIONS = [
       ggumdoriName: "온천 꿈돌이",
       ggumdoriStillImageRef: "/assets/ggumdori/festival-2.png",
     },
-    verificationType: "GPS 방문",
+    verificationType: "위치 인증",
     score: 72,
     status: "recommended",
     // 이미 끝난 회차입니다. 목록에서 행사 종료로 구분됩니다. (명세 §10 S05)
@@ -499,17 +537,25 @@ const PLANNED_QUEST_LIST_KEY = "questbook:user-web:planned-quest-list";
 
 /**
  * 입력: 없음.
- * 출력: 저장된 계획 퀘스트 목록(없거나 깨졌으면 빈 배열).
- * 역할: 새로고침해도 계획 모드에서 담아 둔 목록을 잃지 않게 한다.
- * 호출 예시: const list = readPlannedQuestList()
+ * 출력: 날짜별 하루 계획.
+ * 역할: 저장된 계획을 읽고, 날짜 없이 담아 두던 예전 계획 목록은 오늘 계획으로 한 번만 옮긴다.
+ * 호출 예시: const plans = readDayPlans()
  */
-function readPlannedQuestList() {
+function readDayPlans() {
+  const plans = parseDayPlans(readStorageValue(DAY_PLAN_KEY));
+  let legacyItems = [];
   try {
-    const parsed = JSON.parse(readStorageValue(PLANNED_QUEST_LIST_KEY) || "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    legacyItems = JSON.parse(readStorageValue(PLANNED_QUEST_LIST_KEY) || "[]");
   } catch (error) {
-    return [];
+    legacyItems = [];
   }
+  if (!Array.isArray(legacyItems) || legacyItems.length === 0) {
+    return plans;
+  }
+  const migrated = addPlanItems(plans, toKstDateKey(new Date()), legacyItems.filter((item) => item?.instanceId).map(toPlanItem));
+  writeStorageValue(DAY_PLAN_KEY, JSON.stringify(migrated));
+  removeStorageValue(PLANNED_QUEST_LIST_KEY);
+  return migrated;
 }
 
 // 마이페이지의 앱 설정 전체를 저장하는 키입니다. (명세 §10 S12)
@@ -518,7 +564,7 @@ const APP_SETTINGS_KEY = "questbook:user-web:app-settings";
 // 마이페이지의 모션 줄이기 설정을 저장하는 키입니다.
 const REDUCED_MOTION_KEY = "questbook:user-web:reduced-motion";
 
-// 화면별 첫 안내(스포트라이트 튜토리얼)를 "다시 보지 않기"로 끈 화면 id 목록을 저장하는 키입니다.
+// 첫 안내(스포트라이트 튜토리얼)를 이미 본 화면 id 목록을 저장하는 키입니다.
 const VIEW_TUTORIAL_DISMISSED_KEY = "questbook:user-web:view-tutorial-dismissed";
 
 // 브라우저에 저장할 baseline access token 키입니다.
@@ -541,6 +587,13 @@ const FESTIVAL_VISIT_KEY = "questbook:user-web:festival-visits";
 
 // 마지막 계획 위치와 날짜를 복원하는 키입니다. (명세 §6.3)
 const PLAN_CONTEXT_KEY = "questbook:user-web:plan-context";
+
+// 서버가 발급한 게스트 ID 키입니다. 이 값으로 같은 기기가 자기 체험 계정으로 돌아옵니다. (명세 §9.3)
+// 값을 아는 사람은 그 계정에 들어갈 수 있으므로 화면이나 로그에 남기지 않습니다.
+const GUEST_ID_KEY = "questbook:user-web:guest-id";
+
+// 서버가 새 체험 계정에 붙여 두는 닉네임입니다. 아직 이름을 정하지 않았다는 뜻입니다.
+const DEFAULT_GUEST_NICKNAME = "꼬마 탐험가";
 
 // 소셜 연결 중 보관하는 게스트 토큰 키입니다. 연결이 성공해야만 버립니다. (명세 §9.3)
 const GUEST_TOKEN_KEY = "questbook:user-web:guest-token";
@@ -595,7 +648,7 @@ const state = {
   userLoadState: "idle",
   plannedLocation: {
     ...FALLBACK_LOCATION,
-    label: readStoredUiLanguage() === "eng" ? "Please set a planned location" : "계획 위치를 설정해주세요",
+    label: translateText("계획 위치를 설정해주세요", readStoredUiLanguage()),
   },
   recommendations: [...FALLBACK_RECOMMENDATIONS],
   preference: { categories: [], categoriesSetAt: "", isConfigured: false },
@@ -654,7 +707,7 @@ const state = {
   audioGuidePlaying: false,
   // 관광지 상세 모달을 열기 직전에 포커스가 있던 요소입니다.
   placeDetailReturnFocus: null,
-  // 화면 전체 표시 언어입니다. 국문/영문만 지원합니다. 드로어 상단 드롭다운에서 바꿉니다.
+  // 화면 전체 표시 언어입니다. 국문·영문·일문·중문 간체를 지원합니다. 드로어 상단 드롭다운에서 바꿉니다.
   uiLanguage: readStoredUiLanguage(),
   // S12 앱 설정입니다. 소리·진동·알림·모션. (명세 §10 S12)
   appSettings: readAppSettings(),
@@ -691,6 +744,7 @@ const state = {
     condition: "",
     hourly: [],
     outdoorNote: "",
+    situation: "",
     unavailable: false,
     cacheKey: "",
   },
@@ -741,7 +795,7 @@ const state = {
   // S05 난이도 필터입니다. "all" 이면 전체입니다. (명세 §4.2, §10 S05)
   questsDifficulty: "all",
   // S05 정렬 기준입니다. (명세 §10 S05)
-  questsSort: "distance",
+  questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
   isOnline: typeof navigator === "undefined" || navigator.onLine !== false,
   // 탐색 컨텍스트입니다. 현위치와 계획 모드를 명시적으로 구분합니다. (명세 §6.1)
@@ -752,8 +806,18 @@ const state = {
   activeDatePickerField: "",
   // 열린 달력 팝오버가 보여주는 달입니다("YYYY-MM"). 월 이동 버튼을 누르면 바뀝니다.
   datePickerViewMonth: "",
-  // 계획 모드 1단계: 지도에서 담은 퀘스트 목록입니다.
-  plannedQuestList: readPlannedQuestList(),
+  // 날짜별 계획과 기록입니다. "오늘" 탭과 계획 모드의 일정이 같은 목록을 씁니다.
+  dayPlans: readDayPlans(),
+  // "오늘" 탭에서 펼쳐 둔 날짜입니다. 비어 있으면 오늘입니다.
+  todayViewDate: "",
+  // 반나절 코스 시트입니다. null이면 닫힘입니다.
+  courseSheet: null,
+  // 코스에서 연 퀘스트 상세를 닫으면 코스로 돌아갈지 여부입니다.
+  returnToCourse: false,
+  // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
+  taxiCard: null,
+  // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
+  crowdForecasts: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
   // 전의 지도 중심/줌을 mapViewModeSavedView에 잠깐 저장해 뒀다가, 되돌아갈 때 복원한다.
   mapViewMode: "search",
@@ -860,13 +924,13 @@ function readStorageValue(key) {
 
 /**
  * 입력: 없음.
- * 출력: 저장된 화면 언어. 없거나 지원하지 않으면 "kor".
+ * 출력: 저장된 화면 언어. 직접 고른 적이 없으면 기기 언어에서 고른 값.
  * 역할: 새로고침 후에도 사용자가 고른 화면 언어를 유지한다.
  * 호출 예시: const language = readStoredUiLanguage()
  */
 function readStoredUiLanguage() {
   const storedLanguage = readStorageValue(UI_LANGUAGE_KEY);
-  return SUPPORTED_UI_LANGUAGES.includes(storedLanguage) ? storedLanguage : "kor";
+  return SUPPORTED_UI_LANGUAGES.includes(storedLanguage) ? storedLanguage : detectUiLanguage(navigator.languages);
 }
 
 /**
@@ -875,654 +939,26 @@ function readStoredUiLanguage() {
  * 역할: 정확도 "87m"처럼 동적 숫자가 끼워져 있어 UI_STRINGS_EN의 텍스트 노드 정확 일치
  *       방식(applyUiLanguage)으로는 못 잡는 조합 문구를, 만들어지는 순간 언어에 맞게 고른다.
  *       이 앱은 매 렌더마다 새로 만들기 때문에 언어를 토글하면 다음 렌더에서 바로 반영된다.
- * 호출 예시: localize(`정확도 ${n}m`, `Accuracy ${n}m`)
+ * 호출 예시: localize("날짜 선택", "Select date")
  */
 function localize(korean, english) {
-  return state.uiLanguage === "eng" ? english : korean;
+  if (state.uiLanguage === "kor") {
+    return korean;
+  }
+  // 영문이 아닌 언어는 사전에서 찾고, 사전에 없으면 영문으로 보여 줍니다.
+  const translated = state.uiLanguage === "eng" ? english : translateText(korean, state.uiLanguage);
+  return translated === korean ? english : translated;
 }
 
-// 화면 전체 영문화용 고정 UI 텍스트 사전입니다. 값의 가짓수가 정해진 텍스트(버튼, 헤딩,
-// 카테고리명 등)만 여기서 다루고, 장소명·퀘스트 제목/설명처럼 장소명이 문장에 끼워져
-// 조합이 무한한 텍스트는 백엔드 Papago 번역(lang=eng 파라미터)이 담당합니다.
-// 값이 없는 문자열은 안전하게 국문 그대로 남습니다.
-const UI_STRINGS_EN = {
-  // 공용
-  "확인 중": "Checking",
-  "닫기": "Close",
-  "더 보기": "Show more",
-  "접기": "Show less",
-  "전체": "All",
-  "새로고침": "Refresh",
-  "저장": "Save",
-  "취소": "Cancel",
-  "확인": "Confirm",
-  "관광정보 제공: 한국관광공사(TourAPI)": "Tourism data provided by Korea Tourism Organization (TourAPI)",
-
-  // 앱 헤더 / 상단바
-  "모험가 홈": "Adventurer Home",
-  "본문으로 이동": "Skip to content",
-
-  // 로그인/동의 화면
-  "시작 전 확인": "Before you start",
-  "모험가 등록": "Adventurer sign-up",
-  "추천과 퀘스트 인증을 위해 닉네임, 활동 기록, 현재 위치를 필요한 순간에만 사용합니다.":
-    "We only use your nickname, activity history, and current location when needed, for recommendations and quest verification.",
-  "만 14세 이상입니다. (필수)": "I am 14 years or older. (Required)",
-  "서비스 이용약관에 동의합니다. (필수)": "I agree to the Terms of Service. (Required)",
-  "개인정보 수집·이용에 동의합니다. (필수)": "I agree to the collection and use of personal information. (Required)",
-  "위치기반서비스 이용약관에 동의합니다. (필수)": "I agree to the Location-Based Service Terms. (Required)",
-  "공용 체험 계정으로 시작": "Start with a shared demo account",
-  "네이버로 시작": "Continue with Naver",
-  "구글로 시작": "Continue with Google",
-  "체험 계정은 공용 데이터로 동작합니다. 개인 기록이 필요한 경우 네이버 또는 구글 계정으로 로그인해주세요.":
-    "The demo account uses shared data. Sign in with Naver or Google if you need personal records.",
-  "닉네임을 정해주세요": "Choose a nickname",
-  "닉네임": "Nickname",
-  "같은 닉네임을 여러 명이 써도 괜찮아요. 홈에는 닉네임만 표시됩니다.":
-    "It's fine if several people share the same nickname. Only the nickname is shown on the home screen.",
-  "다시 추천": "Suggest another",
-  "이 이름으로 시작": "Start with this name",
-
-  // 드로어 네비 부제 (VIEW_META.description)
-  "현위치·계획 지도와 주변 퀘스트": "Current/planned location map and nearby quests",
-  "진행 중인 퀘스트": "Ongoing quests",
-  "탐색 컨텍스트 기준 추천": "Recommendations based on your exploration context",
-  "꿈돌이와 연결 뱃지": "Ggumdori and linked badges",
-  "계정·기록·설정·권한": "Account, log, settings, permissions",
-
-  // 서비스워커 업데이트 배너
-  "새 버전이 준비됐어요.": "A new version is ready.",
-  "나중에": "Later",
-
-  // 홈 화면
-  "현위치": "Current location",
-  "계획 모드": "Plan mode",
-  "계획 중": "Planning",
-  "날씨 연동 준비 중": "Weather integration coming soon",
-  "대전광역시청": "Daejeon City Hall",
-  "대전광역시청 기준": "Based on Daejeon City Hall",
-  "GPS 확인 중": "Checking GPS",
-  "GPS ON": "GPS ON",
-  "기본 좌표": "Default coordinates",
-  "위치 확인 불가, 대전광역시청 기준": "Location unavailable, using Daejeon City Hall",
-  "계획 날짜": "Plan date",
-  "위치 검색": "Search location",
-  "대전광역시청 기준 좌표로 추천을 준비합니다.": "Preparing recommendations based on Daejeon City Hall coordinates.",
-  "연결 확인 중": "Checking connection",
-  "현재 위치": "Current location",
-  "대표 꿈돌이": "Featured Ggumdori",
-  "내 위치로 추천": "Recommend near me",
-  "도감에서 대표 바꾸기 →": "Change featured one in the collection →",
-  "탐험 상태": "Exploration status",
-  "주변 퀘스트": "Nearby quests",
-  "지도 장소": "Map places",
-  "최근 획득 뱃지": "Recently earned badges",
-  "선택한 장소 정보": "Selected place info",
-  "시트 높이 변경": "Change sheet height",
-  "이 위치에는 추천 퀘스트가 없습니다.": "There are no recommended quests at this location.",
-  "퀘스트 보기": "View quest",
-  "지도만 연결": "Map only",
-  "NAVER 지도": "NAVER Map",
-  "NAVER Dynamic Map 연결 준비": "NAVER Dynamic Map ready to connect",
-  "목업 지도 표시": "Showing mock map",
-  "목업": "Mock data",
-  "기본 꿈돌이 선택 중": "Default Ggumdori selected",
-  "계획 위치": "Planned location",
-  "현재 위치 후보": "Current location candidate",
-  "획득 뱃지": "Badges earned",
-  "뱃지": "Badges",
-  "추천 데이터": "Recommendation data",
-  "아직 획득한 뱃지가 없습니다.": "No badges earned yet.",
-  "맨 아래로": "To bottom",
-  "맨 위로": "To top",
-  "화면 이동": "Scroll",
-
-  // 퀘스트 상태/가용성 라벨
-  "완료": "Completed",
-  "완료됨": "Completed",
-  "진행 중": "In progress",
-  "행사 종료": "Event ended",
-  "선택일 수행 불가": "Not available on selected date",
-  "추천 가능": "Recommended",
-  "추천됨": "Recommended",
-  "진행 중인 퀘스트가 없습니다.": "No quests in progress.",
-  "퀘스트 찾아보기": "Browse quests",
-  "표시할 퀘스트가 없습니다.": "No quests to show.",
-  "지금 참여 가능": "Available now",
-  "주소 복사": "Copy address",
-
-  // 모험 중 화면
-  "진행 중인 모험": "Ongoing adventures",
-  "수락한 퀘스트를 가까운 순 또는 시작한 순으로 정렬해 봅니다.": "Sort accepted quests by distance or by when you started them.",
-  "가까운 순": "Nearest first",
-  "시작 순": "Started first",
-  "보드 요약": "Board summary",
-
-  // 퀘스트 화면
-  "퀘스트 탐색": "Explore quests",
-  "현위치 · 대전광역시청 · 오늘 기준": "Current location · Daejeon City Hall · as of today",
-  "오늘 기준": "as of today",
-  "소요시간 미정": "Duration TBD",
-  "탐험 뱃지": "Explore Badge",
-  "추후 제공 예정": "Coming soon",
-  "현 단계에서는 야경 카테고리로 조회합니다": "Currently queried under the Night View category",
-  "현 단계에서는 야경 카테고리입니다": "Currently the Night View category",
-  "거리는 계획 위치 기준입니다.": "Distance is based on the planned location.",
-  "카드형": "Card view",
-  "목록형": "List view",
-  "정렬 기준": "Sort by",
-  "짧은 순": "Shortest first",
-  "보상 높은 순": "Highest reward first",
-  "카테고리": "Category",
-  "과학·우주": "Science & Space",
-  "빵·미식 · 준비 중": "Bakery & Food · Coming soon",
-  "자연·산책": "Nature & Walks",
-  "원도심·역사": "Old Town & History",
-  "문화·예술(현 단계 야경)": "Culture & Arts (currently Night View)",
-  "시장·상권": "Markets & Shops",
-  "이동·타슈": "Mobility & Tashu",
-  "축제·이벤트 · 준비 중": "Festivals & Events · Coming soon",
-  "난이도": "Difficulty",
-  "발견": "Discover",
-  "탐험": "Explore",
-  "정복": "Conquer",
-  "퀘스트": "Quests",
-
-  // 도감 화면
-  "꿈돌이 도감": "Ggumdori Collection",
-  "카테고리 XP를 쌓아 꿈돌이와 뱃지를 해금하세요.": "Earn category XP to unlock Ggumdori characters and badges.",
-  "대표 미설정": "No featured character set",
-  "사진 찍기": "Take a photo",
-  "꿈돌이": "Ggumdori",
-  "대전 탐험가": "Daejeon Explorer",
-  "모험가": "Adventurer",
-  "대표": "Featured",
-  "꿈돌이 또는 퀘스트 이름": "Ggumdori or quest name",
-  "획득": "Earned",
-  "미획득": "Not earned",
-
-  // 마이페이지
-  "마이페이지": "My Page",
-  "계정": "Account",
-  "변경": "Change",
-  "같은 닉네임을 여러 명이 써도 괜찮아요.": "It's fine if several people share the same nickname.",
-  "공용 체험 계정": "Shared demo account",
-  "여러 사용자가 같은 체험 데이터를 사용합니다. 소셜 로그인 시 해당 계정의 기록을 불러옵니다.":
-    "Multiple users share the same demo data. Signing in with a social account loads that account's own records.",
-  "공용 체험 계정의 기록은 소셜 계정으로 이전되지 않습니다.": "Shared demo account records are not transferred to a social account.",
-  "네이버 계정으로 로그인": "Sign in with Naver",
-  "구글 계정으로 로그인": "Sign in with Google",
-  "네이버 로그인 · 준비 중": "Naver login · Coming soon",
-  "구글 로그인 · 준비 중": "Google login · Coming soon",
-  "서버 OAuth 설정이 완료된 뒤 사용할 수 있습니다.": "This will be available once server OAuth setup is complete.",
-  "관심사": "Interests",
-  "관심사는 주변 추천과 대전 전체 관광지 탐색에 사용합니다.": "Interests are used for nearby recommendations and browsing all Daejeon attractions.",
-  "관심사 저장": "Save interests",
-  "대전 전체 관광지": "All Daejeon attractions",
-  "로그아웃": "Log out",
-  "회원 탈퇴 · 준비 중": "Delete account · Coming soon",
-  "계정 삭제 기능은 현재 제공하지 않습니다.": "Account deletion is not available yet.",
-
-  // 설정
-  "소리와 진동": "Sound & vibration",
-  "앱에서 나는 소리만 조절해요. 기기 전체 음량은 바뀌지 않습니다.": "This only adjusts sounds within the app; your device's overall volume is unaffected.",
-  "전체 음량": "Overall volume",
-  "배경음": "Background music",
-  "배경음 켜기": "Turn on background music",
-  "배경음 끄기": "Turn off background music",
-  "효과음 켜기": "Turn on sound effects",
-  "효과음 끄기": "Turn off sound effects",
-  "화면을 눌러 시작하기": "Tap the screen to start",
-  "효과음": "Sound effects",
-  "진동": "Vibration",
-  "알림": "Notifications",
-  "알림을 켜는 순간에만 브라우저 권한을 요청해요.": "Browser permission is requested only when you turn a notification on.",
-  "퀘스트 알림": "Quest notifications",
-  "행사·축제 알림": "Event & festival notifications",
-  "보상 알림": "Reward notifications",
-  "화면": "Display",
-  "모션 줄이기": "Reduce motion",
-  "허용됨": "Granted",
-  "거부됨": "Denied",
-  "요청 전": "Not requested",
-  "확인 불가": "Unavailable",
-  "위치": "Location",
-  "카메라": "Camera",
-  "퀘스트 추천과 완료 인증에 씁니다.": "Used for quest recommendations and completion verification.",
-  "사진 인증과 꿈돌이 촬영에 씁니다.": "Used for photo verification and taking Ggumdori photos.",
-  "퀘스트·행사·보상 알림에 씁니다.": "Used for quest, event, and reward notifications.",
-  "권한은 해당 기능을 실제로 쓸 때 요청해요. 브라우저 설정에서 언제든 바꿀 수 있습니다.":
-    "Permission is requested only when you actually use that feature. You can change it anytime in your browser settings.",
-  "나의 모험 기록": "My adventure log",
-  "완료한 퀘스트를 월별로 모아 봅니다.": "See completed quests grouped by month.",
-  "기록 보기": "View log",
-  "설정": "Settings",
-  "권한": "Permissions",
-  "약관과 정책": "Terms & Policies",
-  "서비스 이용약관": "Terms of Service",
-  "개인정보 처리방침": "Privacy Policy",
-  "위치기반서비스 이용약관": "Location-Based Service Terms",
-  "오픈소스 라이선스": "Open Source Licenses",
-  "정보": "Information",
-  "지도: NAVER Maps · 계획 날짜는 일정 메모이며 날씨·행사 연동은 준비 중입니다.":
-    "Map: NAVER Maps · The plan date is a schedule note; weather and event integration are coming soon.",
-  "영수증 사진은 상호명 확인에만 사용하고 인증 후 원본을 보관하지 않습니다.":
-    "Receipt photos are used only to verify the store name and are not kept after verification.",
-
-  // 드로어 메뉴
-  "모험 수첩 목차": "Adventure Notebook menu",
-  "메뉴 열기": "Open menu",
-  "홈": "Home",
-  "모험 중": "Adventure",
-  "도감": "Collection",
-
-  // 관광지 상세 모달 (신규 이식 기능)
-  "추가 정보": "Additional info",
-  "이용 시간": "Hours",
-  "이용 요금": "Admission fee",
-  "영업시간": "Business hours",
-  "체크인": "Check-in",
-  "체크아웃": "Check-out",
-  "공연 시간": "Show time",
-  "휴무일": "Closed on",
-  "주차": "Parking",
-  "문의처": "Contact",
-  "예약": "Reservation",
-  "유모차 대여": "Stroller rental",
-  "반려동물 동반": "Pets allowed",
-  "행사 장소": "Event venue",
-  "행사 시작일": "Event start date",
-  "행사 종료일": "Event end date",
-  // 편의 정보 값(TourAPI 원문에 자주 나오는 짧고 고정된 단어). 이용시간처럼 자유 문장인 값은
-  // 백엔드가 번역해서 내려주지만(server.py _handle_place_detail), 이런 짧은 고정 단어는
-  // 프런트 사전으로 바로 잡는 게 더 빠르고 API 호출도 없다.
-  "가능": "Available",
-  "불가": "Not available",
-  "불가능": "Not available",
-  "무료": "Free",
-  "유료": "Paid",
-  "연중무휴": "Open year-round",
-  "년중무휴": "Open year-round",
-  "매일": "Daily",
-  "없음": "None",
-  "있음": "Available",
-  "월요일": "Monday",
-  "화요일": "Tuesday",
-  "수요일": "Wednesday",
-  "목요일": "Thursday",
-  "금요일": "Friday",
-  "토요일": "Saturday",
-  "일요일": "Sunday",
-  "API 연결됨": "API Connected",
-  "목업 모드": "Mock Mode",
-  // 브랜드명은 직역이 아니라 원래 영문 서비스명으로 대응한다.
-  "모험가의 수첩": "Travel-Qbook",
-  "기간": "Period",
-  "계획한 퀘스트": "Planned Quests",
-  "등록된 편의 정보가 아직 없습니다.": "No amenity information registered yet.",
-  "🔊 이 장소는 아직 오디오 가이드가 없습니다.": "🔊 There is no audio guide for this place yet.",
-  "▶ 오디오 가이드 재생": "▶ Play audio guide",
-  "⏸ 오디오 가이드 정지": "⏸ Stop audio guide",
-  "설명을 불러오는 중입니다.": "Loading description...",
-  "설명을 준비 중입니다.": "Description coming soon.",
-  "상세 정보를 불러오지 못했습니다.": "Failed to load details.",
-  "실시간 정보 연결 전 장소입니다 · 기본 설명을 보여드려요.": "This place isn't connected to live data yet · showing a basic description.",
-  "실시간 정보 준비 중 · 기본 설명을 보여드려요.": "Live info is not ready yet · showing a basic description.",
-  "이 장소는 아직 영문 관광 정보가 없어 자동 번역으로 보여드려요.": "There is no English tourism info for this place yet, so we're showing an automatic translation.",
-  "이 장소는 아직 영문 관광 정보가 없어 국문 설명을 보여드려요.": "There is no English tourism info for this place yet, so we're showing the Korean description.",
-  "상세 닫기": "Close details",
-  "이전 화면으로": "Back",
-  "날씨 상세 보기": "View weather details",
-  "불러오는 중...": "Loading...",
-  // 꿈돌이 이름(백엔드 seed, infrastructure/repository.py GGUMDORI_SEEDS 8종)
-  "기본 꿈돌이": "Default Ggumdori",
-  "제빵 꿈돌이": "Baker Ggumdori",
-  "안경 꿈돌이": "Glasses Ggumdori",
-  "플라스크 꿈돌이": "Flask Ggumdori",
-  "숲 탐험 꿈돌이": "Forest Explorer Ggumdori",
-  "타슈 꿈돌이": "Tashu Ggumdori",
-  "야경 꿈돌이": "Night View Ggumdori",
-  "온천 꿈돌이": "Hot Spring Ggumdori",
-  // 꿈돌이 이름(프런트 fallback 목업 데이터 전용, API 실패 시에만 노출)
-  "연구원 꿈돌이": "Researcher Ggumdori",
-  "빵집 꿈돌이": "Bakery Ggumdori",
-  "산책 꿈돌이": "Stroll Ggumdori",
-  "축제 꿈돌이": "Festival Ggumdori",
-  // 뱃지 이름(백엔드 seed, infrastructure/repository.py BADGE_SEEDS 12종)
-  "초록 탐험가": "Green Explorer",
-  "숲 탐험 꿈나무": "Forest Explorer Sprout",
-  "과학 탐험가": "Science Explorer",
-  "실험실 탐험가": "Lab Explorer",
-  "대전 워커": "Daejeon Walker",
-  "원도심 산책가": "Old Downtown Stroller",
-  "빵지순례자": "Bakery Pilgrim",
-  "상권 탐험가": "Market Explorer",
-  "타슈 라이더": "Tashu Rider",
-  "도시 연결자": "City Connector",
-  "전망 수집가": "View Collector",
-  "야경 기록가": "Night View Recorder",
-  // 계획 위치 프리셋(PLAN_LOCATION_PRESETS)
-  "대전역": "Daejeon Station",
-  "유성온천역": "Yuseong Spa Station",
-  "국립중앙과학관": "National Science Museum",
-  "한밭수목원": "Hanbat Arboretum",
-  // 위치 라벨 고정 문구(동적 숫자가 끼워지는 정확도 라벨은 localize()로 별도 처리)
-  "계획 위치를 설정해주세요": "Please set a planned location",
-  "지도에서 선택한 위치": "Location selected on the map",
-
-  // 카테고리/인증 타입 라벨 보강 (CATEGORY_LABELS / QUEST_TYPE_LABELS 일부 누락분)
-  "기본": "Default",
-  "빵·미식": "Food & Bakeries",
-  "문화·예술": "Culture & Arts",
-  "축제·이벤트": "Festivals & Events",
-  "방문형": "Visit",
-  "이동형": "Move",
-  "활동형": "Activity",
-  "소비형": "Spend",
-  "테마형": "Theme",
-
-  // 로그인/동의 화면 보강
-  "세션이 만료되었습니다. 다시 동의 후 시작하세요.": "Your session has expired. Please agree again to start.",
-  "다시 로그인 필요": "Sign-in required again",
-  "체험 모드": "Demo mode",
-  "네이버 로그인 · 연동 준비 중": "Naver Login · Integration in progress",
-  "구글 로그인 · 연동 준비 중": "Google Login · Integration in progress",
-  "앱 서버와 OAuth 키를 연결한 뒤 사용할 수 있습니다.": "Available once the app server is connected with OAuth keys.",
-  "네 항목을 모두 확인해야 시작할 수 있습니다.": "You must check all four items to start.",
-  "꼬마 탐험가": "Little Explorer",
-  "로그인 처리에 실패했습니다. 잠시 뒤 다시 시도하세요.": "Sign-in failed. Please try again shortly.",
-  "네이버": "Naver",
-  "구글": "Google",
-  "네 항목을 모두 확인해야 로그인할 수 있습니다.": "You must check all four items to sign in.",
-  "현재 브라우저에서는 보안 로그인 상태를 저장할 수 없습니다.": "This browser can't save secure sign-in state.",
-  "로그인 페이지로 이동합니다.": "Taking you to the sign-in page.",
-  "로그인 시작에 필요한 이동 주소를 받지 못했습니다.": "Didn't receive the redirect address needed to start sign-in.",
-  "로그인 시작에 실패했습니다. 잠시 뒤 다시 시도하세요.": "Failed to start sign-in. Please try again shortly.",
-  "로그인 검증 정보가 만료되었습니다. 다시 시도하세요.": "Sign-in verification info has expired. Please try again.",
-  "소셜 계정으로 로그인했습니다.": "Signed in with your social account.",
-  "로그인 검증에 실패했습니다. 다시 시도하세요.": "Sign-in verification failed. Please try again.",
-  "로그인을 검증하는 중입니다.": "Verifying your sign-in…",
-  "동의 대기": "Awaiting consent",
-  "이 로그인 방식은 서버 설정이 완료된 뒤 사용할 수 있어요.": "This sign-in method will be available once the server is configured.",
-  "새 계정으로 로그인합니다. 공용 체험 기록은 이전되지 않습니다.": "Signing in with a new account. Shared demo records won't be carried over.",
-  "이메일 없음": "No email",
-  "소셜 계정": "Social account",
-
-  // 추천/퀘스트 공용
-  "추천 장소": "Recommended place",
-  "방문 퀘스트": "Visit quest",
-  "장소를 방문하고 수첩에 기록을 남깁니다.": "Visit the place and leave a record in your notebook.",
-  "영수증": "Receipt",
-  "사진": "Photo",
-  "이동": "Move",
-  "타슈": "Tashu",
-  "체크리스트": "Checklist",
-  "테마": "Theme",
-  "퀘스트 완료 기록": "Quest completion record",
-  "대전 관광지": "Daejeon attraction",
-  "완료한 퀘스트가 수첩에 기록되었습니다.": "The completed quest has been recorded in your notebook.",
-  "뱃지 조건 달성": "Badge condition met",
-  "서비스워커 등록 실패": "Service worker registration failed",
-  "(현재 화면)": "(current screen)",
-  "표시할 추천 퀘스트가 없습니다.": "No recommended quests to show.",
-  "NAVER 로딩": "Loading NAVER",
-  "목업 지도": "Mock map",
-  "영수증 사진": "Receipt photo",
-  "인증 사진": "Verification photo",
-  "OCR 확인: 상호명·품목·시간 일치": "OCR check: business name, item, and time match",
-  "OCR 확인: 일부 요구사항 불일치": "OCR check: some requirements didn't match",
-  "사진을 제출하면 완료 요청에 함께 첨부됩니다.": "Submitting a photo attaches it to your completion request.",
-  "사진 업로드 중": "Uploading photo",
-  "사진 업로드 실패": "Photo upload failed",
-  "업로드 완료, OCR 확인 중": "Upload complete, checking OCR",
-  "업로드 완료, OCR 확인은 실패했습니다.": "Upload complete, but the OCR check failed.",
-  "업로드 완료": "Upload complete",
-  "추천": "Recommended",
-  "처리 중": "Processing",
-  "직선 거리": "Straight-line distance",
-  "소요 시간": "Time required",
-  "퀘스트 수행 방법": "How to complete the quest",
-  "주소 정보가 없습니다.": "No address information.",
-  "장소명과 도로명주소를 함께 복사합니다.": "Copies the place name together with the road address.",
-  "주소를 복사했어요": "Address copied",
-  "주소를 복사하지 못했어요. 다시 시도해주세요.": "Couldn't copy the address. Please try again.",
-  "카테고리 진행 보상": "Category progress rewards",
-  "완료 XP가 카테고리에 누적되며 단계 조건을 달성할 때 뱃지와 꿈돌이가 해금됩니다.": "Completion XP accumulates per category, unlocking badges and Ggumdori when you reach each stage.",
-  "보유 뱃지": "Badges owned",
-  "보유 꿈돌이": "Ggumdori owned",
-  "현재 이 카테고리에서 해금한 보상은 없습니다.": "No rewards unlocked in this category yet.",
-  "획득함": "Earned",
-  "완료 인증 조건": "Completion verification requirements",
-  "이동 중 위치를 계속 추적하지 않아요.": "We don't keep tracking your location while you move.",
-  "금액·카드번호·승인번호는 저장하지 않습니다.": "We don't store amounts, card numbers, or approval numbers.",
-  "계획 모드입니다. 완료 인증은 현장의 실제 위치에서만 할 수 있어요.": "You're in plan mode. Completion can only be verified at the actual location.",
-  "지정 반경 안에서 현재 위치로 인증합니다.": "Verified by your current location within the set radius.",
-  "출발지와 도착지에서 각각 위치를 확인합니다.": "Checks your location at both the start and destination.",
-  "현장에서 사진을 촬영하거나 파일을 선택합니다.": "Take a photo on site or choose a file.",
-  "영수증 또는 간판 사진에서 상호명을 확인합니다.": "Confirms the business name from a receipt or signage photo.",
-  "연결된 하위 퀘스트를 모두 완료합니다.": "Complete all linked sub-quests.",
-  "추가 방문 기록": "Additional visit recorded",
-  "완료 인증": "Verify completion",
-  "행사가 끝났어요": "This event has ended",
-  "선택일에는 할 수 없어요": "Not available on the selected date",
-  "인증 검토 중": "Verification under review",
-  "모험 시작": "Start adventure",
-  "오프라인입니다. 마지막으로 받은 퀘스트를 보여 줍니다.": "You're offline. Showing the last quests we received.",
-  "이 카테고리와 난이도에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.": "No quests match this category and difficulty. Try widening the filters.",
-  "이 카테고리의 퀘스트가 아직 없습니다.": "No quests in this category yet.",
-  "이 난이도의 퀘스트가 아직 없습니다.": "No quests at this difficulty yet.",
-  "참여 가능한 행사를 확인하세요": "Check which events you can join",
-  "갑천": "Gapcheon",
-  "대전 탐험권": "Daejeon Explore Zone",
-
-  // 인증 사진 / 수첩(일기·리뷰) 기록
-  "사진을 불러오지 못했습니다.": "Couldn't load the photo.",
-  "사진 주소가 만료되었거나 이미지를 표시할 수 없습니다.": "The photo link has expired or the image can't be shown.",
-  "퀘스트 인증 사진": "Quest verification photo",
-  "퀘스트 완료 시 첨부한 인증 사진": "The verification photo attached when the quest was completed",
-  "원본 사진 열기": "Open original photo",
-  "사진 다시 불러오기": "Reload photo",
-  "인증 사진을 불러오는 중입니다…": "Loading verification photo…",
-  "아직 작성한 일기나 리뷰가 없습니다.": "No diary entries or reviews written yet.",
-  "나의 리뷰": "My reviews",
-  "나의 일기": "My diary",
-  "리뷰": "Review",
-  "일기": "Diary",
-  "일기 또는 리뷰 본문을 작성하세요.": "Please write the diary or review text.",
-  "리뷰 별점을 1점부터 5점 사이에서 선택하세요.": "Choose a review rating between 1 and 5 stars.",
-  "기록을 저장하는 중입니다…": "Saving your record…",
-  "일기·리뷰 기록을 저장했습니다.": "Your diary/review record has been saved.",
-  "이 수첩 기록을 찾을 수 없습니다. 목록을 새로고침하세요.": "Couldn't find this notebook record. Please refresh the list.",
-  "기록을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.": "Couldn't save the record. Please try again shortly.",
-  "일기·리뷰 작성 또는 수정": "Write or edit a diary/review",
-  "기록 종류": "Record type",
-  "제목 (선택)": "Title (optional)",
-  "탐험에서 기억하고 싶은 제목": "A title you'd like to remember from this adventure",
-  "본문 (필수)": "Body (required)",
-  "오늘의 탐험, 느낀 점, 다시 찾고 싶은 이유를 남겨보세요.": "Write about today's adventure, how you felt, and why you'd like to come back.",
-  "별점 (필수)": "Rating (required)",
-  "별점을 선택하세요": "Choose a rating",
-  "저장 중…": "Saving…",
-  "기록 저장": "Save record",
-  "아직 탐험 기록이 없습니다": "No adventure records yet",
-  "퀘스트를 완료하면 인증 사진과 일기·리뷰를 이곳에 차곡차곡 남길 수 있습니다.": "Complete quests to build up verification photos and diary/review entries here.",
-  "API에 연결하면 실제 탐험 기록에 일기와 리뷰를 남길 수 있습니다.": "Once connected to the API, you can add diary entries and reviews to your real adventure records.",
-
-  // 도감 / 꿈돌이
-  "연결된 퀘스트를 완료하면 얻을 수 있어요.": "You can earn this by completing the linked quest.",
-  "조건에 맞는 꿈돌이가 없습니다.": "No Ggumdori match these conditions.",
-  "불러오는 중": "Loading",
-  "현재 획득 불가": "Not currently obtainable",
-  "도감 상세 닫기": "Close collection details",
-  "연결 퀘스트": "Linked quest",
-  "획득 기록": "Earned record",
-  "해금 조건": "Unlock condition",
-  "보유한 꿈돌이입니다.": "You already have this Ggumdori.",
-  "현재 홈 대표": "Current home display",
-  "홈 대표 꿈돌이로 설정": "Set as home display Ggumdori",
-  "이 퀘스트 보기": "View this quest",
-  "아직 연결된 퀘스트가 없어요.": "No linked quest yet.",
-  "대표 꿈돌이를 저장하는 중입니다.": "Saving your display Ggumdori…",
-  "대표 꿈돌이를 저장하지 못했어요.": "Couldn't save your display Ggumdori.",
-  "홈 대표 꿈돌이를 바꿨어요.": "Changed your home display Ggumdori.",
-  "대표 꿈돌이를 서버에 저장하지 못했어요": "Couldn't save your display Ggumdori to the server",
-  "새 보상": "New reward",
-  "도감에서 보기": "View in collection",
-
-  // 마이페이지 / 닉네임
-  "닉네임을 입력하거나 추천을 받아주세요.": "Enter a nickname or get a suggestion.",
-  "닉네임을 저장하는 중입니다.": "Saving your nickname…",
-  "닉네임을 바꿨어요.": "Nickname changed.",
-  "닉네임을 저장하지 못했어요. 20자 이내로 입력하고 다시 시도해주세요.": "Couldn't save the nickname. Enter 20 characters or fewer and try again.",
-  "닉네임을 입력해주세요.": "Please enter a nickname.",
-  "관광지 더 보기": "See more attractions",
-  "관심사를 저장하는 중입니다.": "Saving your interests…",
-  "관심사를 저장했어요.": "Your interests have been saved.",
-  "관심사를 저장하지 못했어요.": "Couldn't save your interests.",
-  "관광지를 불러오는 중입니다.": "Loading attractions…",
-  "관광지": "Attractions",
-  "조건에 맞는 관광지가 없어요.": "No attractions match these conditions.",
-  "관광지를 불러오지 못했어요.": "Couldn't load attractions.",
-  "빵·미식과 축제·이벤트 분류는 준비 중입니다.": "The Food & Bakeries and Festivals & Events categories are coming soon.",
-  "현재 서버에서 이 분류를 준비 중입니다.": "The server is preparing this category.",
-
-  // 날씨
-  "계획 날짜는 일정 메모이며 현재 날씨·행사 조회에는 사용되지 않습니다.": "The plan date is just a schedule note — it isn't used for the current weather or event lookup.",
-  "날씨 연동은 준비 중입니다.": "Weather integration is coming soon.",
-  "날씨 확인 중": "Checking weather",
-  "날씨 불러오기 실패": "Failed to load weather",
-  "날씨 정보 없음": "No weather information",
-  "날씨": "Weather",
-  "날씨 상세 닫기": "Close weather details",
-  "아직 예보가 제공되지 않아요": "No forecast available yet",
-  "날씨를 불러오지 못했어요.": "Couldn't load the weather.",
-  "다시 시도": "Try again",
-  "날씨를 불러오는 중이에요.": "Loading weather…",
-  "기온": "Temperature",
-  "정보 없음": "No information",
-  "강수확률": "Chance of rain",
-  "상태": "Condition",
-  "시간대별": "By time of day",
-  "시간대별 예보가 없어요.": "No hourly forecast available.",
-  "야외활동 참고": "Outdoor activity notes",
-
-  // 계획 모드 시트(위치/날짜 검색)
-  "선택일 개최": "Held on the selected date",
-  "찾을 장소나 지역을 입력해주세요.": "Enter a place or area to find.",
-  "검색 중입니다.": "Searching…",
-  "검색 결과가 없어요.": "No results found.",
-  "위치를 검색하지 못했어요. 다시 시도해주세요.": "Couldn't search for the location. Please try again.",
-  "올바른 위도와 경도를 입력해주세요.": "Please enter a valid latitude and longitude.",
-  "선택한 계획 위치": "Selected plan location",
-  "계획 위치와 날짜": "Plan location and date",
-  "계획 설정 닫기": "Close plan settings",
-  "장소, 주소, 지역": "Place, address, area",
-  "계획 위치 검색": "Search plan location",
-  "검색": "Search",
-  "계획 위치 위도": "Plan location latitude",
-  "위도": "Latitude",
-  "계획 위치 경도": "Plan location longitude",
-  "경도": "Longitude",
-  "좌표 적용": "Apply",
-  "계획 모드에서는 지도에서 지점을 눌러 위치를 정할 수도 있습니다.": "In plan mode, you can also set a location by tapping a point on the map.",
-  "날짜": "Date",
-  "날짜는 일정 메모로 저장됩니다. 추천은 계획 위치를 기준으로 하며 완료 인증은 현장의 실제 GPS와 현재 시각만 사용합니다.": "The date is saved as a schedule note. Recommendations are based on the plan location, and completion is verified only with your actual on-site GPS and current time.",
-
-  // 행사/축제
-  "행사": "Event",
-  "참여할 행사 고르기": "Choose an event to join",
-  "공통 보상은 이미 받았어요. 다른 행사는 추가 방문으로 기록되고 새 뱃지·꿈돌이·XP는 지급되지 않아요.": "You've already received the shared reward. Other events are recorded as additional visits, and no new badges, Ggumdori, or XP are granted.",
-  "선택한 날짜에 참여할 수 있는 행사가 없어요.": "No events available to join on the selected date.",
-  "참여할 행사 선택": "Select an event to join",
-  "방문함": "Visited",
-  "참여 가능": "Available to join",
-  "선택한 행사의 개최 기간·운영시간·위치를 현장의 실제 GPS와 확인해요.": "Verify the event's dates, hours, and location against your actual on-site GPS.",
-  "개최일 미정": "Date to be announced",
-  "축제": "Festival",
-
-  // 사진 합성(꿈돌이 인증샷)
-  "이 브라우저에서는 카메라를 쓸 수 없어요. 사진을 골라 합성할 수 있어요.": "This browser can't use the camera. You can choose a photo to compose instead.",
-  "카메라 권한이 없어요. 설정에서 권한을 허용하거나 사진을 골라 합성할 수 있어요.": "No camera permission. Allow it in settings, or choose a photo to compose instead.",
-  "합성할 사진이 없어요. 카메라를 켜거나 사진을 골라주세요.": "No photo to compose. Turn on the camera or choose a photo.",
-  "사진을 아직 불러오는 중이에요.": "Still loading the photo…",
-  "꿈돌이 그림을 불러오지 못했어요.": "Couldn't load the Ggumdori artwork.",
-  "PNG 로 저장했어요.": "Saved as PNG.",
-  "공유했어요.": "Shared.",
-  "공유를 지원하지 않아 PNG 로 저장했어요.": "Sharing isn't supported, so it was saved as PNG instead.",
-  "촬영 닫기": "Close camera",
-  "합성한 사진": "Composed photo",
-  "고른 사진": "Chosen photo",
-  "카메라를 켜거나 사진을 골라주세요.": "Turn on the camera or choose a photo.",
-  "캐릭터 조절": "Adjust character",
-  "크기": "Size",
-  "좌우 위치": "Horizontal position",
-  "인증 사진은 여기에 자동으로 불러오지 않아요. 합성은 기기 안에서만 처리합니다.": "Verification photos aren't automatically loaded here. Composing happens only on your device.",
-  "다시 찍기": "Retake",
-  "PNG로 저장": "Save as PNG",
-  "공유하기": "Share",
-  "사진 고르기": "Choose photo",
-  "촬영": "Shoot",
-
-  // 알림 / 완료 인증 플로우 / 기타
-  "알림 권한이 없어 켤 수 없어요. 브라우저 설정에서 알림을 허용해주세요.": "No notification permission, so this can't be turned on. Please allow notifications in browser settings.",
-  "날짜 미상": "Date unknown",
-  "목록으로": "Back to list",
-  "기록 닫기": "Close record",
-  "아직 완료한 퀘스트가 없어요.": "No completed quests yet.",
-  "획득 XP": "XP earned",
-  "완료 기록": "Completion record",
-  "방문한 행사": "Visited event",
-  "장소 미상": "Place unknown",
-  "획득 보상": "Rewards earned",
-  "본인만 볼 수 있어요. 공유 카드에는 들어가지 않습니다.": "Only you can see this. It won't appear on the share card.",
-  "기록 내용": "Record content",
-  "공유 카드": "Share card",
-  "닉네임·장소·뱃지·꿈돌이만 담습니다. 인증 사진은 공유되지 않아요.": "Only includes your nickname, place, badge, and Ggumdori. Verification photos aren't shared.",
-  "이 브라우저에서는 위치 기능을 사용할 수 없습니다.": "This browser can't use location features.",
-  "위치 정보가 대전 지역과 너무 멀어 확인할 수 없습니다. 위치 서비스를 다시 확인해주세요.": "The location is too far from the Daejeon area to verify. Please check your location service again.",
-  "세션이 만료되어 사진을 업로드하지 않았습니다.": "The session expired, so the photo wasn't uploaded.",
-  "Object Storage 또는 OCR 설정이 필요합니다.": "Object Storage or OCR configuration is required.",
-  "사진 업로드에 실패했습니다.": "Photo upload failed.",
-  "OCR 확인 완료": "OCR check complete",
-  "사진은 업로드됐고 OCR 확인은 실패했습니다.": "The photo was uploaded, but the OCR check failed.",
-  "현재 위치 확인 중": "Checking current location",
-  "현재 위치를 확인할 수 없어 완료하지 않았습니다.": "Couldn't confirm your current location, so this wasn't completed.",
-  "GPS 정확도가 80m를 넘어 완료하지 않았습니다.": "GPS accuracy exceeded 80m, so this wasn't completed.",
-  "장소 좌표를 다시 확인하지 못해 완료하지 않았습니다.": "Couldn't re-verify the place coordinates, so this wasn't completed.",
-  "장소 반경 50m 밖으로 판정되어 완료하지 않았습니다.": "You were judged to be outside the 50m place radius, so this wasn't completed.",
-  "이미 완료된 퀘스트입니다.": "This quest is already completed.",
-  "퀘스트를 찾을 수 없습니다.": "Couldn't find the quest.",
-  "GPS 완료 기준을 충족하지 못해 상태를 변경하지 않았습니다.": "The GPS completion criteria weren't met, so the status wasn't changed.",
-  "퀘스트 요청을 처리하지 못했습니다.": "Couldn't process the quest request.",
-  "세션이 만료되어 상태를 변경하지 않았습니다.": "The session expired, so the status wasn't changed.",
-  "현재 위치 권한이 필요합니다. 위치 권한을 허용한 뒤 다시 시도하세요.": "Current location permission is required. Allow location access and try again.",
-  "GPS 완료 요청에 실패해 상태를 변경하지 않았습니다.": "The GPS completion request failed, so the status wasn't changed.",
-  "요청에 실패해 상태를 변경하지 않았습니다.": "The request failed, so the status wasn't changed.",
-  "장소 정보 없음": "No place information",
-  "확인됨": "Confirmed",
-  "공통 보상은 이미 받았어요. 새 뱃지·꿈돌이·XP는 지급되지 않습니다.": "You've already received the shared reward. No new badges, Ggumdori, or XP will be granted.",
-  "추가 방문 기록됨": "Additional visit recorded",
-  "퀘스트 완료 확인": "Confirm quest completion",
-  "퀘스트 수락 확인": "Confirm quest acceptance",
-  "퀘스트 처리 실패": "Failed to process quest",
-  "버튼 입력이 정상 처리되었습니다.": "The button action was processed successfully.",
-  "요청이 처리되지 않았습니다.": "The request wasn't processed.",
-  "추가 방문으로 기록했어요": "Recorded as an additional visit",
-  "GPS 기준 완료됨": "Completed via GPS",
-  "퀘스트 수락됨": "Quest accepted",
-  "오늘": "Today",
-  "오늘 개최 중": "Being held today",
-  "GPS 방문": "GPS Visit",
-  "영수증 OCR": "Receipt OCR",
-  "사진 인증": "Photo Verification",
-};
-
-// UI_STRINGS_EN의 역방향 사전이다. 영문에서 국문으로 되돌아갈 때 쓴다.
-// 여러 국문 키가 같은 영문 값으로 매핑된 경우(예: "완료"/"완료됨" 모두 "Completed") 마지막
-// 항목이 우선한다 — 되돌아갈 때 원문과 정확히 같은 국문 문구가 아닐 수 있지만 의미는 같다.
-const UI_STRINGS_KOR = Object.fromEntries(
-  Object.entries(UI_STRINGS_EN).map(([korean, english]) => [english, korean]),
-);
+/**
+ * 입력: {이름} 자리가 있는 국문 문장 틀, 자리에 넣을 값.
+ * 출력: 현재 화면 언어로 완성한 문장.
+ * 역할: 숫자나 이름이 끼워지는 문장을 언어별 어순에 맞게 만든다. 틀은 i18n 사전의 키다.
+ * 호출 예시: message("약 {minutes}분", { minutes: 40 })
+ */
+function message(template, values = {}) {
+  return formatMessage(template, values, state.uiLanguage);
+}
 
 /**
  * 입력: 번역을 적용할 루트 노드. 기본값은 document.body.
@@ -1533,12 +969,12 @@ const UI_STRINGS_KOR = Object.fromEntries(
  * 호출 예시: applyUiLanguage(document.body)
  */
 function applyUiLanguage(root = document.body) {
-  // 변수 의미: 지금 방향에 맞는 사전이다. 국문 리터럴을 새로 만드는 render*() 함수들과
-  // 달리, 정적 index.html 텍스트나 별도 스크립트(scroll-fab 등)가 건드리는 속성은
-  // 국문으로 돌아갈 때 아무도 되돌려주지 않으므로, kor 방향에서도 역방향 사전으로
-  // 명시적으로 되돌려야 한다.
-  const dictionary = state.uiLanguage === "eng" ? UI_STRINGS_EN : state.uiLanguage === "kor" ? UI_STRINGS_KOR : null;
-  if (!dictionary || !root) {
+  // 국문 리터럴을 새로 만드는 render*() 함수들과 달리, 정적 index.html 텍스트나 별도
+  // 스크립트(scroll-fab 등)가 건드리는 속성은 국문으로 돌아갈 때 아무도 되돌려주지 않으므로,
+  // 국문 방향에서도 명시적으로 되돌려야 한다.
+  // 일본어에서 중국어로 바꾸는 경우처럼 이미 번역된 글도 국문을 거쳐 다시 찾습니다.
+  const translate = (text) => translateText(text, state.uiLanguage);
+  if (!root) {
     return;
   }
 
@@ -1552,23 +988,29 @@ function applyUiLanguage(root = document.body) {
     currentNode = walker.nextNode();
   }
   textNodes.forEach((node) => {
+    // 기사님께 보여 줄 국문은 화면 언어와 상관없이 그대로 둡니다.
+    if (node.parentElement?.closest("[data-keep-korean]")) {
+      return;
+    }
     // 변수 의미: 앞뒤 공백을 포함한 원본 텍스트입니다.
     const original = node.nodeValue;
     const trimmed = original.trim();
     if (!trimmed) {
       return;
     }
-    if (dictionary[trimmed]) {
-      node.nodeValue = original.replace(trimmed, dictionary[trimmed]);
+    // 변수 의미: 사전에서 찾은 문구입니다. 없거나 이미 그 언어면 원문과 같습니다.
+    const translated = translate(trimmed);
+    if (translated !== trimmed) {
+      node.nodeValue = original.replace(trimmed, () => translated);
       return;
     }
-    // 변수 의미: "대전광역시청 기준 · 36.3504, 127.3845 · NAVER Dynamic Map 연결 준비"처럼
+    // 변수 의미: "대전광역시청 기준 · 36.3504, 127.3845 · 지도 준비 중"처럼
     // " · "로 이어붙인 상태 문구는 조각 단위로 사전을 찾아본다.
     if (trimmed.includes(" · ")) {
       const segments = trimmed.split(" · ");
-      const translatedSegments = segments.map((segment) => dictionary[segment] || segment);
+      const translatedSegments = segments.map(translate);
       if (translatedSegments.some((segment, index) => segment !== segments[index])) {
-        node.nodeValue = original.replace(trimmed, translatedSegments.join(" · "));
+        node.nodeValue = original.replace(trimmed, () => translatedSegments.join(" · "));
       }
     }
   });
@@ -1578,13 +1020,14 @@ function applyUiLanguage(root = document.body) {
   root.querySelectorAll(attributeSelector).forEach((element) => {
     ["aria-label", "title", "placeholder"].forEach((attributeName) => {
       const value = element.getAttribute(attributeName);
-      if (value && dictionary[value]) {
-        element.setAttribute(attributeName, dictionary[value]);
+      if (value && translate(value) !== value) {
+        element.setAttribute(attributeName, translate(value));
       }
     });
   });
-  if (root.hasAttribute?.("aria-label") && dictionary[root.getAttribute("aria-label")]) {
-    root.setAttribute("aria-label", dictionary[root.getAttribute("aria-label")]);
+  const rootLabel = root.getAttribute?.("aria-label");
+  if (rootLabel && translate(rootLabel) !== rootLabel) {
+    root.setAttribute("aria-label", translate(rootLabel));
   }
 }
 
@@ -1595,7 +1038,7 @@ let uiLanguageApplyScheduled = false;
  * 입력: 없음.
  * 출력: 없음.
  * 역할: document.body에 MutationObserver를 한 번 걸어, 화면이 다시 그려질 때마다
- *       영문 모드면 자동으로 번역을 재적용한다. 기존 렌더 함수들을 일일이 고치지 않기 위한 장치다.
+ *       국문이 아니면 자동으로 번역을 재적용한다. 기존 렌더 함수들을 일일이 고치지 않기 위한 장치다.
  * 호출 예시: setupUiLanguageObserver()
  */
 function setupUiLanguageObserver() {
@@ -1603,7 +1046,7 @@ function setupUiLanguageObserver() {
     // 변수 의미: 탭이 백그라운드에 있으면 requestAnimationFrame 콜백이 아예 실행되지
     // 않아 예약 플래그가 영영 풀리지 않을 수 있다. setTimeout은 백그라운드 탭에서도
     // (지연될 뿐) 반드시 실행되므로 이걸 대신 쓴다.
-    if (state.uiLanguage !== "eng" || uiLanguageApplyScheduled) {
+    if (state.uiLanguage === "kor" || uiLanguageApplyScheduled) {
       return;
     }
     uiLanguageApplyScheduled = true;
@@ -1652,7 +1095,7 @@ function handleUiLanguageChange(nextLanguage) {
   renderAccountStep();
   applyUiLanguage(document.body);
   // 네이티브 <input type="date"> 달력 팝업/플레이스홀더 언어를 문서 lang 속성으로 맞춘다.
-  document.documentElement.lang = normalizedLanguage === "eng" ? "en" : "ko";
+  document.documentElement.lang = getLanguageMeta(normalizedLanguage).html;
 
   // 온보딩 화면과 드로어 메뉴, 두 드롭다운이 같은 값을 보여주도록 맞춥니다.
   // 둘 다 정적 HTML 요소라 renderAll()이 값을 다시 맞춰주지 않습니다.
@@ -1662,6 +1105,10 @@ function handleUiLanguageChange(nextLanguage) {
       languageSelect.value = normalizedLanguage;
     }
   });
+
+  // 열어 둔 코스는 이전 언어의 장소명을 담고 있으므로 닫습니다.
+  state.courseSheet = null;
+  renderCourseSheet();
 
   // 장소명/퀘스트 제목·설명(Papago 번역)을 새 언어로 다시 받아옵니다.
   // TourAPI 캐시까지 강제로 무시하면(refresh=1) 매번 느린 실시간 조회가 걸리니,
@@ -1885,7 +1332,7 @@ function formatDate(value) {
     return localize("날짜 미정", "Date unset");
   }
 
-  return new Intl.DateTimeFormat(state.uiLanguage === "eng" ? "en-US" : "ko-KR", {
+  return new Intl.DateTimeFormat(getLanguageMeta(state.uiLanguage).locale, {
     month: "long",
     day: "numeric",
     hour: "2-digit",
@@ -1990,7 +1437,7 @@ function isUnauthorizedError(error) {
  * 역할: 만료된 access token을 폐기하고 동의·로그인 화면으로 되돌린다.
  * 호출 예시: resetExpiredSession("세션이 만료되었습니다.")
  */
-function resetExpiredSession(message = "세션이 만료되었습니다. 다시 동의 후 시작하세요.") {
+function resetExpiredSession(message = "로그인이 풀렸어요. 동의하고 다시 시작해 주세요.") {
   state.accessToken = "";
   state.sessionVersion += 1;
   state.notes = [];
@@ -2003,6 +1450,7 @@ function resetExpiredSession(message = "세션이 만료되었습니다. 다시 
   state.preference = { categories: [], categoriesSetAt: "", isConfigured: false };
   state.interestDraft = [];
   state.attractions = [];
+  state.accountStep = "consent";
   clearAccountActions();
   removeStorageValue(ACCESS_TOKEN_KEY);
   removeSessionValue(OAUTH_NONCE_KEY);
@@ -2111,10 +1559,13 @@ function setConsentPanelVisible(isVisible) {
   const panel = select("#consent-panel");
   // 로그인 이후 화면 묶음입니다.
   const appViews = select("#app-views");
-  // 우측 책갈피 손잡이입니다. 동의 전에는 이동할 화면이 없어 감춥니다.
-  const handle = select("#bookmark-handle");
+  // 상단 색인 탭입니다. 동의 전에는 이동할 화면이 없어 감춥니다.
+  const indexTabs = select("#index-tabs");
   // 헤더의 레벨 배지입니다. 로그인 전에는 아직 의미 있는 레벨이 없어 감춥니다.
   const levelBadge = select("#header-level");
+  // 완료 뒤 사용자 정보를 다시 읽을 때도 불리므로, 화면이 실제로 새로 열리는지 구분합니다.
+  const isOpening = !isVisible && !state.areViewsOpen;
+  state.areViewsOpen = !isVisible;
 
   if (panel) {
     panel.hidden = !isVisible;
@@ -2122,15 +1573,17 @@ function setConsentPanelVisible(isVisible) {
   if (appViews) {
     appViews.hidden = isVisible;
   }
-  if (handle) {
-    handle.hidden = isVisible;
+  if (indexTabs) {
+    indexTabs.hidden = isVisible;
   }
   if (levelBadge) {
     levelBadge.hidden = isVisible;
   }
   if (isVisible) {
+    // 닉네임 단계가 남아 있으면 로그아웃·만료 뒤 다시 시작할 버튼이 보이지 않습니다.
+    renderAccountStep();
     closeDrawer();
-  } else {
+  } else if (isOpening) {
     // 동의 화면이 사라지고 실제 화면이 처음 보이는 순간입니다. setActiveView()의
     // isSameView 판정(초기 activeView와 첫 setActiveView 호출 값이 같아 걸러짐)에
     // 걸리지 않는 유일한 지점이라, 첫 화면 소개는 여기서 직접 띄웁니다.
@@ -2208,14 +1661,14 @@ function configureHostedPreviewLogin() {
     }
     button.textContent = label;
     button.disabled = true;
-    button.title = "앱 서버와 OAuth 키를 연결한 뒤 사용할 수 있습니다.";
+    button.title = "지금은 이 로그인을 쓸 수 없어요.";
   });
 }
 
 /**
  * 입력: 없음.
  * 출력: demo-social 로그인 처리 Promise.
- * 역할: 만 14세 이상 확인과 개인정보·위치정보 동의를 서버에 기록하고 access token을 받는다.
+ * 역할: 필수 동의를 서버에 기록하고 이 기기만의 체험 계정으로 시작하거나 쓰던 계정으로 돌아간다.
  * 호출 예시: await handleDemoLogin()
  */
 async function handleDemoLogin() {
@@ -2250,8 +1703,8 @@ async function handleDemoLogin() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        providerUserId: "demo-user",
-        displayName: "꼬마 탐험가",
+        guestId: readStorageValue(GUEST_ID_KEY) || undefined,
+        displayName: DEFAULT_GUEST_NICKNAME,
         ageConfirmed: true,
         privacyConsent: true,
         locationConsent: true,
@@ -2260,8 +1713,17 @@ async function handleDemoLogin() {
     state.sessionVersion += 1;
     state.accessToken = payload.accessToken;
     writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
+    if (payload.guestId) {
+      writeStorageValue(GUEST_ID_KEY, payload.guestId);
+    }
     setConsentMessage("");
     await loadInitialData();
+    // 쓰던 체험 계정으로 돌아온 사람에게는 이름을 다시 묻지 않습니다.
+    if (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME) {
+      setConsentPanelVisible(false);
+      renderAll();
+      return;
+    }
     // 계정 방식을 고른 뒤 모든 사용자가 닉네임을 설정합니다. (명세 §9.4)
     enterNicknameStep();
   } catch (error) {
@@ -2297,8 +1759,10 @@ async function loadAuthProviders() {
     }
     const configured = state.authProviders[provider];
     button.disabled = !configured;
-    button.textContent = configured ? `${label}로 시작` : `${label} 로그인 · 준비 중`;
-    button.title = configured ? "" : "서버 OAuth 설정이 완료된 뒤 사용할 수 있습니다.";
+    // 아직 쓸 수 없는 로그인 방법은 고를 수 없으므로 첫 화면에서 보여 주지 않습니다.
+    button.hidden = !configured;
+    button.textContent = configured ? message("{provider}로 시작", { provider: message(label) }) : message("{provider} 로그인 · 준비 중", { provider: message(label) });
+    button.title = configured ? "" : "아직 준비 중인 로그인이에요.";
   });
 }
 
@@ -2356,7 +1820,7 @@ async function handleOAuthLogin(provider) {
 
     removeSessionValue(OAUTH_NONCE_KEY);
     setOAuthLoginPending(provider, false);
-    setConsentMessage("로그인 시작에 필요한 이동 주소를 받지 못했습니다.");
+    setConsentMessage("로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   } catch (error) {
     removeSessionValue(OAUTH_NONCE_KEY);
     setOAuthLoginPending(provider, false);
@@ -2376,7 +1840,7 @@ async function redeemOAuthCode(oauthCode) {
   if (!oauthCode || !oauthNonce) {
     removeSessionValue(OAUTH_NONCE_KEY);
     setConsentPanelVisible(true);
-    setConsentMessage("로그인 검증 정보가 만료되었습니다. 다시 시도하세요.");
+    setConsentMessage("로그인 시간이 지났어요. 다시 시도해 주세요.");
     return;
   }
 
@@ -2406,7 +1870,7 @@ async function redeemOAuthCode(oauthCode) {
     state.accessToken = "";
     removeStorageValue(ACCESS_TOKEN_KEY);
     setConsentPanelVisible(true);
-    setConsentMessage("로그인 검증에 실패했습니다. 다시 시도하세요.");
+    setConsentMessage("로그인하지 못했어요. 다시 시도해 주세요.");
   }
 }
 
@@ -2460,7 +1924,7 @@ function consumeOAuthRedirect() {
     // 승계 시도였다면 게스트 세션을 그대로 되살립니다. (명세 §9.3)
     if (restoreGuestSession()) {
       state.accountLinkState = "failed";
-      state.accountMessage = `계정 연결에 실패했어요 (${reason}). 기록은 그대로 있으니 다시 시도해주세요.`;
+      state.accountMessage = message("계정 연결에 실패했어요 ({reason}). 기록은 그대로 있으니 다시 시도해주세요.", { reason });
       setConsentPanelVisible(false);
       return false;
     }
@@ -2468,7 +1932,7 @@ function consumeOAuthRedirect() {
     state.accessToken = "";
     removeStorageValue(ACCESS_TOKEN_KEY);
     setConsentPanelVisible(true);
-    setConsentMessage(`로그인에 실패했습니다 (${reason}). 다시 시도하세요.`);
+    setConsentMessage(message("로그인에 실패했습니다 ({reason}). 다시 시도하세요.", { reason }));
   }
   return false;
 }
@@ -2555,85 +2019,27 @@ function normalizeRecommendationMeta(payload) {
  * 호출 예시: const label = getRecommendationDataLabel()
  */
 function getRecommendationDataLabel() {
-  // 추천 API가 보고한 데이터 원천 상태입니다.
-  const sourceStatus = state.recommendationMeta.sourceStatus;
-
   if (state.dataSource !== "api") {
-    return "목업";
+    return "예시 정보";
   }
-  if (sourceStatus === "live") {
-    return "TourAPI";
-  }
-  return "Fallback";
+  return state.recommendationMeta.sourceStatus === "live" ? "실시간 정보" : "기본 정보";
 }
 
 /**
  * 입력: 없음.
  * 출력: 사용자에게 표시할 TourAPI 상태 문구.
- * 역할: live, 키 미설정, 상위 오류, 클라이언트 fallback을 구분해 안내한다.
+ * 역할: 실시간 정보인지, 대표 장소인지, 예시인지 여행자가 알 말로 안내한다.
  * 호출 예시: homeDataNote.textContent = getTourApiStatusText()
  */
 function getTourApiStatusText() {
-  // 현재 추천 API 메타데이터입니다.
-  const meta = state.recommendationMeta;
-
-  // 캐시 사용 여부 표시 문구입니다.
-  const cacheText = meta.cacheHit ? localize("30분 캐시 사용", "cached for 30 min") : localize("새 조회", "fresh lookup");
-
   if (state.dataSource !== "api") {
-    return localize(
-      "앱 API 연결 실패로 브라우저 목업 데이터를 표시합니다.",
-      "Couldn't reach the app API, showing browser mock data.",
-    );
+    return "지금 연결할 수 없어 예시 장소를 보여드려요.";
   }
-
-  if (meta.sourceStatus === "live") {
-    return localize(
-      `${meta.attribution}. 실제 TourAPI 응답 · ${cacheText}.`,
-      `${meta.attribution}. Live TourAPI response · ${cacheText}.`,
-    );
+  if (state.recommendationMeta.sourceStatus === "live") {
+    return state.recommendationMeta.attribution;
   }
-
-  if (meta.sourceStatus.startsWith("fallback:result_code_")) {
-    return localize(
-      `TourAPI가 오류 resultCode를 반환해 대전 fallback 장소 데이터로 표시합니다. ${cacheText}.`,
-      `TourAPI returned an error resultCode, showing Daejeon fallback place data. ${cacheText}.`,
-    );
-  }
-
-  // fallback 상태별 사용자 안내 문구입니다.
-  const fallbackMessages = {
-    "fallback:not_configured": localize(
-      "현재 기본 대전 장소 정보를 표시합니다.",
-      "Showing default Daejeon place information.",
-    ),
-    "fallback:circuit_open": localize(
-      "TourAPI 연속 실패로 잠시 대전 fallback 장소 데이터로 표시합니다.",
-      "TourAPI failed repeatedly, showing Daejeon fallback place data for now.",
-    ),
-    "fallback:empty": localize(
-      "TourAPI 주변 장소 결과가 비어 있어 대전 fallback 장소 데이터로 표시합니다.",
-      "TourAPI returned no nearby places, showing Daejeon fallback place data.",
-    ),
-    "fallback:upstream_4xx": localize(
-      "TourAPI 요청이 인증 또는 요청 오류를 반환해 대전 fallback 장소 데이터로 표시합니다.",
-      "TourAPI returned an authentication or request error, showing Daejeon fallback place data.",
-    ),
-    "fallback:upstream_error": localize(
-      "TourAPI 호출 오류로 대전 fallback 장소 데이터로 표시합니다.",
-      "TourAPI call failed, showing Daejeon fallback place data.",
-    ),
-    "fallback:client_error": localize(
-      "추천 API 응답을 사용할 수 없어 브라우저 목업 데이터를 표시합니다.",
-      "The recommendations API response is unavailable, showing browser mock data.",
-    ),
-  };
-
-  const fallbackDefault = localize(
-    "TourAPI 응답을 사용할 수 없어 대전 fallback 장소 데이터로 표시합니다.",
-    "TourAPI's response is unavailable, showing Daejeon fallback place data.",
-  );
-  return `${fallbackMessages[meta.sourceStatus] || fallbackDefault} ${cacheText}.`;
+  // 원인(키 없음, 한도, 장애)은 운영자용 정보라 화면에는 결과만 알립니다. 자세한 상태는 응답의 cache.sourceStatus에 있습니다.
+  return "실시간 관광정보를 받지 못해 대표 장소를 보여드려요.";
 }
 
 /**
@@ -2670,6 +2076,10 @@ function normalizeRecommendation(rawItem) {
     ),
     placeLatitude: toNumber(item.latitude || place.latitude, getRecommendationLocation().lat),
     placeLongitude: toNumber(item.longitude || place.longitude, getRecommendationLocation().lng),
+    // 기사님께 보여 줄 국문 장소명입니다. 화면 언어를 바꿔도 번역하지 않습니다.
+    placeNameKo: String(place.titleKo || place.title || item.placeName || ""),
+    // 날씨에 따라 순서를 정할 때 쓰는 실내 여부입니다. indoor | outdoor | mixed | "".
+    environment: String(place.environment || ""),
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
@@ -2695,7 +2105,7 @@ function normalizeRecommendation(rawItem) {
       ggumdoriName: String(rewardPair.ggumdoriName || ""),
       ggumdoriStillImageRef: String(rewardPair.ggumdoriStillImageRef || ""),
     },
-    verificationType: item.verificationType || quest.verificationType || "GPS 방문",
+    verificationType: item.verificationType || quest.verificationType || "위치 인증",
     score: toNumber(item.score || item.recommendationScore, 0),
     status: item.status || quest.status || "recommended",
     startedAt: String(item.startedAt || quest.startedAt || ""),
@@ -2795,7 +2205,7 @@ function getQuestReferenceDate() {
 /**
  * 입력: 정규화된 추천 항목.
  * 출력: { code, label } 형태의 수행 가능 상태.
- * 역할: 추천 가능·진행 중·완료·선택일 수행 불가·행사 종료를 한 곳에서 판정한다. (명세 §10 S05)
+ * 역할: 추천 가능·진행 중·완료·이날은 쉬어요·행사 종료를 한 곳에서 판정한다. (명세 §10 S05)
  * 호출 예시: const availability = getQuestAvailability(quest)
  */
 function getQuestAvailability(quest) {
@@ -2823,7 +2233,7 @@ function getQuestAvailability(quest) {
     (quest.availableFrom && referenceDate < quest.availableFrom) ||
     (quest.availableUntil && referenceDate > quest.availableUntil)
   ) {
-    return { code: "unavailable_on_date", label: "선택일 수행 불가" };
+    return { code: "unavailable_on_date", label: "이날은 쉬어요" };
   }
 
   return { code: "recommended", label: "추천 가능" };
@@ -2873,10 +2283,9 @@ function getRecommendationLocation() {
   // 화면 언어로 매번 새로 만들어 돌려준다.
   return {
     ...location,
-    label: localize(
-      `현재 위치 기준, 정확도 ${Math.round(toNumber(location.accuracyMeters, 0))}m`,
-      `Current location, accuracy ${Math.round(toNumber(location.accuracyMeters, 0))}m`,
-    ),
+    label: message("현재 위치 기준, 정확도 {meters}m", {
+      meters: Math.round(toNumber(location.accuracyMeters, 0)),
+    }),
   };
 }
 
@@ -3150,7 +2559,7 @@ function loadNaverMapsSdk(keyId) {
     const script = document.createElement("script");
     // 변수 의미: 지도 도로명/POI 라벨 언어입니다. SDK 로딩 시점에 고정되므로 이후 언어를
     // 바꾸면 다음 새로고침부터 반영됩니다.
-    const mapLanguage = state.uiLanguage === "eng" ? "en" : "ko";
+    const mapLanguage = getLanguageMeta(state.uiLanguage).map;
     script.src = `${NAVER_MAPS_SDK_URL}?ncpKeyId=${encodeURIComponent(keyId)}&language=${mapLanguage}`;
     script.async = true;
     script.dataset.naverMapsSdk = "true";
@@ -3187,7 +2596,7 @@ function toNaverLatLng(recommendation) {
 /**
  * 입력: 추천 항목과 선택 여부.
  * 출력: NAVER Maps HTML 마커 아이콘.
- * 역할: 기존 목업 지도와 같은 배지형 마커를 실제 NAVER 지도 위에 올린다.
+ * 역할: 기존 간단 지도와 같은 배지형 마커를 실제 NAVER 지도 위에 올린다.
  * 호출 예시: const icon = buildNaverPlaceMarkerIcon(place, true)
  */
 function buildNaverPlaceMarkerIcon(place, isSelected, itineraryOrder) {
@@ -3239,7 +2648,7 @@ function createPlayerLocationMarker() {
   const label = state.location.measured ? "내 위치" : "기준 위치";
   const marker = createElement("div", "player-location-marker");
   marker.setAttribute("role", "img");
-  marker.setAttribute("aria-label", `${label} · ${item?.name || "기본 꿈돌이"}`);
+  marker.setAttribute("aria-label", `${message(label)} · ${message(item?.name || "기본 꿈돌이")}`);
   marker.append(createElement("span", "player-location-marker__ring"));
   marker.append(createElement("span", "player-location-marker__shadow"));
   const image = document.createElement("img");
@@ -3289,7 +2698,8 @@ function registerServiceWorker() {
       registration.update();
     })
     .catch(() => {
-      updateSystemStatus(false, "서비스워커 등록 실패");
+      // 오프라인 저장만 못 쓰는 상태라 화면 이용에는 지장이 없습니다. 사용자에게는 알리지 않습니다.
+      console.warn("Service worker registration failed.");
     });
 
   // 새 워커가 제어를 넘겨받으면 화면을 한 번 새로 불러옵니다.
@@ -3339,7 +2749,7 @@ function showUpdateNotice(waitingWorker) {
  * 입력: 정상 연결 여부와 선택 문구.
  * 출력: 없음.
  * 역할: 상단 API 연결 상태를 갱신한다.
- * 호출 예시: updateSystemStatus(true, "API 연결됨")
+ * 호출 예시: updateSystemStatus(true, "연결됨")
  */
 function updateSystemStatus(isHealthy, message = "") {
   // 연결 상태를 표시하는 요소입니다.
@@ -3356,7 +2766,7 @@ function updateSystemStatus(isHealthy, message = "") {
   dotElement.setAttribute("aria-hidden", "true");
 
   // 상태 문구 표시 요소입니다.
-  const textElement = createElement("span", "", message || (isHealthy ? "API 연결됨" : "목업 모드"));
+  const textElement = createElement("span", "", message || (isHealthy ? "연결됨" : "예시 화면"));
 
   statusElement.append(dotElement, textElement);
 }
@@ -3376,6 +2786,32 @@ function getSelectedGgumdori() {
   }
 
   return state.ggumdori.find((item) => item.unlocked) || null;
+}
+
+/**
+ * 입력: 이벤트 이름과 함께 보낼 값.
+ * 출력: 없음.
+ * 역할: 배경 산책로의 대표 꿈돌이(companion.js)에게 상태 변화를 알린다.
+ * 호출 예시: notifyCompanion("emote", { emotion: "love", text: "고마워요!" })
+ */
+function notifyCompanion(type, detail) {
+  if (typeof CustomEvent === "function") {
+    document.dispatchEvent(new CustomEvent(`questbook:${type}`, { detail }));
+  }
+}
+
+/**
+ * 입력: 꿈돌이 이미지 경로와 감정 이름.
+ * 출력: 감정을 이어서 보여 주는 HTMLElement.
+ * 역할: 도트로 표정을 그리는 ggumdori-emote 요소를 만든다.
+ * 호출 예시: createGgumdoriEmote(getGgumdoriImageRef(item), "happy")
+ */
+function createGgumdoriEmote(ref, emotion) {
+  const element = createElement("ggumdori-emote", "ggumdori-emote");
+  element.dataset.ref = ref;
+  element.dataset.emotion = emotion;
+  element.setAttribute("aria-hidden", "true");
+  return element;
 }
 
 /**
@@ -3418,33 +2854,6 @@ function setGgumdoriImageSource(image, primaryRef) {
   };
   image.addEventListener("error", onError);
   image.src = sources[0];
-}
-
-/**
- * 입력: 꿈돌이 항목과 작은 화면 여부.
- * 출력: 꿈돌이 표시 HTMLElement.
- * 역할: 선택된 꿈돌이 이미지 또는 대체 문자를 카드 안에 표시한다.
- * 호출 예시: createGgumdoriFigure(selectedGgumdori)
- */
-function createGgumdoriFigure(item, isSmall = false) {
-  // 꿈돌이를 감싸는 표시 요소입니다.
-  const figure = createElement("div", "ggumdori-figure");
-  if (!isSmall) {
-    figure.classList.add("avatar-mark");
-  }
-
-  if (item?.imageRef || !item) {
-    // 꿈돌이 SVG 이미지를 표시하는 요소입니다.
-    const image = document.createElement("img");
-    setGgumdoriImageSource(image, getGgumdoriImageRef(item, false, true));
-    image.alt = item ? (item.unlocked ? item.name : `${item.name} 잠김`) : "기본 꿈돌이";
-    image.loading = "lazy";
-    figure.append(image);
-  } else {
-    figure.textContent = item?.unlocked ? item.name.slice(0, 1) : "?";
-  }
-
-  return figure;
 }
 
 /**
@@ -3506,27 +2915,31 @@ function renderAppHeader() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 우측 드로어의 다섯 최상위 메뉴를 렌더링하고 현재 화면을 강조한다.
- * 호출 예시: renderDrawerNavigation()
+ * 역할: 상단 수첩 색인 탭 다섯 개를 렌더링하고 현재 화면을 강조한다.
+ * 호출 예시: renderIndexTabs()
  */
-function renderDrawerNavigation() {
-  // 드로어 메뉴 컨테이너입니다.
-  const navigation = select("#drawer-nav");
+function renderIndexTabs() {
+  // 색인 탭 컨테이너입니다.
+  const navigation = select("#index-tabs");
 
   if (!navigation) {
     return;
   }
 
+  // 다시 그리면 눌린 탭이 사라지므로, 포커스가 탭에 있었는지 기억해 둡니다.
+  const focusedView = navigation.contains(document.activeElement)
+    ? document.activeElement.dataset.viewTarget
+    : "";
+
   navigation.replaceChildren();
 
-  NAVIGATION_ITEMS.forEach((viewId, index) => {
+  NAVIGATION_ITEMS.forEach((viewId) => {
     // 메뉴 하나의 메타데이터입니다.
     const meta = VIEW_META[viewId];
     // 현재 메뉴가 활성 상태인지 여부입니다.
     const isActive = state.activeView === viewId;
-    // 바인더 탭(색인) 메뉴 버튼입니다. '수첩' 컨셉에 맞춰 각 화면을 바인더의 색인 탭처럼
-    // 보여줍니다. --cat-color는 오른쪽에 튀어나온 색인 탭(.nav-link__index)의 색으로 쓰입니다.
-    const button = createElement("button", `nav-link${isActive ? " is-active" : ""}`.trim());
+    // 수첩 옆면에 붙인 색인처럼 보이는 탭 버튼입니다. --cat-color가 색인 색입니다.
+    const button = createElement("button", `index-tab${isActive ? " is-active" : ""}`);
     button.type = "button";
     button.dataset.viewTarget = viewId;
     button.style.setProperty("--cat-color", meta.accent);
@@ -3535,22 +2948,18 @@ function renderDrawerNavigation() {
       button.setAttribute("aria-current", "page");
     }
 
-    // 메뉴를 구분하는 사각 아이콘입니다.
-    const icon = createElement("span", "px-icon-box");
-    icon.style.setProperty("--cat-color", meta.accent);
-    icon.append(createElement("span", "px-icon px-icon--sm", meta.icon));
-
-    // 메뉴 이름과 설명을 담는 영역입니다.
-    const text = createElement("div", "nav-link__text");
-    // 활성 메뉴는 색 외에 텍스트로도 현재 위치를 알립니다.
-    const label = createElement("span", "nav-link__label", meta.label);
-    if (isActive) {
-      label.append(createElement("span", "px-sr-only", " (현재 화면)"));
+    // 아이콘은 보조 표시이므로 보조기기에서는 이름만 읽습니다.
+    const icon = createElement("span", "px-icon", meta.icon);
+    icon.setAttribute("aria-hidden", "true");
+    button.append(icon, createElement("span", "index-tab__label", meta.tabLabel ? localize(...meta.tabLabel) : meta.label));
+    if (viewId === "collection" && state.hasNewGgumdori) {
+      button.append(createElement("span", "index-tab__new", localize("새 꿈돌이", "New")));
     }
-    text.append(label, createElement("span", "nav-link__desc", meta.description));
-
-    button.append(icon, text, createElement("span", "nav-link__index px-counter", String(index + 1)));
     navigation.append(button);
+
+    if (focusedView === viewId) {
+      button.focus({ preventScroll: true });
+    }
   });
 }
 
@@ -3775,6 +3184,9 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   }
 
   state.activeView = viewId;
+  if (viewId === "collection") {
+    state.hasNewGgumdori = false;
+  }
 
   if (viewId === "home" && (!isSameView || shouldUpdateHash) && state.accessToken && !IS_DESIGN_PREVIEW && !IS_HOSTED_STATIC_PREVIEW) {
     void loadUser();
@@ -3804,11 +3216,11 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   }
 
   renderAppHeader();
-  renderDrawerNavigation();
+  renderIndexTabs();
 
   if (!isSameView) {
-    // 이전 화면의 소개가 떠 있으면 닫고(다시 보지 않기는 저장하지 않음), 새 화면 소개를 띄웁니다.
-    closeViewTutorial(false);
+    // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
+    closeViewTutorial();
     maybeShowViewTutorial(viewId);
   }
 
@@ -3854,7 +3266,7 @@ let activeViewTutorial = null;
 
 /**
  * 입력: 없음.
- * 출력: "다시 보지 않기"로 끈 화면 id를 key로 하는 객체.
+ * 출력: 이미 안내를 본 화면 id를 key로 하는 객체.
  * 역할: 저장된 스포트라이트 튜토리얼 해제 상태를 읽는다.
  * 호출 예시: const dismissed = readDismissedViewTutorials()
  */
@@ -3882,7 +3294,7 @@ function dismissViewTutorial(viewId) {
 /**
  * 입력: 화면 id.
  * 출력: 없음.
- * 역할: 이 화면에 등록된 스포트라이트 안내가 있고 "다시 보지 않기"로 끄지 않았다면 보여 준다.
+ * 역할: 이 화면에 등록된 스포트라이트 안내가 있고 아직 본 적이 없다면 보여 준다.
  * 로그인 전(온보딩 화면)이나 정적 미리보기 모드에서는 계정별 설정이 의미가 없어 건너뛴다.
  * 호출 예시: maybeShowViewTutorial("home")
  */
@@ -3933,9 +3345,9 @@ function renderViewTutorial() {
   layer.hidden = false;
   layer.replaceChildren();
 
-  // 배경을 어둡게 덮는 층입니다. 눌러도 확인과 같은 효과(체크 안 한 채 닫기)입니다.
+  // 배경을 어둡게 덮는 층입니다. 눌러도 확인과 같은 효과입니다.
   const scrim = createElement("div", "tutorial-scrim");
-  scrim.addEventListener("click", () => closeViewTutorial(false));
+  scrim.addEventListener("click", () => closeViewTutorial());
 
   // 소개 대상 버튼 주위의 밝은 테두리입니다. 위치는 repositionViewTutorialHighlight가 잡습니다.
   const highlight = createElement("div", "tutorial-highlight");
@@ -3951,16 +3363,11 @@ function renderViewTutorial() {
 
   const text = createElement("p", "tutorial-callout__text", tip.text);
 
-  const dismissRow = createElement("label", "tutorial-callout__dismiss");
-  const dismissCheckbox = document.createElement("input");
-  dismissCheckbox.type = "checkbox";
-  dismissRow.append(dismissCheckbox, createElement("span", "", "다시 보지 않기"));
-
   const confirmButton = createElement("button", "px-button px-button--primary tutorial-callout__confirm", "확인");
   confirmButton.type = "button";
-  confirmButton.addEventListener("click", () => closeViewTutorial(dismissCheckbox.checked));
+  confirmButton.addEventListener("click", () => closeViewTutorial());
 
-  callout.append(title, text, dismissRow, confirmButton);
+  callout.append(title, text, confirmButton);
 
   layer.append(scrim, highlight, callout);
 
@@ -3993,18 +3400,16 @@ function repositionViewTutorialHighlight() {
 }
 
 /**
- * 입력: "다시 보지 않기" 체크 여부.
+ * 입력: 없음.
  * 출력: 없음.
- * 역할: 스포트라이트 튜토리얼을 닫는다. 체크했으면 이 화면에서는 다시 뜨지 않는다.
- * 호출 예시: closeViewTutorial(true)
+ * 역할: 스포트라이트 튜토리얼을 닫는다. 한 번 본 안내는 이 기기에서 다시 뜨지 않는다.
+ * 호출 예시: closeViewTutorial()
  */
-function closeViewTutorial(dontShowAgain) {
+function closeViewTutorial() {
   if (!activeViewTutorial) {
     return;
   }
-  if (dontShowAgain) {
-    dismissViewTutorial(activeViewTutorial.viewId);
-  }
+  dismissViewTutorial(activeViewTutorial.viewId);
   activeViewTutorial = null;
   renderViewTutorial();
 }
@@ -4054,10 +3459,11 @@ function renderProfile() {
       "profile-main",
   );
 
-  // 대표 꿈돌이 이미지입니다.
-  const avatar = createGgumdoriFigure(
-      selectedGgumdori,
-  );
+  // 대표 꿈돌이는 카드 왼쪽 산책로에 서 있습니다. 바뀐 그림을 알려 줍니다.
+  notifyCompanion("companion", {
+    ref: getGgumdoriImageRef(selectedGgumdori),
+    name: selectedGgumdori?.name || "기본 꿈돌이",
+  });
 
   // 레벨, 닉네임, 대표 꿈돌이 이름을 담는 영역입니다.
   const profileText = createElement("div");
@@ -4086,13 +3492,7 @@ function renderProfile() {
   const selectedName = createElement(
       "span",
       "selected-ggumdori-name",
-      localize(
-          `대표 꿈돌이 · ${selectedGgumdoriName}`,
-          `Main Ggumdori · ${
-              UI_STRINGS_EN[selectedGgumdoriName] ||
-              selectedGgumdoriName
-          }`,
-      ),
+      message("대표 꿈돌이 · {name}", { name: message(selectedGgumdoriName) }),
   );
 
   // 기존 도감 이동 클래스와 이벤트 연결 값을 유지합니다.
@@ -4122,10 +3522,7 @@ function renderProfile() {
       customizeLink,
   );
 
-  main.append(
-      avatar,
-      profileText,
-  );
+  main.append(profileText);
 
   // EXP 제목과 수치입니다.
   const progressCaption = createElement(
@@ -4142,7 +3539,7 @@ function renderProfile() {
       createElement(
           "span",
           "",
-          `${currentXp.toLocaleString("ko-KR")} / ${nextLevelXp.toLocaleString("ko-KR")}`,
+          `${currentXp.toLocaleString()} / ${nextLevelXp.toLocaleString()}`,
       ),
   );
 
@@ -4170,7 +3567,7 @@ function renderProfile() {
   );
   progressTrack.setAttribute(
       "aria-label",
-      `다음 레벨까지 ${Math.round(progressPercent)}퍼센트`,
+      message("다음 레벨까지 {percent}%", { percent: Math.round(progressPercent) }),
   );
 
   const progressFill = createElement(
@@ -4179,6 +3576,9 @@ function renderProfile() {
   );
 
   progressFill.style.width = `${progressPercent}%`;
+  // 직전에 보여 준 자리에서부터 차오르게 합니다. XP가 그대로면 움직이지 않습니다.
+  progressFill.style.setProperty("--from", `${state.shownProgressPercent ?? progressPercent}%`);
+  state.shownProgressPercent = progressPercent;
 
   progressTrack.append(progressFill);
 
@@ -4217,9 +3617,9 @@ function renderHomeMetrics() {
 
   // 표시할 지표 목록입니다.
   const metrics = [
-    ["📍", getRecommendationLocation().label.replace(" 기준", ""), state.explorationMode === "planned" ? "계획 위치" : "현재 위치 후보"],
-    ["🏷️", localize(`${earnedBadges.length}개`, `${earnedBadges.length}`), "획득 뱃지"],
-    ["🗺️", localize(`${state.recommendations.length}개`, `${state.recommendations.length}`), "주변 퀘스트"],
+    ["📍", getRecommendationLocation().label.replace(" 기준", ""), state.explorationMode === "planned" ? "계획 위치" : "현재 위치"],
+    ["🏷️", message("{count}개", { count: earnedBadges.length }), "획득 뱃지"],
+    ["🗺️", message("{count}개", { count: state.recommendations.length }), "주변 퀘스트"],
     ["🎁", getRecommendationDataLabel(), "추천 데이터"],
   ];
 
@@ -4327,7 +3727,7 @@ function buildCategoryBadgeMarkup(category) {
 /**
  * 입력: 카테고리 코드.
  * 출력: 지도 마커 배지 DOM 요소.
- * 역할: 목업 지도처럼 DOM 요소를 직접 append하는 곳에서 쓴다. buildCategoryBadgeMarkup과
+ * 역할: 간단 지도처럼 DOM 요소를 직접 append하는 곳에서 쓴다. buildCategoryBadgeMarkup과
  * 같은 규칙(전용 SVG가 있으면 이미지, 없으면 이모지)을 DOM 요소로 만들어준다.
  * 호출 예시: marker.append(createCategoryBadgeElement("science"))
  */
@@ -4364,7 +3764,11 @@ function renderHomeRecommendations() {
   const homeCardLimit = 4;
 
   list.replaceChildren();
-  state.recommendations.slice(0, homeCardLimit).forEach((recommendation) => {
+  const weatherNote = createWeatherNote(getWeatherSituation());
+  if (weatherNote && state.recommendations.length > 0) {
+    list.append(weatherNote);
+  }
+  [...state.recommendations].sort(compareByWeather).slice(0, homeCardLimit).forEach((recommendation) => {
     list.append(createRecommendationCard(recommendation));
   });
 
@@ -4390,8 +3794,7 @@ function renderRecommendationMeta() {
   const mapCopy = select("#map-copy");
 
   if (mapCopy) {
-    const mapStatus = state.naverMapConfigured ? "NAVER Dynamic Map 연결 준비" : "목업 지도 표시";
-    mapCopy.textContent = `${getRecommendationLocation().label} · ${getRecommendationLocation().lat.toFixed(4)}, ${getRecommendationLocation().lng.toFixed(4)} · ${mapStatus}`;
+    mapCopy.textContent = getRecommendationLocation().label;
   }
 
   // 지도 제공자 상태 요소입니다.
@@ -4399,11 +3802,11 @@ function renderRecommendationMeta() {
 
   if (mapProviderStatus) {
     if (state.naverMapLoadState === "ready") {
-      mapProviderStatus.textContent = state.naverMapConfig.restApiConfigured ? "NAVER 지도" : "지도만 연결";
+      mapProviderStatus.textContent = "NAVER 지도";
       mapProviderStatus.classList.add("is-ready");
       mapProviderStatus.classList.remove("is-error");
     } else {
-      mapProviderStatus.textContent = state.naverMapConfigured ? "NAVER 로딩" : "목업 지도";
+      mapProviderStatus.textContent = state.naverMapConfigured ? "지도 불러오는 중" : "간단 지도";
       mapProviderStatus.classList.toggle("is-ready", state.naverMapConfigured);
       mapProviderStatus.classList.toggle("is-error", !state.naverMapConfigured);
     }
@@ -4454,16 +3857,16 @@ function getReceiptRequirementText(requirementCheck) {
   }
 
   if (requirementCheck.passed) {
-    return "OCR 확인: 상호명·품목·시간 일치";
+    return "영수증 확인: 가게 이름·품목·시간이 맞아요.";
   }
 
   // 변수 의미: 누락된 구매 품목 목록입니다.
   const missingItems = requirementCheck.missingItems || [];
   if (missingItems.length > 0) {
-    return `OCR 확인: 누락 품목 ${missingItems.join(", ")}`;
+    return message("영수증에서 찾지 못한 품목: {items}", { items: missingItems.join(", ") });
   }
 
-  return "OCR 확인: 일부 요구사항 불일치";
+  return "영수증 확인: 맞지 않는 항목이 있어요.";
 }
 
 /**
@@ -4483,10 +3886,10 @@ function getEvidenceStatusText(evidence) {
     return evidence.message || "사진 업로드 실패";
   }
   if (evidence.ocrStatus === "running") {
-    return "업로드 완료, OCR 확인 중";
+    return "사진을 올렸어요. 영수증을 확인하는 중이에요.";
   }
   if (evidence.ocrStatus === "failed") {
-    return "업로드 완료, OCR 확인은 실패했습니다.";
+    return "사진은 올렸지만 영수증을 읽지 못했어요.";
   }
   if (evidence.ocrStatus === "done") {
     return getReceiptRequirementText(evidence.requirementCheck) || "업로드 완료";
@@ -4571,8 +3974,11 @@ function createRecommendationCard(recommendation, options = {}) {
   summary.append(
     createElement("span", "px-counter", formatDistance(recommendation.distanceMeters)),
     createElement("span", "px-counter", formatDuration(recommendation.estimatedMinutes)),
-    createMiniBadge(recommendation),
   );
+  if (ENVIRONMENT_LABELS[recommendation.environment]) {
+    summary.append(createElement("span", "px-counter", ENVIRONMENT_LABELS[recommendation.environment]));
+  }
+  summary.append(createMiniBadge(recommendation));
 
   // 관광지 사진이 있으면 카드 맨 위에 둡니다. 장소명이 바로 아래 있어 대체 텍스트는 비웁니다.
   if (recommendation.placeImageUrl) {
@@ -4662,13 +4068,13 @@ function formatStartTime(startedAt) {
     return localize("시작시각 기록 없음", "No start time recorded");
   }
 
-  const formatted = started.toLocaleString(state.uiLanguage === "eng" ? "en-US" : "ko-KR", {
+  const formatted = started.toLocaleString(getLanguageMeta(state.uiLanguage).locale, {
     month: "numeric",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-  return localize(`${formatted} 시작`, `Started ${formatted}`);
+  return message("{time} 시작", { time: formatted });
 }
 
 /**
@@ -4687,6 +4093,7 @@ function openQuestSheet(instanceId) {
   state.questSheetId = instanceId;
   state.questSheetMessage = "";
   renderQuestSheet();
+  loadCrowdForecast(getQuestSheetTarget());
 }
 
 /**
@@ -4703,6 +4110,13 @@ function closeQuestSheet() {
   state.questSheetId = "";
   state.questSheetMessage = "";
   renderQuestSheet();
+
+  // 코스에서 골라 본 퀘스트였으면 코스로 돌아갑니다.
+  if (state.returnToCourse) {
+    state.returnToCourse = false;
+    renderCourseSheet();
+    return;
+  }
 
   // 포커스는 시트를 열었던 카드로 되돌립니다.
   const target = state.questSheetReturnFocus;
@@ -4781,8 +4195,6 @@ function renderQuestSheet() {
 
 // 관광지 상세 모달 설명을 미리 보기/전체 보기로 나눌 때 미리 보여줄 문장 수입니다.
 const DESCRIPTION_PREVIEW_SENTENCE_COUNT = 3;
-// 상세 모달 상태 문구에 쓰는 언어 이름입니다. 국문+영문만 지원합니다.
-const UI_LANGUAGE_LABELS = { kor: "국문", eng: "영문" };
 
 /**
  * 입력: 지도에서 선택한 추천 항목.
@@ -4855,7 +4267,7 @@ function togglePlaceDetailDescription() {
  */
 function splitDescriptionSentences(description) {
   return String(description || "")
-    .split(/(?<=[.!?。])\s+/)
+    .split(/(?<=[.!?])\s+|(?<=[。！？])\s*/)
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
@@ -4867,15 +4279,14 @@ function splitDescriptionSentences(description) {
  * 호출 예시: buildPlaceDetailStatusText("live", "eng", false, true)
  */
 function buildPlaceDetailStatusText(source, language, translationAvailable, machineTranslated) {
-  const languageLabel = UI_LANGUAGE_LABELS[language] || "";
   if (language && language !== "kor" && translationAvailable === false) {
     if (machineTranslated) {
-      return `이 장소는 아직 ${languageLabel} 관광 정보가 없어 자동 번역으로 보여드려요.`;
+      return "자동 번역으로 보여드려요.";
     }
-    return `이 장소는 아직 ${languageLabel} 관광 정보가 없어 국문 설명을 보여드려요.`;
+    return "아직 번역된 설명이 없어 한국어로 보여드려요.";
   }
   if (source !== "live") {
-    return "실시간 정보 준비 중 · 기본 설명을 보여드려요.";
+    return "기본 설명을 보여드려요.";
   }
   return "";
 }
@@ -4992,7 +4403,7 @@ function toggleAudioGuidePlayback(audioGuide) {
   const utterance = new SpeechSynthesisUtterance(audioGuide.script);
   // 백엔드가 영문 모드에서 script 자체를 이미 번역해서 내려주므로(_handle_place_detail),
   // 읽어 줄 음성도 그 언어에 맞춰야 자연스럽게 들린다.
-  utterance.lang = state.uiLanguage === "eng" ? "en-US" : "ko-KR";
+  utterance.lang = getLanguageMeta(state.uiLanguage).locale;
   utterance.onend = () => {
     stopAudioGuidePlayback();
     renderPlaceDetailSheet();
@@ -5147,7 +4558,7 @@ function renderPlaceDetailSheet() {
   const statusMessages = {
     loading: "불러오는 중...",
     error: "상세 정보를 불러오지 못했습니다.",
-    unavailable: "실시간 정보 연결 전 장소입니다 · 기본 설명을 보여드려요.",
+    unavailable: "기본 설명을 보여드려요.",
     ready: buildPlaceDetailStatusText(source, language, translationAvailable, machineTranslated),
   };
   body.append(createElement("p", "place-detail__status", statusMessages[status] || ""));
@@ -5228,6 +4639,12 @@ function createQuestSheetBody(quest, questStatus) {
   );
   body.append(stats);
 
+  // 한산한 날 예보입니다. 자료가 있는 장소에만 나타납니다.
+  const crowdPanel = createQuestCrowdPanel(quest);
+  if (crowdPanel) {
+    body.append(crowdPanel);
+  }
+
   // 4. 고유 미니 뱃지와 꿈돌이 미리보기
   body.append(createRewardPairPanel(quest, questStatus));
 
@@ -5248,9 +4665,9 @@ function createQuestSheetBody(quest, questStatus) {
   }
 
   // 시트 안에서 알릴 메시지입니다. 주소 복사 결과 등을 여기서 보여 줍니다.
-  const message = createElement("p", "data-note quest-sheet__message", state.questSheetMessage);
-  message.setAttribute("aria-live", "polite");
-  body.append(message);
+  const notice = createElement("p", "data-note quest-sheet__message", state.questSheetMessage);
+  notice.setAttribute("aria-live", "polite");
+  body.append(notice);
 
   return body;
 }
@@ -5282,7 +4699,7 @@ function createQuestPlacePanel(quest) {
   copyButton.addEventListener("click", () => copyQuestAddress(quest));
   addressRow.append(copyButton);
 
-  panel.append(addressRow);
+  panel.append(addressRow, createQuestPlaceActions(quest));
 
   // Clipboard API가 막힌 환경에서는 선택 가능한 텍스트를 대신 보여 줍니다.
   if (state.questSheetFallbackText) {
@@ -5292,9 +4709,34 @@ function createQuestPlacePanel(quest) {
   }
 
   // 외부 길찾기는 제공하지 않습니다. (명세 §1.4, §19)
-  panel.append(createElement("p", "data-note", "장소명과 도로명주소를 함께 복사합니다."));
 
   return panel;
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 기사님께 보여주기·계획 담기 버튼 묶음.
+ * 역할: 퀘스트를 고른 뒤 바로 이어지는 두 가지 일(이동, 일정 정리)을 장소 옆에서 하게 한다.
+ * 호출 예시: panel.append(createQuestPlaceActions(quest))
+ */
+function createQuestPlaceActions(quest) {
+  const actions = createElement("div", "place-actions");
+  const taxiButton = createElement("button", "px-button px-button--ghost", "기사님께 보여주기");
+  taxiButton.type = "button";
+  taxiButton.addEventListener("click", () => openTaxiCard(quest));
+
+  // 계획 모드면 계획일, 아니면 오늘 계획에 담습니다.
+  const dateKey = getQuestReferenceDate();
+  const isPlanned = getDayPlan(state.dayPlans, dateKey).items.some((item) => item.instanceId === quest.instanceId);
+  const planButton = createElement("button", "px-button px-button--ghost", isPlanned ? "계획에 담았어요" : "계획에 담기");
+  planButton.type = "button";
+  planButton.disabled = isPlanned;
+  planButton.addEventListener("click", () => {
+    addToPlannedQuestList(quest);
+    renderQuestSheet();
+  });
+  actions.append(taxiButton, planButton);
+  return actions;
 }
 
 /**
@@ -5382,12 +4824,12 @@ function createRewardPairPanel(quest, _questStatus) {
   const panel = createElement("section", "px-panel");
   const heading = createElement("div", "context-row");
   heading.append(
-    createElement("h3", "section-title", "카테고리 진행 보상"),
+    createElement("h3", "section-title", "이 퀘스트로 얻는 것"),
     createElement("span", "px-tag px-tag--ink", `+${quest.rewardXp} XP`),
   );
   panel.append(heading);
   panel.append(
-    createElement("p", "data-note", "이 카테고리의 퀘스트를 누적 1·2·3회 성공하면 꿈돌이 Lv.1·2·3이 해금됩니다. 뱃지는 기존 XP 기준으로 지급됩니다."),
+    createElement("p", "data-note", "이 카테고리 퀘스트를 1번, 2번, 3번 완료할 때마다 새 꿈돌이를 만나요."),
   );
 
   if (badge || ggumdori || nextGgumdori) {
@@ -5400,7 +4842,7 @@ function createRewardPairPanel(quest, _questStatus) {
     }
     // 아직 잠긴 다음 꿈돌이는 회색 GIF와 자물쇠로 미리 보여 줍니다.
     if (nextGgumdori) {
-      pair.append(createRewardSlot("해금 가능 꿈돌이", nextGgumdori.name, getGgumdoriImageRef(nextGgumdori, false, true), false, category));
+      pair.append(createRewardSlot("만날 수 있는 꿈돌이", nextGgumdori.name, getGgumdoriImageRef(nextGgumdori, false, true), false, category));
     }
     panel.append(pair);
   }
@@ -5559,7 +5001,7 @@ function getQuestCta(questStatus, availability = null, quest = null) {
     // 아직 기록하지 않은 유효 타깃이 있어야 추가 방문을 제안합니다.
     const remaining = getValidFestivalTargets(quest).filter((target) => !hasVisitedFestivalTarget(quest, target));
     if (remaining.length > 0) {
-      return { label: "추가 방문 기록", action: "complete" };
+      return { label: "한 번 더 방문했어요", action: "complete" };
     }
     return { label: "완료됨", action: "" };
   }
@@ -5573,7 +5015,7 @@ function getQuestCta(questStatus, availability = null, quest = null) {
     return { label: "행사가 끝났어요", action: "" };
   }
   if (availability?.code === "unavailable_on_date") {
-    return { label: "선택일에는 할 수 없어요", action: "" };
+    return { label: "이날은 할 수 없어요", action: "" };
   }
   if (questStatus === "review" || questStatus === "in_review") {
     return { label: "인증 검토 중", action: "" };
@@ -5632,14 +5074,16 @@ function formatDuration(minutes) {
     return "소요시간 미정";
   }
   if (total < 60) {
-    return `약 ${total}분`;
+    return message("약 {minutes}분", { minutes: total });
   }
 
   // 시간과 남은 분입니다.
   const hours = Math.floor(total / 60);
   const rest = total % 60;
 
-  return rest === 0 ? `약 ${hours}시간` : `약 ${hours}시간 ${rest}분`;
+  return rest === 0
+    ? message("약 {hours}시간", { hours })
+    : message("약 {hours}시간 {minutes}분", { hours, minutes: rest });
 }
 
 /**
@@ -5744,7 +5188,7 @@ function renderAdventure() {
 
   // S05 정렬 기준입니다. (명세 §10 S05)
   select("#quests-sort")?.addEventListener("change", (event) => {
-    state.questsSort = QUEST_SORT_LABELS[event.target.value] ? event.target.value : "distance";
+    state.questsSort = QUEST_SORT_LABELS[event.target.value] ? event.target.value : "recommended";
     renderRecommendations();
   });
 
@@ -5867,7 +5311,33 @@ function compareQuestsForSort(left, right) {
     return toNumber(right.rewardXp, 0) - toNumber(left.rewardXp, 0);
   }
 
-  return toNumber(left.distanceMeters, Infinity) - toNumber(right.distanceMeters, Infinity);
+  const distanceOrder = toNumber(left.distanceMeters, Infinity) - toNumber(right.distanceMeters, Infinity);
+  return state.questsSort === "recommended" ? compareByWeather(left, right) || distanceOrder : distanceOrder;
+}
+
+/**
+ * 입력: 비교할 퀘스트 두 개.
+ * 출력: 정렬 비교값. 날씨가 순서에 영향을 주지 않으면 0.
+ * 역할: 비·눈·폭염·한파 예보면 실내, 섞인 곳, 실외 순으로 놓는다.
+ * 호출 예시: quests.sort((left, right) => compareByWeather(left, right) || 0)
+ */
+function compareByWeather(left, right) {
+  if (!isIndoorFirst(getWeatherSituation())) {
+    return 0;
+  }
+  // 값이 작을수록 먼저 보여 줍니다. 실내 여부를 모르는 곳은 섞인 곳과 같게 둡니다.
+  const rank = { indoor: 0, mixed: 1, outdoor: 2 };
+  return (rank[left.environment] ?? 1) - (rank[right.environment] ?? 1);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 서버가 판단한 날씨 상황 코드. 예보가 없으면 "".
+ * 역할: 목록 순서, 안내 문구가 같은 예보를 보게 한다.
+ * 호출 예시: const situation = getWeatherSituation()
+ */
+function getWeatherSituation() {
+  return state.weather.status === "ready" ? state.weather.situation : "";
 }
 
 /**
@@ -5906,6 +5376,12 @@ function renderRecommendations() {
   if (quests.length === 0) {
     list.append(createElement("p", "empty-message", getQuestEmptyMessage()));
     return;
+  }
+
+  // 날씨 때문에 순서가 바뀌었으면 목록 위에서 이유를 알립니다.
+  const weatherNote = state.questsSort === "recommended" ? createWeatherNote(getWeatherSituation()) : null;
+  if (weatherNote) {
+    list.append(weatherNote);
   }
 
   quests.forEach((quest) => {
@@ -5958,9 +5434,13 @@ function renderQuestsContext() {
   const placeLabel = getRecommendationLocation().label || "대전광역시청";
 
   if (isPlanned) {
-    contextText.textContent = `계획 중 · ${placeLabel} · ${formatContextDate(getQuestReferenceDate())} 기준`;
+    contextText.textContent = message("계획 중 · {place} · {date} 기준", {
+      place: translateText(placeLabel, state.uiLanguage), date: formatContextDate(getQuestReferenceDate()),
+    });
   } else {
-    contextText.textContent = `현위치 · ${placeLabel} · 오늘 기준`;
+    contextText.textContent = state.location.measured
+      ? "내 위치에서 오늘 할 수 있는 퀘스트예요."
+      : message("현위치 · {place} · 오늘 기준", { place: message(placeLabel) });
   }
 
   // 계획 모드에서는 거리에 계획 위치 기준임을 덧붙입니다. (명세 §6.3)
@@ -5988,18 +5468,8 @@ function formatContextDate(dateKey) {
     return dateKey;
   }
 
-  return parsed.toLocaleDateString(state.uiLanguage === "eng" ? "en-US" : "ko-KR", { month: "long", day: "numeric" });
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric" });
 }
-
-// 요일 라벨(일요일부터), 직접 그린 달력 그리드 헤더에 씁니다.
-const CALENDAR_WEEKDAY_LABELS_KOR = ["일", "월", "화", "수", "목", "금", "토"];
-const CALENDAR_WEEKDAY_LABELS_ENG = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-// 월 이름 라벨(1월부터), 달력 헤더에 씁니다.
-const CALENDAR_MONTH_LABELS_KOR = ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"];
-const CALENDAR_MONTH_LABELS_ENG = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
 
 /**
  * 입력: "YYYY-MM-DD" 문자열 또는 빈 문자열.
@@ -6014,11 +5484,7 @@ function formatDateFieldDisplay(dateKey) {
   if (Number.isNaN(parsed.getTime())) {
     return dateKey;
   }
-  const monthLabels = state.uiLanguage === "eng" ? CALENDAR_MONTH_LABELS_ENG : CALENDAR_MONTH_LABELS_KOR;
-  const month = monthLabels[parsed.getMonth()];
-  const day = parsed.getDate();
-  const year = parsed.getFullYear();
-  return state.uiLanguage === "eng" ? `${month} ${day}, ${year}` : `${year}년 ${month} ${day}일`;
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", day: "numeric" });
 }
 
 /**
@@ -6088,11 +5554,11 @@ function buildDateFieldPopover(value, onChange, rerender) {
     rerender();
   });
 
-  const monthLabels = state.uiLanguage === "eng" ? CALENDAR_MONTH_LABELS_ENG : CALENDAR_MONTH_LABELS_KOR;
+  const { locale } = getLanguageMeta(state.uiLanguage);
   const heading = createElement(
     "span",
     "date-field__month-label",
-    state.uiLanguage === "eng" ? `${monthLabels[viewMonth - 1]} ${viewYear}` : `${viewYear}년 ${monthLabels[viewMonth - 1]}`,
+    new Date(viewYear, viewMonth - 1, 1).toLocaleDateString(locale, { year: "numeric", month: "long" }),
   );
 
   const nextButton = createElement("button", "date-field__nav", "›");
@@ -6107,9 +5573,12 @@ function buildDateFieldPopover(value, onChange, rerender) {
   header.append(prevButton, heading, nextButton);
   popover.append(header);
 
-  const weekdayLabels = state.uiLanguage === "eng" ? CALENDAR_WEEKDAY_LABELS_ENG : CALENDAR_WEEKDAY_LABELS_KOR;
   const weekdayRow = createElement("div", "date-field__weekdays");
-  weekdayLabels.forEach((label) => weekdayRow.append(createElement("span", "", label)));
+  // 2023년 1월 1일은 일요일이라, 1일부터 7일까지가 일요일부터 토요일입니다.
+  for (let day = 1; day <= 7; day += 1) {
+    const label = new Date(2023, 0, day).toLocaleDateString(locale, { weekday: "short" });
+    weekdayRow.append(createElement("span", "", label));
+  }
   popover.append(weekdayRow);
 
   const grid = createElement("div", "date-field__grid");
@@ -6234,7 +5703,7 @@ function formatFestivalTargetNote(quest) {
   // 참여할 수 있는 행사 타깃 수입니다.
   const count = toNumber(quest.festivalTargetCount, 0);
 
-  return count > 0 ? `참여 가능한 행사 ${count}곳` : "참여 가능한 행사를 확인하세요";
+  return count > 0 ? message("참여 가능한 행사 {count}곳", { count }) : "참여 가능한 행사를 확인하세요";
 }
 
 /**
@@ -6318,7 +5787,7 @@ function renderQuestBoard() {
 /**
  * 입력: 지도 캔버스 요소.
  * 출력: 없음.
- * 역할: 실제 지도 SDK가 없어도 이전 목업 지도와 비슷한 배경 요소를 만든다.
+ * 역할: 실제 지도 SDK가 없어도 이전 간단 지도와 비슷한 배경 요소를 만든다.
  * 호출 예시: renderMapBackground(canvas)
  */
 function renderMapBackground(canvas) {
@@ -6342,7 +5811,7 @@ function renderMapBackground(canvas) {
 /**
  * 입력: 지도 캔버스와 추천 장소 목록.
  * 출력: 없음.
- * 역할: 실제 지도 SDK를 사용할 수 없을 때 기존 수첩형 목업 지도를 표시한다.
+ * 역할: 실제 지도 SDK를 사용할 수 없을 때 기존 수첩형 간단 지도를 표시한다.
  * 호출 예시: renderMockMapView(canvas, places)
  */
 function renderMockMapView(canvas, places) {
@@ -6543,8 +6012,8 @@ function syncNaverPlaceMarkers(places) {
   }
 
   // 변수 의미: "내 일정" 보기 모드면 검색 결과 대신 계획한 퀘스트 목록만 마커로 그린다.
-  // plannedQuestList 항목은 이미 placeName/category/좌표를 갖고 있어 그대로 쓸 수 있다.
-  const markerPlaces = state.mapViewMode === "itinerary" ? state.plannedQuestList : places;
+  // 계획 항목은 이미 placeName/category/좌표를 갖고 있어 그대로 쓸 수 있다.
+  const markerPlaces = state.mapViewMode === "itinerary" ? getPlannedQuests() : places;
 
   state.naverMapMarkers.forEach((entry) => entry.marker.setMap(null));
   state.naverMapMarkers = markerPlaces.map((place) => {
@@ -6553,7 +6022,7 @@ function syncNaverPlaceMarkers(places) {
     // 더 지저분해 보인다는 피드백을 받아, 검색 결과에서는 항상 일반 카테고리 아이콘을 쓴다.
     const itineraryIndex =
       state.mapViewMode === "itinerary"
-        ? state.plannedQuestList.findIndex((item) => item.instanceId === place.instanceId)
+        ? getPlannedQuests().findIndex((item) => item.instanceId === place.instanceId)
         : -1;
     const itineraryOrder = itineraryIndex === -1 ? null : itineraryIndex + 1;
     // 장소 마커입니다.
@@ -6598,10 +6067,10 @@ function toggleMapViewMode() {
     };
     state.mapViewMode = "itinerary";
 
-    if (state.plannedQuestList.length > 0) {
+    if (getPlannedQuests().length > 0) {
       // 변수 의미: 담은 장소를 전부 화면 안에 담는 범위입니다.
       const bounds = new window.naver.maps.LatLngBounds();
-      state.plannedQuestList.forEach((item) => {
+      getPlannedQuests().forEach((item) => {
         bounds.extend(new window.naver.maps.LatLng(item.placeLatitude, item.placeLongitude));
       });
       state.naverMapInstance.fitBounds(bounds, { top: 60, right: 40, bottom: 60, left: 40 });
@@ -6627,7 +6096,7 @@ function toggleMapViewMode() {
 /**
  * 입력: 숫자 값, 최솟값, 최댓값, 반전 여부.
  * 출력: 지도 위 백분율 좌표.
- * 역할: 대전 주변 좌표를 작은 목업 지도 안에 안정적으로 배치한다.
+ * 역할: 대전 주변 좌표를 작은 간단 지도 안에 안정적으로 배치한다.
  * 호출 예시: const left = toMapPercent(place.lng, minLng, maxLng)
  */
 function toMapPercent(value, minValue, maxValue, isReversed = false) {
@@ -6663,7 +6132,7 @@ function selectMapPlace(instanceId) {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 지도 탭의 목업 지도, 장소 목록, 선택 상세를 렌더링한다.
+ * 역할: 지도 탭의 간단 지도, 장소 목록, 선택 상세를 렌더링한다.
  * 호출 예시: renderMapView()
  */
 function renderMapView() {
@@ -6759,7 +6228,7 @@ function createMapDetailCard(place) {
   meta.append(
     createElement("span", "", `${place.rewardXp} XP`),
     createElement("span", "", place.badgeName),
-    createElement("span", "", place.verificationType),
+    createElement("span", "", QUEST_TYPE_LABELS[place.questType] || "방문형"),
   );
 
   // 퀘스트 화면으로 이동하는 버튼입니다.
@@ -6772,7 +6241,7 @@ function createMapDetailCard(place) {
   // 계획 모드에서만 "일정에 추가" 버튼을 보여준다(계획 모드 1단계). (명세 §6.3 확장)
   if (state.explorationMode === "planned") {
     // 변수 의미: 이미 계획 목록에 담긴 항목인지 여부입니다.
-    const isPlanned = state.plannedQuestList.some((item) => item.instanceId === place.instanceId);
+    const isPlanned = getPlannedQuests().some((item) => item.instanceId === place.instanceId);
     const planButton = createElement(
       "button",
       "secondary-action",
@@ -6795,26 +6264,12 @@ function createMapDetailCard(place) {
 /**
  * 입력: 추천 장소 항목.
  * 출력: 없음.
- * 역할: 계획 모드에서 고른 퀘스트를 목록에 담는다(계획 모드 1단계, 로컬 상태만). 같은
+ * 역할: 고른 퀘스트를 기준 날짜(계획 모드면 계획일, 아니면 오늘)의 계획에 담는다. 같은
  *       장소를 두 번 담지 않는다.
  * 호출 예시: addToPlannedQuestList(place)
  */
 function addToPlannedQuestList(place) {
-  if (state.plannedQuestList.some((item) => item.instanceId === place.instanceId)) {
-    return;
-  }
-  state.plannedQuestList.push({
-    instanceId: place.instanceId,
-    placeName: place.placeName,
-    questTitle: place.questTitle,
-    rewardXp: place.rewardXp,
-    category: place.category,
-    placeLatitude: place.placeLatitude,
-    placeLongitude: place.placeLongitude,
-  });
-  writeStorageValue(PLANNED_QUEST_LIST_KEY, JSON.stringify(state.plannedQuestList));
-  renderMapView();
-  renderPlannedQuestList();
+  saveDayPlans(addPlanItems(state.dayPlans, getQuestReferenceDate(), [toPlanItem(place)]));
 }
 
 /**
@@ -6824,15 +6279,36 @@ function addToPlannedQuestList(place) {
  * 호출 예시: removeFromPlannedQuestList("uqi_x")
  */
 function removeFromPlannedQuestList(instanceId) {
-  state.plannedQuestList = state.plannedQuestList.filter((item) => item.instanceId !== instanceId);
-  writeStorageValue(PLANNED_QUEST_LIST_KEY, JSON.stringify(state.plannedQuestList));
+  saveDayPlans(removePlanItem(state.dayPlans, getQuestReferenceDate(), instanceId));
   // 변수 의미: "내 일정" 보기 중에 마지막 항목까지 뺐으면, 더 보여줄 마커가 없으니
   // 자동으로 검색 결과 화면으로 되돌린다.
-  if (state.plannedQuestList.length === 0 && state.mapViewMode === "itinerary") {
+  if (getPlannedQuests().length === 0 && state.mapViewMode === "itinerary") {
     toggleMapViewMode();
   }
+}
+
+/**
+ * 입력: 새 날짜별 계획.
+ * 출력: 없음.
+ * 역할: 계획을 저장하고 같은 목록을 쓰는 지도, 계획 모드 일정, "오늘" 탭을 함께 갱신한다.
+ * 호출 예시: saveDayPlans(removePlanItem(state.dayPlans, dateKey, id))
+ */
+function saveDayPlans(nextPlans) {
+  state.dayPlans = nextPlans;
+  writeStorageValue(DAY_PLAN_KEY, JSON.stringify(nextPlans));
   renderMapView();
   renderPlannedQuestList();
+  renderToday();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 기준 날짜의 계획 중 지도에 표시할 수 있는 항목.
+ * 역할: 직접 적은 일정처럼 좌표가 없는 항목을 지도와 계획 모드 목록에서 뺀다.
+ * 호출 예시: const items = getPlannedQuests()
+ */
+function getPlannedQuests() {
+  return getDayPlan(state.dayPlans, getQuestReferenceDate()).items.filter((item) => Number.isFinite(item.placeLatitude));
 }
 
 /**
@@ -6855,7 +6331,7 @@ function renderPlannedQuestList() {
     return;
   }
 
-  if (state.plannedQuestList.length === 0) {
+  if (getPlannedQuests().length === 0) {
     container.append(
       createElement("p", "empty-message", localize("지도에서 장소를 골라 일정에 담아보세요.", "Pick places on the map to add them to your itinerary.")),
     );
@@ -6876,7 +6352,7 @@ function renderPlannedQuestList() {
   viewToggleButton.addEventListener("click", toggleMapViewMode);
   container.append(viewToggleButton);
 
-  state.plannedQuestList.forEach((item, index) => {
+  getPlannedQuests().forEach((item, index) => {
     // 변수 의미: 담을 당시 스냅샷이 언어 전환 도중의 비동기 번역 경합으로 옛 언어로
     // 고정될 수 있어(예: 담자마자 영문으로 전환), 지금도 추천 목록에 같은 항목이 있으면
     // 항상 그 최신 번역 텍스트를 우선한다. 지도에 안 뜨는 오래된 항목만 스냅샷을 쓴다.
@@ -6894,7 +6370,13 @@ function renderPlannedQuestList() {
     const handleIcon = createElement("span", "px-icon", "drag_indicator");
     handleIcon.setAttribute("aria-hidden", "true");
     handle.append(handleIcon);
-    attachPlannedQuestDragHandle(handle, row, container);
+    attachPlannedQuestDragHandle(handle, row, container, (orderedIds) => {
+      // 좌표가 없는 항목은 이 목록에 보이지 않으므로 원래 순서대로 뒤에 둡니다.
+      const hiddenIds = getDayPlan(state.dayPlans, getQuestReferenceDate()).items
+        .map((item) => item.instanceId)
+        .filter((id) => !orderedIds.includes(id));
+      saveDayPlans(reorderPlanItems(state.dayPlans, getQuestReferenceDate(), [...orderedIds, ...hiddenIds]));
+    });
 
     const text = createElement("div", "planned-quest-row__text");
     text.append(createElement("strong", "", displayQuestTitle), createElement("p", "", displayPlaceName));
@@ -6913,14 +6395,14 @@ function renderPlannedQuestList() {
 }
 
 /**
- * 입력: 손잡이 요소, 그 손잡이가 속한 행, 행들을 담은 목록 컨테이너.
+ * 입력: 손잡이 요소, 그 손잡이가 속한 행, 행들을 담은 목록 컨테이너, 놓았을 때 새 id 순서를 받을 콜백.
  * 출력: 없음.
  * 역할: 손잡이를 눌러 끌면 행을 위아래로 옮기고, 놓으면 순서를 확정해 계획 목록과
  *       지도 경로(점선)에 반영한다(계획 모드 3단계). 포인터 이벤트 기반이라 마우스와
  *       터치 둘 다 같은 방식으로 동작한다.
  * 호출 예시: attachPlannedQuestDragHandle(handle, row, container)
  */
-function attachPlannedQuestDragHandle(handle, row, container) {
+function attachPlannedQuestDragHandle(handle, row, container, onReorder) {
   handle.addEventListener("pointerdown", (pointerDownEvent) => {
     // 마우스 왼쪽 버튼이 아니거나 이미 다른 드래그가 진행 중이면 무시합니다.
     if (pointerDownEvent.button !== undefined && pointerDownEvent.button !== 0) {
@@ -6975,18 +6457,11 @@ function attachPlannedQuestDragHandle(handle, row, container) {
       row.classList.remove("is-dragging");
       row.style.transform = "";
 
-      // 변수 의미: 드래그로 재배치된 최종 DOM 순서입니다. instanceId로 원본 배열을 다시 정렬한다.
+      // 변수 의미: 드래그로 재배치된 최종 DOM 순서입니다. instanceId 순서로 넘긴다.
       const orderedIds = Array.from(container.children)
         .map((el) => el.dataset.instanceId)
         .filter(Boolean);
-      const itemsById = new Map(state.plannedQuestList.map((item) => [item.instanceId, item]));
-      const reordered = orderedIds.map((id) => itemsById.get(id)).filter(Boolean);
-      if (reordered.length === state.plannedQuestList.length) {
-        state.plannedQuestList = reordered;
-        writeStorageValue(PLANNED_QUEST_LIST_KEY, JSON.stringify(state.plannedQuestList));
-      }
-      renderMapView();
-      renderPlannedQuestList();
+      onReorder(orderedIds);
     };
 
     handle.addEventListener("pointermove", onPointerMove);
@@ -7156,7 +6631,7 @@ function createNotePhoto(note) {
     const image = document.createElement("img");
     image.className = "note-photo-image";
     image.src = photoState.url;
-    image.alt = `${note.placeName}에서 완료한 ${note.title} 인증 사진`;
+    image.alt = message("{place} 인증 사진", { place: note.placeName });
     image.loading = "lazy";
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
@@ -7172,7 +6647,7 @@ function createNotePhoto(note) {
     originalLink.target = "_blank";
     originalLink.rel = "noopener noreferrer";
     originalLink.referrerPolicy = "no-referrer";
-    originalLink.setAttribute("aria-label", `${note.title} 인증 사진 원본을 새 탭에서 열기`);
+    originalLink.setAttribute("aria-label", message("{place} 인증 사진 크게 보기", { place: note.placeName }));
     panel.append(figure, originalLink);
     return panel;
   }
@@ -7192,7 +6667,7 @@ function createNotePhoto(note) {
       originalLink.target = "_blank";
       originalLink.rel = "noopener noreferrer";
       originalLink.referrerPolicy = "no-referrer";
-      originalLink.setAttribute("aria-label", `${note.title} 인증 사진 원본을 새 탭에서 열기`);
+      originalLink.setAttribute("aria-label", message("{place} 인증 사진 크게 보기", { place: note.placeName }));
       panel.append(originalLink);
     }
     return panel;
@@ -7229,7 +6704,7 @@ function createNoteEntryDisplay(note) {
   if (entry.type === "review" && entry.rating) {
     // 숫자 평점을 별 문자로 표현한 읽기 전용 요소입니다.
     const rating = createElement("span", "note-entry-rating", `${"★".repeat(entry.rating)}${"☆".repeat(5 - entry.rating)}`);
-    rating.setAttribute("aria-label", `별점 5점 만점에 ${entry.rating}점`);
+    rating.setAttribute("aria-label", message("별점 5점 만점에 {rating}점", { rating: entry.rating }));
     header.append(rating);
   }
 
@@ -7239,7 +6714,7 @@ function createNoteEntryDisplay(note) {
   }
   section.append(createElement("p", "note-entry-body", entry.body));
   if (entry.updatedAt) {
-    section.append(createElement("p", "note-entry-updated", `마지막 수정 ${formatDate(entry.updatedAt)}`));
+    section.append(createElement("p", "note-entry-updated", message("마지막 수정 {date}", { date: formatDate(entry.updatedAt) })));
   }
   return section;
 }
@@ -7273,7 +6748,7 @@ async function saveNoteEntry(noteId) {
   draft.isOpen = true;
   draft.tone = "error";
   if (title.length > NOTE_ENTRY_TITLE_MAX_LENGTH) {
-    draft.message = `제목은 ${NOTE_ENTRY_TITLE_MAX_LENGTH}자 이내로 작성하세요.`;
+    draft.message = message("제목은 {count}자까지 쓸 수 있어요.", { count: NOTE_ENTRY_TITLE_MAX_LENGTH });
     renderNotes();
     return;
   }
@@ -7283,7 +6758,7 @@ async function saveNoteEntry(noteId) {
     return;
   }
   if (body.length > NOTE_ENTRY_BODY_MAX_LENGTH) {
-    draft.message = `본문은 ${NOTE_ENTRY_BODY_MAX_LENGTH}자 이내로 작성하세요.`;
+    draft.message = message("본문은 {count}자까지 쓸 수 있어요.", { count: NOTE_ENTRY_BODY_MAX_LENGTH });
     renderNotes();
     return;
   }
@@ -7561,7 +7036,7 @@ function renderNotes() {
     if (state.notesSource === "api") {
       copy.append(createNoteEntryDisplay(note), createNoteEditor(note, noteIndex));
     } else {
-      copy.append(createElement("p", "note-entry-empty", "API에 연결하면 실제 탐험 기록에 일기와 리뷰를 남길 수 있습니다."));
+      copy.append(createElement("p", "note-entry-empty", "지금은 연결이 끊겨 일기와 리뷰를 남길 수 없어요."));
     }
     card.append(icon, copy);
     list.append(card);
@@ -7753,7 +7228,7 @@ function buildFallbackCatalog() {
         state: isEarned ? "earned" : "locked",
         questTitle: quest.questTitle,
         placeName: quest.placeName,
-        unlockDescription: `${quest.placeName}에서 ${quest.questTitle}을 완료하면 얻어요.`,
+        unlockDescription: message("{place}에서 퀘스트를 완료하면 얻어요.", { place: quest.placeName }),
         catalogOrder: entries.length,
       }),
     );
@@ -7886,7 +7361,7 @@ function renderCollection() {
       (item) => item.ggumdoriId === state.selectedGgumdoriId && item.state === "earned",
     );
     featuredElement.textContent = featured
-      ? localize(`대표 ${featured.ggumdoriName}`, `Featured ${UI_STRINGS_EN[featured.ggumdoriName] || featured.ggumdoriName}`)
+      ? message("대표 {name}", { name: message(featured.ggumdoriName) })
       : localize("대표 미설정", "No featured character set");
   }
 
@@ -7904,7 +7379,7 @@ function renderCollection() {
     button.classList.toggle("is-active", buttonCategory === state.catalogCategory);
     button.setAttribute("aria-pressed", buttonCategory === state.catalogCategory ? "true" : "false");
     const count = state.catalog.entries.filter((entry) => buttonCategory === "all" || entry.category === buttonCategory).length;
-    button.setAttribute("aria-label", `${CATALOG_CATEGORY_LABELS[buttonCategory]} ${count}종`);
+    button.setAttribute("aria-label", message("{category} {count}종", { category: message(CATALOG_CATEGORY_LABELS[buttonCategory]), count }));
   });
 
   // 현재 필터를 통과한 도감 항목입니다.
@@ -7999,7 +7474,7 @@ function createCatalogCard(entry) {
   // 획득 상태를 텍스트로도 표시합니다. 색만으로 구분하지 않습니다. (명세 §3.2)
   card.append(createElement("span", "catalog-card__state", getCatalogStateLabel(entry.state)));
   if (entry.requiredCount > 0) {
-    card.append(createElement("span", "catalog-card__state", `성공 ${Math.min(entry.completedCount, entry.requiredCount)} / ${entry.requiredCount}회`));
+    card.append(createElement("span", "catalog-card__state", message("성공 {done} / {total}회", { done: Math.min(entry.completedCount, entry.requiredCount), total: entry.requiredCount })));
   }
 
   return card;
@@ -8023,12 +7498,41 @@ function getCatalogStateLabel(catalogState) {
 }
 
 /**
+ * 입력: 감정을 바꿀 ggumdori-emote 요소와 처음 고른 감정.
+ * 출력: 감정 선택 버튼 묶음.
+ * 역할: 도감 상세에서 꿈돌이의 표정을 골라 볼 수 있게 한다.
+ * 호출 예시: figure.append(createEmotionPicker(emote, "happy"))
+ */
+function createEmotionPicker(emote, selected) {
+  const picker = createElement("div", "emotion-picker");
+  picker.setAttribute("role", "group");
+  picker.setAttribute("aria-label", localize("표정 고르기", "Choose an expression"));
+  EMOTION_OPTIONS.forEach(([emotion, korean, english]) => {
+    const button = createElement("button", "chip-button", localize(korean, english));
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(emotion === selected));
+    button.classList.toggle("is-active", emotion === selected);
+    button.addEventListener("click", () => {
+      state.catalogEmotion = emotion;
+      emote.dataset.emotion = emotion;
+      picker.querySelectorAll("button").forEach((item) => {
+        item.classList.toggle("is-active", item === button);
+        item.setAttribute("aria-pressed", String(item === button));
+      });
+    });
+    picker.append(button);
+  });
+  return picker;
+}
+
+/**
  * 입력: 꿈돌이 식별자.
  * 출력: 없음.
  * 역할: 도감 상세 시트를 연다. (명세 §10 S10)
  * 호출 예시: openCatalogSheet("science-1")
  */
 function openCatalogSheet(ggumdoriId) {
+  state.catalogEmotion = "happy";
   if (!ggumdoriId) {
     return;
   }
@@ -8236,7 +7740,7 @@ function renderGgumdoriPickerSheet() {
     body.append(createElement(
       "p",
       "data-note",
-      `여러 명을 골라 한 사진에 함께 세울 수 있어요. (최대 ${room}명)`,
+      message("여러 명을 골라 한 사진에 함께 세울 수 있어요. (최대 {count}명)", { count: room }),
     ));
     const grid = createElement("div", "ggumdori-grid");
     earnedEntries.forEach((entry) => {
@@ -8278,7 +7782,7 @@ function renderGgumdoriPickerSheet() {
     "px-button px-button--primary",
     selection.length === 0
       ? "꿈돌이를 골라주세요"
-      : isAddMode ? `${selection.length}명 추가하기` : `${selection.length}명과 사진 찍기`,
+      : message(isAddMode ? "{count}명 추가하기" : "{count}명과 사진 찍기", { count: selection.length }),
   );
   confirmButton.type = "button";
   confirmButton.disabled = selection.length === 0;
@@ -8368,12 +7872,17 @@ function renderCatalogSheet() {
 
   // 큰 꿈돌이 그림입니다. 미획득은 무채색으로 보여 줍니다. (명세 §5.3, §10 S10)
   const figure = createElement("div", `catalog-detail__art${isEarned ? "" : " is-locked"}`);
-  if (entry.ggumdoriImageRef) {
+  if (entry.ggumdoriImageRef && isEarned) {
+    const emotion = state.catalogEmotion || "happy";
+    const emote = createGgumdoriEmote(getGgumdoriImageRef(entry), emotion);
+    emote.removeAttribute("aria-hidden");
+    emote.setAttribute("role", "img");
+    emote.setAttribute("aria-label", entry.ggumdoriName);
+    figure.append(emote, createEmotionPicker(emote, emotion));
+  } else if (entry.ggumdoriImageRef) {
     const image = document.createElement("img");
     setGgumdoriImageSource(image, getGgumdoriImageRef(entry, true, true));
-    image.alt = isEarned
-      ? entry.ggumdoriName
-      : localize(`${entry.ggumdoriName} 미획득`, `${UI_STRINGS_EN[entry.ggumdoriName] || entry.ggumdoriName} (not yet earned)`);
+    image.alt = message("{name} 미획득", { name: message(entry.ggumdoriName) });
     figure.append(image);
   }
   if (!isEarned) {
@@ -8428,20 +7937,20 @@ function renderCatalogSheet() {
       "px-body",
       isEarned
         ? entry.unlockedAt
-          ? `${formatDate(entry.unlockedAt)}에 이 꿈돌이를 획득했어요.`
+          ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
           : "보유한 꿈돌이입니다."
         : entry.unlockDescription,
     ),
   );
   body.append(conditionPanel);
   if (entry.requiredCount > 0) {
-    conditionPanel.append(createElement("p", "px-body", `이 카테고리 누적 성공 ${entry.completedCount}회 / 해금 기준 ${entry.requiredCount}회`));
+    conditionPanel.append(createElement("p", "px-body", message("이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
   }
 
   // 대표 설정 결과 등을 알리는 문구입니다.
-  const message = createElement("p", "data-note quest-sheet__message", state.catalogMessage);
-  message.setAttribute("aria-live", "polite");
-  body.append(message);
+  const notice = createElement("p", "data-note quest-sheet__message", state.catalogMessage);
+  notice.setAttribute("aria-live", "polite");
+  body.append(notice);
 
   // 하단 고정 버튼 영역입니다.
   const footer = createElement("div", "quest-sheet__cta catalog-detail__cta");
@@ -8525,6 +8034,7 @@ async function setFeaturedGgumdori(entry) {
     item.equipped = item.ggumdoriId === entry.ggumdoriId;
   });
   state.catalogMessage = "홈 대표 꿈돌이를 바꿨어요.";
+  state.catalogEmotion = "love";
   syncNaverPositionMarker();
   renderAll();
 }
@@ -8547,7 +8057,7 @@ async function saveFeaturedGgumdori(ggumdoriId) {
     return sessionVersion === state.sessionVersion && accessToken === state.accessToken;
   } catch (error) {
     if (sessionVersion === state.sessionVersion && accessToken === state.accessToken) {
-      updateSystemStatus(state.apiHealthy, "대표 꿈돌이를 서버에 저장하지 못했어요");
+      updateSystemStatus(state.apiHealthy, "대표 꿈돌이를 저장하지 못했어요.");
     }
     return false;
   }
@@ -8756,13 +8266,13 @@ async function startAccountLink(provider) {
   if (state.user.accountType === "social" || !state.authProviders[provider]) {
     state.accountMessage = state.authProviders[provider]
       ? ""
-      : "이 로그인 방식은 서버 설정이 완료된 뒤 사용할 수 있어요.";
+      : "아직 준비 중인 로그인이에요.";
     renderAccountPanel();
     return;
   }
 
   state.accountLinkState = "pending";
-  state.accountMessage = "새 계정으로 로그인합니다. 공용 체험 기록은 이전되지 않습니다.";
+  state.accountMessage = "소셜 계정으로 로그인해요. 체험 계정 기록은 옮겨지지 않아요.";
   renderAccountPanel();
   await handleOAuthLogin(provider);
 }
@@ -8786,7 +8296,7 @@ function renderInterestSettings() {
     downtown: "원도심·역사",
     market: "시장·상권",
     mobility: "이동·타슈",
-    nightview: "문화·예술(현 단계 야경)",
+    nightview: "문화·야경",
   };
   const chips = createElement("div", "chip-row");
   INTEREST_CATEGORIES.forEach((category) => {
@@ -8901,21 +8411,21 @@ function renderAccountPanel() {
   accountRow.append(createElement("span", "account-field__label", "계정"));
 
   if (isDemo) {
-    accountRow.append(createElement("p", "px-body", "공용 체험 계정"));
+    accountRow.append(createElement("p", "px-body", "나만의 체험 계정"));
 
-    // 게스트 승계 안내입니다. (명세 §9.3)
+    // 기록이 어디에 남는지 알립니다. (명세 §9.3)
     accountRow.append(
       createElement(
         "p",
         "data-note",
-        "여러 사용자가 같은 체험 데이터를 사용합니다. 소셜 로그인 시 해당 계정의 기록을 불러옵니다.",
+        "로그아웃해도 이 기기에서 다시 시작하면 기록이 이어져요.",
       ),
     );
     accountRow.append(
       createElement(
         "p",
         "data-note account-warning",
-        "공용 체험 계정의 기록은 소셜 계정으로 이전되지 않습니다.",
+        "브라우저 기록을 지우면 다시 찾을 수 없고, 소셜 계정으로 옮길 수도 없어요.",
       ),
     );
 
@@ -8936,7 +8446,7 @@ function renderAccountPanel() {
   } else {
     accountRow.append(createElement("p", "px-body", state.user.email || "이메일 없음"));
     accountRow.append(
-      createElement("p", "data-note", `${getProviderLabel(state.user.provider)}(으)로 로그인했어요.`),
+      createElement("p", "data-note", message("{provider} 계정으로 로그인했어요.", { provider: message(getProviderLabel(state.user.provider)) })),
     );
   }
 
@@ -8944,9 +8454,9 @@ function renderAccountPanel() {
   panel.append(renderInterestSettings());
 
   // 연결 결과 등을 알리는 문구입니다.
-  const message = createElement("p", "data-note account-message", state.accountMessage);
-  message.setAttribute("aria-live", "polite");
-  panel.append(message);
+  const notice = createElement("p", "data-note account-message", state.accountMessage);
+  notice.setAttribute("aria-live", "polite");
+  panel.append(notice);
 
   // 로그아웃과 회원 탈퇴입니다. (명세 §10 S12)
   const dangerRow = createElement("div", "account-field__controls");
@@ -8996,7 +8506,7 @@ function handleLogout() {
   state.sessionVersion += 1;
   clearAccountActions();
   removeStorageValue(ACCESS_TOKEN_KEY);
-  // 로그아웃은 연결 대기 중인 게스트 토큰까지 정리합니다.
+  // 로그아웃은 연결 대기 중인 게스트 토큰까지 정리합니다. 게스트 ID는 남겨 다시 이어 쓰게 합니다.
   removeStorageValue(GUEST_TOKEN_KEY);
   removeSessionValue(OAUTH_INTENT_KEY);
   state.accountStep = "consent";
@@ -9067,6 +8577,8 @@ function normalizeWeather(payload) {
     })),
     // 야외활동 참고 문구입니다. (명세 §10 S14)
     outdoorNote: String(body.outdoorNote || body.advisory || ""),
+    // 실내를 먼저 권할지 정하는 상황 코드입니다. rain | snow | hot | cold | clear | "".
+    situation: String(body.situation || ""),
     // 서버가 예보 제공 범위 밖이라고 알린 경우입니다. (명세 §6.4)
     unavailable: Boolean(body.unavailable || body.outOfRange),
   };
@@ -9123,6 +8635,9 @@ async function loadWeather(_forceRefresh = false) {
     };
   }
   renderWeather();
+  // 예보가 추천보다 늦게 오면 목록 순서를 다시 맞춥니다.
+  renderHomeRecommendations();
+  renderRecommendations();
 }
 
 /**
@@ -9139,6 +8654,7 @@ function createEmptyWeather() {
     condition: "",
     hourly: [],
     outdoorNote: "",
+    situation: "",
     unavailable: false,
     cacheKey: "",
   };
@@ -9165,21 +8681,24 @@ function renderWeather() {
   pill.setAttribute("aria-label", "날씨 상세 보기");
 
   // 아이콘 요소입니다. 상태에 따라 리거처를 바꿉니다.
+  const weatherIcon = getWeatherIcon();
   const icon = pill.querySelector(".px-icon");
   if (icon) {
-    icon.textContent = getWeatherIcon();
+    icon.textContent = weatherIcon;
   }
+  // 배경 장면에도 같은 날씨를 그립니다. 예보를 못 받으면 맑은 배경 그대로 둡니다.
+  document.body.dataset.weather = { rainy: "rain", weather_snowy: "snow", cloud: "cloud" }[weatherIcon] || "";
 
   if (state.weather.status === "loading") {
     text.textContent = "날씨 확인 중";
     return;
   }
   if (state.weather.status === "failed") {
-    text.textContent = "날씨 불러오기 실패";
+    text.textContent = "날씨를 못 불러왔어요";
     return;
   }
   if (state.weather.status === "unavailable") {
-    text.textContent = "날씨 연동 준비 중";
+    text.textContent = "예보 없음";
     return;
   }
 
@@ -9189,7 +8708,7 @@ function renderWeather() {
     parts.push(`${Math.round(state.weather.temperatureC)}℃`);
   }
   if (state.weather.precipitationProbability !== null) {
-    parts.push(`강수 ${Math.round(state.weather.precipitationProbability)}%`);
+    parts.push(message("강수 {percent}%", { percent: Math.round(state.weather.precipitationProbability) }));
   }
 
   text.textContent = parts.length > 0 ? parts.join(" · ") : "날씨 정보 없음";
@@ -9214,6 +8733,17 @@ function getWeatherIcon() {
   if (condition.includes("cloud") || condition.includes("흐")) return "cloud";
 
   return "wb_sunny";
+}
+
+/**
+ * 입력: 서버가 준 예보 시각("09시").
+ * 출력: 화면 언어에 맞는 시각.
+ * 역할: 국문 "시"를 다른 언어의 표기로 바꾼다. 형식이 다르면 받은 그대로 보여 준다.
+ * 호출 예시: formatForecastHour("09시")
+ */
+function formatForecastHour(time) {
+  const hour = String(time || "").match(/^(\d{1,2})시$/)?.[1];
+  return hour ? message("{hour}시", { hour }) : time || "-";
 }
 
 /**
@@ -9315,7 +8845,7 @@ function renderWeatherSheet() {
       state.weather.hourly.forEach((slot) => {
         const cell = createElement("div", "weather-hourly__cell");
         cell.append(
-          createElement("span", "weather-hourly__time", slot.time || "-"),
+          createElement("span", "weather-hourly__time", formatForecastHour(slot.time)),
           createElement(
             "span",
             "weather-hourly__temp",
@@ -9342,7 +8872,12 @@ function renderWeatherSheet() {
       const notePanel = createElement("section", "px-panel");
       notePanel.append(
         createElement("h3", "section-title", "야외활동 참고"),
-        createElement("p", "px-body", state.weather.outdoorNote),
+        createElement(
+          "p",
+          "px-body",
+          // 서버는 안내 문장을 이어 붙여 보내므로 한 문장씩 옮깁니다.
+          state.weather.outdoorNote.split(/(?<=[.!?])\s+/).map((sentence) => message(sentence)).join(" "),
+        ),
       );
       body.append(notePanel);
     }
@@ -9379,6 +8914,447 @@ function closeWeatherSheet() {
 }
 
 /* ──────────────────────────────────────────────
+   관광객 도구: 기사님 주소 카드, 한산한 날, 반나절 코스
+   ────────────────────────────────────────────── */
+
+/**
+ * 입력: 시트 컨테이너, 제목, 제목 요소 id, 본문, 닫기 동작.
+ * 출력: 없음.
+ * 역할: 새 시트가 기존 상세 시트와 같은 머리말·닫기·포커스 규칙을 쓰게 한다.
+ * 호출 예시: openSheetPanel(select("#taxi-sheet"), "기사님께 보여주기", "taxi-sheet-title", body, closeTaxiCard)
+ */
+function openSheetPanel(sheet, titleText, titleId, body, onClose) {
+  sheet.hidden = false;
+  sheet.replaceChildren();
+  const scrim = createElement("div", "quest-sheet__scrim");
+  scrim.addEventListener("click", onClose);
+
+  const panel = createElement("section", "quest-sheet__panel");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-modal", "true");
+  panel.setAttribute("aria-labelledby", titleId);
+
+  const head = createElement("header", "quest-sheet__head px-dialog__bar");
+  const titleGroup = createElement("div", "quest-sheet__title-group");
+  const title = createElement("h2", "px-label", titleText);
+  title.id = titleId;
+  title.tabIndex = -1;
+  titleGroup.append(title);
+
+  const closeButton = createElement("button", "px-button px-button--ghost quest-sheet__close");
+  closeButton.type = "button";
+  const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
+  closeIcon.setAttribute("aria-hidden", "true");
+  closeButton.append(createElement("span", "px-sr-only", "닫기"), closeIcon);
+  closeButton.addEventListener("click", onClose);
+  head.append(titleGroup, closeButton);
+
+  panel.append(head, body);
+  sheet.append(scrim, panel);
+  trapFocus(panel);
+  title.focus({ preventScroll: true });
+}
+
+/**
+ * 입력: 추천 항목 또는 하루 계획 항목.
+ * 출력: 없음.
+ * 역할: 국문 장소명과 주소를 크게 띄운다. 열려 있던 시트 위에 겹쳐 보인다.
+ * 호출 예시: openTaxiCard(quest)
+ */
+function openTaxiCard(place) {
+  state.taxiCard = place;
+  openSheetPanel(
+    select("#taxi-sheet"),
+    "기사님께 보여주기",
+    "taxi-sheet-title",
+    createTaxiCardBody({
+      nameKo: place.placeNameKo || place.placeName,
+      address: place.roadAddress,
+      localName: place.placeName,
+      onCopy: async (event) => {
+        // 복사는 카드 안에서 바로 결과를 알려 줍니다.
+        const copyButton = event.currentTarget;
+        try {
+          await navigator.clipboard.writeText(`${place.placeNameKo || place.placeName}\n${place.roadAddress}`);
+          copyButton.textContent = "주소를 복사했어요";
+        } catch (error) {
+          copyButton.textContent = "주소를 복사하지 못했어요. 다시 시도해주세요.";
+        }
+      },
+    }),
+    closeTaxiCard,
+  );
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 기사님 카드를 닫고 아래 있던 화면으로 돌아간다.
+ * 호출 예시: closeTaxiCard()
+ */
+function closeTaxiCard() {
+  state.taxiCard = null;
+  const sheet = select("#taxi-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 혼잡 예보 로드 Promise.
+ * 역할: 상세를 연 장소의 예보만 한 번 받는다. 실패해도 상세 화면은 그대로 쓴다.
+ * 호출 예시: loadCrowdForecast(quest)
+ */
+async function loadCrowdForecast(quest) {
+  const contentId = quest?.placeContentId;
+  if (!contentId || !quest.roadAddress || state.crowdForecasts[contentId]) {
+    return;
+  }
+  state.crowdForecasts[contentId] = "loading";
+  const query = new URLSearchParams({ name: quest.placeNameKo, address: quest.roadAddress });
+  try {
+    state.crowdForecasts[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/crowd?${query}`);
+  } catch (error) {
+    // 지우면 다음에 상세를 열 때 다시 받습니다.
+    delete state.crowdForecasts[contentId];
+    return;
+  }
+  if (getQuestSheetTarget()?.placeContentId === contentId && state.crowdForecasts[contentId].available) {
+    renderQuestSheet();
+  }
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 혼잡 예보 패널 또는 null.
+ * 역할: 예보가 도착했고 자료가 있는 장소에만 패널을 만든다.
+ * 호출 예시: const panel = createQuestCrowdPanel(quest)
+ */
+function createQuestCrowdPanel(quest) {
+  return createCrowdPanel({
+    forecast: state.crowdForecasts[quest.placeContentId],
+    locale: getLanguageMeta(state.uiLanguage).locale,
+    todayKey: toKstDateKey(new Date()),
+    t: message,
+  });
+}
+
+/**
+ * 입력: 남은 시간(분), 코스를 담을 날짜.
+ * 출력: 코스 로드 Promise.
+ * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다.
+ * 호출 예시: openCourseSheet(180, "2026-09-22")
+ */
+async function openCourseSheet(minutes = COURSE_MINUTES[1], dateKey = getQuestReferenceDate()) {
+  if (!ensureSessionReady()) {
+    return;
+  }
+  // 이 요청의 화면입니다. 응답이 오기 전에 시간을 바꾸거나 닫으면 다른 객체가 됩니다.
+  const view = { minutes, dateKey, status: "loading", course: null, stops: [] };
+  state.courseSheet = view;
+  renderCourseSheet();
+
+  const location = getRecommendationLocation();
+  const query = new URLSearchParams({
+    lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
+    mode: getApiRecommendationMode(), lang: state.uiLanguage, date: dateKey,
+  });
+  try {
+    const course = await fetchJson(`/api/courses?${query}`);
+    view.course = course;
+    view.stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
+    // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
+    const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
+    state.recommendations.push(...view.stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
+    view.status = "ready";
+  } catch (error) {
+    view.status = "failed";
+  }
+  if (state.courseSheet === view) {
+    renderCourseSheet();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 반나절 코스 시트를 현재 상태대로 그린다. 상세를 보러 간 동안에는 숨긴다.
+ * 호출 예시: renderCourseSheet()
+ */
+function renderCourseSheet() {
+  const sheet = select("#course-sheet");
+  if (!sheet) {
+    return;
+  }
+  if (!state.courseSheet || state.returnToCourse) {
+    sheet.hidden = true;
+    sheet.replaceChildren();
+    return;
+  }
+  openSheetPanel(sheet, "반나절 코스", "course-sheet-title", createCourseBody({
+    view: state.courseSheet,
+    t: message,
+    formatDuration,
+    saveLabel: state.courseSheet.dateKey === toKstDateKey(new Date())
+      ? "오늘 계획에 담기"
+      : message("{date} 계획에 담기", { date: formatContextDate(state.courseSheet.dateKey) }),
+    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.dateKey),
+    onOpenQuest: (instanceId) => {
+      state.returnToCourse = true;
+      renderCourseSheet();
+      openQuestSheet(instanceId);
+    },
+    onSave: () => {
+      const { dateKey } = state.courseSheet;
+      saveDayPlans(addPlanItems(state.dayPlans, dateKey, state.courseSheet.stops.map((stop) => toPlanItem(stop.quest))));
+      closeCourseSheet();
+      state.todayViewDate = dateKey;
+      renderToday();
+      setActiveView("today");
+    },
+  }), closeCourseSheet);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 반나절 코스 시트를 닫는다.
+ * 호출 예시: closeCourseSheet()
+ */
+function closeCourseSheet() {
+  state.courseSheet = null;
+  state.returnToCourse = false;
+  renderCourseSheet();
+}
+
+/* ──────────────────────────────────────────────
+   오늘의 계획: 미리 담으면 계획, 다녀와서 체크하면 기록
+   ────────────────────────────────────────────── */
+
+/**
+ * 입력: 없음.
+ * 출력: "오늘" 탭에서 보고 있는 날짜 키.
+ * 역할: 날짜를 고르지 않았으면 항상 한국의 오늘을 보게 한다.
+ * 호출 예시: const dateKey = getTodayViewDate()
+ */
+function getTodayViewDate() {
+  return state.todayViewDate || toKstDateKey(new Date());
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 한국 시각 "HH:MM".
+ * 역할: 다녀왔다고 체크한 시각을 적는다.
+ * 호출 예시: getKstTime() === "14:20"
+ */
+function getKstTime() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(11, 16);
+}
+
+/**
+ * 입력: 완료한 추천 항목.
+ * 출력: 없음.
+ * 역할: 퀘스트를 완료하면 계획에 있었든 없었든 오늘 다녀온 곳으로 남긴다.
+ * 호출 예시: recordTodayVisit(quest)
+ */
+function recordTodayVisit(quest) {
+  const todayKey = toKstDateKey(new Date());
+  const plans = addPlanItems(state.dayPlans, todayKey, [toPlanItem(quest)]);
+  saveDayPlans(updatePlanItem(plans, todayKey, quest.instanceId, { visited: true, visitedAt: getKstTime() }));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: "오늘" 탭의 날짜 이동, 직접 적기, 하루 메모 동작을 한 번만 연결한다.
+ * 호출 예시: bindTodayEvents()
+ */
+function bindTodayEvents() {
+  document.querySelectorAll("[data-today-move]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const moved = new Date(`${getTodayViewDate()}T12:00:00+09:00`);
+      moved.setUTCDate(moved.getUTCDate() + Number(button.dataset.todayMove));
+      state.todayViewDate = toKstDateKey(moved);
+      renderToday();
+    });
+  });
+
+  select("#today-add-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = select("#today-add-input");
+    const text = input.value.trim();
+    if (!text) {
+      return;
+    }
+    const dateKey = getTodayViewDate();
+    const item = createOwnPlanItem(text, createClientId("own"));
+    // 지난 날짜에 적는 것은 이미 다녀온 곳입니다.
+    item.visited = dateKey < toKstDateKey(new Date());
+    input.value = "";
+    input.blur();
+    saveDayPlans(addPlanItems(state.dayPlans, dateKey, [item]));
+  });
+
+  select("#today-note")?.addEventListener("change", (event) => {
+    saveDayPlans(updateDayPlan(state.dayPlans, getTodayViewDate(), { note: event.target.value.trim() }));
+  });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 고른 날짜의 계획과 기록을 그린다. 글을 쓰는 중에는 다시 그려서 입력을 끊지 않는다.
+ * 호출 예시: renderToday()
+ */
+function renderToday() {
+  const list = select("#today-list");
+  if (!list || list.contains(document.activeElement) && document.activeElement.matches("input")) {
+    return;
+  }
+  const dateKey = getTodayViewDate();
+  const todayKey = toKstDateKey(new Date());
+  const { items, note } = getDayPlan(state.dayPlans, dateKey);
+  const visitedCount = items.filter((item) => item.visited).length;
+
+  select("#today-title").textContent = dateKey === todayKey
+    ? "오늘의 계획"
+    : message(dateKey > todayKey ? "{date} 계획" : "{date} 기록", { date: formatContextDate(dateKey) });
+  select("#today-date-slot").replaceChildren(buildDateField("today", dateKey, (next) => {
+    state.todayViewDate = next;
+  }, renderToday));
+
+  // 아직 안 간 곳의 머무는 시간만 더합니다. 이동 시간은 순서에 따라 달라 넣지 않습니다.
+  const remainingMinutes = items.filter((item) => !item.visited)
+    .reduce((total, item) => total + toNumber(item.estimatedMinutes, 0), 0);
+  const summary = [message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: items.length })];
+  if (remainingMinutes > 0 && dateKey >= todayKey) {
+    summary.push(message("남은 곳에서 머무는 시간 {time}", { time: formatDuration(remainingMinutes) }));
+  }
+  const summaryElement = select("#today-summary");
+  summaryElement.hidden = items.length === 0;
+  summaryElement.textContent = items.length > 0 && visitedCount === items.length
+    ? "모두 다녀왔어요. 하루가 수첩에 남았어요!"
+    : summary.join(" · ");
+  summaryElement.classList.toggle("is-complete", items.length > 0 && visitedCount === items.length);
+
+  // 지난 날은 기록만 남기므로 코스를 새로 만들지 않습니다.
+  select("#today-course-button").hidden = dateKey < todayKey;
+
+  const noteInput = select("#today-note");
+  if (document.activeElement !== noteInput) {
+    noteInput.value = note;
+  }
+  noteInput.maxLength = MEMO_MAX_LENGTH;
+
+  list.replaceChildren();
+  if (items.length === 0) {
+    list.append(createElement("p", "empty-message", dateKey < todayKey
+      ? "이날 적은 것이 없어요. 다녀온 곳을 아래에 적어 보세요."
+      : "아직 비어 있어요. 코스로 채우거나, 갈 곳을 아래에 적어 보세요."));
+    return;
+  }
+  items.forEach((item) => list.append(createTodayRow(item, list, dateKey, todayKey)));
+}
+
+/**
+ * 입력: 하루 계획 항목, 목록 컨테이너, 보고 있는 날짜, 오늘 날짜.
+ * 출력: 계획 한 줄 요소.
+ * 역할: 체크, 장소 이름, 순서 바꾸기, 메모, 기사님 카드, 빼기를 한 줄에 모은다.
+ * 호출 예시: list.append(createTodayRow(item, list, dateKey, todayKey))
+ */
+function createTodayRow(item, list, dateKey, todayKey) {
+  // 추천 목록에 같은 퀘스트가 있으면 현재 화면 언어로 된 이름을 씁니다.
+  const quest = state.recommendations.find((candidate) => candidate.instanceId === item.instanceId);
+  const placeName = quest?.placeName || item.placeName;
+
+  const row = createElement("article", `today-row${item.visited ? " is-visited" : ""}`);
+  row.dataset.instanceId = item.instanceId;
+  row.dataset.category = item.category;
+
+  // 다녀왔는지 표시하는 도장입니다. 앞으로 올 날짜에는 찍을 수 없습니다.
+  const stamp = createElement("button", "today-row__stamp", item.visited ? "✓" : "");
+  stamp.type = "button";
+  stamp.setAttribute("role", "checkbox");
+  stamp.setAttribute("aria-checked", String(Boolean(item.visited)));
+  stamp.setAttribute("aria-label", message("{place} 다녀왔어요", { place: placeName }));
+  stamp.disabled = dateKey > todayKey;
+  stamp.addEventListener("click", () => saveDayPlans(updatePlanItem(state.dayPlans, dateKey, item.instanceId, {
+    visited: !item.visited,
+    visitedAt: !item.visited && dateKey === todayKey ? getKstTime() : "",
+  })));
+
+  // 퀘스트가 있는 곳은 이름을 눌러 상세를 엽니다. 직접 적은 곳은 글자만 둡니다.
+  const main = createElement(quest ? "button" : "div", "today-row__main");
+  if (quest) {
+    main.type = "button";
+    main.addEventListener("click", () => openQuestSheet(item.instanceId));
+  }
+  const details = [
+    item.visited ? (item.visitedAt ? message("{time} 다녀왔어요", { time: item.visitedAt }) : "다녀왔어요") : "",
+    !item.visited && item.estimatedMinutes > 0 ? formatDuration(item.estimatedMinutes) : "",
+    item.rewardXp > 0 ? `${item.rewardXp} XP` : "",
+  ].filter(Boolean);
+  main.append(createElement("strong", "", placeName));
+  if (item.questTitle) {
+    main.append(createElement("span", "today-row__quest", quest?.questTitle || item.questTitle));
+  }
+  if (details.length > 0) {
+    main.append(createElement("span", "today-row__detail", details.join(" · ")));
+  }
+
+  const handle = createElement("button", "planned-quest-row__handle");
+  handle.type = "button";
+  handle.setAttribute("aria-label", "순서 바꾸기");
+  const handleIcon = createElement("span", "px-icon", "drag_indicator");
+  handleIcon.setAttribute("aria-hidden", "true");
+  handle.append(handleIcon);
+  attachPlannedQuestDragHandle(handle, row, list, (orderedIds) => {
+    saveDayPlans(reorderPlanItems(state.dayPlans, dateKey, orderedIds));
+  });
+  // 끌기가 어려운 사용자는 위·아래 방향키로 순서를 바꿉니다.
+  handle.addEventListener("keydown", (event) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    const ids = getDayPlan(state.dayPlans, dateKey).items.map((entry) => entry.instanceId);
+    const from = ids.indexOf(item.instanceId);
+    if (!step || !ids[from + step]) {
+      return;
+    }
+    event.preventDefault();
+    [ids[from], ids[from + step]] = [ids[from + step], ids[from]];
+    saveDayPlans(reorderPlanItems(state.dayPlans, dateKey, ids));
+    [...list.children].find((entry) => entry.dataset.instanceId === item.instanceId)
+      ?.querySelector(".planned-quest-row__handle").focus();
+  });
+
+  const actions = createElement("div", "today-row__actions");
+  if (item.visited) {
+    const memo = createElement("input", "today-row__memo");
+    memo.type = "text";
+    memo.maxLength = MEMO_MAX_LENGTH;
+    memo.value = item.memo;
+    memo.placeholder = "어땠나요? 한 줄 메모";
+    memo.setAttribute("aria-label", message("{place} 메모", { place: placeName }));
+    memo.addEventListener("change", () => {
+      saveDayPlans(updatePlanItem(state.dayPlans, dateKey, item.instanceId, { memo: memo.value.trim() }));
+    });
+    actions.append(memo);
+  } else if (item.placeLatitude !== null) {
+    const taxiButton = createElement("button", "px-button px-button--ghost", "기사님께 보여주기");
+    taxiButton.type = "button";
+    taxiButton.addEventListener("click", () => openTaxiCard({ ...item, placeName }));
+    actions.append(taxiButton);
+  }
+  const removeButton = createElement("button", "px-button px-button--ghost", "빼기");
+  removeButton.type = "button";
+  removeButton.setAttribute("aria-label", message("{place} 빼기", { place: placeName }));
+  removeButton.addEventListener("click", () => saveDayPlans(removePlanItem(state.dayPlans, dateKey, item.instanceId)));
+  actions.append(removeButton);
+
+  row.append(stamp, main, handle, actions);
+  return row;
+}
+
+/* ──────────────────────────────────────────────
    행사 상태 문구 (명세 §6.5) · 계획 위치·날짜 (명세 §6.3, §10 S15)
    ────────────────────────────────────────────── */
 
@@ -9408,7 +9384,7 @@ function getEventStatusLabel(quest) {
       (!quest.availableFrom || quest.availableFrom <= referenceDate) &&
       (!quest.availableUntil || quest.availableUntil >= referenceDate);
 
-    return isPlannedInRange ? "선택일 개최" : "";
+    return isPlannedInRange ? "이날 열려요" : "";
   }
 
   if (!isTodayInRange) {
@@ -9491,7 +9467,7 @@ async function searchPlanLocation(keyword) {
   try {
     // 변수 의미: NAVER Geocoding에 넘길 응답 언어입니다. 이 파라미터가 빠지면 백엔드가
     // 항상 국문으로만 조회해서, 영문 모드에서 검색해도 매칭률이 떨어집니다.
-    const geocodeLanguage = state.uiLanguage === "eng" ? "eng" : "kor";
+    const geocodeLanguage = state.uiLanguage === "kor" ? "kor" : "eng";
     const payload = await fetchJson(
       `/api/naver-map/geocode?query=${encodeURIComponent(query)}&language=${geocodeLanguage}`,
     );
@@ -9685,7 +9661,7 @@ function renderPlanSheet() {
     createElement(
       "p",
       "data-note",
-      localize(`현재 계획 위치: ${state.plannedLocation.label}`, `Current plan location: ${state.plannedLocation.label}`),
+      message("현재 계획 위치: {place}", { place: message(state.plannedLocation.label) }),
     ),
   );
   const presets = createElement("div", "chip-row");
@@ -9770,7 +9746,7 @@ function renderPlanSheet() {
   );
   datePanel.append(dateRow);
   datePanel.append(
-    createElement("p", "data-note", "날짜는 일정 메모로 저장됩니다. 추천은 계획 위치를 기준으로 하며 완료 인증은 현장의 실제 GPS와 현재 시각만 사용합니다."),
+    createElement("p", "data-note", "고른 날짜와 위치로 추천해 드려요. 완료 인증은 그 장소에 가서 할 수 있어요."),
   );
   body.append(datePanel);
 
@@ -9984,7 +9960,7 @@ function formatFestivalPeriod(target) {
     target.startDate && target.endDate
       ? `${formatContextDate(target.startDate)} ~ ${formatContextDate(target.endDate)}`
       : target.startDate
-        ? `${formatContextDate(target.startDate)}부터`
+        ? message("{date}부터", { date: formatContextDate(target.startDate) })
         : "개최일 미정";
 
   // 운영시간은 둘 다 있을 때만 신뢰합니다. (명세 §6.5)
@@ -10569,8 +10545,8 @@ function renderPhotoSheet() {
     "h2",
     "px-label",
     overlays.length > 1
-      ? localize(`꿈돌이 ${overlays.length}명과 사진 찍기`, `Take a photo with ${overlays.length} Ggumdori`)
-      : localize(`${photoGgumdoriName}와 사진 찍기`, `Take a photo with ${UI_STRINGS_EN[photoGgumdoriName] || photoGgumdoriName}`),
+      ? message("{count}명과 사진 찍기", { count: overlays.length })
+      : message("{name}와 사진 찍기", { name: message(photoGgumdoriName) }),
   );
   title.id = "photo-sheet-title";
   title.tabIndex = -1;
@@ -10658,9 +10634,9 @@ function renderPhotoSheet() {
 
   // 안내 문구입니다.
   if (state.photo.message) {
-    const message = createElement("p", "data-note", state.photo.message);
-    message.setAttribute("aria-live", "polite");
-    body.append(message);
+    const notice = createElement("p", "data-note", state.photo.message);
+    notice.setAttribute("aria-live", "polite");
+    body.append(notice);
   }
 
   // 인증 사진을 자동으로 쓰지 않는다는 점을 밝힙니다. (명세 §15.2)
@@ -10983,7 +10959,7 @@ function updateStartScreenDisplay() {
   }
   if (bar) {
     bar.setAttribute("aria-valuenow", String(percent));
-    bar.setAttribute("aria-label", `로딩 중 ${percent}퍼센트`);
+    bar.setAttribute("aria-label", message("로딩 중 {percent}%", { percent }));
   }
   if (text) {
     text.textContent = `Loading... ${percent}%`;
@@ -11378,10 +11354,10 @@ function renderSettings() {
           muteButton.setAttribute("aria-pressed", String(!isMuted));
           // 변수 의미: 영문 모드에서 라벨 자체도 영문으로 바꿔서 조합해야 aria-label 전체가
           // 영문이 된다("배경음 Turn on"처럼 절반만 바뀌는 걸 방지).
-          const muteItemLabel = localize(item.label, UI_STRINGS_EN[item.label] || item.label);
+          const muteItemLabel = message(item.label);
           muteButton.setAttribute(
             "aria-label",
-            isMuted ? localize(`${muteItemLabel} 켜기`, `Turn on ${muteItemLabel}`) : localize(`${muteItemLabel} 끄기`, `Turn off ${muteItemLabel}`),
+            isMuted ? message("{name} 켜기", { name: muteItemLabel }) : message("{name} 끄기", { name: muteItemLabel }),
           );
           muteButton.append(
             createElement("span", "px-icon px-icon--sm", isMuted ? "volume_off" : "volume_up"),
@@ -11428,9 +11404,9 @@ function renderSettings() {
   });
 
   if (state.settingsMessage) {
-    const message = createElement("p", "data-note account-warning", state.settingsMessage);
-    message.setAttribute("aria-live", "polite");
-    panel.append(message);
+    const notice = createElement("p", "data-note account-warning", state.settingsMessage);
+    notice.setAttribute("aria-live", "polite");
+    panel.append(notice);
   }
 
   renderPermissionStates();
@@ -11566,7 +11542,8 @@ function formatMonthLabel(monthKey) {
     return monthKey;
   }
 
-  return `${monthKey.slice(0, 4)}년 ${Number(monthKey.slice(5, 7))}월`;
+  return new Date(`${monthKey}-01T00:00:00+09:00`)
+    .toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { year: "numeric", month: "long", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -11679,9 +11656,9 @@ function createRecordList() {
   // 전체 완료 수와 획득 XP 요약입니다.
   const stats = createElement("div", "stat-row");
   stats.append(
-    createStatCell("완료", localize(`${state.notes.length}개`, `${state.notes.length}`)),
+    createStatCell("완료", message("{count}개", { count: state.notes.length })),
     createStatCell("획득 XP", `${state.notes.reduce((sum, note) => sum + toNumber(note.earnedXp, 0), 0)}`),
-    createStatCell("기간", localize(`${groups.size}개월`, `${groups.size} mo`)),
+    createStatCell("기간", message("{count}개월", { count: groups.size })),
   );
   body.append(stats);
 
@@ -11703,7 +11680,7 @@ function createRecordList() {
       const visit = findFestivalVisitForNote(note);
       if (visit) {
         main.append(
-          createElement("span", "quest-line__note event-note", `${visit.title} · ${visit.editionId} 회차 방문`),
+          createElement("span", "quest-line__note event-note", message("{title} · {edition} 방문", { title: visit.title, edition: visit.editionId })),
         );
       }
 
@@ -11750,7 +11727,7 @@ function createRecordDetail(note) {
     const eventPanel = createElement("section", "px-panel");
     eventPanel.append(createElement("h3", "section-title", "방문한 행사"));
     eventPanel.append(createElement("p", "px-label", visit.title));
-    eventPanel.append(createElement("p", "px-body", `${visit.editionId} 회차 · ${visit.venueName || "장소 미상"}`));
+    eventPanel.append(createElement("p", "px-body", `${visit.editionId} · ${visit.venueName || message("장소 미상")}`));
     body.append(eventPanel);
   }
 
@@ -11800,9 +11777,9 @@ function createRecordDetail(note) {
   body.append(createShareCard(note));
 
   if (state.recordMessage) {
-    const message = createElement("p", "data-note", state.recordMessage);
-    message.setAttribute("aria-live", "polite");
-    body.append(message);
+    const notice = createElement("p", "data-note", state.recordMessage);
+    notice.setAttribute("aria-live", "polite");
+    body.append(notice);
   }
 
   return body;
@@ -11915,6 +11892,10 @@ function trapFocus(panel) {
  */
 function closeTopOverlay() {
   // 나중에 연 것이 위에 있으므로 이 순서로 검사합니다. 꿈돌이 선택 시트는 촬영 화면 위에도 뜹니다.
+  if (state.taxiCard) {
+    closeTaxiCard();
+    return true;
+  }
   if (state.ggumdoriPickerOpen) {
     closeGgumdoriPickerSheet();
     return true;
@@ -11943,6 +11924,10 @@ function closeTopOverlay() {
     closeQuestSheet();
     return true;
   }
+  if (state.courseSheet) {
+    closeCourseSheet();
+    return true;
+  }
 
   return false;
 }
@@ -11955,7 +11940,7 @@ function closeTopOverlay() {
  */
 function renderAll() {
   renderAppHeader();
-  renderDrawerNavigation();
+  renderIndexTabs();
   renderDrawerProfile();
   renderHomeContext();
   renderProfile();
@@ -11968,6 +11953,8 @@ function renderAll() {
   renderQuestBoard();
   renderMapView();
   renderPlannedQuestList();
+  renderToday();
+  renderCourseSheet();
   renderNotes();
   renderWeather();
   renderWeatherSheet();
@@ -12121,10 +12108,10 @@ function formatBytes(bytes) {
  */
 function getEvidenceUploadFailureMessage(error) {
   if (isUnauthorizedError(error)) {
-    return "세션이 만료되어 사진을 업로드하지 않았습니다.";
+    return "로그인이 풀려 사진을 올리지 못했어요.";
   }
   if (Number(error?.status) === 503) {
-    return error?.payload?.message || "Object Storage 또는 OCR 설정이 필요합니다.";
+    return error?.payload?.message || "지금은 사진 인증을 쓸 수 없어요.";
   }
   return error?.message || "사진 업로드에 실패했습니다.";
 }
@@ -12183,7 +12170,7 @@ async function runReceiptOcr(recommendation, evidence) {
       ocrLines: payload.ocr?.lines || [],
       requirementCheck: payload.requirementCheck || null,
     };
-    updateSystemStatus(true, getReceiptRequirementText(payload.requirementCheck) || "OCR 확인 완료");
+    updateSystemStatus(true, getReceiptRequirementText(payload.requirementCheck) || "영수증을 확인했어요.");
   } catch (error) {
     if (!isCurrentSession()) {
       return;
@@ -12193,7 +12180,7 @@ async function runReceiptOcr(recommendation, evidence) {
       ocrStatus: "failed",
       message: getEvidenceUploadFailureMessage(error),
     };
-    updateSystemStatus(state.apiHealthy, "사진은 업로드됐고 OCR 확인은 실패했습니다.");
+    updateSystemStatus(state.apiHealthy, "사진은 올렸지만 영수증을 읽지 못했어요.");
   } finally {
     if (isCurrentSession()) {
       renderAll();
@@ -12226,7 +12213,7 @@ async function handleQuestEvidenceUpload(recommendation, file) {
     state.evidenceUploads[instanceId] = {
       status: "failed",
       fileName: file.name,
-      message: `${formatBytes(DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES)} 이하 이미지만 업로드할 수 있습니다.`,
+      message: message("{size} 이하 사진만 올릴 수 있어요.", { size: formatBytes(DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES) }),
     };
     renderAll();
     return;
@@ -12257,7 +12244,7 @@ async function handleQuestEvidenceUpload(recommendation, file) {
     }
 
     if (file.size > toNumber(upload.maxUploadBytes, DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES)) {
-      throw new Error(`${formatBytes(upload.maxUploadBytes)} 이하 이미지만 업로드할 수 있습니다.`);
+      throw new Error(message("{size} 이하 사진만 올릴 수 있어요.", { size: formatBytes(upload.maxUploadBytes) }));
     }
 
     await uploadEvidenceFile(upload, file);
@@ -12368,16 +12355,16 @@ function getActionFailureMessage(action, actionResult) {
 
   // 완료 실패 사유별 안내 문구입니다.
   const completionMessages = {
-    invalid_location: "현재 위치를 확인할 수 없어 완료하지 않았습니다.",
-    low_gps_accuracy: "GPS 정확도가 80m를 넘어 완료하지 않았습니다.",
-    place_cache_missing: "장소 좌표를 다시 확인하지 못해 완료하지 않았습니다.",
-    outside_radius: "장소 반경 50m 밖으로 판정되어 완료하지 않았습니다.",
+    invalid_location: "현재 위치를 확인하지 못해 완료하지 못했어요.",
+    low_gps_accuracy: "위치가 정확하지 않아 인증하지 못했어요. 하늘이 보이는 곳에서 다시 눌러 주세요.",
+    place_cache_missing: "장소 위치를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+    outside_radius: "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.",
     already_completed: "이미 완료된 퀘스트입니다.",
     quest_not_found: "퀘스트를 찾을 수 없습니다.",
   };
 
   if (action === "complete") {
-    return completionMessages[reason] || "GPS 완료 기준을 충족하지 못해 상태를 변경하지 않았습니다.";
+    return completionMessages[reason] || "위치 인증 조건이 맞지 않아 완료하지 못했어요.";
   }
 
   return "퀘스트 요청을 처리하지 못했습니다.";
@@ -12391,7 +12378,7 @@ function getActionFailureMessage(action, actionResult) {
  */
 function getRequestFailureMessage(error, action) {
   if (isUnauthorizedError(error)) {
-    return "세션이 만료되어 상태를 변경하지 않았습니다.";
+    return "로그인이 풀렸어요. 다시 시작해 주세요.";
   }
 
   if (
@@ -12403,10 +12390,10 @@ function getRequestFailureMessage(error, action) {
   }
 
   if (action === "complete") {
-    return "GPS 완료 요청에 실패해 상태를 변경하지 않았습니다.";
+    return "위치 인증에 실패했어요. 다시 시도해 주세요.";
   }
 
-  return "요청에 실패해 상태를 변경하지 않았습니다.";
+  return "처리하지 못했어요. 다시 시도해 주세요.";
 }
 
 /**
@@ -12415,7 +12402,7 @@ function getRequestFailureMessage(error, action) {
  * 역할: 수락과 완료 버튼 처리 결과를 팝업으로 보여줄 상태를 만든다.
  * 호출 예시: showQuestActionDialog("complete", recommendation, result)
  */
-function showQuestActionDialog(action, recommendation, actionResult = {}, message = "", additionalVisit = false) {
+function showQuestActionDialog(action, recommendation, actionResult = {}, messageText = "", additionalVisit = false) {
   // 변수 의미: 완료 버튼인지 여부입니다.
   const isComplete = action === "complete";
   // 변수 의미: 액션이 성공으로 처리됐는지 여부입니다.
@@ -12429,14 +12416,14 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
   ];
 
   if (isComplete && actionResult?.verification) {
-    details.push(`GPS 판정: ${actionResult.verification.decision || "확인됨"}`);
+    details.push(message("위치 확인 완료"));
     if (actionResult.verification.distanceMeters !== undefined) {
-      details.push(`거리: ${actionResult.verification.distanceMeters}m`);
+      details.push(message("장소까지 {meters}m", { meters: actionResult.verification.distanceMeters }));
     }
   }
 
   if (evidence?.objectKey) {
-    details.push(`${getEvidenceLabel(evidence.purpose)} 첨부 완료`);
+    details.push(message("{name} 첨부 완료", { name: message(getEvidenceLabel(evidence.purpose)) }));
   }
 
   if (evidence?.requirementCheck) {
@@ -12448,7 +12435,7 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
     // 이번에 방문한 행사입니다. 실제 방문한 행사만 적습니다. (명세 §10 S07 행사형)
     const visitedTarget = getSelectedFestivalTarget(recommendation);
     if (visitedTarget) {
-      details.push(`방문 행사: ${visitedTarget.title}`);
+      details.push(message("방문한 행사: {title}", { title: visitedTarget.title }));
     }
     details.push("공통 보상은 이미 받았어요. 새 뱃지·꿈돌이·XP는 지급되지 않습니다.");
   }
@@ -12461,13 +12448,18 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
           ? "퀘스트 완료 확인"
           : "퀘스트 수락 확인"
       : "퀘스트 처리 실패",
-    message: message || (succeeded ? "버튼 입력이 정상 처리되었습니다." : "요청이 처리되지 않았습니다."),
+    message: messageText || (succeeded ? "처리되었어요." : "처리하지 못했어요."),
     details: details.filter(Boolean),
     tone: succeeded ? "success" : "warning",
     // GPS 완료가 성공한 경우에만 보상 연출을 얹습니다.
     // 공통 축제의 추가 방문에는 보상 연출을 재생하지 않습니다. (명세 §10 S08, §11.2)
     reward: isComplete && succeeded && !additionalVisit ? resolveCompletionReward(actionResult) : null,
   };
+  if (state.actionDialog.reward?.ggumdoriId) {
+    // 도감을 열어 볼 때까지 도감 탭에 새 소식 표시를 남깁니다.
+    state.hasNewGgumdori = true;
+    renderIndexTabs();
+  }
   renderActionDialog();
 }
 
@@ -12553,7 +12545,7 @@ function renderActionDialog() {
   title.id = "quest-action-dialog-title";
 
   // 팝업 안내 문구 요소입니다.
-  const message = createElement("p", "", state.actionDialog.message);
+  const notice = createElement("p", "", state.actionDialog.message);
   // 팝업 세부 정보 목록입니다.
   const detailList = createElement("ul", "action-dialog-details");
   state.actionDialog.details.forEach((detail) => {
@@ -12565,7 +12557,15 @@ function renderActionDialog() {
   closeButton.type = "button";
   closeButton.addEventListener("click", closeActionDialog);
 
-  dialog.append(title, message, detailList);
+  dialog.append(title, notice, detailList);
+
+  // 보상 연출이 없는 안내에는 대표 꿈돌이가 결과에 맞는 표정으로 함께 나옵니다.
+  if (!state.actionDialog.reward) {
+    dialog.prepend(createGgumdoriEmote(
+      getGgumdoriImageRef(getSelectedGgumdori()),
+      state.actionDialog.tone === "success" ? "happy" : "sad",
+    ));
+  }
 
   // GPS 인증 성공 연출입니다. 노드를 붙이는 순간 900ms 연출이 시작됩니다.
   if (state.actionDialog.reward) {
@@ -12677,7 +12677,7 @@ async function loadRecommendations(forceRefresh = false) {
       cacheHit: false,
       attribution: state.selectedCategory === "default"
         ? "기본 꿈돌이는 기본 지급되며, 연결된 퀘스트가 없습니다."
-        : `${CATEGORY_LABELS[state.selectedCategory] || "선택한 분류"} 퀘스트는 준비 중입니다.`,
+        : message("{category} 퀘스트는 준비 중입니다.", { category: message(CATEGORY_LABELS[state.selectedCategory] || "선택한 분류") }),
       fetchedAt: "",
       expiresAt: "",
     };
@@ -12810,6 +12810,11 @@ async function handleQuestAction(instanceId, action) {
     state.questStatuses[instanceId] = nextStatus;
     persistQuestStatuses();
 
+    if (action === "complete" && recommendation) {
+      // 완료한 퀘스트는 오늘 다녀온 곳으로 자동으로 적습니다.
+      recordTodayVisit(recommendation);
+    }
+
     if (action === "complete") {
       await Promise.allSettled([loadUser(), loadBadges(), loadNotes(), loadGgumdori()]);
       await loadCatalog();
@@ -12822,7 +12827,7 @@ async function handleQuestAction(instanceId, action) {
     const successMessage = additionalVisit
       ? "추가 방문으로 기록했어요"
       : action === "complete"
-        ? "GPS 기준 완료됨"
+        ? "위치 인증 완료"
         : "퀘스트 수락됨";
     updateSystemStatus(true, successMessage);
     showQuestActionDialog(action, recommendation, actionResult, successMessage, additionalVisit);
@@ -12927,7 +12932,7 @@ async function loadAttractions() {
     });
     state.attractionLimit = 5;
     state.attractionMessage =
-      state.attractions.length > 0 ? `${state.attractions.length}곳을 찾았어요.` : "조건에 맞는 관광지가 없어요.";
+      state.attractions.length > 0 ? message("{count}곳을 찾았어요.", { count: state.attractions.length }) : "조건에 맞는 관광지가 없어요.";
   } catch (error) {
     if (
       !isCurrentRequest("attraction", requestId, sessionVersion) ||
@@ -13144,7 +13149,7 @@ async function loadHealth() {
     state.apiHealthy = false;
   }
 
-  updateSystemStatus(state.apiHealthy, state.apiHealthy ? "API 연결됨" : "목업 모드");
+  updateSystemStatus(state.apiHealthy, state.apiHealthy ? "연결됨" : "예시 화면");
 }
 
 /**
@@ -13262,6 +13267,24 @@ function bindEvents() {
     });
   }
 
+  // 네 가지 필수 동의를 한 번에 켜고 끕니다. 하나라도 끄면 전체 동의도 풀립니다.
+  const consentAll = select("#consent-all");
+  const consentInputs = [...document.querySelectorAll("#consent-step .consent-check-list input:not(#consent-all)")];
+  consentAll?.addEventListener("change", () => {
+    consentInputs.forEach((input) => { input.checked = consentAll.checked; });
+  });
+  consentInputs.forEach((input) => input.addEventListener("change", () => {
+    consentAll.checked = consentInputs.every((item) => item.checked);
+  }));
+
+  document.querySelectorAll("[data-course-minutes]").forEach((button) => {
+    button.addEventListener("click", () => openCourseSheet(
+      Number(button.dataset.courseMinutes),
+      button.id === "today-course-button" ? getTodayViewDate() : undefined,
+    ));
+  });
+  bindTodayEvents();
+
   if (demoLoginButton) {
     demoLoginButton.addEventListener("click", () => {
       handleDemoLogin();
@@ -13362,6 +13385,11 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === "Escape" && state.taxiCard) {
+      closeTaxiCard();
+      return;
+    }
+
     // 보상 모달 다음으로 퀘스트 상세 시트를 닫습니다. (명세 §7.4)
     if (event.key === "Escape" && state.recordSheetOpen) {
       closeRecordSheet();
@@ -13395,6 +13423,11 @@ function bindEvents() {
 
     if (event.key === "Escape" && state.questSheetId) {
       closeQuestSheet();
+      return;
+    }
+
+    if (event.key === "Escape" && state.courseSheet) {
+      closeCourseSheet();
       return;
     }
 
@@ -13622,7 +13655,7 @@ function renderHomeSheet() {
     // 현재 스냅의 이름입니다.
     const labels = { collapsed: localize("접힘", "Collapsed"), mid: localize("중간", "Medium"), full: localize("전체", "Full") };
     const label = labels[state.homeSheetSnap] || labels.mid;
-    grip.setAttribute("aria-label", localize(`시트 높이 변경 (현재 ${label})`, `Change sheet height (currently ${label})`));
+    grip.setAttribute("aria-label", message("시트 높이 변경 (현재 {label})", { label: message(label) }));
   }
 }
 
@@ -13671,7 +13704,10 @@ function renderHomeContext() {
   // 현재 기준 위치 이름입니다.
   const placeText = select("#home-place-text");
   if (placeText) {
-    placeText.textContent = getRecommendationLocation().label || "대전광역시청";
+    // 정확도까지 쓰면 좁은 칸에서 잘리므로 여기서는 "내 위치"만 보여 줍니다.
+    placeText.textContent = !isPlanned && state.location.measured
+      ? "내 위치"
+      : getRecommendationLocation().label || "대전광역시청";
   }
 
   // GPS 상태 표시입니다. 계획 모드에서는 실제 측위가 아님을 명시합니다.
@@ -13722,7 +13758,7 @@ function initializeApp() {
   // 변수 의미: <input type="date"> 같은 네이티브 폼 컨트롤은 문서 lang 속성을 보고
   // 달력 팝업/플레이스홀더 언어(연-월-일 vs yyyy-mm-dd, "2026년 9월" vs "September 2026")를
   // 정하므로, 우리 사전 스윕으로는 못 건드리는 이 부분은 lang 속성으로 맞춰야 한다.
-  document.documentElement.lang = state.uiLanguage === "eng" ? "en" : "ko";
+  document.documentElement.lang = getLanguageMeta(state.uiLanguage).html;
   // 음량을 먼저 맞추고, TAP-TO-START를 누르기 전에도 재생을 시도합니다.
   // 브라우저 자동재생 정책상 사용자 입력 기록이 쌓이기 전에는 대부분 막히지만(조용히
   // 실패하고 넘어감), 재방문 등으로 이미 허용된 경우라면 탭 전에도 바로 들립니다.

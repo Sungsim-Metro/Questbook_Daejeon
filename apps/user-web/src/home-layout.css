@@ -330,7 +330,7 @@ body[data-exploration-mode="planned"] #home-context-bar {
   margin: 0;
   padding: 4px 6px;
   color: #fff;
-  background: #c8712f;
+  background: #e58aa6;
   border: 1px solid var(--px-outline);
   border-radius: 0;
   font-family: var(--font-display);
@@ -419,8 +419,8 @@ body[data-exploration-mode="planned"] #home-context-bar {
     to right,
     var(--px-gold) 0,
     var(--px-gold) 16px,
-    #fff1a8 16px,
-    #fff1a8 19px
+    #fff0f5 16px,
+    #fff0f5 19px
   );
   border-radius: 0;
 }
@@ -713,7 +713,7 @@ body[data-exploration-mode="planned"] #home-context-bar {
   background: var(--px-gold);
   border: 2px solid var(--px-outline);
   border-radius: 10px;
-  box-shadow: 2px 2px 0 rgba(44, 29, 22, 0.35);
+  box-shadow: 2px 2px 0 rgba(74, 58, 112, 0.35);
 
   font-family: var(--font-display);
   cursor: pointer;
@@ -783,7 +783,7 @@ body[data-exploration-mode="planned"] #home-context-bar {
 }
 
 #bookmark-handle:active {
-  box-shadow: 1px 1px 0 rgba(44, 29, 22, 0.35);
+  box-shadow: 1px 1px 0 rgba(74, 58, 112, 0.35);
   transform: translateY(2px);
 }
 

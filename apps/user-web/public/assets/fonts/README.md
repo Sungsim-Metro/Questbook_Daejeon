@@ -1,0 +1,2 @@
+- `Galmuri11*.woff2`: Galmuri 2.40.3, SIL Open Font License 1.1 (`Galmuri-LICENSE.txt`)
+- `qb-pixel-icons.woff2`: `scripts/build_pixel_icons.py` 가 만든 아이콘 글꼴. 일부 도형은 Material Symbols(Apache-2.0)를 도트로 옮겼다.

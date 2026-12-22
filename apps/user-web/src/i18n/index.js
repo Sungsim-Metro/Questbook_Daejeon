@@ -1,0 +1,89 @@
+// 화면 언어 선택과 문구 번역을 담당합니다. 국문 원문이 사전의 키입니다.
+import { UI_STRINGS_EN } from "./en.js";
+import { UI_STRINGS_JA } from "./ja.js";
+import { UI_STRINGS_ZH } from "./zh.js";
+
+// 화면 언어별 문서 언어, 날짜 표기, NAVER 지도 언어 코드입니다.
+const LANGUAGE_META = {
+  kor: { html: "ko", locale: "ko-KR", map: "ko" },
+  eng: { html: "en", locale: "en-US", map: "en" },
+  jpn: { html: "ja", locale: "ja-JP", map: "ja" },
+  chs: { html: "zh-Hans", locale: "zh-CN", map: "zh" },
+};
+
+// 고를 수 있는 화면 언어입니다. 서버의 lang 파라미터와 같은 코드를 씁니다.
+export const SUPPORTED_UI_LANGUAGES = Object.keys(LANGUAGE_META);
+
+const DICTIONARIES = { eng: UI_STRINGS_EN, jpn: UI_STRINGS_JA, chs: UI_STRINGS_ZH };
+
+// 언어별로 이미 번역된 문구의 모음입니다. 같은 화면을 두 번 옮겨도 뜻이 바뀌지 않게 합니다.
+const TRANSLATED_TEXTS = Object.fromEntries(
+  Object.entries(DICTIONARIES).map(([language, dictionary]) => [language, new Set(Object.values(dictionary))]),
+);
+
+// 번역문에서 국문 원문으로 되돌아가는 표입니다. 여러 원문이 같은 번역이면 뜻이 같은 마지막 원문을 씁니다.
+const TO_KOREAN = new Map(
+  Object.values(DICTIONARIES).flatMap((dictionary) =>
+    Object.entries(dictionary).map(([korean, translated]) => [translated, korean])),
+);
+
+/**
+ * 입력: 화면 언어 코드.
+ * 출력: { html, locale, map } 언어 설정.
+ * 역할: 날짜 형식과 지도 언어를 화면 언어 하나로 정한다.
+ * 호출 예시: getLanguageMeta("jpn").locale
+ */
+export function getLanguageMeta(language) {
+  return LANGUAGE_META[language] || LANGUAGE_META.kor;
+}
+
+/**
+ * 입력: 기기가 선호하는 언어 목록(navigator.languages).
+ * 출력: 화면 언어 코드.
+ * 역할: 처음 온 외국인이 설정을 찾지 않아도 읽을 수 있는 언어로 시작한다.
+ *       한국어·일본어·중국어가 아니면 영어로, 목록이 없으면 국문으로 시작한다.
+ * 호출 예시: detectUiLanguage(["ja-JP", "en"]) === "jpn"
+ */
+export function detectUiLanguage(languages) {
+  const primary = String(languages?.[0] || "ko").toLowerCase().split("-")[0];
+  return { ko: "kor", ja: "jpn", zh: "chs" }[primary] || "eng";
+}
+
+/**
+ * 입력: 화면에 있는 문구(어느 언어든), 목표 화면 언어.
+ * 출력: 목표 언어 문구. 사전에 없으면 영문, 영문도 없으면 원문.
+ * 역할: 언어를 여러 번 바꿔도 국문 원문을 거쳐 올바른 번역을 찾는다.
+ * 호출 예시: translateText("닫기", "jpn")
+ */
+export function translateText(text, language) {
+  // 이미 이 언어로 옮긴 문구는 다른 언어에서 같은 글자가 다른 뜻이어도 그대로 둡니다. (예: OK)
+  if (TRANSLATED_TEXTS[language]?.has(text)) {
+    return text;
+  }
+  const korean = TO_KOREAN.get(text) ?? text;
+  if (language === "kor") {
+    return korean;
+  }
+  const translated = DICTIONARIES[language]?.[korean] ?? UI_STRINGS_EN[korean];
+  if (translated !== undefined) {
+    return translated;
+  }
+  // "과학 꿈돌이 Lv.1"처럼 카테고리와 단계를 이어 만든 이름은 나눠서 옮깁니다.
+  const leveled = korean.match(/^(.+) 꿈돌이 Lv\.(\d+)$/);
+  if (leveled) {
+    return formatMessage("{category} 꿈돌이 Lv.{level}", {
+      category: translateText(leveled[1], language), level: leveled[2],
+    }, language);
+  }
+  return text;
+}
+
+/**
+ * 입력: {이름} 자리가 있는 국문 문장 틀, 자리에 넣을 값, 화면 언어.
+ * 출력: 완성한 문장.
+ * 역할: 숫자와 이름의 위치가 언어마다 달라도 자연스러운 문장을 만든다.
+ * 호출 예시: formatMessage("약 {minutes}분", { minutes: 40 }, "eng")
+ */
+export function formatMessage(template, values, language) {
+  return translateText(template, language).replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+}

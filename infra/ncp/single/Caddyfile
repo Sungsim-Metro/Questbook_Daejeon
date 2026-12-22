@@ -1,0 +1,8 @@
+# 단일 서버용 HTTPS 입구다. 인증서는 Caddy가 자동으로 발급하고 갱신한다.
+{$QBOOK_DOMAIN} {
+	encode zstd gzip
+	request_body {
+		max_size 12MB
+	}
+	reverse_proxy web:8000
+}

@@ -222,7 +222,7 @@ baseline 분리 구현은 현재 PostgreSQL에 사용자, 선호도, 레벨, 뱃
 - Docker Compose로 PostgreSQL과 Redis를 기동한 뒤 baseline이 실행된다.
 - baseline 실행 명령으로 사용자 PWA와 앱 API가 함께 열린다.
 - `/api/health`가 웹 게이트웨이 경유로 정상 응답한다.
-- `/api/auth/demo-login`이 만 14세 이상 확인, 개인정보 동의, 위치정보 동의 후 Bearer token을 발급한다.
+- `/api/auth/demo-login`이 만 14세 이상 확인, 개인정보 동의, 위치정보 동의 후 사람마다 다른 게스트 계정의 Bearer token과 `guestId`를 발급한다.
 - `/api/recommendations`는 유저 단위 30분 캐시 상태와 공공누리 출처표시를 반환한다.
 - `/api/quests/{instanceId}/complete`는 완료 성공 시 XP, 뱃지, 수첩 기록을 함께 갱신한다.
 - 현재 구현 현황은 이 문서에 반영하고, 목표 설계 변경은 `PROJECT_DESIGN.md`에 반영한다.

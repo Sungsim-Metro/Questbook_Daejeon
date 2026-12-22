@@ -13,7 +13,7 @@ from typing import Any
 from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
-from questbook_api.integrations.tourapi.client import TourApiClient
+from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
 from questbook_api.integrations.translation.client import TranslationClient
 from questbook_api.settings import AppSettings
 
@@ -29,6 +29,11 @@ SAFE_SOURCE_STATUSES = frozenset({
 })
 # 변수 의미: 한 번의 일일 실행에서 관광사진 정보를 조회할 최대 장소 수다. 개발계정 일일 한도를 아낀다.
 MAX_GALLERY_LOOKUPS_PER_RUN = 100
+
+# 변수 의미: 한 번의 일일 실행에서 언어별로 기계번역할 최대 장소명 수다. 무료 번역 한도를 아낀다.
+MAX_MACHINE_NAMES_PER_RUN = 500
+# 변수 의미: 영문 외에 장소명을 미리 확보하는 언어다.
+LOCALIZED_NAME_LANGUAGES = ("jpn", "chs")
 
 
 class CatalogDatabaseUnavailable(RuntimeError):
@@ -94,6 +99,48 @@ def sync_place_name_translations(
             translated_rows.append((place.content_id, place.title, machine_translated, "machine"))
     if translated_rows:
         repository.upsert_place_name_translations(translated_rows)
+
+
+def sync_place_name_localizations(
+    repository: QuestbookRepository,
+    client: TourApiClient,
+    translation_client: TranslationClient | None,
+    places: list,
+    max_machine_names: int = MAX_MACHINE_NAMES_PER_RUN,
+) -> None:
+    """
+    입력: 저장소, TourAPI 클라이언트, 번역 클라이언트(없을 수 있음), 전체 장소, 언어별 최대 기계번역 수.
+    출력: 없음. place_name_localizations 캐시를 갱신한다.
+    역할: 일문·중문 서비스의 대전 목록을 한 번에 읽어 국문명으로 짝을 맞추고, 짝이 없는 이름만
+          기계번역한다. 한도를 넘은 장소는 다음 날로 넘기며 그동안 화면은 영문명을 쓴다.
+    호출 예시: sync_place_name_localizations(repository, client, translation_client, places)
+    """
+    for language in LOCALIZED_NAME_LANGUAGES:
+        existing = repository.get_place_name_localizations([place.content_id for place in places], language)
+        # 변수 의미: 신규이거나 국문명이 바뀌어 이름을 새로 확보할 장소다.
+        stale_places = [
+            place for place in places
+            if existing.get(place.content_id, {}).get("nameKor") != place.title
+        ]
+        if not stale_places:
+            continue
+        # 변수 의미: 해당 언어 서비스가 제공하는 국문명별 공식 이름이다.
+        official_names = client.fetch_localized_place_names(language)
+        # 변수 의미: 이번에 확정한 (contentId, 국문명, 해당 언어 이름, 출처) 행이다.
+        rows: list[tuple[str, str, str, str]] = []
+        machine_count = 0
+        for place in stale_places:
+            official_name = official_names.get(normalize_match_text(place.title))
+            if official_name:
+                rows.append((place.content_id, place.title, official_name, "tourapi"))
+                continue
+            if translation_client is None or machine_count >= max_machine_names:
+                continue
+            machine_count += 1
+            machine_name = translation_client.translate_text(place.title, language)
+            if machine_name:
+                rows.append((place.content_id, place.title, machine_name, "machine"))
+        repository.upsert_place_name_localizations(language, rows)
 
 
 def sync_place_images(
@@ -179,7 +226,11 @@ def run_catalog_sync(
                 if result["status"] == "live":
                     # 변수 의미: 국문명이 바뀌었거나 신규인 장소만 영문명을 새로 확보해 캐싱한다.
                     sync_place_name_translations(repository, client, translation_client, places)
-                    # 사진 보충은 부가 기능이라 실패해도 카탈로그 동기화 자체를 막지 않는다.
+                    # 일문·중문 이름과 사진 보충은 부가 기능이라 실패해도 카탈로그 동기화 자체를 막지 않는다.
+                    try:
+                        sync_place_name_localizations(repository, client, translation_client, places)
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
                     try:
                         sync_place_images(repository, client, places)
                     except Exception:

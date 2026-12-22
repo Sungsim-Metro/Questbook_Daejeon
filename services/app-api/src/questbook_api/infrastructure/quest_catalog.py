@@ -44,6 +44,17 @@ CREATE TABLE IF NOT EXISTS place_name_translations (
   translated_at TIMESTAMPTZ NOT NULL
 );
 
+-- 영문 외 언어(일문·중문 간체) 장소명 캐시다. 영문은 위 테이블을 그대로 쓴다.
+CREATE TABLE IF NOT EXISTS place_name_localizations (
+  content_id TEXT NOT NULL,
+  language TEXT NOT NULL CHECK (language IN ('jpn', 'chs')),
+  name_kor TEXT NOT NULL,
+  name_local TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('tourapi', 'machine', 'fallback')),
+  translated_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (content_id, language)
+);
+
 -- 목록 응답에 대표 사진(firstimage)이 없는 장소만, 배치가 관광사진 정보(PhotoGalleryService1)에서
 -- 하루 한 번 찾아 영구 캐싱한다. image_url이 빈 문자열이면 찾아봤지만 맞는 사진이 없었다는
 -- 뜻이라 다시 조회하지 않는다(요청 경로에서는 절대 외부 호출하지 않음).
@@ -448,6 +459,46 @@ class QuestCatalogRepositoryMixin:
                      source = EXCLUDED.source, translated_at = EXCLUDED.translated_at""",
                 [(content_id, name_kor, name_eng, source, datetime.now(timezone.utc))
                  for content_id, name_kor, name_eng, source in rows],
+            )
+
+    def get_place_name_localizations(self, content_ids: list[str], language: str) -> dict[str, dict[str, str]]:
+        """
+        입력: 조회할 장소 contentId 목록과 일문(jpn) 또는 중문(chs) 언어 코드.
+        출력: contentId별 {"nameKor": ..., "nameLocal": ...} 캐시 row.
+        역할: 배치가 미리 채워 둔 영문 외 언어 장소명을 읽는다.
+        호출 예시: cached = repository.get_place_name_localizations(["126508"], "jpn")
+        """
+        if not content_ids:
+            return {}
+        with self._lock:
+            rows = self._connection.execute(
+                """SELECT content_id, name_kor, name_local FROM place_name_localizations
+                   WHERE language = %s AND content_id = ANY(%s)""",
+                (language, content_ids),
+            ).fetchall()
+        return {
+            row["content_id"]: {"nameKor": row["name_kor"], "nameLocal": row["name_local"]}
+            for row in rows
+        }
+
+    def upsert_place_name_localizations(self, language: str, rows: list[tuple[str, str, str, str]]) -> None:
+        """
+        입력: 언어 코드와 (contentId, 국문 장소명, 해당 언어 장소명, 출처) 목록.
+        출력: 없음.
+        역할: 배치가 확정한 영문 외 언어 장소명을 영구 캐시에 반영한다.
+        호출 예시: repository.upsert_place_name_localizations("jpn", [("126508", "한밭수목원", "ハンバッ樹木園", "tourapi")])
+        """
+        if not rows:
+            return
+        with self._lock, self._connection.cursor() as cursor:
+            cursor.executemany(
+                """INSERT INTO place_name_localizations(content_id, language, name_kor, name_local, source, translated_at)
+                   VALUES (%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (content_id, language) DO UPDATE SET
+                     name_kor = EXCLUDED.name_kor, name_local = EXCLUDED.name_local,
+                     source = EXCLUDED.source, translated_at = EXCLUDED.translated_at""",
+                [(content_id, language, name_kor, name_local, source, datetime.now(timezone.utc))
+                 for content_id, name_kor, name_local, source in rows],
             )
 
     def get_place_images(self, content_ids: list[str]) -> dict[str, str]:

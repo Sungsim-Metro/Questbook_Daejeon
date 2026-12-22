@@ -1,0 +1,1070 @@
+/* 픽셀 테마.
+   stitch-theme.css 의 종이 팔레트는 그대로 두고 서체·아이콘·프레임·배경 장면을 도트로 맞춥니다.
+   index.html 에서 항상 마지막에 읽습니다. 배경은 pixel-world.js, 꿈돌이는 companion.js 가 그립니다.
+   - 도트 한 칸은 CSS 2px 입니다. 테두리·그림자·배경이 모두 이 칸을 따릅니다.
+   - Galmuri11 은 12px 의 배수(고해상도 화면에서는 18px 도)에서만 선명하므로 12·18·24px 만 씁니다.
+   - 지도·사진·입력창·긴 본문은 도트로 만들지 않습니다. (명세 §3.1, §3.2) */
+
+/* ── 1. 서체와 아이콘 ── */
+
+@font-face {
+  font-family: "Galmuri11";
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/fonts/Galmuri11.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Galmuri11";
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/Galmuri11-Bold.woff2") format("woff2");
+}
+
+/* 아이콘 이름을 합자로 갖는 16x16 도트 글꼴입니다. scripts/build_pixel_icons.py 가 만듭니다. */
+@font-face {
+  font-family: "QB Pixel Icons";
+  font-display: block;
+  src: url("../assets/fonts/qb-pixel-icons.woff2") format("woff2");
+}
+
+:root {
+  --px-lift: 0 4px 0 -2px var(--px-outline);
+  --px-ground: rgba(74, 58, 112, 0.2);
+  --px-shadow: var(--px-lift), 0 8px 0 -2px var(--px-ground);
+  --px-shade: inset 0 2px 0 rgba(255, 255, 255, 0.55), inset 0 -4px 0 rgba(74, 58, 112, 0.16);
+  /* 위쪽 두 모서리만 한 칸씩 깎은 테두리입니다. 아래쪽은 --px-lift 가 이어받아 깎습니다. */
+  --px-frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6' shape-rendering='crispEdges'%3E%3Cpath fill='%235d4c80' d='M2 0h2v2H2zM0 2h2v4H0zM4 2h2v4H4zM2 4h2v2H2z'/%3E%3C/svg%3E");
+  --tabs-height: 58px;
+}
+
+.px-icon {
+  font-family: "QB Pixel Icons";
+  font-size: 24px;
+  font-variation-settings: normal;
+  -webkit-font-smoothing: none;
+}
+
+.px-icon--sm { font-size: 16px; }
+.px-icon--lg { font-size: 32px; }
+
+/* 아이콘 글꼴이 앱 안에 있으므로 외부 글꼴을 기다리지 않습니다. */
+html:not(.fonts-icons-ready) .px-icon { visibility: visible; }
+
+.px-display,
+.px-counter,
+.px-label,
+.section-title,
+.page-kicker,
+.page-title,
+.app-eyebrow,
+.level-pill,
+.system-status,
+.px-tag,
+.mini-badge,
+.status-badge,
+.ggumdori-card__no,
+.ggumdori-card__name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.page-title { font-size: 24px; font-weight: 700; }
+.section-title { font-size: 18px; font-weight: 700; color: var(--px-ink); }
+
+/* ── 2. 바탕과 프레임 ── */
+
+body {
+  background: #e9e2f7 repeating-conic-gradient(#e2d9f3 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+}
+
+/* 2px 테두리를 쓰는 상자에 같은 프레임을 입힙니다. 테두리 두께가 그대로라 배치는 바뀌지 않습니다. */
+.px-panel,
+.px-card,
+.hero-panel,
+.consent-panel,
+.home-sheet,
+.recommendation-card,
+.quest-column,
+.ggumdori-card,
+.drawer-profile,
+.context-pill,
+.context-place,
+.quest-sheet__address,
+.tutorial-callout,
+.px-button,
+.primary-action,
+.secondary-action,
+.social-login-button,
+.px-chip,
+.chip-button,
+#home-context-bar .context-place,
+#home-weather-pill,
+#home-context-bar #home-plan-flag,
+#view-home .home-profile-strip #profile-panel,
+#view-home .home-profile-strip .profile-customize-link {
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  border-radius: 0;
+  background-clip: padding-box;
+  box-shadow: var(--px-shadow);
+}
+
+.ggumdori-card,
+.quest-column,
+.context-pill,
+.context-place,
+.drawer-profile,
+.quest-sheet__address,
+#home-context-bar .context-place,
+#home-weather-pill {
+  box-shadow: var(--px-lift);
+}
+
+/* ── 3. 버튼과 칩: 누르면 바닥까지 내려가는 게임 버튼 ── */
+
+.px-button,
+.primary-action,
+.secondary-action,
+.social-login-button,
+#consent-step .primary-action,
+#consent-step .social-login-button {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--px-shade), var(--px-shadow);
+}
+
+.primary-action,
+#consent-step .primary-action {
+  min-block-size: 52px;
+  font-size: 18px;
+}
+
+.px-chip,
+.chip-button,
+#view-home .home-profile-strip .profile-customize-link {
+  font-family: var(--font-display);
+  font-size: 12px;
+  box-shadow: var(--px-shade), var(--px-lift);
+}
+
+.chip-button,
+.px-chip {
+  min-block-size: 40px;
+  padding-inline: var(--u3);
+}
+
+.px-chip.is-active,
+.chip-button.is-active {
+  color: var(--px-ink);
+  font-weight: 700;
+  /* 선택한 칩은 눌린 채로 둡니다. 색만으로 구분하지 않습니다. (명세 §3.2) */
+  translate: 0 2px;
+  box-shadow: inset 0 4px 0 rgba(74, 58, 112, 0.18);
+}
+
+.px-button:active,
+.primary-action:active,
+.secondary-action:active,
+.social-login-button:active,
+.px-chip:active,
+.chip-button:active,
+.px-card:active,
+#view-home .home-profile-strip .profile-customize-link:active {
+  translate: 0 2px;
+  transform: none;
+  box-shadow: inset 0 4px 0 rgba(74, 58, 112, 0.18);
+}
+
+.quest-sheet__close,
+.quest-sheet__close:active { box-shadow: none; }
+
+/* ── 4. 헤더와 수첩 색인 탭 ── */
+
+.app-header {
+  color: var(--px-ink);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+/* 표지 안쪽 바느질 선입니다. */
+.app-header::after {
+  content: "";
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: 4px;
+  block-size: 2px;
+  background: repeating-linear-gradient(90deg, #ffffff 0 6px, transparent 6px 12px);
+}
+
+.app-eyebrow,
+.system-status { color: var(--px-ink); }
+
+/* 긴 안내 문구가 화면 이름을 덮지 않게 줄입니다. */
+.system-status > span:last-child {
+  max-inline-size: 136px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-pill {
+  padding: 2px 6px;
+  border: 2px solid var(--px-outline);
+}
+
+.index-tabs {
+  position: sticky;
+  top: calc(var(--header-height) + var(--safe-top));
+  z-index: 39;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  block-size: var(--tabs-height);
+  padding-inline: var(--u2);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  box-shadow: inset 0 -2px 0 var(--px-outline);
+}
+
+.index-tabs[hidden] { display: none; }
+
+/* 고리가 꿰인 종이 윗단입니다. 본문은 이 아래로 지나가서 고리와 글자가 겹치지 않습니다. */
+.index-tabs::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  block-size: 20px;
+  background: var(--px-paper);
+  border-block-end: 2px solid #ddd2f0;
+  pointer-events: none;
+}
+
+.index-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-inline-size: 0;
+  block-size: 50px;
+  padding: 4px 0 2px;
+  color: var(--px-ink);
+  background: #ece5fa;
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  /* 색인 색 띠입니다. 화면마다 색이 다릅니다. */
+  box-shadow: inset 0 4px 0 var(--cat-color);
+  cursor: pointer;
+}
+
+.index-tab__label {
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* 펼친 탭은 한 칸 솟고 아래 선이 사라져 종이와 한 장으로 이어집니다. */
+.index-tab.is-active {
+  block-size: 56px;
+  background: var(--px-paper);
+  border-block-end-width: 0;
+  box-shadow: inset 0 6px 0 var(--cat-color);
+}
+
+.index-tab.is-active .index-tab__label { font-weight: 700; }
+.index-tab:focus-visible { outline-offset: -4px; }
+
+/* 바인더 고리. 탭 사이 틈마다 표지와 종이를 꿰고, 종이 쪽에는 펀치 구멍이 보입니다. */
+.index-tab::after,
+.index-tab:first-child::before {
+  content: "";
+  position: absolute;
+  inset-block-end: -18px;
+  inset-inline-end: -11px;
+  z-index: 1;
+  inline-size: 16px;
+  block-size: 28px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23d3c8e8' d='M1 8h6v1h1v4H7v1H1v-1H0V9h1z'/%3E%3Cpath fill='%235d4c80' d='M1 9h6v4H1zM2 0h4v1h1v10H1V1h1z'/%3E%3Cpath fill='%23d9d6e6' d='M2 1h4v10H2z'/%3E%3Cpath fill='%23ffffff' d='M2 1h1v9H2z'/%3E%3Cpath fill='%239d96b8' d='M5 1h1v10H5zM2 10h4v1H2z'/%3E%3C/svg%3E") 0 0 / 16px 28px no-repeat;
+  pointer-events: none;
+}
+
+.index-tab:first-child::before {
+  inset-inline: -11px auto;
+}
+
+/* ── 5. 움직이는 대전 배경과 산책로의 꿈돌이 ── */
+
+.pixel-world {
+  position: absolute;
+  inset-inline-start: 0;
+  z-index: 0;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.app-shell { overflow: hidden; }
+
+.app-main {
+  /* 배경이 보이는 띠의 높이입니다. 산책로가 이 띠의 바닥에 옵니다. */
+  --stage-height: 200px;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  padding-block-start: var(--stage-height);
+}
+
+.companion-stage {
+  position: absolute;
+  inset: 0 var(--u2) auto;
+  block-size: var(--stage-height);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.companion {
+  position: absolute;
+  inset-block-end: -8px;
+  inset-inline-start: 0;
+  inline-size: 128px;
+  block-size: 128px;
+  padding: 0;
+  background: none;
+  border: 0;
+  transition: translate 0s linear;
+}
+
+/* 그림 둘레의 빈 곳은 눌리지 않고 몸만 눌립니다. */
+.companion::before {
+  content: "";
+  position: absolute;
+  inset: 16px 26px 12px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.companion::after {
+  content: "";
+  position: absolute;
+  inset: auto 32px 8px;
+  z-index: -1;
+  block-size: 8px;
+  background: rgba(74, 58, 112, 0.28);
+  clip-path: polygon(8px 0, calc(100% - 8px) 0, calc(100% - 8px) 2px, 100% 2px, 100% 6px, calc(100% - 8px) 6px, calc(100% - 8px) 100%, 8px 100%, 8px 6px, 0 6px, 0 2px, 8px 2px);
+}
+
+.companion:focus-visible { outline: none; }
+.companion:focus-visible::before { outline: 3px solid var(--px-blue); }
+
+.companion__sprite,
+.companion__image {
+  display: block;
+  inline-size: 128px;
+  block-size: 128px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.companion__bubble {
+  position: absolute;
+  inset-block-end: 116px;
+  inset-inline-start: 50%;
+  translate: calc(-50% + var(--shift, 0px)) 0;
+  inline-size: max-content;
+  max-inline-size: 180px;
+  padding: 6px 10px;
+  color: var(--px-ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 16px;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--px-lift);
+  animation: px-pop 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 홈에서는 말풍선이 옆 프로필 카드를 가리지 않게 좁힙니다. */
+.companion-stage[data-place="home"] .companion__bubble {
+  max-inline-size: 92px;
+  padding-inline: 6px;
+}
+
+@keyframes px-pop {
+  from { scale: 0.6; opacity: 0; }
+}
+
+/* 배경 위에 바로 놓이던 제목과 안내 글에 종이를 덧대 읽히게 합니다. */
+.view-panel .section-title,
+#view-home > .data-note {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+}
+
+.view-panel > section > .section-title {
+  padding: 4px 12px;
+  color: #ffffff;
+  background: #7f6bc4;
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: inset 0 2px 0 #a592e0, inset 0 -2px 0 #6856a8, var(--px-lift);
+}
+
+#view-home > .data-note,
+.view-panel > section > .data-note,
+.view-panel > section .empty-message {
+  padding: 6px 10px;
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+}
+
+/* ── 6. 홈 ── */
+
+#home-context-bar .mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  box-shadow: var(--px-lift);
+}
+
+.mode-toggle__button {
+  min-block-size: 40px;
+  font-size: 12px;
+}
+
+.mode-toggle__button[aria-pressed="true"] {
+  font-weight: 700;
+  box-shadow: inset 0 -4px 0 rgba(74, 58, 112, 0.16);
+}
+
+#home-context-bar .context-place__name,
+#home-context-bar #home-plan-flag,
+#home-gps-state,
+#home-weather-text { font-size: 12px; }
+
+/* 프로필 카드는 배경 띠 안에서 꿈돌이 오른쪽에 섭니다. 지도는 이전과 같은 높이에서 시작합니다. */
+#view-home {
+  display: flex;
+  flex-direction: column;
+}
+
+#view-home > .home-profile-strip {
+  order: -1;
+  inline-size: auto;
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  block-size: 156px;
+  margin: -168px 0 12px 88px;
+}
+
+#view-home .home-profile-strip #profile-panel {
+  display: block;
+  padding: 10px 12px 12px;
+}
+
+#view-home .home-profile-strip .profile-main > div:last-child { padding-inline-end: 0; }
+
+#view-home .home-profile-strip .profile-customize-link {
+  position: static;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  justify-self: start;
+  inline-size: auto;
+  min-block-size: 44px;
+  margin-block: 0 4px;
+  padding-inline: var(--u3);
+}
+
+#view-home .home-profile-strip .profile-name { font-size: 18px; }
+#view-home .home-profile-strip .profile-meta,
+#view-home .home-profile-strip .progress-caption,
+#view-home .home-profile-strip .selected-ggumdori-name { font-size: 12px; }
+
+/* 얻은 XP만큼 직전 자리에서부터 차오릅니다. */
+#view-home .home-profile-strip .progress-fill { animation: px-fill 600ms ease-out; }
+
+@keyframes px-fill {
+  from { width: var(--from); }
+}
+
+.map-location-button {
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.app-shell .map-location-button { border-radius: 0; }
+
+/* ── 7. 도감과 상태 ── */
+
+/* 붙어 있던 검색창·필터·로그인 버튼 사이를 띄웁니다. */
+#collection-search,
+.chip-row + .chip-row { margin-block: var(--u2); }
+.oauth-login-list { margin-block-start: var(--u3); gap: var(--u3); }
+.chip-row { padding-block-end: 4px; }
+
+.home-sheet__body > section + section { margin-block-start: var(--u4); }
+
+#home-sheet *,
+#quest-board * { border-radius: 0; }
+
+/* 쓸 수 없는 버튼도 글자는 읽혀야 합니다. */
+.px-button[disabled],
+.primary-action[disabled],
+.secondary-action[disabled] {
+  color: var(--px-ink-sub);
+  background-color: var(--px-panel-muted);
+  translate: 0 2px;
+  box-shadow: none;
+}
+
+.quest-sheet input[type="number"] {
+  inline-size: 100%;
+  min-block-size: var(--touch-min);
+  padding: var(--u2);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+  box-shadow: var(--px-bevel);
+}
+
+/* 보드 요약은 옛 둥근 카드 색을 쓰고 있어 같은 종이 색으로 맞춥니다. */
+.quest-column { background-color: var(--px-panel); }
+
+.quest-column .quest-row {
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+}
+
+.ggumdori-card .ggumdori-figure { box-shadow: none; }
+.ggumdori-card__lock { inline-size: 24px; block-size: 24px; }
+
+.language-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--u3);
+  margin-block-end: var(--u3);
+}
+
+.language-setting .ui-language-select {
+  inline-size: auto;
+  min-inline-size: 140px;
+  font-size: 15px;
+}
+
+/* 체크박스도 도트로 그립니다. 원래 input 을 그대로 써서 키보드·보조기기 동작은 같습니다. */
+.app-shell input[type="checkbox"],
+.tutorial-callout__dismiss input[type="checkbox"] {
+  appearance: none;
+  inline-size: 24px;
+  block-size: 24px;
+  margin: 0;
+  background: var(--px-panel) center / 16px 16px no-repeat;
+  border: 2px solid var(--px-outline);
+  box-shadow: inset 0 2px 0 rgba(74, 58, 112, 0.16);
+  image-rendering: pixelated;
+}
+
+.app-shell input[type="checkbox"]:checked,
+.tutorial-callout__dismiss input[type="checkbox"]:checked {
+  background-color: var(--px-gold);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%235d4c80' d='M6 1h2v2H7v1H6v1H5v1H4v1H2V6H1V5H0V3h2v1h1v1h1V4h1V3h1z'/%3E%3C/svg%3E");
+}
+
+/* ── 8. 스크롤 버튼과 안내 ── */
+
+/* scroll-fab.js 의 버튼 스타일이 불러오지 않는 파일(field-map-theme.css)에만 있어,
+   화면 맨 아래에 회색 띠로 남던 것을 바로잡습니다. */
+.scroll-fab {
+  position: fixed;
+  inset-inline-end: max(16px, calc((100vw - var(--shell-max-width)) / 2 + 16px));
+  inset-block-end: calc(var(--safe-bottom) + 16px);
+  z-index: 38;
+  inline-size: 44px;
+  block-size: 44px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  background: var(--px-gold);
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--px-shadow);
+  visibility: hidden;
+}
+
+.scroll-fab.is-visible { visibility: visible; }
+
+.tutorial-highlight { border-radius: 0; box-shadow: 0 0 0 4px var(--px-outline); }
+.tutorial-callout__title { font-size: 18px; }
+.tutorial-callout__text { font-size: 14px; }
+
+.start-screen { background: #a9e2b4; }
+
+.start-screen__loading-text,
+.start-screen__hint {
+  font-size: 18px;
+  text-shadow: 2px 0 var(--px-outline), -2px 0 var(--px-outline), 0 2px var(--px-outline), 0 -2px var(--px-outline), 0 4px var(--px-outline);
+}
+
+.start-screen__hint {
+  font-size: 24px;
+  font-weight: 700;
+  animation-timing-function: steps(2, jump-none);
+}
+
+/* ── 9. 표정과 게임 연출 ── */
+
+.ggumdori-emote,
+.ggumdori-emote canvas {
+  display: block;
+  inline-size: 128px;
+  block-size: 128px;
+  image-rendering: pixelated;
+}
+
+.action-dialog {
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  border-radius: 0;
+  background-clip: padding-box;
+  box-shadow: var(--px-shadow);
+}
+
+.action-dialog h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  text-align: center;
+}
+
+.action-dialog > .ggumdori-emote { margin: -8px auto -4px; }
+
+/* 처리하지 못했을 때 팝업이 짧게 고개를 젓습니다. */
+.action-dialog--warning { animation: px-refuse 300ms ease-out; }
+
+@keyframes px-refuse {
+  20% { translate: -8px 0; }
+  45% { translate: 6px 0; }
+  70% { translate: -4px 0; }
+}
+
+.catalog-detail__art:not(.is-locked) {
+  flex-direction: column;
+  gap: var(--u2);
+  padding: 0;
+  overflow: hidden;
+  background:
+    url("../assets/scene/daejeon-day-back.png") 45% 100% / 800px 240px no-repeat,
+    linear-gradient(#93d2f8 0 40%, #aee0fb 0 70%, #cdeefd 0);
+  background-position: 45% 0, 0 0;
+  image-rendering: pixelated;
+}
+
+body[data-time="sunset"] .catalog-detail__art:not(.is-locked) {
+  background-image: url("../assets/scene/daejeon-sunset-back.png"), linear-gradient(#d3a8e8 0 40%, #f3b3d0 0 70%, #ffcfc0 0);
+}
+
+body[data-time="night"] .catalog-detail__art:not(.is-locked) {
+  background-image: url("../assets/scene/daejeon-night-back.png"), linear-gradient(#474a8c 0 40%, #5c5ba4 0 70%, #7c72bd 0);
+}
+
+/* 도트가 고르게 보이는 정확한 2배입니다. */
+.catalog-detail__art .ggumdori-emote,
+.catalog-detail__art .ggumdori-emote canvas {
+  inline-size: 256px;
+  block-size: 256px;
+}
+
+.catalog-detail__art .ggumdori-emote { margin-block-end: -16px; }
+
+.emotion-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--u2);
+  inline-size: 100%;
+  padding: var(--u3);
+  background: var(--px-panel);
+  border-block-start: 2px solid var(--px-outline);
+}
+
+.emotion-picker .chip-button { min-block-size: 44px; }
+
+.index-tab__new {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: 2px;
+  inline-size: 12px;
+  block-size: 12px;
+  overflow: hidden;
+  text-indent: 20px;
+  background: var(--px-danger);
+  border: 2px solid var(--px-outline);
+  animation: px-pop 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 버튼에서 손을 떼면 살짝 튀어 올라옵니다. */
+.px-button,
+.primary-action,
+.secondary-action,
+.chip-button,
+.index-tab { transition: translate 140ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+.px-button:active,
+.primary-action:active,
+.secondary-action:active,
+.chip-button:active { transition-duration: 40ms; }
+
+/* 보상 뒤에서 도는 빛살과 떨어지는 종이꽃입니다. */
+.reward-fx { position: relative; }
+
+.badge-stage::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 240px;
+  block-size: 240px;
+  margin: -120px;
+  z-index: -1;
+  background: repeating-conic-gradient(rgba(255, 210, 120, 0.55) 0 15deg, transparent 0 30deg);
+  mask: radial-gradient(circle, #000 30%, transparent 70%);
+  animation: px-rays 16s steps(48) infinite;
+}
+
+.reward-fx .badge-stage { isolation: isolate; }
+
+@keyframes px-rays {
+  to { rotate: 360deg; }
+}
+
+.reward-confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.reward-confetti i {
+  position: absolute;
+  inset: -8px auto auto var(--x);
+  inline-size: 6px;
+  block-size: 4px;
+  background: #ff7f9c;
+  opacity: 0;
+  animation: px-confetti 1800ms steps(22) var(--d) 2;
+}
+
+.reward-confetti i:nth-child(3n) { background: #8dbdf0; }
+.reward-confetti i:nth-child(3n + 1) { background: #ffe08a; }
+
+@keyframes px-confetti {
+  0% { translate: 0 0; opacity: 1; }
+  50% { translate: 10px 180px; rotate: 90deg; }
+  100% { translate: -6px 360px; rotate: 180deg; opacity: 1; }
+}
+
+body[data-reduced-motion="true"] .reward-confetti,
+body[data-reduced-motion="true"] .badge-stage::before { display: none; }
+body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-tab__new, .progress-fill) { animation: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reward-confetti,
+  .badge-stage::before { display: none; }
+  .action-dialog,
+  .companion__bubble,
+  .index-tab__new,
+  #view-home .home-profile-strip .progress-fill { animation: none; }
+}
+
+/* 영어처럼 긴 문구는 줄을 바꿔 카드 안에 담습니다. */
+#nickname-step .context-row,
+.card-actions { flex-wrap: wrap; }
+
+#view-home .home-profile-strip .progress-caption {
+  flex-wrap: wrap;
+  gap: 0 8px;
+  margin-block: 4px;
+}
+
+@media (max-width: 380px) {
+  .primary-action,
+  #consent-step .primary-action { font-size: 12px; }
+  #home-gps-state { display: none; }
+}
+
+/* 파스텔 바탕에서는 흰 글자가 읽히지 않아 잉크색으로 맞춥니다. */
+.app-shell .level-pill,
+.quest-sheet .status-badge--active,
+.status-badge--active { color: var(--px-ink); }
+
+.status-badge--available { color: var(--px-ink); background: #cdeedd; }
+
+/* ── 관광객 도구 ── */
+
+.consent-check--all {
+  padding-block-end: var(--u2);
+  font-weight: 700;
+  border-block-end: 2px dashed var(--px-outline);
+}
+
+.home-course {
+  display: grid;
+  gap: var(--u2);
+  padding: var(--u3);
+}
+
+.home-course .chip-button { flex: 1; }
+
+.weather-note {
+  margin: 0;
+  padding: var(--u2) var(--u3);
+  color: var(--px-ink);
+  background: #dcecff;
+  border-inline-start: 6px solid #8dbdf0;
+}
+
+.place-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--u2);
+}
+
+/* 차 안에서 팔을 뻗어 보여 줘도 읽히게 장소와 주소를 크게 씁니다. */
+.taxi-card { gap: var(--u4); }
+
+.taxi-card__board {
+  display: grid;
+  gap: var(--u4);
+  padding: var(--u5, 24px) var(--u4);
+  text-align: center;
+  background: #fff;
+  border: 4px solid var(--px-outline);
+  word-break: keep-all;
+}
+
+.taxi-card__ask { margin: 0; font-size: 20px; }
+.taxi-card__name { font-size: clamp(32px, 10vw, 44px); line-height: 1.2; }
+.taxi-card__address { margin: 0; font-size: clamp(22px, 6.4vw, 28px); font-weight: 700; line-height: 1.4; }
+
+.crowd-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: var(--u3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crowd-day {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.crowd-day__bar {
+  position: relative;
+  inline-size: 100%;
+  block-size: 56px;
+  background: #ece5fa;
+}
+
+.crowd-day__bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  block-size: var(--rate);
+  background: #ffe08a;
+}
+
+.crowd-day[data-level="quiet"] .crowd-day__bar::after { background: #93dcb8; }
+.crowd-day[data-level="busy"] .crowd-day__bar::after { background: #ff9fb4; }
+.crowd-day.is-quietest .crowd-day__bar { outline: 2px solid var(--px-outline); }
+.crowd-day.is-quietest { font-weight: 700; }
+
+.course__summary { margin: 0; font-size: 18px; font-weight: 700; }
+
+.course__stops {
+  display: grid;
+  gap: var(--u2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: stop;
+}
+
+.course-stop { display: grid; gap: var(--u2); counter-increment: stop; }
+
+.course-stop__leg {
+  margin-inline-start: 18px;
+  padding-inline-start: var(--u4);
+  color: var(--px-ink-sub);
+  font-size: 14px;
+  border-inline-start: 4px dotted var(--px-outline);
+}
+
+.course-stop__card {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: var(--u3) var(--u3) var(--u3) 56px;
+  color: var(--px-ink);
+  font: inherit;
+  text-align: start;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--px-lift);
+  cursor: pointer;
+}
+
+.course-stop__card::before {
+  content: counter(stop);
+  position: absolute;
+  inset: 12px auto auto 12px;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  background: var(--px-gold);
+  border: 2px solid var(--px-outline);
+}
+
+.course-stop__place { font-size: 17px; }
+.course-stop__quest,
+.course-stop__stay { color: var(--px-ink-sub); font-size: 14px; }
+
+/* ── 오늘 탭 ── */
+
+.today-date {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: var(--u2);
+}
+
+.today-date .date-field,
+.today-date .date-field__toggle { inline-size: 100%; }
+
+.today-summary {
+  margin: 0;
+  padding: var(--u2) var(--u3);
+  color: var(--px-ink);
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+}
+
+.today-summary.is-complete { font-weight: 700; background: #cdeedd; }
+
+.today-list { display: grid; gap: var(--u2); }
+
+.today-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 32px;
+  gap: var(--u2);
+  align-items: center;
+  padding: var(--u3);
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--px-lift);
+}
+
+.today-row.is-visited { background: #f1fbf5; }
+.today-row.is-dragging { position: relative; z-index: 10; opacity: 0.95; }
+
+.today-row__stamp {
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--px-ink);
+  font-size: 24px;
+  line-height: 1;
+  background: var(--px-paper);
+  border: 2px dashed var(--px-outline);
+  cursor: pointer;
+}
+
+.today-row__stamp:disabled { opacity: 0.45; cursor: default; }
+.is-visited .today-row__stamp { background: #93dcb8; border-style: solid; }
+
+.today-row__main {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  color: var(--px-ink);
+  font: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+}
+
+button.today-row__main { cursor: pointer; }
+.today-row__main strong { font-size: 17px; overflow-wrap: anywhere; }
+.today-row__quest,
+.today-row__detail { color: var(--px-ink-sub); font-size: 14px; }
+
+.today-row__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: var(--u2);
+  justify-content: flex-end;
+}
+
+.today-row__memo { flex: 1; min-inline-size: 0; }
+
+.today-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--u2);
+}
+
+.today-row__memo,
+.today-add input,
+.today-note textarea {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--u2) var(--u3);
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 16px;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+
+.today-note { display: grid; gap: var(--u2); }
+.today-note textarea { resize: vertical; }
+
+/* 일본어·중국어는 띄어쓰기가 없어 어절 단위로 묶으면 줄이 이상하게 끊깁니다. */
+html:lang(ja) body :not([data-keep-korean]),
+html:lang(zh) body :not([data-keep-korean]) {
+  word-break: normal;
+  line-break: strict;
+}
+
+html:lang(ja) body [data-keep-korean] *,
+html:lang(zh) body [data-keep-korean] * { word-break: keep-all; }
+
+.map-detail-sub { overflow-wrap: anywhere; }
+
+.app-shell .category-tag {
+  color: var(--px-ink);
+  background: #fff3c4;
+  border: 2px solid var(--px-outline);
+}
+
+/* 내용이 길어 시트가 스크롤될 때 고르기 버튼이 눌려 사라지지 않게 합니다. */
+.course > .chip-row { flex: 0 0 auto; }
+
+/* 장소 칸은 "내 위치"처럼 짧아서, 날씨 문구가 잘리지 않는 폭을 먼저 줍니다. */
+#home-context-bar .context-status-row { grid-template-columns: minmax(0, 1fr) max-content; }
+#home-context-bar #home-weather-text { max-width: none; }
+
+/* 분홍 바탕의 레벨 표시도 잉크색 글자로 읽히게 합니다. */
+#view-home .profile-panel .profile-meta,
+.app-shell #profile-panel .profile-meta { color: var(--px-ink); }

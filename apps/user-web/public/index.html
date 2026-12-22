@@ -15,6 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/brand/qbook-logo-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/qbook-logo-180.png" />
 
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/Galmuri11.woff2" crossorigin />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- 기능 아이콘은 이모지 대신 Material Symbols 를 사용합니다. (명세 §3.2) -->
@@ -23,11 +24,13 @@
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
           onload="document.documentElement.classList.add('fonts-icons-ready')"
   />
-  <link rel="stylesheet" href="../src/styles.css?v=20260928-cast-2" />
-  <link rel="stylesheet" href="../src/stitch-theme.css?v=20260928-cast-2" />
-  <link rel="stylesheet" href="../src/reward-fx.css?v=20260928-cast-2" />
-  <link rel="stylesheet" href="../src/home-layout.css?v=20260921-2"/>
+  <link rel="stylesheet" href="../src/styles.css?v=20261222-pixel-5" />
+  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261222-pixel-5" />
+  <link rel="stylesheet" href="../src/reward-fx.css?v=20261222-pixel-5" />
+  <link rel="stylesheet" href="../src/home-layout.css?v=20261222-pixel-5"/>
   <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
+  <!-- 픽셀 테마는 앞선 스타일을 덮어쓰므로 항상 마지막에 읽습니다. -->
+  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261222-pixel-5" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -46,7 +49,7 @@
                 aria-valuemin="0"
                 aria-valuemax="100"
                 aria-valuenow="0"
-                aria-label="로딩 중 0퍼센트"
+                aria-label="로딩 중"
         >
           <span class="progress-fill" id="start-screen-progress-fill" style="width: 0%"></span>
         </div>
@@ -82,13 +85,29 @@
     </div>
   </header>
 
+  <!-- 수첩 색인 탭입니다. 다섯 최상위 화면을 어디서든 한 번에 오갑니다. app.js가 채웁니다. -->
+  <nav class="index-tabs" id="index-tabs" aria-label="주요 화면 이동" hidden></nav>
+
+  <!-- 앱 뒤에서 움직이는 대전 픽셀 배경입니다. pixel-world.js가 그립니다. -->
+  <canvas class="pixel-world" id="pixel-world" aria-hidden="true"></canvas>
+
   <main class="app-main" id="main-content">
+    <!-- 산책로의 대표 꿈돌이입니다. 다섯 화면이 함께 쓰며 companion.js가 움직입니다. -->
+    <div class="companion-stage" id="companion-stage">
+      <button class="companion" type="button" aria-label="꿈돌이에게 인사하기">
+        <canvas class="companion__sprite"></canvas>
+        <img class="companion__image" alt="" hidden />
+        <span class="companion__bubble" aria-hidden="true" hidden></span>
+      </button>
+    </div>
     <section class="consent-panel px-panel" id="consent-panel" aria-labelledby="consent-title" hidden>
       <div class="drawer-language-row onboarding-language-row">
         <span class="px-label">LANGUAGE</span>
         <select class="ui-language-select" id="onboarding-language-select" aria-label="화면 언어 선택">
-          <option value="kor">국문</option>
+          <option value="kor">한국어</option>
           <option value="eng">English</option>
+          <option value="jpn">日本語</option>
+          <option value="chs">简体中文</option>
         </select>
       </div>
 
@@ -102,6 +121,10 @@
       <!-- 1단계 필수 동의 + 2단계 계정 선택 (명세 §10 S02, §9.5) -->
       <div id="consent-step">
         <div class="consent-check-list">
+          <label class="consent-check consent-check--all">
+            <input type="checkbox" id="consent-all" />
+            <span>모두 동의합니다</span>
+          </label>
           <label class="consent-check">
             <input type="checkbox" id="age-confirmed" />
             <span>만 14세 이상입니다. (필수)</span>
@@ -119,12 +142,12 @@
             <span>위치기반서비스 이용약관에 동의합니다. (필수)</span>
           </label>
         </div>
-        <button class="primary-action" type="button" id="demo-login-button">공용 체험 계정으로 시작</button>
+        <button class="primary-action" type="button" id="demo-login-button">로그인 없이 시작</button>
         <div class="oauth-login-list">
           <button class="social-login-button" type="button" id="naver-login-button">네이버로 시작</button>
           <button class="social-login-button" type="button" id="google-login-button">구글로 시작</button>
         </div>
-        <p class="data-note">체험 계정은 공용 데이터로 동작합니다. 개인 기록이 필요한 경우 네이버 또는 구글 계정으로 로그인해주세요.</p>
+        <p class="data-note">로그인하지 않아도 나만의 기록장이 생겨요. 이 기기의 브라우저 기록을 지우면 다시 찾을 수 없어요.</p>
       </div>
 
 
@@ -155,6 +178,16 @@
 
         <!-- 지도 상단 GPS·날씨 정보 -->
         <div class="context-bar" id="home-context-bar">
+          <!-- 탐색 기준 위치 전환. 바로 아래 위치·날씨·지도가 이 선택을 따릅니다. (명세 §6.1) -->
+          <div class="mode-toggle" role="group" aria-label="탐색 기준 위치">
+            <button class="mode-toggle__button" type="button" data-context-mode="current" aria-pressed="true">
+              현위치
+            </button>
+            <button class="mode-toggle__button" type="button" data-context-mode="planned" aria-pressed="false">
+              계획 모드
+            </button>
+          </div>
+
           <!-- 계획 모드일 때만 GPS·날씨 위쪽에 표시 -->
           <div class="context-plan-row">
     <span class="plan-flag" id="home-plan-flag">
@@ -212,7 +245,7 @@
               class="px-counter"
               id="home-weather-text"
       >
-        날씨 연동 준비 중
+        날씨 확인 중
       </span>
     </span>
           </div>
@@ -240,6 +273,16 @@
             </button>
           </div>
         </div>
+
+        <!-- 남은 시간을 고르면 이동 순서대로 이은 코스를 엽니다. -->
+        <section class="home-course px-panel" aria-labelledby="home-course-title">
+          <h3 class="section-title" id="home-course-title">시간이 얼마나 있나요?</h3>
+          <div class="chip-row" role="group" aria-labelledby="home-course-title">
+            <button class="chip-button" type="button" data-course-minutes="120">2시간</button>
+            <button class="chip-button" type="button" data-course-minutes="180">3시간</button>
+            <button class="chip-button" type="button" data-course-minutes="240">4시간</button>
+          </div>
+        </section>
 
         <!-- 대표 꿈돌이: 기존 홈 시트 내부에서 지도 위로 이동 -->
         <section
@@ -274,7 +317,7 @@
         </section>
 
         <p class="data-note" id="map-copy">
-          대전광역시청 기준 좌표로 추천을 준비합니다.
+          대전광역시청 기준
         </p>
 
         <!-- 홈 바텀 시트 -->
@@ -292,7 +335,7 @@
 
           <div class="context-row">
       <span class="px-label" id="map-provider-status">
-        연결 확인 중
+        지도 불러오는 중
       </span>
           </div>
 
@@ -384,12 +427,47 @@
       </section>
 
 
+      <!-- ── 오늘: 미리 담으면 계획, 다녀와서 체크하면 기록 ── -->
+      <section class="view-panel" id="view-today" data-view-panel="today" aria-labelledby="today-title" hidden>
+        <section class="hero-panel">
+          <p class="page-kicker">TODAY</p>
+          <h2 class="page-title" id="today-title">오늘의 계획</h2>
+          <p class="page-copy">갈 곳을 담으면 계획, 다녀와서 체크하면 기록이 돼요.</p>
+        </section>
+
+        <div class="today-date" role="group" aria-label="날짜 고르기">
+          <button class="px-button px-button--ghost" type="button" data-today-move="-1" aria-label="전날">‹</button>
+          <div id="today-date-slot"></div>
+          <button class="px-button px-button--ghost" type="button" data-today-move="1" aria-label="다음 날">›</button>
+        </div>
+
+        <p class="today-summary" id="today-summary" aria-live="polite" hidden></p>
+
+        <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
+
+        <form class="today-add" id="today-add-form">
+          <label class="px-sr-only" for="today-add-input">갈 곳이나 다녀온 곳 직접 적기</label>
+          <input type="text" id="today-add-input" maxlength="40" placeholder="갈 곳이나 다녀온 곳 적기" autocomplete="off" />
+          <button class="px-button px-button--primary" type="submit">적기</button>
+        </form>
+
+        <button class="primary-action" type="button" id="today-course-button" data-course-minutes="180">
+          반나절 코스로 채우기
+        </button>
+
+        <section class="px-panel today-note">
+          <label class="section-title" for="today-note">하루 한 줄</label>
+          <textarea id="today-note" rows="3" placeholder="오늘 대전은 어땠나요?"></textarea>
+          <p class="data-note">계획과 기록은 이 기기에만 저장돼요.</p>
+        </section>
+      </section>
+
       <!-- ── S04 모험 중 (명세 §10 S04) ── -->
       <section class="view-panel" id="view-adventure" data-view-panel="adventure" aria-labelledby="adventure-title" hidden>
         <section class="hero-panel">
           <p class="page-kicker">ADVENTURE</p>
           <h2 class="page-title" id="adventure-title">진행 중인 모험</h2>
-          <p class="page-copy">수락한 퀘스트를 가까운 순 또는 시작한 순으로 정렬해 봅니다.</p>
+          <p class="page-copy">시작한 퀘스트를 모아 봐요.</p>
         </section>
 
         <section aria-label="진행 중 퀘스트 정렬">
@@ -403,8 +481,8 @@
           <div class="card-list" id="adventure-list" aria-live="polite"></div>
         </section>
 
-        <section aria-label="퀘스트 보드 요약">
-          <h3 class="section-title">보드 요약</h3>
+        <section aria-label="퀘스트 한눈에 보기">
+          <h3 class="section-title">한눈에 보기</h3>
           <div class="quest-board" id="quest-board"></div>
         </section>
       </section>
@@ -431,6 +509,7 @@
             </div>
             <label class="px-sr-only" for="quests-sort">정렬 기준</label>
             <select class="px-select" id="quests-sort">
+              <option value="recommended">추천 순</option>
               <option value="distance">가까운 순</option>
               <option value="duration">짧은 순</option>
               <option value="reward">보상 높은 순</option>
@@ -487,7 +566,7 @@
         <section class="hero-panel">
           <p class="page-kicker">COLLECTION</p>
           <h2 class="page-title" id="collection-title">꿈돌이 도감</h2>
-          <p class="page-copy">카테고리별 퀘스트 누적 1·2·3회 성공으로 꿈돌이 Lv.1·2·3을 해금하세요.</p>
+          <p class="page-copy">같은 카테고리 퀘스트를 1번, 2번, 3번 완료할 때마다 새 꿈돌이를 만나요.</p>
           <div class="context-row">
             <!-- 획득 수 · 전체 수는 서버값을 그대로 씁니다. (명세 §5.2) -->
             <span class="collection-count" id="collection-count">0 / 0</span>
@@ -558,6 +637,15 @@
 
         <section aria-label="설정">
           <h3 class="section-title">설정</h3>
+          <div class="px-panel language-setting">
+            <label class="px-label" for="ui-language-select">LANGUAGE</label>
+            <select class="ui-language-select" id="ui-language-select" aria-label="화면 언어 선택">
+              <option value="kor">한국어</option>
+              <option value="eng">English</option>
+              <option value="jpn">日本語</option>
+              <option value="chs">简体中文</option>
+            </select>
+          </div>
           <div class="px-panel" id="me-settings"></div>
         </section>
 
@@ -583,7 +671,7 @@
           <h3 class="section-title">정보</h3>
           <div class="px-panel">
             <p class="data-note">관광정보 제공: 한국관광공사(TourAPI)</p>
-            <p class="data-note">지도: NAVER Maps · 계획 날짜는 일정 메모이며 날씨·행사 연동은 준비 중입니다.</p>
+            <p class="data-note">지도: NAVER Maps · 날씨: 기상청</p>
             <p class="data-note">영수증 사진은 상호명 확인에만 사용하고 인증 후 원본을 보관하지 않습니다.</p>
             <p class="data-note"><span>모험가의 수첩</span> v2.0.0</p>
           </div>
@@ -615,68 +703,17 @@
 <div class="quest-sheet" id="record-sheet" hidden></div>
 
 <!-- ── 화면별 스포트라이트 튜토리얼. 화면 전환 때마다 JS가 채운다. ── -->
+<div class="quest-sheet" id="course-sheet" hidden></div>
+<div class="quest-sheet" id="taxi-sheet" hidden></div>
 <div id="view-tutorial-layer" hidden></div>
 
 <!-- ── 관광지 상세 모달 (지도 마커 클릭 시) ── -->
 <div class="quest-sheet" id="place-detail-sheet" hidden></div>
 
-<!-- ── 우측 상시 책갈피 손잡이와 드로어 (명세 §7.2) ── -->
-<button class="bookmark-handle" type="button" id="bookmark-handle" aria-expanded="false" aria-controls="app-drawer">
-  <span class="bookmark-handle__letter" aria-hidden="true">메</span>
-  <span class="bookmark-handle__letter" aria-hidden="true">뉴</span>
-  <span class="px-sr-only">메뉴 열기</span>
-</button>
-
-<div class="drawer-scrim" id="drawer-scrim" hidden></div>
-
-<aside class="app-drawer" id="app-drawer" aria-label="모험 수첩 목차" hidden>
-  <header class="drawer-header">
-    <div class="drawer-title-row">
-      <span class="px-label">모험 수첩 목차</span>
-      <button class="px-button drawer-close" type="button" id="drawer-close" aria-label="닫기">
-        <span class="px-icon px-icon--sm" aria-hidden="true">close</span>
-      </button>
-    </div>
-    <div class="drawer-language-row">
-      <span class="px-label">LANGUAGE</span>
-      <select class="ui-language-select" id="ui-language-select" aria-label="화면 언어 선택">
-        <option value="kor">국문</option>
-        <option value="eng">English</option>
-      </select>
-    </div>
-    <div class="drawer-mode-row">
-      <span class="px-label">MODE</span>
-      <div class="mode-toggle" role="group" aria-label="탐색 기준 위치">
-        <button
-                class="mode-toggle__button"
-                type="button"
-                data-context-mode="current"
-                aria-pressed="true"
-        >
-          현위치
-        </button>
-        <button
-                class="mode-toggle__button"
-                type="button"
-                data-context-mode="planned"
-                aria-pressed="false"
-        >
-          계획 모드
-        </button>
-      </div>
-    </div>
-    <div class="drawer-profile" id="drawer-profile"></div>
-  </header>
-
-  <div class="drawer-body">
-    <div class="drawer-section-label">
-      <span>MAIN ROUTES</span>
-    </div>
-    <nav class="drawer-nav" id="drawer-nav" aria-label="주요 화면 이동"></nav>
-  </div>
-</aside>
-
-<script type="module" src="../src/app.js?v=20260928-cast-2"></script>
+<!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
+<script type="module" src="../src/pixel-world.js?v=20261222-pixel-5"></script>
+<script type="module" src="../src/companion.js?v=20261222-pixel-5"></script>
+<script type="module" src="../src/app.js?v=20261222-pixel-5"></script>
 <script src="../src/scroll-fab.js?v=20260928-cast-2"></script>
 </body>
 </html>

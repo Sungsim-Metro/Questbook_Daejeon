@@ -15,6 +15,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode
 from urllib.request import urlopen
 
+from questbook_api.application.weather_fit import weather_situation
 from questbook_api.integrations.weather.grid import latlng_to_grid
 
 
@@ -315,7 +316,8 @@ class WeatherClient:
             representative_values.get("SKY", ""), representative_values.get("PTY", ""),
         )
 
-        return {
+        # 변수 의미: 화면에 전달할 정규화된 예보다.
+        forecast = {
             "temperatureC": representative_temp,
             "precipitationProbability": representative_pop,
             "condition": condition,
@@ -323,6 +325,7 @@ class WeatherClient:
             "hourly": hourly,
             "unavailable": False,
         }
+        return {**forecast, "situation": weather_situation(forecast)}
 
     def _unavailable_payload(self) -> dict[str, Any]:
         """

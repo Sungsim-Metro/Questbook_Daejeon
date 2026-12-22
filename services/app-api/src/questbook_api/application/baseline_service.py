@@ -7,7 +7,12 @@ import re
 from threading import Lock
 from typing import Any
 
-from questbook_api.application.quest_generation import QUEST_TEMPLATES, build_template_quest
+from questbook_api.application.course_planner import plan_course
+from questbook_api.application.quest_generation import (
+    QUEST_TEMPLATES,
+    build_template_quest,
+    estimated_stay_minutes,
+)
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import completion_theme
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
@@ -40,6 +45,9 @@ GENERIC_ITEM_WORDS = {
     "로컬",
 }
 
+# 변수 의미: 사용자와 무관한 대전 전체 후보를 함께 쓰기 위한 캐시 소유자 이름이다.
+# 게스트마다 계정이 따로 생겨도 같은 목록을 TourAPI에 다시 요청하지 않게 한다.
+SHARED_CACHE_OWNER = "shared"
 # 변수 의미: 거리 없는 대전 관광지 탐색 화면에 반환할 최대 결과 수다.
 MAX_PLACE_RECOMMENDATIONS = 30
 
@@ -319,8 +327,16 @@ class BaselineQuestbookService:
         # 변수 의미: 이번 응답이 기존 장소 후보 캐시를 사용했는지 여부다.
         cache_hit = cache_entry is not None
         if cache_entry is None:
-            # 변수 의미: 모든 내부 카테고리의 대전 관광지와 라이브 또는 예시 원천 상태다.
-            places, source_status = self.tour_client.fetch_daejeon(category_key="all")
+            # 변수 의미: 다른 사용자가 먼저 받아 둔 대전 전체 후보다. 누구에게나 같은 목록이라 함께 쓴다.
+            shared_entry = None if force_refresh else self.cache.get(SHARED_CACHE_OWNER, cache_region_key, "all")
+            if shared_entry is None:
+                # 변수 의미: 모든 내부 카테고리의 대전 관광지와 라이브 또는 예시 원천 상태다.
+                places, source_status = self.tour_client.fetch_daejeon(category_key="all")
+                # 일시적인 조회 실패로 나온 예시 목록은 다른 사용자에게 퍼뜨리지 않는다.
+                if not source_status.startswith("fallback"):
+                    self.cache.set(SHARED_CACHE_OWNER, cache_region_key, "all", places, source_status)
+            else:
+                places, source_status = shared_entry.places, shared_entry.source_status
             cache_entry = self.cache.set(user_id, cache_region_key, "all", places, source_status)
 
         # 변수 의미: 관광지 순위에 사용할 관심 카테고리 집합이다.
@@ -499,6 +515,47 @@ class BaselineQuestbookService:
             },
             "recommendations": recommendations,
             "attribution": "관광정보 제공: 한국관광공사(TourAPI)",
+        }
+
+    def get_half_day_course(
+        self,
+        user_id: str,
+        latitude: float,
+        longitude: float,
+        radius_meters: int,
+        budget_minutes: int,
+        mode: str = "nearby",
+        situation: str = "unknown",
+        start_hour: int | None = None,
+    ) -> dict[str, Any]:
+        """
+        입력: 사용자 ID, 출발 좌표, 반경, 남은 시간(분), 추천 모드, 날씨 상황, 출발 시(0~23, 한국 시각).
+        출력: 이동 순서로 정렬한 퀘스트 최대 3개와 이동·체류 시간 합계.
+        역할: 추천 API와 같은 후보를 그대로 써서(같은 캐시 키) 추가 TourAPI 호출 없이 코스를 만든다.
+        호출 예시: course = service.get_half_day_course("demo-user", 36.3275, 127.4273, 5000, 180)
+        """
+        # 변수 의미: 같은 좌표·반경의 추천 응답이다. 30분 캐시를 함께 쓴다.
+        recommended = self.get_recommendations(
+            user_id, latitude, longitude, "all", radius_meters, False, mode,
+        )
+        # 변수 의미: 이미 끝낸 퀘스트를 제외한 코스 후보다.
+        candidates = [
+            item for item in recommended["recommendations"] if item["quest"]["status"] != "completed"
+        ]
+        # 변수 의미: 야경 퀘스트를 넣을지 판단할 한국 시각의 출발 시다.
+        resolved_start_hour = (utc_now().hour + 9) % 24 if start_hour is None else start_hour
+        # 변수 의미: 계산한 코스다.
+        course = plan_course(
+            candidates, latitude, longitude, budget_minutes,
+            situation=situation, start_hour=resolved_start_hour,
+        )
+        return {
+            **course,
+            "situation": situation,
+            "startHour": resolved_start_hour,
+            "origin": {"latitude": latitude, "longitude": longitude},
+            "cache": recommended["cache"],
+            "attribution": recommended["attribution"],
         }
 
     def _invalidate_if_query_changed(self, user_id: str, region_key: str, category_key: str) -> None:
@@ -938,6 +995,7 @@ class BaselineQuestbookService:
             "categoryCode": reusable_quest["category_code"],
             "rewardCategory": completion_theme(reusable_quest["category_code"], reusable_quest["place_name"], reusable_quest["title"]),
             "rewardXp": reusable_quest["reward_xp"],
+            "estimatedMinutes": estimated_stay_minutes(reusable_quest["category_code"]),
             "verificationType": reusable_quest["verification_type"],
             "placeReference": {
                 "contentId": reusable_quest["place_content_id"],
@@ -968,6 +1026,7 @@ class BaselineQuestbookService:
             "categoryCode": instance["category_code"],
             "rewardCategory": completion_theme(instance["category_code"], instance["place_name"], instance["title"]),
             "rewardXp": instance["reward_xp"],
+            "estimatedMinutes": estimated_stay_minutes(instance["category_code"]),
             "verificationType": instance["verification_type"],
             "placeReference": {
                 "contentId": instance["place_content_id"],

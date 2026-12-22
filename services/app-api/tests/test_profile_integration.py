@@ -113,7 +113,7 @@ class ProfileIntegrationTest(unittest.TestCase):
         self.repository.ensure_user("alice")
         self.repository.ensure_user("bob")
         self.repository.ensure_user("demo-user")
-        self.repository.link_user_account("demo-user", "demo-social", "demo-user", "꼬마 탐험가", None)
+        self.repository.link_user_account("demo-user", "demo-social", "guest:demo-user", "꼬마 탐험가", None)
         # 변수 의미: 추천 호출 없이 서비스 객체를 구성하기 위한 테스트 캐시다.
         self.cache = TourPlaceRedisCache(data_services.TEST_REDIS_URL, default_ttl_seconds=1800)
         # 변수 의미: 프로필 유스케이스를 제공하는 실제 서비스다.
@@ -192,9 +192,9 @@ class ProfileIntegrationTest(unittest.TestCase):
 
     def test_demo_user_is_reported_as_demo_account(self) -> None:
         """
-        입력: 공유 demo-social 사용자.
-        출력: 독립 게스트라고 주장하지 않는 demo 프로필.
-        역할: 이번 범위에 없는 독립 게스트 계정으로 UI가 오인하는 회귀를 막는다.
+        입력: demo-social 신원이 연결된 게스트 사용자.
+        출력: 이메일 없는 demo 프로필.
+        역할: 게스트 계정을 소셜 계정으로 표시하는 회귀를 막는다.
         호출 예시: self.test_demo_user_is_reported_as_demo_account()
         """
         # 변수 의미: demo 사용자로 인증한 현재 사용자 응답이다.
@@ -206,6 +206,85 @@ class ProfileIntegrationTest(unittest.TestCase):
         self.assertEqual(user["accountType"], "demo")
         self.assertEqual(user["provider"], "demo-social")
         self.assertIsNone(user["email"])
+
+    def demo_login(self, **extra: object) -> dict:
+        """
+        입력: 동의 항목 외에 추가할 로그인 본문.
+        출력: 게스트 로그인 응답.
+        역할: 필수 동의를 마친 게스트 로그인 요청을 보낸다.
+        호출 예시: login = self.demo_login(guestId="guest_x")
+        """
+        # 변수 의미: 필수 동의를 모두 포함한 로그인 응답이다.
+        status, response = request_json(
+            self.url("/api/auth/demo-login"), method="POST",
+            payload={"ageConfirmed": True, "privacyConsent": True, "locationConsent": True, **extra},
+        )
+        self.assertEqual(status, 200)
+        return response
+
+    def test_each_guest_gets_a_separate_account(self) -> None:
+        """
+        입력: 게스트 ID 없이 시작한 두 사람.
+        출력: 서로 다른 계정과 섞이지 않는 닉네임·관심사.
+        역할: 관광객들이 체험 계정 하나를 함께 쓰던 문제의 회귀를 막는다.
+        호출 예시: self.test_each_guest_gets_a_separate_account()
+        """
+        # 변수 의미: 같은 때에 시작한 두 게스트의 로그인 응답이다.
+        first, second = self.demo_login(), self.demo_login()
+        self.assertNotEqual(first["user"]["id"], second["user"]["id"])
+        self.assertNotEqual(first["guestId"], second["guestId"])
+
+        request_json(
+            self.url("/api/me/nickname"), method="POST",
+            payload={"nickname": "첫 손님"}, token=first["accessToken"],
+        )
+        request_json(
+            self.url("/api/me/preferences"), method="PATCH",
+            payload={"categories": ["science"]}, token=first["accessToken"],
+        )
+        # 변수 의미: 첫 손님이 저장한 뒤 두 번째 손님이 보는 프로필이다.
+        _status, response = request_json(self.url("/api/me"), token=second["accessToken"])
+        self.assertEqual(response["user"]["nickname"], "꼬마 탐험가")
+        self.assertEqual(response["user"]["preference"]["categories"], [])
+
+    def test_guest_returns_to_own_account_with_guest_id(self) -> None:
+        """
+        입력: 첫 로그인에서 받은 게스트 ID.
+        출력: 같은 계정과 유지된 닉네임, 원래 값이 남지 않은 DB.
+        역할: 세션 만료나 로그아웃 뒤에도 같은 기기가 자기 기록으로 돌아오는지 확인한다.
+        호출 예시: self.test_guest_returns_to_own_account_with_guest_id()
+        """
+        # 변수 의미: 처음 시작한 게스트의 로그인 응답이다.
+        first = self.demo_login()
+        request_json(
+            self.url("/api/me/nickname"), method="POST",
+            payload={"nickname": "돌아온 손님"}, token=first["accessToken"],
+        )
+        # 변수 의미: 같은 게스트 ID로 다시 시작한 응답이다.
+        again = self.demo_login(guestId=first["guestId"])
+        self.assertEqual(again["user"]["id"], first["user"]["id"])
+        self.assertEqual(again["guestId"], first["guestId"])
+        self.assertEqual(again["user"]["nickname"], "돌아온 손님")
+        self.assertIsNone(self.repository.find_user_id_by_identity("demo-social", first["guestId"]))
+
+    def test_guessable_guest_ids_never_open_an_existing_account(self) -> None:
+        """
+        입력: 예전 공용 ID, 짧은 값, 문자열이 아닌 값.
+        출력: 매번 새로 만든 계정.
+        역할: 추측한 값이나 오래된 화면의 요청이 다른 사람의 계정을 열지 못하는지 확인한다.
+        호출 예시: self.test_guessable_guest_ids_never_open_an_existing_account()
+        """
+        # 변수 의미: 지금까지 나온 계정 ID 모음이다.
+        seen = {"demo-user"}
+        for extra in [
+            {"providerUserId": "demo-user"}, {"guestId": "demo-user"}, {"guestId": "guest_short"},
+            {"guestId": "guest_short"}, {"guestId": 123}, {"guestId": None}, {"guestId": "guest_" + "a" * 43 + "\n"},
+        ]:
+            with self.subTest(extra=extra):
+                # 변수 의미: 믿을 수 없는 게스트 ID로 시작한 계정 ID다.
+                user_id = self.demo_login(**extra)["user"]["id"]
+                self.assertNotIn(user_id, seen)
+                seen.add(user_id)
 
     def test_nickname_endpoint_validates_and_persists_per_user(self) -> None:
         """
