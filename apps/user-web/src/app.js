@@ -10,6 +10,8 @@ import {
 import {
   COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
 } from "./tourist-tools.js";
+import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
+import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
@@ -821,6 +823,8 @@ const state = {
   crowdForecasts: {},
   // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
   naverReviews: {},
+  // 계획한 장소 사이의 택시 예상입니다. 이동 key -> { requestedAt, response }.
+  travelEstimates: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
   // 전의 지도 중심/줌을 mapViewModeSavedView에 잠깐 저장해 뒀다가, 되돌아갈 때 복원한다.
   mapViewMode: "search",
@@ -3220,6 +3224,11 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
 
   renderAppHeader();
   renderIndexTabs();
+
+  if (viewId === "today") {
+    // 숨은 화면에서는 동선을 그릴 자리를 잴 수 없어, 화면이 보인 뒤 시작합니다.
+    renderToday();
+  }
 
   if (!isSameView) {
     // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
@@ -9276,6 +9285,94 @@ function bindTodayEvents() {
   select("#today-note")?.addEventListener("change", (event) => {
     saveDayPlans(updateDayPlan(state.dayPlans, getTodayViewDate(), { note: event.target.value.trim() }));
   });
+
+  todayRoute = createTodayRoute(select("#today-page"), prefersReducedMotion);
+  select("#today-replay")?.addEventListener("click", () => todayRoute.replay());
+}
+
+// 오늘 탭의 동선 연출입니다. bindTodayEvents()가 한 번 만듭니다.
+let todayRoute = null;
+
+// 교통 상황이 바뀌므로 이 시간이 지난 택시 예상은 다시 받습니다. 서버 캐시와 같은 5분입니다.
+const TRAVEL_ESTIMATE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * 입력: 하루 계획 항목.
+ * 출력: 장소마다 앞 장소에서 오는 이동. 받아 둔 네이버 값이 있으면 그 값을 쓴다.
+ * 역할: 동선의 줄과 합계가 같은 숫자를 쓰게 한다.
+ * 호출 예시: const legs = getTodayLegs(items)
+ */
+function getTodayLegs(items) {
+  return buildLegs(items).map((leg) => applyNaverEstimate(leg, state.travelEstimates[leg?.key]?.response));
+}
+
+/**
+ * 입력: 하루 계획 항목, 지난 날인지 여부.
+ * 출력: 없음.
+ * 역할: 하루 이동 합계를 그린다. 지난 날은 실제로 무엇을 탔는지 모르므로 보여 주지 않는다.
+ * 호출 예시: renderTodayTravel(items, false)
+ */
+function renderTodayTravel(items, isPast) {
+  const legs = getTodayLegs(items);
+  renderTravelTotals(select("#today-travel"), {
+    totals: isPast ? null : sumLegs(legs),
+    legs, formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message,
+  });
+}
+
+/**
+ * 입력: 하루 계획 항목.
+ * 출력: 택시 예상 로드 Promise.
+ * 역할: 차로 갈 구간만 네이버 값을 받아, 쓰던 글이나 연출을 끊지 않게 숫자만 바꾼다.
+ *       실패하면 어림값을 그대로 둔다.
+ * 호출 예시: loadTravelEstimates(items)
+ */
+async function loadTravelEstimates(items) {
+  const isStale = (leg) => !(Date.now() - state.travelEstimates[leg.key]?.requestedAt < TRAVEL_ESTIMATE_TTL_MS);
+  const legs = buildLegs(items).filter((leg) => leg?.mode === "taxi" && isStale(leg));
+  if (!state.accessToken || legs.length === 0) {
+    return;
+  }
+  await Promise.all(legs.map(async (leg) => {
+    // 기다리는 동안 다시 그려도 같은 구간을 또 부르지 않게 먼저 적어 둡니다. 앞서 받은 값은 남겨 둡니다.
+    const entry = { requestedAt: Date.now(), response: state.travelEstimates[leg.key]?.response };
+    state.travelEstimates[leg.key] = entry;
+    const query = new URLSearchParams({
+      startLat: String(leg.from.latitude), startLng: String(leg.from.longitude),
+      goalLat: String(leg.to.latitude), goalLng: String(leg.to.longitude),
+    });
+    try {
+      entry.response = await fetchJson(`/api/naver-map/taxi-estimate?${query}`);
+    } catch (error) {
+      // 어림값을 계속 보여 줍니다.
+    }
+  }));
+
+  // 기다리는 동안 날짜나 순서가 바뀌었을 수 있어 지금 보이는 계획으로 다시 맞춥니다.
+  const dateKey = getTodayViewDate();
+  if (dateKey < toKstDateKey(new Date())) {
+    return;
+  }
+  const { items: shownItems } = getDayPlan(state.dayPlans, dateKey);
+  const shownLegs = getTodayLegs(shownItems);
+  [...document.querySelectorAll("#today-list .today-row")].forEach((row) => {
+    const index = shownItems.findIndex((item) => item.instanceId === row.dataset.instanceId);
+    // 연출이 이 글을 쓰는 중일 수 있어, 값이 네이버로 바뀐 줄만 고칩니다.
+    if (shownLegs[index]?.isNaver) {
+      fillLegText(row.querySelector(".today-leg__text"), getLegOptions(shownLegs[index], index, false));
+    }
+  });
+  renderTodayTravel(shownItems, false);
+}
+
+/**
+ * 입력: 이동, 순서, 지난 날인지 여부.
+ * 출력: 이동 글을 그리는 데 필요한 값.
+ * 역할: 처음 그릴 때와 숫자만 바꿀 때 같은 표기를 쓴다.
+ * 호출 예시: createLeg(getLegOptions(leg, 1, false))
+ */
+function getLegOptions(leg, index, isPast) {
+  return { leg, index, isPast, formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message };
 }
 
 /**
@@ -9301,7 +9398,7 @@ function renderToday() {
     state.todayViewDate = next;
   }, renderToday));
 
-  // 아직 안 간 곳의 머무는 시간만 더합니다. 이동 시간은 순서에 따라 달라 넣지 않습니다.
+  // 아직 안 간 곳의 머무는 시간만 더합니다. 이동 시간은 아래 "예상 이동"에서 따로 보여 줍니다.
   const remainingMinutes = items.filter((item) => !item.visited)
     .reduce((total, item) => total + toNumber(item.estimatedMinutes, 0), 0);
   const summary = [message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: items.length })];
@@ -9324,23 +9421,38 @@ function renderToday() {
   }
   noteInput.maxLength = MEMO_MAX_LENGTH;
 
+  renderTodayTravel(items, dateKey < todayKey);
+  select("#today-replay").hidden = items.length === 0 || prefersReducedMotion();
+
   list.replaceChildren();
   if (items.length === 0) {
+    todayRoute?.show();
     list.append(createElement("p", "empty-message", dateKey < todayKey
       ? "이날 적은 것이 없어요. 다녀온 곳을 아래에 적어 보세요."
       : "아직 비어 있어요. 코스로 채우거나, 갈 곳을 아래에 적어 보세요."));
     return;
   }
-  items.forEach((item) => list.append(createTodayRow(item, list, dateKey, todayKey)));
+  const legs = getTodayLegs(items);
+  items.forEach((item, index) => {
+    const row = createTodayRow(item, list, dateKey, todayKey, index);
+    // 앞 장소까지 같아야 이미 써 놓은 줄로 봅니다. 순서를 바꾸면 달라진 구간만 다시 씁니다.
+    row.dataset.routeKey = [dateKey, items[index - 1]?.instanceId || "", item.instanceId].join("|");
+    row.prepend(createLeg(getLegOptions(legs[index], index, dateKey < todayKey)));
+    list.append(row);
+  });
+  todayRoute?.show();
+  if (state.activeView === "today" && dateKey >= todayKey) {
+    void loadTravelEstimates(items);
+  }
 }
 
 /**
- * 입력: 하루 계획 항목, 목록 컨테이너, 보고 있는 날짜, 오늘 날짜.
+ * 입력: 하루 계획 항목, 목록 컨테이너, 보고 있는 날짜, 오늘 날짜, 방문 순서(0부터).
  * 출력: 계획 한 줄 요소.
  * 역할: 체크, 장소 이름, 순서 바꾸기, 메모, 기사님 카드, 빼기를 한 줄에 모은다.
- * 호출 예시: list.append(createTodayRow(item, list, dateKey, todayKey))
+ * 호출 예시: list.append(createTodayRow(item, list, dateKey, todayKey, index))
  */
-function createTodayRow(item, list, dateKey, todayKey) {
+function createTodayRow(item, list, dateKey, todayKey, index) {
   // 추천 목록에 같은 퀘스트가 있으면 현재 화면 언어로 된 이름을 씁니다.
   const quest = state.recommendations.find((candidate) => candidate.instanceId === item.instanceId);
   const placeName = quest?.placeName || item.placeName;
@@ -9349,8 +9461,8 @@ function createTodayRow(item, list, dateKey, todayKey) {
   row.dataset.instanceId = item.instanceId;
   row.dataset.category = item.category;
 
-  // 다녀왔는지 표시하는 도장입니다. 앞으로 올 날짜에는 찍을 수 없습니다.
-  const stamp = createElement("button", "today-row__stamp", item.visited ? "✓" : "");
+  // 방문 순서를 적어 두고, 누르면 다녀왔다고 표시하는 도장입니다. 앞으로 올 날짜에는 찍을 수 없습니다.
+  const stamp = createElement("button", "today-row__stamp", item.visited ? "✓" : String(index + 1));
   stamp.type = "button";
   stamp.setAttribute("role", "checkbox");
   stamp.setAttribute("aria-checked", String(Boolean(item.visited)));

@@ -6,6 +6,8 @@ import vm from "node:vm";
 import * as dayPlan from "../src/day-plan.js";
 import * as i18n from "../src/i18n/index.js";
 import * as naverTools from "../src/naver-tools.js";
+import * as todayRoute from "../src/today-route.js";
+import * as travelEstimate from "../src/travel-estimate.js";
 import * as touristTools from "../src/tourist-tools.js";
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
@@ -57,7 +59,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools,
-    ...naverTools,
+    ...naverTools, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },

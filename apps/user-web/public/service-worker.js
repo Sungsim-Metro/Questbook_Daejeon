@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261222-naver-1";
+const RELEASE_VERSION = "20261222-today-1";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -33,6 +33,8 @@ const STATIC_ASSETS = [
   "../src/day-plan.js",
   "../src/tourist-tools.js",
   "../src/naver-tools.js",
+  "../src/today-route.js",
+  "../src/travel-estimate.js",
   "../src/i18n/index.js",
   "../src/i18n/en.js",
   "../src/i18n/ja.js",

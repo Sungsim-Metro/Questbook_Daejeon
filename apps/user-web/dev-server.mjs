@@ -173,6 +173,9 @@ http
         });
       }
       // 택시 예상 목업입니다.
+      // TAXI=none 이면 Directions 5를 켜지 않은 서버를 흉내내 어림값이 나오는지 봅니다.
+      if (apiPath === "/api/naver-map/taxi-estimate" && process.env.TAXI === "none")
+        return json(200, { available: false, reason: "not_configured", minutes: 0, distanceMeters: 0, fareWon: 0 });
       if (apiPath === "/api/naver-map/taxi-estimate")
         return json(200, { available: true, reason: "", minutes: 12, distanceMeters: 4300, fareWon: 8900 });
       // 위치 검색 목업입니다.
