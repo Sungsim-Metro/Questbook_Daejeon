@@ -58,7 +58,7 @@ function getPoint(item) {
 /**
  * 입력: 방문 순서대로 놓은 하루 계획 항목.
  * 출력: 항목마다 바로 앞 장소에서 오는 이동 하나. 첫 항목이나 위치를 모르는 구간은 null.
- *       이동은 { key, from, to, mode, distanceMeters, minutes, fareWon, isNaver }.
+ *       이동은 { key, from, to, path, mode, distanceMeters, minutes, fareWon, isNaver }. path는 지도에 그릴 좌표다.
  * 역할: 네이버 응답을 기다리지 않고도 바로 보여 줄 어림값을 만든다.
  * 호출 예시: const legs = buildLegs(items)
  */
@@ -75,6 +75,7 @@ export function buildLegs(items) {
       key: [from.latitude, from.longitude, to.latitude, to.longitude].map((value) => value.toFixed(4)).join(),
       from,
       to,
+      path: [from, to],
       mode: isWalk ? "walk" : "taxi",
       distanceMeters,
       minutes: Math.max(1, Math.round(distanceMeters / (isWalk ? WALK_METERS_PER_MINUTE : RIDE_METERS_PER_MINUTE))),
@@ -94,8 +95,11 @@ export function applyNaverEstimate(leg, response) {
   if (!leg || leg.mode !== "taxi" || !response?.available) {
     return leg;
   }
+  const road = (response.path || []).map(([longitude, latitude]) => ({ latitude, longitude }));
   return {
     ...leg,
+    // 도로는 장소 앞길에서 시작하고 끝나므로, 핀과 이어지게 두 장소를 앞뒤에 붙입니다.
+    path: road.length > 1 ? [leg.from, ...road, leg.to] : leg.path,
     distanceMeters: response.distanceMeters,
     minutes: response.minutes,
     fareWon: response.fareWon || leg.fareWon,

@@ -10,6 +10,7 @@ import {
 import {
   COURSE_MINUTES, createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, isIndoorFirst,
 } from "./tourist-tools.js";
+import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
@@ -9287,11 +9288,20 @@ function bindTodayEvents() {
   });
 
   todayRoute = createTodayRoute(select("#today-page"), prefersReducedMotion);
+  todayMap = createRouteMap(select("#today-map"), prefersReducedMotion, async () => {
+    if (!state.naverMapConfig.dynamicMapConfigured || !state.naverMapConfig.keyId || state.naverMapLoadState === "failed") {
+      return false;
+    }
+    await loadNaverMapsSdk(state.naverMapConfig.keyId);
+    return true;
+  });
   select("#today-replay")?.addEventListener("click", () => todayRoute.replay());
 }
 
 // 오늘 탭의 동선 연출입니다. bindTodayEvents()가 한 번 만듭니다.
 let todayRoute = null;
+// 오늘 탭의 지도입니다. bindTodayEvents()가 한 번 만듭니다.
+let todayMap = null;
 
 // 교통 상황이 바뀌므로 이 시간이 지난 택시 예상은 다시 받습니다. 서버 캐시와 같은 5분입니다.
 const TRAVEL_ESTIMATE_TTL_MS = 5 * 60 * 1000;
@@ -9317,6 +9327,40 @@ function renderTodayTravel(items, isPast) {
   renderTravelTotals(select("#today-travel"), {
     totals: isPast ? null : sumLegs(legs),
     legs, formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message,
+  });
+}
+
+/**
+ * 입력: 하루 계획 항목, 날짜.
+ * 출력: 지도 갱신 Promise.
+ * 역할: 위치를 아는 장소만 방문 순서대로 지도에 넘긴다. 직접 적은 곳은 건너뛰고 앞뒤를 잇는다.
+ * 호출 예시: await updateTodayMap(items, "2026-12-22")
+ */
+async function updateTodayMap(items, dateKey) {
+  const located = items.filter((item) => Number.isFinite(item.placeLatitude) && Number.isFinite(item.placeLongitude));
+  if (!todayMap || state.activeView !== "today") {
+    return;
+  }
+  const isPast = dateKey < toKstDateKey(new Date());
+  const names = located.map((item) =>
+    state.recommendations.find((quest) => quest.instanceId === item.instanceId)?.placeName || item.placeName);
+  const legs = getTodayLegs(located).slice(1);
+  await todayMap.update(located.length === 0 ? null : {
+    key: [dateKey, ...located.map((item) => item.instanceId)].join("|"),
+    stops: located.map((item, index) => ({
+      point: { latitude: item.placeLatitude, longitude: item.placeLongitude }, name: names[index], isVisited: item.visited,
+    })),
+    legs: legs.map((leg, index) => ({
+      path: leg.path,
+      isRoad: leg.path.length > 2,
+      distanceMeters: leg.distanceMeters,
+      caption: `${names[index + 1]} · ${isPast
+        ? message("약 {distance}", { distance: formatDistance(leg.distanceMeters) })
+        : message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })}`,
+    })),
+    idleCaption: legs.some((leg) => leg.path.length > 2)
+      ? "실선은 자동차 도로, 점선은 직선으로 이은 구간이에요."
+      : "장소를 직선으로 이었어요. 실제 길과 달라요.",
   });
 }
 
@@ -9363,6 +9407,7 @@ async function loadTravelEstimates(items) {
     }
   });
   renderTodayTravel(shownItems, false);
+  await updateTodayMap(shownItems, dateKey);
 }
 
 /**
@@ -9424,6 +9469,11 @@ function renderToday() {
   renderTodayTravel(items, dateKey < todayKey);
   select("#today-replay").hidden = items.length === 0 || prefersReducedMotion();
 
+  // 실제 도로를 받은 뒤 재생해야 꿈돌이가 길을 따라갑니다. 받지 못하면 직선으로 재생합니다.
+  void updateTodayMap(items, dateKey)
+    .then(() => (state.activeView === "today" && dateKey >= todayKey ? loadTravelEstimates(items) : undefined))
+    .then(() => todayMap?.autoplay());
+
   list.replaceChildren();
   if (items.length === 0) {
     todayRoute?.show();
@@ -9441,9 +9491,6 @@ function renderToday() {
     list.append(row);
   });
   todayRoute?.show();
-  if (state.activeView === "today" && dateKey >= todayKey) {
-    void loadTravelEstimates(items);
-  }
 }
 
 /**

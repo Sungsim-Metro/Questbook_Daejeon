@@ -542,6 +542,15 @@ paths:
                     type: integer
                   fareWon:
                     type: integer
+                  path:
+                    type: array
+                    description: 자동차 경로의 [경도, 위도] 목록. 최대 120개로 줄여서 준다.
+                    items:
+                      type: array
+                      minItems: 2
+                      maxItems: 2
+                      items:
+                        type: number
         "400":
           description: 좌표 형식 오류
         "401":

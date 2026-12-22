@@ -44,3 +44,10 @@ test("네이버 값은 택시 구간에만 쓰고, 쓸 수 없는 응답이면 �
   assert.equal(applied.fareWon, 11200);
   assert.ok(applied.isNaver);
 });
+
+test("네이버 도로 좌표를 두 장소 사이에 끼워 지도 경로로 쓴다", () => {
+  const [, , taxi] = buildLegs([station, bakery, expo]);
+  assert.deepEqual(taxi.path, [taxi.from, taxi.to]);
+  const applied = applyNaverEstimate(taxi, { available: true, minutes: 21, distanceMeters: 8123, fareWon: 11200, path: [[127.42, 36.33], [127.39, 36.37]] });
+  assert.deepEqual(applied.path, [taxi.from, { latitude: 36.33, longitude: 127.42 }, { latitude: 36.37, longitude: 127.39 }, taxi.to]);
+});

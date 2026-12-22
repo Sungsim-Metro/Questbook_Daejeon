@@ -16,7 +16,7 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from questbook_api.domain.auth.tokens import create_access_token  # noqa: E402
-from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient  # noqa: E402
+from questbook_api.integrations.naver_maps.directions import MAX_PATH_POINTS, TaxiEstimateClient, thin_path  # noqa: E402
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient, is_about_place  # noqa: E402
 from questbook_api.server import AppState, create_handler  # noqa: E402
 from questbook_api.settings import AppSettings  # noqa: E402
@@ -91,17 +91,25 @@ class TaxiEstimateTest(unittest.TestCase):
     START, GOAL = (36.33240, 127.43420), (36.32750, 127.42730)
 
     def route(self, **summary: Any) -> dict[str, Any]:
-        return {"code": 0, "route": {"traoptimal": [{"summary": {"distance": 4300, "duration": 661000, **summary}}]}}
+        return {"code": 0, "route": {"traoptimal": [{"summary": {"distance": 4300, "duration": 661000, **summary},
+            "path": [[127.434201, 36.332401], [127.4273, 36.3275]]}]}}
 
     def test_converts_units_and_sends_longitude_first(self) -> None:
         upstream = FakeUpstream(self.route(taxiFare=8900))
         client = TaxiEstimateClient("id", "secret", upstream)
         self.assertEqual(client.estimate(self.START, self.GOAL), {
             "available": True, "reason": "", "minutes": 12, "distanceMeters": 4300, "fareWon": 8900,
+            "path": [[127.4342, 36.3324], [127.4273, 36.3275]],
         })
         self.assertEqual(upstream.calls[0][2]["start"], "127.4342,36.3324")
         client.estimate((36.33241, 127.43421), self.GOAL)
         self.assertEqual(len(upstream.calls), 1)
+
+    def test_long_path_is_thinned_but_keeps_both_ends(self) -> None:
+        points = [[127 + index / 10000, 36.3] for index in range(1000)]
+        path = thin_path(points)
+        self.assertEqual(len(path), MAX_PATH_POINTS)
+        self.assertEqual((path[0], path[-1]), (points[0], points[-1]))
 
     def test_no_route_and_missing_key_are_not_guessed(self) -> None:
         self.assertEqual(TaxiEstimateClient("", "", FakeUpstream({})).estimate(self.START, self.GOAL)["reason"], "not_configured")

@@ -177,7 +177,14 @@ http
       if (apiPath === "/api/naver-map/taxi-estimate" && process.env.TAXI === "none")
         return json(200, { available: false, reason: "not_configured", minutes: 0, distanceMeters: 0, fareWon: 0 });
       if (apiPath === "/api/naver-map/taxi-estimate")
-        return json(200, { available: true, reason: "", minutes: 12, distanceMeters: 4300, fareWon: 8900 });
+        {
+        // 실제 도로처럼 꺾이는 경로를 출발·도착 좌표 사이에 만들어 줍니다.
+        const query = new URL(req.url, "http://localhost").searchParams;
+        const [startLat, startLng, goalLat, goalLng] = ["startLat", "startLng", "goalLat", "goalLng"].map((name) => Number(query.get(name)));
+        const path = [[0, 0], [0, 0.35], [0.45, 0.35], [0.45, 0.8], [1, 0.8], [1, 1]].map(([x, y]) =>
+          [startLng + (goalLng - startLng) * x, startLat + (goalLat - startLat) * y]);
+        return json(200, { available: true, reason: "", minutes: 12, distanceMeters: 4300, fareWon: 8900, path });
+      }
       // 위치 검색 목업입니다.
       if (apiPath === "/api/places/search") {
         const q = decodeURIComponent((req.url.split("query=")[1] || "").split("&")[0]);

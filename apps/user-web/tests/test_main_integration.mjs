@@ -60,6 +60,7 @@ function createApp() {
     ...i18n,
     ...touristTools,
     ...naverTools, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
+    createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },

@@ -1014,6 +1014,88 @@ body[data-reduced-motion="true"] :is(.action-dialog, .companion__bubble, .index-
 .today-travel__cell dd { margin: 2px 0 0; color: var(--px-ink); font-size: 15px; font-weight: 700; }
 .today-travel__notes { margin: 0; padding: 0; color: var(--px-ink-sub); font-size: 13px; line-height: 1.5; list-style: none; }
 
+/* 계획한 장소를 순서대로 이동하는 지도입니다. */
+.route-map { display: grid; padding: 0; overflow: hidden; }
+
+.route-map__canvas {
+  position: relative;
+  block-size: clamp(220px, 34dvh, 320px);
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 38px, #fffdf6 38px 44px),
+    repeating-linear-gradient(90deg, transparent 0 54px, #fffdf6 54px 60px),
+    #d9f0e0;
+}
+
+.route-map__lines { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.route-map__lines polyline { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+
+.route-map__bar {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--u2) var(--u3);
+  border-bottom: 2px solid var(--px-outline);
+}
+
+.route-map__caption { min-inline-size: 0; margin: 0; color: var(--px-ink); font-size: 14px; }
+.route-map__play { flex: none; }
+
+/* 핀과 꿈돌이는 좌표가 왼쪽 위 모서리에 오게 놓이므로, 가운데와 발끝을 좌표에 맞춥니다. */
+.route-pin { position: absolute; inline-size: 0; block-size: 0; }
+
+.route-pin__order {
+  position: absolute;
+  inset: -13px auto auto -13px;
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  color: var(--px-ink);
+  font-size: 14px;
+  font-weight: 700;
+  background: #ffd9e4;
+  border: 2px solid var(--px-outline);
+  border-radius: 50%;
+}
+
+.route-pin.is-visited .route-pin__order { background: #93dcb8; }
+
+.route-pin__name {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  inset: 15px auto auto 0;
+  max-inline-size: 150px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--px-ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.88);
+  translate: -50% 0;
+  inline-size: max-content;
+}
+
+.route-pin.is-active .route-pin__name { display: block; }
+.route-pin.is-active .route-pin__order { background: #ffd45c; }
+
+.route-walker { position: absolute; z-index: 2; inline-size: 0; block-size: 0; pointer-events: none; }
+
+.route-walker canvas,
+.route-walker img {
+  position: absolute;
+  inset: calc(-1 * var(--walker-feet)) auto auto calc(var(--walker-size) / -2);
+  max-inline-size: none;
+  inline-size: var(--walker-size);
+  block-size: var(--walker-size);
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
 /* 손으로 쓴 노트 한 장입니다. 장소 이름과 이동 글만 손글씨로 쓰고, 설명과 버튼은 읽기 쉬운 본문 글꼴을 둡니다. */
 .today-page {
   --hand: Gaegu, Yomogi, "ZCOOL KuaiLe", var(--font-body);
