@@ -72,7 +72,8 @@ const EMOTIONS = {
   idle: (t) => ({ eye: "open", squash: wave(t, 1700) > 0 ? 1 : 0 }),
   walk: (t) => {
     const phase = Math.floor(cycle(t, 600) * 4);
-    return { eye: "open", step: [-1, 0, 1, 0][phase], lean: [-1, 0, 1, 0][phase], squash: phase % 2 };
+    // 발을 들 때 몸이 살짝 뜨고 디딜 때 눌려, 지도처럼 작게 그려도 걷는 것이 보입니다.
+    return { eye: "open", step: [-1, 0, 1, 0][phase], lean: [-3, 0, 3, 0][phase], lift: phase % 2 ? 0 : 3, squash: phase % 2 ? 2 : 0 };
   },
   // 손에 들려 있는 동안 발을 버둥거립니다.
   held: (t) => ({

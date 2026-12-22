@@ -3,19 +3,19 @@ from __future__ import annotations
 
 from questbook_api.domain.place_kind import PLACE_KIND_THEMES
 
-# DB 카테고리, 화면 카테고리, 이름, 이미지 접두사, 새 Lv 이미지 여부.
+# DB 카테고리, 화면 카테고리, 이름, 이미지 접두사.
 THEMES = (
-    ("science", "science", "과학", "science", True),
-    ("bread", "bread", "빵", "bread", True),
-    ("food", "noodle", "음식", "food", True),
-    ("nature", "nature", "자연", "nature", False),
-    ("sport", "sport", "스포츠", "baseball", True),
-    ("downtown", "heritage", "역사", "history", True),
-    ("culture", "culture", "문화", "culture", False),
-    ("market", "market", "시장·쇼핑", "shopping", True),
-    ("mobility", "tashu", "타슈", "tashu", True),
-    ("hotspring", "spa", "온천", "spa", True),
-    ("festival", "festival", "축제", "festival", True),
+    ("science", "science", "과학", "science"),
+    ("bread", "bread", "빵", "bread"),
+    ("food", "noodle", "음식", "food"),
+    ("nature", "nature", "자연", "nature"),
+    ("sport", "sport", "스포츠", "baseball"),
+    ("downtown", "heritage", "역사", "history"),
+    ("culture", "culture", "문화", "culture"),
+    ("market", "market", "시장·쇼핑", "shopping"),
+    ("mobility", "tashu", "타슈", "tashu"),
+    ("hotspring", "spa", "온천", "spa"),
+    ("festival", "festival", "축제", "festival"),
 )
 THEME_CODES = {row[0] for row in THEMES}
 # 꿈씨패밀리 이미지 이름, 표시 이름, 한 줄 소개. 순서는 대전광역시청 소개 페이지를 따른다.
@@ -34,8 +34,8 @@ FAMILY = (
 )
 
 
-def artwork(prefix: str, tier: int, new: bool) -> str:
-    return f"/assets/ggumdori/{prefix}_lv{tier}_128.png" if new else f"/assets/ggumdori/{prefix}-{tier}.png"
+def artwork(prefix: str, tier: int) -> str:
+    return f"/assets/ggumdori/{prefix}_lv{tier}_128.png"
 
 
 GGUMDORI_SEEDS = [
@@ -48,10 +48,10 @@ GGUMDORI_SEEDS = [
     ],
     *[
         (f"ggumdori_{code}_{tier}", f"{label} 꿈돌이 Lv.{tier}", code, tier,
-         f"{label} 퀘스트 누적 {tier}회 성공", artwork(prefix, tier, new),
+         f"{label} 퀘스트 누적 {tier}회 성공", artwork(prefix, tier),
          f"{label} 퀘스트를 {tier}회 완료하면 해금됩니다.",
          ("common", "rare", "epic")[tier - 1], order * 10 + tier)
-        for order, (code, _, label, prefix, new) in enumerate(THEMES, 2)
+        for order, (code, _, label, prefix) in enumerate(THEMES, 2)
         for tier in (1, 2, 3)
     ],
 ]

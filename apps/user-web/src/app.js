@@ -20,6 +20,7 @@ import {
 } from "./ontong.js";
 import { createLocationWalker } from "./location-walker.js";
 import { getPinLook, pickMapPlaces, PIN_SIZES } from "./map-places.js";
+import "./map-companion.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -297,7 +298,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_science_lv1_64.png",
       ggumdoriId: "science-1",
       ggumdoriName: "연구원 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/science-1.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/science_lv1_128.png",
     },
     verificationType: "위치 인증",
     score: 94,
@@ -322,7 +323,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_bread_lv1_64.png",
       ggumdoriId: "market-2",
       ggumdoriName: "빵집 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/market-2.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/shopping_lv2_128.png",
     },
     verificationType: "영수증 인증",
     score: 88,
@@ -347,7 +348,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_nature_lv1_64.png",
       ggumdoriId: "nature-2",
       ggumdoriName: "산책 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/nature-2.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/nature_lv2_128.png",
     },
     verificationType: "위치 인증",
     score: 91,
@@ -373,7 +374,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_culture_lv1_64.png",
       ggumdoriId: "culture-2",
       ggumdoriName: "문화 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/culture-2.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/culture_lv2_128.png",
     },
     verificationType: "사진 인증",
     score: 83,
@@ -398,7 +399,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_festival_lv1_64.png",
       ggumdoriId: "festival-1",
       ggumdoriName: "축제 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/nature-1.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/nature_lv1_128.png",
     },
     verificationType: "위치 인증",
     score: 96,
@@ -479,7 +480,7 @@ const FALLBACK_RECOMMENDATIONS = [
       badgeImageRef: "/assets/badge/badge_festival_lv2_64.png",
       ggumdoriId: "festival-2",
       ggumdoriName: "온천 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/festival-2.png",
+      ggumdoriStillImageRef: "/assets/ggumdori/festival_lv2_128.png",
     },
     verificationType: "위치 인증",
     score: 72,
@@ -532,13 +533,13 @@ const FALLBACK_NOTES = [
 
 // API 실패 시 꿈돌이 도감 화면을 채우는 기본 항목입니다.
 const FALLBACK_GGUMDORI = [
-  { id: "nature-1", name: "기본 꿈돌이", themeCategory: "nature", unlocked: true, condition: "기본 지급", imageRef: "/assets/ggumdori/nature-1.png" },
-  { id: "science-1", name: "안경 꿈돌이", themeCategory: "science", unlocked: true, condition: "science Lv.1", imageRef: "/assets/ggumdori/science-1.png" },
-  { id: "science-2", name: "플라스크 꿈돌이", themeCategory: "science", unlocked: false, condition: "science Lv.2", imageRef: "/assets/ggumdori/science-2.png" },
-  { id: "market-2", name: "제빵 꿈돌이", themeCategory: "market", unlocked: true, condition: "market Lv.2", imageRef: "/assets/ggumdori/market-2.png" },
-  { id: "nature-2", name: "숲 탐험 꿈돌이", themeCategory: "nature", unlocked: true, condition: "nature Lv.2", imageRef: "/assets/ggumdori/nature-2.png" },
-  { id: "tashu-1", name: "타슈 꿈돌이", themeCategory: "tashu", unlocked: false, condition: "타슈 대여소 방문", imageRef: "/assets/ggumdori/tashu-1.png" },
-  { id: "festival-2", name: "온천 꿈돌이", themeCategory: "festival", unlocked: false, condition: "유성온천 방문", imageRef: "/assets/ggumdori/festival-2.png" },
+  { id: "nature-1", name: "기본 꿈돌이", themeCategory: "nature", unlocked: true, condition: "기본 지급", imageRef: "/assets/ggumdori/nature_lv1_128.png" },
+  { id: "science-1", name: "안경 꿈돌이", themeCategory: "science", unlocked: true, condition: "science Lv.1", imageRef: "/assets/ggumdori/science_lv1_128.png" },
+  { id: "science-2", name: "플라스크 꿈돌이", themeCategory: "science", unlocked: false, condition: "science Lv.2", imageRef: "/assets/ggumdori/science_lv2_128.png" },
+  { id: "market-2", name: "제빵 꿈돌이", themeCategory: "market", unlocked: true, condition: "market Lv.2", imageRef: "/assets/ggumdori/shopping_lv2_128.png" },
+  { id: "nature-2", name: "숲 탐험 꿈돌이", themeCategory: "nature", unlocked: true, condition: "nature Lv.2", imageRef: "/assets/ggumdori/nature_lv2_128.png" },
+  { id: "tashu-1", name: "타슈 꿈돌이", themeCategory: "tashu", unlocked: false, condition: "타슈 대여소 방문", imageRef: "/assets/ggumdori/tashu_lv1_128.png" },
+  { id: "festival-2", name: "온천 꿈돌이", themeCategory: "festival", unlocked: false, condition: "유성온천 방문", imageRef: "/assets/ggumdori/festival_lv2_128.png" },
 ];
 
 // 브라우저에 저장할 퀘스트 상태 키입니다.
@@ -2681,7 +2682,7 @@ function buildNaverPositionMarkerIcon() {
   return {
     content: createPlayerLocationMarker(),
     size: new window.naver.maps.Size(88, 104),
-    // 튀는 캐릭터가 아닌 바닥 원의 중심을 실제 좌표에 고정한다.
+    // 캐릭터의 발이 놓인 바닥 원의 중심을 실제 좌표에 고정한다.
     anchor: new window.naver.maps.Point(44, 76),
   };
 }
@@ -2694,13 +2695,10 @@ function createPlayerLocationMarker() {
   marker.setAttribute("aria-label", `${message(label)} · ${message(item?.name || "기본 꿈돌이")}`);
   marker.append(createElement("span", "player-location-marker__ring"));
   marker.append(createElement("span", "player-location-marker__shadow"));
-  const image = document.createElement("img");
-  image.className = "player-location-marker__character";
-  image.alt = "";
-  image.draggable = false;
-  // 지도 마커도 다른 곳(홈 프로필 카드, 도감)과 똑같이 착용 캐릭터의 움직이는 GIF로 표시한다.
-  setGgumdoriImageSource(image, getGgumdoriImageRef(item, false, true));
-  marker.append(image, createElement("span", "player-location-marker__label", label));
+  // 산책로의 캐릭터와 같은 도트 엔진으로 숨 쉬고, 깜빡이고, 걷습니다. (map-companion.js)
+  const character = createElement("map-companion", "player-location-marker__character");
+  character.dataset.ref = getGgumdoriImageRef(item);
+  marker.append(character, createElement("span", "player-location-marker__label", label));
   return marker;
 }
 
@@ -6010,9 +6008,11 @@ const locationWalker = createLocationWalker({
       return;
     }
     marker.setPosition(new window.naver.maps.LatLng(lat, lng));
-    const element = select("#quest-map .player-location-marker");
-    element?.classList.toggle("is-walking", isWalking);
-    element?.style.setProperty("--facing", String(facing));
+    const character = select("#quest-map map-companion");
+    if (character) {
+      character.dataset.walking = String(isWalking);
+      character.dataset.facing = String(facing);
+    }
   },
 });
 
