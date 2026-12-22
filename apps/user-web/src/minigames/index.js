@@ -2,38 +2,113 @@
 //
 // app.js 는 이 파일을 직접 부르지 않고 문서 이벤트로만 이어집니다.
 //   받는 이벤트  questbook:companion { ref }        대표 캐릭터가 바뀜
-//                questbook:open-game { game }       게임 열기 (mole·tashu)
+//                questbook:open-game { game }       게임 열기 (GAMES 의 이름)
 //                questbook:close-game               뒤로가기로 닫기
 //   보내는 이벤트 questbook:show-quests { category } 관련 퀘스트 보기
 //
-// 새 게임은 GAMES 에 한 줄을 더하고, update·draw·press·getHud·isOver·getResult 를 갖춘 객체를 만들면 됩니다.
+// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, isStill, level, onEvent } 를 받습니다.
+//   필수  update(ms) · resize({ width, height, top }) · draw(context) · getHud() · isOver() · getResult() · key(key)
+//   조작  press(x, y), press + swipe(-1|1), pointer("down|move|up|cancel", x, y) 가운데 하나
+//   선택  buttons 목록과 act(이름): 화면 아래에 조작 버튼을 놓습니다.
 import { formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES } from "../i18n/index.js";
-import { getSprite, loadFriend, loadRider, makeCanvas } from "./art.js";
-import { createMoleGame } from "./mole.js";
+import { getSprite, loadFriend, makeCanvas } from "./art.js";
+import { createBakeryGame } from "./bakery.js";
+import { createBlocksGame } from "./blocks.js";
+import { paintCard } from "./cards.js";
+import { createFlightGame } from "./flight.js";
+import { createMemoryGame } from "./memory.js";
+import { createMergeGame } from "./merge.js";
+import { createShellGame } from "./shell.js";
 import { createSound } from "./sound.js";
+import { createSpaGame } from "./spa.js";
 import { createTashuGame } from "./tashu.js";
 
 const BEST_KEY = "questbook:user-web:minigame-best";
+const LEVEL_KEY = "questbook:user-web:minigame-level";
+const LEVELS = ["하", "중", "상"];
 const DEFAULT_FIGURE = "/assets/ggumdori/default-1.gif";
 
+// line 은 목록의 한 줄 이야기, story 는 시작 화면의 이야기(지어낸 것), fact 는 결과 화면에 나오는 실제 대전 이야기입니다.
 const GAMES = {
-  mole: {
-    title: "두더지 잡기", subtitle: "한밭수목원 두더지 소동", create: createMoleGame,
-    guide: [
-      ["mole", "구멍에서 나온 두더지를 톡 누르세요."],
-      ["helmet", "안전모를 쓴 두더지는 두 번, 금빛 두더지는 재빨리!"],
-      ["friend", "우리 친구를 누르면 점수가 깎여요."],
-    ],
-    category: "nature", questLabel: "자연 퀘스트 보기",
-  },
   tashu: {
-    title: "타슈 라이딩", subtitle: "갑천 자전거길 달리기", create: createTashuGame,
+    title: "타슈 타고 대전역까지", line: "꿈돌이가 흘린 빵을 주워 대전을 가로질러요", create: createTashuGame, category: "tashu",
+    story: "꿈돌이가 구멍 난 빵 봉투를 메고 대전역으로 떠났어요! 서쪽 끝 수통골에서 타슈를 타고, 길에 떨어진 빵을 주워 대전역까지 가져다주세요.",
     guide: [
       ["cone", "화면 왼쪽·오른쪽을 누르거나 밀어서 길을 바꾸세요."],
-      ["bread", "튀김소보로를 모으면 점수가 올라요."],
-      ["heart", "장애물에 세 번 부딪히면 끝나요."],
+      ["bread", "튀김소보로를 주워요. 딸기시루는 귀해서 50점이에요."],
+      ["heart", "장애물에 세 번 부딪히면 여정이 끝나요."],
     ],
-    category: "tashu", questLabel: "타슈 퀘스트 보기",
+    fact: "타슈는 대전시가 운영하는 공영자전거예요. ‘타세요’를 뜻하는 충청도 말에서 이름을 따왔어요.",
+  },
+  spa: {
+    title: "유성온천 인증샷", line: "족욕탕에서 쏙 나온 친구를 찰칵 찍어요", create: createSpaGame, category: "spa",
+    story: "꿈씨패밀리가 유성온천 족욕탕에서 숨바꼭질을 해요. 얼굴을 내민 순간을 놓치지 말고 여행 앨범을 채워 주세요.",
+    guide: [
+      ["friend", "족욕탕에서 나온 친구를 톡 눌러 찍으세요."],
+      ["towel", "수건을 쓴 친구는 두 번, 오리는 재빨리!"],
+      ["asleep", "잠든 친구를 깨우면 점수가 깎여요."],
+    ],
+    fact: "유성온천은 조선을 세운 이성계가 찾았다는 이야기가 전해 와요. 지금은 야외 족욕체험장에서 무료로 발을 담글 수 있어요.",
+  },
+  shell: {
+    title: "칼국수 그릇 야바위", line: "호두과자를 숨긴 칼국수 그릇을 찾아요", create: createShellGame, category: "market",
+    story: "중앙시장 칼국수집에서 손님이 줄을 서자 주인이 내기를 걸었어요. 호두과자가 든 그릇을 열 번 찾아내면 오늘 칼국수는 공짜!",
+    guide: [
+      ["walnut", "호두과자가 어느 그릇에 들어가는지 보세요."],
+      ["bowl", "그릇이 멈추면 호두과자가 든 그릇을 누르세요."],
+      ["heart", "세 번 틀리면 끝나요. 이어서 맞히면 점수가 커져요."],
+    ],
+    fact: "전쟁이 끝난 뒤 구호 밀가루가 대전역 일대로 모이면서 칼국수가 널리 퍼졌어요. 2023년 대전의 칼국수 전문점은 727곳이었어요.",
+  },
+  memory: {
+    title: "대전 명소 기억 카드", line: "뒤섞인 여행 사진의 짝을 맞춰요", create: createMemoryGame, category: "culture",
+    story: "바람이 불어 대전 여행 사진이 모두 뒤집혔어요. 같은 명소 사진 두 장씩 짝을 맞춰 앨범을 되살려 주세요.",
+    guide: [
+      ["tower", "처음 2초 동안 사진의 자리를 외우세요."],
+      ["bridge", "카드 두 장을 뒤집어 같은 명소를 찾으세요."],
+      ["dome", "빨리 끝낼수록 남은 시간만큼 점수를 더 받아요."],
+    ],
+    fact: "한빛탑은 1993년 대전엑스포를 기념해 세운 높이 93m의 탑이에요. 엑스포과학공원에서 만날 수 있어요.",
+  },
+  blocks: {
+    title: "대전역 화물칸 채우기", line: "열차가 떠나기 전에 짐을 빈틈없이 실어요", create: createBlocksGame, category: "heritage",
+    story: "전국으로 갈 짐이 대전역에 쏟아져 내려요. 빈틈없이 한 줄을 채우면 그 줄의 짐이 열차에 실려 떠나요.",
+    guide: [
+      ["iconSlide", "옆으로 밀어 짐을 옮기고, 톡 눌러 돌리세요."],
+      ["iconDrop", "아래로 빠르게 밀면 바로 내려놓아요."],
+      ["station", "한 번에 여러 줄을 채우면 점수가 커져요."],
+    ],
+    fact: "대전은 1905년 경부선, 1914년 호남선이 놓이면서 두 철길이 만나는 도시로 자랐어요.",
+  },
+  merge: {
+    title: "꿈씨패밀리 합치기", line: "같은 친구끼리 만나면 쑥 자라요", create: createMergeGame, category: "science",
+    story: "과학관의 신기한 비눗방울 상자에 꿈씨패밀리가 들어갔어요. 같은 친구끼리 닿으면 더 큰 친구가 태어나요!",
+    guide: [
+      ["friend", "손가락을 옆으로 움직여 자리를 고르고 놓으세요."],
+      ["heart", "같은 친구 둘이 닿으면 더 큰 친구가 돼요."],
+      ["cone", "친구들이 점선 위까지 쌓이면 끝나요."],
+    ],
+    fact: "꿈돌이는 1993년 대전엑스포의 마스코트예요. 지금은 꿈순이와 아이들까지 꿈씨패밀리가 되어 대전을 알리고 있어요.",
+  },
+  bakery: {
+    title: "밀가루 두 포대", line: "찐빵에서 딸기시루까지 빵을 키워요", create: createBakeryGame, category: "bread",
+    story: "대전역 앞 작은 찐빵집에 밀가루 두 포대가 도착했어요. 같은 빵끼리 합쳐 새 빵을 굽고, 딸기시루까지 완성해 보세요.",
+    guide: [
+      ["flour", "위·아래·왼쪽·오른쪽으로 밀면 빵이 모두 움직여요."],
+      ["steamed", "같은 빵 둘이 만나면 다음 빵이 구워져요."],
+      ["strawberry", "더 밀 곳이 없으면 끝나요. 딸기시루가 목표예요."],
+    ],
+    fact: "성심당은 대흥동성당에서 받은 밀가루 두 포대로 대전역 앞에서 찐빵을 팔며 시작했어요.",
+  },
+  flight: {
+    title: "장태산 하늘 비행", line: "풍선을 잡고 숲 위 스카이타워로 가요", create: createFlightGame, category: "nature",
+    story: "장태산 메타세쿼이아 숲에 별이 떨어졌어요. 풍선을 잡고 나무 사이를 날아 별을 모으며 스카이타워까지 가 보세요.",
+    guide: [
+      ["friend", "화면을 누르면 위로 떠올라요."],
+      ["tree", "나무와 구름 사이의 빈틈으로 지나가세요."],
+      ["heart", "부딪히면 하트가 줄고, 다 잃으면 끝나요."],
+    ],
+    fact: "장태산자연휴양림에는 메타세쿼이아가 6천 그루 넘게 자라요. 높이 27m 스카이타워에 오르면 숲이 한눈에 보여요.",
   },
 };
 
@@ -76,53 +151,66 @@ function picture(source, className) {
   return copy;
 }
 
-function readBest() {
+function readRecord(key) {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(BEST_KEY) || "{}");
+    const saved = JSON.parse(window.localStorage.getItem(key) || "{}");
     return saved && typeof saved === "object" ? saved : {};
   } catch (error) {
     return {};
   }
 }
 
-/** 최고 기록이면 저장하고 true 를 돌려준다. */
-function saveBest(game, score) {
-  const best = readBest();
-  if (score <= (Number(best[game]) || 0)) return false;
+function saveRecord(key, name, value) {
   try {
-    window.localStorage.setItem(BEST_KEY, JSON.stringify({ ...best, [game]: score }));
+    window.localStorage.setItem(key, JSON.stringify({ ...readRecord(key), [name]: value }));
   } catch (error) {
-    // 저장이 막힌 브라우저에서도 이번 판의 결과는 보여 줍니다.
+    // 저장이 막힌 브라우저에서도 이번 판은 그대로 할 수 있습니다.
   }
+}
+
+// 기록은 난이도마다 따로 둡니다. 이름은 "tashu:0" 처럼 게임과 난이도를 잇습니다.
+const getBest = (game, level) => Number(readRecord(BEST_KEY)[`${game}:${level}`]) || 0;
+
+/** 최고 기록이면 저장하고 true 를 돌려준다. */
+function saveBest(game, level, score) {
+  if (score <= getBest(game, level)) return false;
+  saveRecord(BEST_KEY, `${game}:${level}`, score);
   return true;
 }
 
-const formatBest = (game) => {
-  const best = Number(readBest()[game]) || 0;
+function readLevel(game) {
+  const level = readRecord(LEVEL_KEY)[game];
+  return LEVELS[level] ? level : 0;
+}
+
+const formatBest = (game, level) => {
+  const best = getBest(game, level);
   return best ? t("최고 {score}점", { score: best.toLocaleString() }) : t("아직 기록이 없어요");
 };
 
-/* ── 모험 중 화면의 입구 카드 ── */
+/** 목록에는 기록이 있는 가장 높은 난이도의 최고 점수를 적는다. */
+function formatCardBest(game) {
+  const level = [2, 1, 0].find((item) => getBest(game, item));
+  if (level === undefined) return t("아직 기록이 없어요");
+  return t("{level} · 최고 {score}점", { level: t(LEVELS[level]), score: getBest(game, level).toLocaleString() });
+}
 
-async function renderEntry() {
+/* ── 게임 목록 ── */
+
+function renderEntry() {
   const entry = document.querySelector("#minigame-entry");
   if (!entry) return;
-  const title = element("h3", "section-title", t("쉬어 가는 미니 게임"));
   const row = element("div", "minigame-cards");
   Object.entries(GAMES).forEach(([game, info]) => {
     const card = button("px-card minigame-card", "", () => openGame(game));
     card.dataset.game = game;
     const view = element("span", "minigame-card__view");
-    if (game === "mole") {
-      view.append(picture(getSprite("holeBack"), "minigame-card__hole"), picture(getSprite("mole"), "minigame-card__mole"),
-        picture(getSprite("holeFront"), "minigame-card__hole"));
-    } else {
-      loadRider(figure).then((frames) => view.append(picture(frames[0], "minigame-card__rider"))).catch(() => {});
-    }
-    card.append(view, element("strong", "minigame-card__title", t(info.title)), element("span", "minigame-card__best", formatBest(game)));
+    paintCard(game, figure).then((canvas) => view.append(picture(canvas, ""))).catch(() => {});
+    card.append(view, element("strong", "minigame-card__title", t(info.title)), element("span", "minigame-card__line", t(info.line)),
+      element("span", "minigame-card__best", formatCardBest(game)));
     row.append(card);
   });
-  entry.replaceChildren(title, row);
+  entry.replaceChildren(row);
 }
 
 /* ── 게임 화면 ── */
@@ -148,6 +236,9 @@ function startSession(game, info, opener) {
   let toastTimer = 0;
   let hudText = "";
   let combo = 0;
+  let level = readLevel(game);
+  let loading = 0;
+  let repeat = 0;
 
   const root = element("section", "minigame");
   root.dataset.game = game;
@@ -169,7 +260,10 @@ function startSession(game, info, opener) {
   toast.setAttribute("role", "status");
   toast.hidden = true;
   const panel = element("div", "minigame__panel px-panel");
-  root.append(canvas, hud, toast, panel);
+  // 화면을 밀기 어려운 게임은 아래에 조작 버튼을 둡니다. (게임의 buttons)
+  const pad = element("div", "minigame__pad");
+  pad.hidden = true;
+  root.append(canvas, hud, toast, pad, panel);
 
   function resize() {
     const width = root.clientWidth;
@@ -191,59 +285,141 @@ function startSession(game, info, opener) {
 
   function renderHud() {
     const state = play.getHud();
-    const key = JSON.stringify([state.score, state.seconds, state.hearts]);
-    if (state.time !== undefined) gauge.style.setProperty("--time", `${Math.round(state.time * 1000) / 10}%`);
+    const key = JSON.stringify([state.score, state.seconds, state.hearts, state.step]);
+    const rate = state.time ?? state.progress ?? 0;
+    hud.style.setProperty("--rate", `${Math.round(rate * 1000) / 10}%`);
     if (key === hudText) return;
     hudText = key;
     score.textContent = state.score.toLocaleString();
     score.setAttribute("aria-label", `${t("점수")} ${state.score}`);
+    const labels = [];
+    const parts = [];
     if (state.hearts !== undefined) {
-      gauge.classList.add("minigame__gauge--hearts");
-      gauge.setAttribute("role", "img");
-      gauge.setAttribute("aria-label", `${t("남은 하트")} ${state.hearts}`);
-      gauge.replaceChildren(...[0, 1, 2].map((i) => picture(getSprite(i < state.hearts ? "heart" : "heartEmpty"), "minigame__heart")));
-    } else {
-      gauge.classList.toggle("is-hurry", state.seconds <= 10);
-      gauge.setAttribute("role", "img");
-      gauge.setAttribute("aria-label", `${t("남은 시간")} ${state.seconds}`);
-      gauge.replaceChildren(element("span", "minigame__time", String(state.seconds)));
+      const row = element("span", "minigame__hearts");
+      row.append(...Array.from({ length: state.maxHearts || 3 }, (_, i) => picture(getSprite(i < state.hearts ? "heart" : "heartEmpty"), "")));
+      parts.push(row);
+      labels.push(`${t("남은 하트")} ${state.hearts}`);
     }
+    if (state.seconds !== undefined) {
+      parts.push(element("span", "minigame__step", String(state.seconds)));
+      labels.push(`${t("남은 시간")} ${state.seconds}`);
+    } else if (state.step) {
+      parts.push(element("span", "minigame__step", state.step));
+      labels.push(`${t("진행")} ${state.step}`);
+    }
+    gauge.className = `minigame__gauge${state.hearts !== undefined ? " minigame__gauge--hearts" : ""}${state.seconds <= 10 ? " is-hurry" : ""}`;
+    hud.classList.toggle("has-route", state.hearts !== undefined && state.progress !== undefined);
+    gauge.setAttribute("role", "img");
+    gauge.setAttribute("aria-label", labels.join(", "));
+    gauge.replaceChildren(...parts);
     if (state.combo > combo && state.combo % 5 === 0) say(t("{count}연속!", { count: state.combo }), 800);
     combo = state.combo;
   }
 
+  // 문구에 끼우는 이름(장소·빵)도 화면 언어로 옮긴 뒤 넣습니다.
+  function fill({ template, values = {}, names = {}, place }) {
+    const words = Object.entries({ ...names, ...(place && { place }) }).map(([key, name]) => [key, t(name)]);
+    return t(template, { ...values, ...Object.fromEntries(words) });
+  }
+
   function onEvent(name, text) {
     sound.play(name);
-    if (text) say(typeof text === "string" ? t(text) : t(text.template, { place: t(text.place) }), 1500);
+    if (text) say(typeof text === "string" ? t(text) : fill(text), 1500);
   }
 
   function showPanel(...children) {
+    pad.hidden = true;
     panel.replaceChildren(...children);
+    panel.scrollTop = 0;
     panel.hidden = false;
     panel.querySelector(".primary-action")?.focus({ preventScroll: true });
   }
 
+  function guideIcon(sprite) {
+    const box = element("span", "minigame__guide-icon");
+    if (sprite === "friend") loadFriend(figure).then(({ calm }) => box.append(picture(calm, ""))).catch(() => {});
+    else if (sprite === "asleep") loadFriend(figure, ["sleepy"]).then(({ sleepy }) => box.append(picture(sleepy, ""))).catch(() => {});
+    else box.append(picture(getSprite(sprite), ""));
+    return box;
+  }
+
+  /** 난이도 고르기입니다. 고르면 뒤의 게임 화면과 최고 기록이 함께 바뀝니다. */
+  function levelPicker(onChange) {
+    const group = element("div", "minigame__levels");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t("난이도 선택"));
+    const options = LEVELS.map((name, i) => button("minigame__level", t(name), () => {
+      level = i;
+      saveRecord(LEVEL_KEY, game, level);
+      options.forEach((option, k) => option.setAttribute("aria-pressed", String(k === level)));
+      onChange();
+    }));
+    options.forEach((option, k) => option.setAttribute("aria-pressed", String(k === level)));
+    group.append(element("span", "minigame__levels-label", t("난이도")), ...options);
+    return group;
+  }
+
   function showReady() {
+    phase = "ready";
     const list = element("ul", "minigame__guide");
     info.guide.forEach(([sprite, text]) => {
       const row = element("li");
-      const box = element("span", "minigame__guide-icon");
-      if (sprite === "friend") loadFriend(figure).then(({ calm }) => box.append(picture(calm, ""))).catch(() => {});
-      else box.append(picture(getSprite(sprite), ""));
-      row.append(box, element("span", "", t(text)));
+      row.append(guideIcon(sprite), element("span", "", t(text)));
       list.append(row);
     });
-    showPanel(element("p", "page-kicker", t(info.subtitle)), element("h2", "page-title", t(info.title)), list,
-      element("p", "minigame__best", formatBest(game)), button("primary-action", t("게임 시작"), begin));
+    const best = element("p", "minigame__best", formatBest(game, level));
+    const actions = element("div", "minigame__actions");
+    actions.append(levelPicker(() => {
+      best.textContent = formatBest(game, level);
+      load().catch(showFailure);
+    }), best, button("primary-action", t("게임 시작"), begin));
+    showPanel(element("h2", "page-title", t(info.title)), element("p", "minigame__story", t(info.story)), list, actions);
+  }
+
+  function showFailure() {
+    if (phase === "closed") return;
+    showPanel(element("p", "px-body", t("게임을 불러오지 못했어요. 다시 시도해 주세요.")), button("primary-action", t("그만하기"), close));
+  }
+
+  function release() {
+    window.clearInterval(repeat);
+    repeat = 0;
+  }
+
+  function renderPad() {
+    pad.replaceChildren(...(play.buttons || []).map(([name, glyph, label, isRepeated]) => {
+      const node = element("button", "minigame__pad-button");
+      node.append(glyph.startsWith("icon") ? picture(getSprite(glyph), "") : glyph);
+      node.type = "button";
+      node.setAttribute("aria-label", t(label));
+      const press = () => { if (phase === "play") play.act(name); };
+      node.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        release();
+        press();
+        // 누르고 있으면 잠시 뒤부터 되풀이합니다.
+        if (!isRepeated) return;
+        let wait = 3;
+        repeat = window.setInterval(() => { if (wait > 0) wait -= 1; else press(); }, 70);
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((type) => node.addEventListener(type, release));
+      // 화면 낭독기와 키보드의 누르기입니다. 손가락으로 누른 것은 위에서 이미 처리했습니다.
+      node.addEventListener("click", (event) => { if (event.detail === 0) press(); });
+      return node;
+    }));
   }
 
   async function load() {
     play = null;
-    const next = await info.create({ figure, time: body.dataset.time || "day", isStill, onEvent });
-    if (phase === "closed") return;
+    loading += 1;
+    const turn = loading;
+    const next = await info.create({ figure, time: body.dataset.time || "day", isStill, level, onEvent });
+    // 난이도를 빠르게 바꾸면 마지막에 고른 것만 씁니다.
+    if (phase === "closed" || turn !== loading) return;
     play = next;
     hudText = "";
     combo = 0;
+    renderPad();
     resize();
     renderHud();
   }
@@ -251,6 +427,7 @@ function startSession(game, info, opener) {
   function begin() {
     if (!play) return;
     panel.hidden = true;
+    pad.hidden = !play.buttons;
     phase = "count";
     let left = 3;
     const step = () => {
@@ -272,9 +449,14 @@ function startSession(game, info, opener) {
   }
 
   async function restart() {
+    phase = "ready";
     panel.hidden = true;
-    await load();
-    begin();
+    try {
+      await load();
+      begin();
+    } catch (error) {
+      showFailure();
+    }
   }
 
   function tick(now) {
@@ -298,6 +480,8 @@ function startSession(game, info, opener) {
     window.clearTimeout(timer);
     window.cancelAnimationFrame(request);
     phase = "pause";
+    release();
+    touch = null;
     toast.hidden = true;
     showPanel(element("h2", "page-title", t("잠깐 멈췄어요")), button("primary-action", t("계속하기"), begin),
       button("secondary-action", t("그만하기"), close));
@@ -305,19 +489,27 @@ function startSession(game, info, opener) {
 
   function showResult() {
     const result = play.getResult();
-    const isRecord = saveBest(game, result.score);
+    const isRecord = saveBest(game, level, result.score);
     toast.hidden = true;
-    showPanel(
-      element("p", "page-kicker", t(isRecord ? "새 최고 기록!" : "게임 끝!")),
-      element("h2", "page-title minigame__result", t("{score}점", { score: result.score.toLocaleString() })),
-      element("p", "px-body", t(result.line, result.values)),
-      element("p", "minigame__best", formatBest(game)),
-      button("primary-action", t("한 번 더"), restart),
-      element("p", "minigame__invite", t("진짜 대전에서도 만나 볼까요?")),
-      button("secondary-action", t(info.questLabel), () => {
+    const praise = [result.isClear && "성공!", isRecord && "새 최고 기록!"].filter(Boolean);
+    const fact = element("section", "minigame__fact");
+    fact.append(element("strong", "", t("대전 이야기")), element("p", "", t(info.fact)));
+    const more = element("div", "minigame__more");
+    more.append(
+      button("secondary-action", t("난이도 바꾸기"), () => { showReady(); load().catch(showFailure); }),
+      button("secondary-action", t("관련 퀘스트 보기"), () => {
         close();
         document.dispatchEvent(new CustomEvent("questbook:show-quests", { detail: { category: info.category } }));
       }),
+    );
+    showPanel(
+      element("p", "page-kicker", (praise.length ? praise : ["게임 끝!"]).map((word) => t(word)).join(" ")),
+      element("h2", "page-title minigame__result", t("{score}점", { score: result.score.toLocaleString() })),
+      element("p", "px-body", fill({ ...result, template: result.line })),
+      element("p", "minigame__best", `${t("난이도")} ${t(LEVELS[level])} · ${formatBest(game, level)}`),
+      fact,
+      button("primary-action", t("한 번 더"), restart),
+      more,
     );
   }
 
@@ -333,13 +525,22 @@ function startSession(game, info, opener) {
     }
   }
 
-  // 밀면 그 방향으로, 그냥 누르면 누른 자리로 조작합니다. 두더지는 누르는 순간 반응합니다.
+  // 밀면 그 방향으로, 그냥 누르면 누른 자리로 조작합니다. pointer 가 있는 게임은 손가락의 움직임을 그대로 받습니다.
   let touch = null;
+  const getPoint = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
   canvas.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     if (phase !== "play") return;
-    const box = canvas.getBoundingClientRect();
-    const point = [event.clientX - box.left, event.clientY - box.top];
+    const point = getPoint(event);
+    if (play.pointer) {
+      touch = { id: event.pointerId };
+      canvas.setPointerCapture?.(event.pointerId);
+      play.pointer("down", ...point);
+      return;
+    }
     if (!play.swipe) {
       play.press(...point);
       return;
@@ -349,6 +550,10 @@ function startSession(game, info, opener) {
   });
   canvas.addEventListener("pointermove", (event) => {
     if (touch?.id !== event.pointerId || phase !== "play") return;
+    if (play.pointer) {
+      play.pointer("move", ...getPoint(event));
+      return;
+    }
     const moved = event.clientX - touch.x;
     if (Math.abs(moved) > 28) {
       play.swipe(Math.sign(moved));
@@ -358,10 +563,15 @@ function startSession(game, info, opener) {
   });
   canvas.addEventListener("pointerup", (event) => {
     if (touch?.id !== event.pointerId) return;
-    if (!touch.used && phase === "play") play.press(...touch.point);
+    if (play.pointer) {
+      if (phase === "play") play.pointer("up", ...getPoint(event));
+    } else if (!touch.used && phase === "play") play.press(...touch.point);
     touch = null;
   });
-  canvas.addEventListener("pointercancel", () => { touch = null; });
+  canvas.addEventListener("pointercancel", () => {
+    play?.pointer?.("cancel", 0, 0);
+    touch = null;
+  });
   // 앱의 가장자리 밀기(메뉴 열기)가 게임 중에 반응하지 않게 합니다.
   ["touchstart", "touchend"].forEach((type) => root.addEventListener(type, (event) => event.stopPropagation(), { passive: true }));
 
@@ -374,6 +584,7 @@ function startSession(game, info, opener) {
     window.clearTimeout(timer);
     window.clearTimeout(toastTimer);
     window.cancelAnimationFrame(request);
+    release();
     observer.disconnect();
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("visibilitychange", onHidden);
@@ -383,7 +594,7 @@ function startSession(game, info, opener) {
     shell.inert = false;
     delete body.dataset.minigameOpen;
     session = null;
-    void renderEntry();
+    renderEntry();
     const back = opener?.dataset?.game ? document.querySelector(`.minigame-card[data-game="${opener.dataset.game}"]`) : opener;
     back?.focus?.({ preventScroll: true });
   }
@@ -396,10 +607,7 @@ function startSession(game, info, opener) {
   document.addEventListener("visibilitychange", onHidden);
   observer.observe(root);
   showReady();
-  load().catch(() => {
-    if (phase === "closed") return;
-    showPanel(element("p", "px-body", t("게임을 불러오지 못했어요. 다시 시도해 주세요.")), button("primary-action", t("그만하기"), close));
-  });
+  load().catch(showFailure);
   return { close };
 }
 
@@ -407,10 +615,10 @@ document.addEventListener("questbook:companion", (event) => {
   const next = event.detail?.ref || DEFAULT_FIGURE;
   if (next === figure) return;
   figure = next;
-  void renderEntry();
+  renderEntry();
 });
 document.addEventListener("questbook:open-game", (event) => openGame(event.detail?.game));
 document.addEventListener("questbook:close-game", () => session?.close());
 // 화면 언어를 바꾸면 숫자가 끼워진 문장까지 다시 씁니다.
-new MutationObserver(() => void renderEntry()).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
-void renderEntry();
+new MutationObserver(() => renderEntry()).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+renderEntry();

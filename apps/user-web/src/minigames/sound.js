@@ -8,6 +8,8 @@ const TUNES = {
   go: [[780, 0, 0.18, "square"]],
   hit: [[300, 0, 0.05, "square"], [180, 0.04, 0.08, "square"]],
   crack: [[900, 0, 0.04, "triangle"], [700, 0.04, 0.05, "triangle"]],
+  tick: [[420, 0, 0.03, "triangle"]],
+  shot: [[1500, 0, 0.03, "square"], [900, 0.05, 0.05, "square"]],
   gold: [[660, 0, 0.07, "square"], [880, 0.07, 0.07, "square"], [1320, 0.14, 0.14, "square"]],
   miss: [[150, 0, 0.05, "triangle"]],
   hurt: [[220, 0, 0.1, "sawtooth"], [140, 0.09, 0.18, "sawtooth"]],
@@ -16,7 +18,7 @@ const TUNES = {
   stop: [[590, 0, 0.09, "square"], [740, 0.09, 0.09, "square"], [880, 0.18, 0.16, "square"]],
   end: [[520, 0, 0.12, "square"], [660, 0.12, 0.12, "square"], [780, 0.24, 0.12, "square"], [1040, 0.36, 0.26, "square"]],
 };
-const BUZZ = { hit: 14, crack: 8, gold: 24, hurt: [40, 40, 60], bread: 8, end: 40 };
+const BUZZ = { hit: 14, shot: 14, crack: 8, gold: 24, hurt: [40, 40, 60], bread: 8, end: 40 };
 
 function readSettings() {
   try {

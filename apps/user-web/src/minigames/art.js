@@ -1,8 +1,12 @@
 // 미니 게임에 나오는 그림을 도트로 그리는 파일입니다. 이미지 파일 없이 코드로 만들고 한 번만 그려 둡니다.
 // 도트 한 칸은 꿈돌이와 같은 CSS 1px 입니다.
+import { FAMILY_FIGURES } from "../family-figures.js";
 import { createGgumdoriSprite, getFaceRef } from "../ggumdori-sprite.js";
+import { FOOD_ART, PLACE_ART } from "./daejeon-art.js";
+import { drawSprite, makeCanvas, oval, rect } from "./pixel.js";
 
-const LINE = "#6b4a5c";
+export { drawSprite, makeCanvas, oval, rect };
+
 const DEFAULT_FIGURE = "/assets/ggumdori/default-1.gif";
 const HELMET_FIGURE = "/assets/ggumdori/tashu_lv1_128.png";
 
@@ -22,156 +26,28 @@ export const PALETTES = {
   },
 };
 
-export function makeCanvas(width, height) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  return canvas;
-}
-
-export function rect(context, color, x, y, w, h) {
-  context.fillStyle = color;
-  context.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-}
-
-/** 가장자리가 번지지 않게 한 줄씩 채우는 타원입니다. */
-export function oval(context, color, cx, cy, rx, ry) {
-  context.fillStyle = color;
-  for (let y = -Math.floor(ry); y <= Math.floor(ry); y += 1) {
-    const half = Math.round(rx * Math.sqrt(Math.max(0, 1 - (y * y) / ((ry + 0.4) ** 2))));
-    context.fillRect(Math.round(cx) - half, Math.round(cy) + y, half * 2 + 1, 1);
-  }
-}
-
-/** 칠한 곳의 바깥 한 칸을 선으로 두릅니다. */
-function addOutline(canvas, color = LINE) {
-  const context = canvas.getContext("2d");
-  const { width, height } = canvas;
-  const { data } = context.getImageData(0, 0, width, height);
-  const filled = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[(y * width + x) * 4 + 3] > 0;
-  context.fillStyle = color;
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (!filled(x, y) && (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1))) {
-        context.fillRect(x, y, 1, 1);
-      }
-    }
-  }
-  return canvas;
-}
-
 function drawArt(context, rows, colors, left, top, scale = 1) {
   rows.forEach((row, y) => [...row].forEach((key, x) => {
     if (key !== ".") rect(context, colors[key], left + x * scale, top + y * scale, scale, scale);
   }));
 }
 
-function draw(width, height, paint, line = LINE) {
-  const canvas = makeCanvas(width, height);
-  paint(canvas.getContext("2d"));
-  return line ? addOutline(canvas, line) : canvas;
-}
-
-// 꿈돌이와 같은 눈입니다. 두더지도 같은 세계의 친구로 보이게 합니다.
+// 꿈돌이와 같은 눈입니다. 다른 동물도 같은 세계의 친구로 보이게 합니다.
 const INK = { "#": "#33262e", l: "#6d4d5c", w: "#ffffff" };
 const EYES = {
   open: [".###.", "#ww##", "#ww##", "#w###", "#####", "#####", "#####", "#####", "##ll#", "#lll#", ".###."],
-  dizzy: ["#.....#", "##...##", ".##.##.", "..###..", ".##.##.", "##...##", "#.....#"],
 };
 function eye(context, kind, cx, cy) {
   const rows = EYES[kind];
   drawArt(context, rows, INK, cx - (rows[0].length >> 1), cy - (rows.length >> 1));
 }
 
-const FURS = {
-  mole: { base: "#c99b80", shade: "#b18069", light: "#dcb49b", muzzle: "#f6dfca" },
-  gold: { base: "#ffd76e", shade: "#efb64c", light: "#ffeca8", muzzle: "#fff6d8" },
-};
-
-/** 두더지 한 마리입니다. kind: mole·helmet·cracked·gold, isHit: 맞은 표정 */
-function drawMole(kind, isHit) {
-  const fur = FURS[kind === "gold" ? "gold" : "mole"];
-  return draw(80, 96, (c) => {
-    // 귀와 몸통
-    oval(c, fur.shade, 15, 26, 7, 7);
-    oval(c, fur.shade, 65, 26, 7, 7);
-    oval(c, "#ffb3c4", 15, 27, 3, 3);
-    oval(c, "#ffb3c4", 65, 27, 3, 3);
-    oval(c, fur.shade, 40, 42, 30, 32);
-    rect(c, fur.shade, 10, 42, 61, 52);
-    oval(c, fur.base, 38, 40, 28, 29);
-    rect(c, fur.base, 10, 42, 56, 52);
-    oval(c, fur.light, 30, 20, 9, 4);
-    // 볼·주둥이·코
-    oval(c, "#ff9f9a", 19, 53, 6, 4);
-    oval(c, "#ff9f9a", 61, 53, 6, 4);
-    oval(c, fur.muzzle, 40, 57, 15, 11);
-    oval(c, "#e8697f", 40, 50, 6, 4);
-    rect(c, "#ffc0cc", 37, 48, 3, 2);
-    if (isHit) {
-      oval(c, "#8d4a5a", 40, 62, 4, 4);
-      oval(c, "#ff9aa8", 40, 64, 3, 2);
-    } else {
-      rect(c, LINE, 40, 55, 1, 5);
-      rect(c, LINE, 36, 60, 9, 1);
-      rect(c, "#ffffff", 37, 61, 3, 5);
-      rect(c, "#ffffff", 41, 61, 3, 5);
-    }
-    eye(c, isHit ? "dizzy" : "open", 27, 41);
-    eye(c, isHit ? "dizzy" : "open", 53, 41);
-    // 앞발
-    [16, 64].forEach((x) => {
-      oval(c, fur.muzzle, x, 82, 9, 8);
-      rect(c, LINE, x - 4, 76, 1, 5);
-      rect(c, LINE, x, 75, 1, 5);
-      rect(c, LINE, x + 4, 76, 1, 5);
-    });
-    if (kind === "helmet" || kind === "cracked") {
-      // 공사장 안전모입니다. 한 번 맞으면 금이 갑니다.
-      oval(c, "#f2b544", 40, 24, 27, 20);
-      oval(c, "#ffd35c", 38, 22, 24, 17);
-      rect(c, "#ffe99a", 24, 12, 8, 3);
-      rect(c, "#f2b544", 36, 4, 9, 22);
-      rect(c, "#ffd35c", 37, 4, 5, 22);
-      rect(c, LINE, 9, 27, 63, 1);
-      rect(c, "#ffd35c", 8, 28, 65, 5);
-      rect(c, "#f2b544", 8, 32, 65, 2);
-      rect(c, LINE, 9, 34, 63, 1);
-      if (kind === "cracked") {
-        [[50, 8], [48, 11], [51, 14], [49, 17], [53, 20], [55, 15]].forEach(([x, y]) => rect(c, LINE, x, y, 2, 3));
-      }
-    }
-  });
-}
-
-/** 뿅망치입니다. */
-const drawHammer = () => draw(84, 64, (c) => {
-  rect(c, "#ffd35c", 40, 27, 42, 9);
-  rect(c, "#f2b544", 40, 33, 42, 3);
-  rect(c, "#ff8fa3", 10, 4, 26, 56);
-  rect(c, "#ffb3c4", 12, 6, 5, 52);
-  [16, 30, 44].forEach((y) => rect(c, "#d8607a", 10, y, 26, 3));
-  rect(c, "#7fb0ee", 5, 1, 36, 8);
-  rect(c, "#7fb0ee", 5, 55, 36, 8);
-  rect(c, "#d3eaff", 7, 2, 32, 2);
-});
-
-/** 튀김소보로입니다. */
-const drawBread = () => draw(40, 34, (c) => {
-  oval(c, "#c97f45", 20, 18, 17, 13);
-  oval(c, "#e5a35c", 19, 16, 16, 11);
-  [[9, 14], [15, 9], [22, 8], [29, 12], [13, 18], [20, 15], [27, 19], [18, 23], [32, 17], [10, 21]].forEach(([x, y], i) => {
-    oval(c, i % 3 ? "#f6c67c" : "#ffdf9f", x, y, 3, 2);
-    rect(c, "#b96f3a", x - 1, y + 3, 4, 1);
-  });
-});
-
 const HEART = [".rr.rr.", "rwrrrrr", "rrrrrrr", "rrrrrrr", ".rrrrd.", "..rrd..", "...d..."];
-const drawHeart = (isFull = true) => draw(30, 30, (c) => drawArt(
+const drawHeart = (isFull = true) => drawSprite(30, 30, (c) => drawArt(
   c, HEART, isFull ? { r: "#ff7f9c", w: "#ffffff", d: "#d8607a" } : { r: "#d8cdeb", w: "#ece6f7", d: "#c3b6dc" }, 1, 1, 4,
 ));
 
-const drawCone = () => draw(54, 58, (c) => {
+const drawCone = () => drawSprite(54, 58, (c) => {
   oval(c, "#d9603f", 27, 50, 25, 6);
   rect(c, "#ff8a5c", 4, 44, 46, 6);
   for (let y = 0; y < 44; y += 1) {
@@ -182,7 +58,7 @@ const drawCone = () => draw(54, 58, (c) => {
   }
 });
 
-const drawBarricade = () => draw(98, 60, (c) => {
+const drawBarricade = () => drawSprite(98, 60, (c) => {
   [14, 78].forEach((x) => {
     rect(c, "#8f86a8", x, 6, 6, 50);
     rect(c, "#c9c2dc", x, 6, 2, 50);
@@ -202,7 +78,7 @@ const drawBarricade = () => draw(98, 60, (c) => {
   [17, 81].forEach((x) => { oval(c, "#ffd35c", x, 5, 4, 4); rect(c, "#fff6d8", x - 2, 3, 2, 2); });
 });
 
-const drawPuddle = () => draw(86, 28, (c) => {
+const drawPuddle = () => drawSprite(86, 28, (c) => {
   oval(c, "#5fa8dc", 42, 14, 40, 11);
   oval(c, "#5fa8dc", 60, 18, 23, 8);
   oval(c, "#8ccbf0", 40, 13, 34, 8);
@@ -211,7 +87,7 @@ const drawPuddle = () => draw(86, 28, (c) => {
   rect(c, "#d9f2ff", 52, 17, 14, 2);
 }, "#4b86bd");
 
-const drawRock = () => draw(72, 46, (c) => {
+const drawRock = () => drawSprite(72, 46, (c) => {
   oval(c, "#9088ab", 36, 30, 33, 14);
   oval(c, "#9088ab", 31, 20, 21, 17);
   oval(c, "#b7afd0", 28, 18, 16, 12);
@@ -222,7 +98,7 @@ const drawRock = () => draw(72, 46, (c) => {
 });
 
 // 길가의 벚나무·나무·가로등입니다.
-const drawTree = (dark, base, light) => draw(96, 128, (c) => {
+const drawTree = (dark, base, light) => drawSprite(96, 128, (c) => {
   rect(c, "#a87c6a", 42, 78, 12, 48);
   rect(c, "#8a6157", 49, 78, 5, 48);
   [[48, 48, 40, 34], [24, 58, 22, 20], [72, 60, 22, 20]].forEach(([x, y, rx, ry]) => oval(c, dark, x, y, rx, ry));
@@ -231,7 +107,7 @@ const drawTree = (dark, base, light) => draw(96, 128, (c) => {
   [[60, 66], [34, 70], [48, 58], [80, 66], [26, 64]].forEach(([x, y]) => rect(c, base, x, y, 5, 3));
 });
 
-const drawLamp = () => draw(40, 132, (c) => {
+const drawLamp = () => drawSprite(40, 132, (c) => {
   rect(c, "#8f86a8", 17, 22, 6, 106);
   rect(c, "#c9c2dc", 17, 22, 2, 106);
   rect(c, "#8f86a8", 11, 124, 18, 6);
@@ -241,7 +117,7 @@ const drawLamp = () => draw(40, 132, (c) => {
 });
 
 /** 구간을 지날 때 통과하는 아치입니다. 엑스포다리의 붉고 푸른 두 아치를 닮았습니다. */
-const drawGate = () => draw(400, 190, (c) => {
+const drawGate = () => drawSprite(400, 190, (c) => {
   for (let i = 0; i <= 200; i += 1) {
     const angle = (i / 200) * Math.PI;
     const x = 200 - Math.cos(angle) * 188;
@@ -255,42 +131,91 @@ const drawGate = () => draw(400, 190, (c) => {
   for (let i = 0; i < 9; i += 1) rect(c, i % 2 ? "#ffe08a" : "#ffb7cb", 108 + i * 22, 34, 12, 12);
 });
 
-/** 두더지가 나오는 흙구멍입니다. back 은 구멍, front 는 앞쪽 흙더미입니다. */
-function drawHole(part) {
-  return draw(120, 60, (c) => {
+/** 유성온천의 돌 족욕탕입니다. back 은 물, front 는 앞쪽 돌입니다. */
+function drawBath(part) {
+  return drawSprite(120, 60, (c) => {
     if (part === "back") {
-      oval(c, "#b98f72", 60, 30, 56, 24);
-      oval(c, "#d3ab8b", 57, 27, 52, 20);
-      oval(c, "#5b4256", 60, 28, 44, 15);
-      oval(c, "#43304a", 60, 31, 40, 11);
+      oval(c, "#a79fc0", 60, 30, 56, 24);
+      oval(c, "#cfc8e2", 57, 27, 52, 20);
+      oval(c, "#4fb3c9", 60, 28, 44, 15);
+      oval(c, "#7fd4e0", 60, 31, 40, 11);
+      [[34, 30, 14], [66, 34, 18], [52, 26, 8]].forEach(([x, y, w]) => rect(c, "#d9f7f8", x, y, w, 2));
     } else {
       for (let x = 14; x <= 106; x += 1) {
         const edge = Math.sqrt(Math.max(0, 1 - ((x - 60) / 45) ** 2));
         const top = 28 + Math.round(15 * edge);
         const bottom = 30 + Math.round(24 * Math.sqrt(Math.max(0, 1 - ((x - 60) / 57) ** 2)));
-        rect(c, "#d3ab8b", x, top, 1, bottom - top);
-        rect(c, "#e6c3a4", x, top, 1, 2);
-        rect(c, "#b98f72", x, bottom - 4, 1, 4);
+        rect(c, "#cfc8e2", x, top, 1, bottom - top);
+        rect(c, "#eae5f5", x, top, 1, 2);
+        rect(c, "#a79fc0", x, bottom - 4, 1, 4);
       }
-      [[30, 47], [48, 51], [76, 50], [92, 44]].forEach(([x, y]) => rect(c, "#a57a60", x, y, 4, 2));
+      [28, 46, 64, 82, 98].forEach((x) => rect(c, "#a79fc0", x, 40 - Math.abs(x - 60) / 8 + 3, 2, 9));
     }
-  }, part === "back" ? "#8a6157" : "");
+  }, part === "back" ? "#6d6088" : "");
 }
 
+/** 사진기 화면 모서리입니다. 누른 자리에서 찰칵합니다. */
+const drawFrame = () => drawSprite(96, 96, (c) => {
+  [[0, 0, 1, 1], [95, 0, -1, 1], [0, 95, 1, -1], [95, 95, -1, -1]].forEach(([x, y, dx, dy]) => {
+    for (let i = 1; i < 24; i += 1) {
+      rect(c, "#ffffff", x + dx * i, y + dy, 1, 1);
+      rect(c, "#ffffff", x + dx * i, y + dy * 2, 1, 1);
+      rect(c, "#ffffff", x + dx * i, y + dy * 3, 1, 1);
+      rect(c, "#ffffff", x + dx, y + dy * i, 1, 1);
+      rect(c, "#ffffff", x + dx * 2, y + dy * i, 1, 1);
+      rect(c, "#ffffff", x + dx * 3, y + dy * i, 1, 1);
+    }
+  });
+}, "#4a3a70");
+
+/** 머리에 얹는 양머리 수건입니다. */
+const drawTowel = () => drawSprite(76, 32, (c) => {
+  oval(c, "#ffffff", 38, 20, 28, 10);
+  [10, 66].forEach((x) => { oval(c, "#ffffff", x, 18, 9, 9); oval(c, "#ffc0cc", x, 18, 5, 5); oval(c, "#ffffff", x, 18, 2, 2); });
+  rect(c, "#ffc0cc", 16, 22, 45, 2);
+});
+
+/** 온천에 뜬 금빛 오리입니다. */
+const drawDuck = () => drawSprite(80, 90, (c) => {
+  oval(c, "#efb64c", 40, 62, 32, 24);
+  oval(c, "#ffd76e", 38, 58, 30, 21);
+  oval(c, "#efb64c", 40, 28, 22, 20);
+  oval(c, "#ffd76e", 38, 26, 20, 18);
+  oval(c, "#fff3b8", 30, 15, 7, 4);
+  oval(c, "#ff8a5c", 40, 36, 10, 4);
+  rect(c, "#d9603f", 32, 36, 17, 1);
+  eye(c, "open", 28, 26);
+  eye(c, "open", 52, 26);
+  oval(c, "#ff9f9a", 20, 34, 4, 3);
+  oval(c, "#ff9f9a", 60, 34, 4, 3);
+  oval(c, "#efb64c", 14, 58, 8, 12);
+  oval(c, "#efb64c", 66, 58, 8, 12);
+});
+
 /** 구멍 안쪽만 남기는 가림판입니다. 발밑이 땅 위로 보이지 않게 합니다. */
-const drawHoleMask = () => draw(120, 180, (c) => {
+const drawHoleMask = () => drawSprite(120, 180, (c) => {
   rect(c, "#000000", 0, 0, 120, 148);
   oval(c, "#000000", 60, 148, 44, 15);
 }, "");
 
+/** 글꼴에 없는 조작 아이콘입니다. #을 2px 점으로 찍습니다. */
+const drawIcon = (rows) => {
+  const canvas = makeCanvas(rows[0].length * 2, rows.length * 2);
+  const c = canvas.getContext("2d");
+  rows.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === "#") rect(c, "#4a3a70", x * 2, y * 2, 2, 2); }));
+  return canvas;
+};
+const ICON_TURN = ["...####..#..", "..######.##.", ".##...#####.", "##.....####.", "##....#####.", "##..........", "##........##", ".##......##.", "..########..", "...######..."];
+const ICON_DROP = ["....##....", "....##....", "....##....", ".########.", "..######..", "...####...", "....##....", "..........", "##########", "##########"];
+const ICON_SLIDE = ["..#......#..", ".##......##.", "############", "############", ".##......##.", "..#......#.."];
+
 const RECIPES = {
-  mole: () => drawMole("mole"), moleHit: () => drawMole("mole", true),
-  helmet: () => drawMole("helmet"), helmetHit: () => drawMole("cracked", true), cracked: () => drawMole("cracked"),
-  gold: () => drawMole("gold"), goldHit: () => drawMole("gold", true),
-  hammer: drawHammer, bread: drawBread, heart: drawHeart, heartEmpty: () => drawHeart(false),
+  iconTurn: () => drawIcon(ICON_TURN), iconDrop: () => drawIcon(ICON_DROP), iconSlide: () => drawIcon(ICON_SLIDE),
+  duck: drawDuck, towel: drawTowel, frame: drawFrame, heart: drawHeart, heartEmpty: () => drawHeart(false),
   cone: drawCone, barricade: drawBarricade, puddle: drawPuddle, rock: drawRock,
   cherry: () => drawTree("#f292b4", "#ffb3cb", "#ffd9e4"), tree: () => drawTree("#5fb884", "#82d19a", "#b4ebb0"),
-  lamp: drawLamp, gate: drawGate, holeBack: () => drawHole("back"), holeFront: () => drawHole("front"), holeMask: drawHoleMask,
+  lamp: drawLamp, gate: drawGate, bathBack: () => drawBath("back"), bathFront: () => drawBath("front"), bathMask: drawHoleMask,
+  ...FOOD_ART, ...PLACE_ART,
 };
 const cache = new Map();
 
@@ -310,19 +235,26 @@ export function loadImage(src) {
 }
 
 
-/** 두더지 사이에 끼어 있는 대표 캐릭터입니다. { calm, hurt } 두 표정을 돌려줍니다. */
-export async function loadFriend(ref) {
+/**
+ * 입력: 캐릭터 그림 경로, 표정 이름들.
+ * 출력: { calm, 표정이름... } 멈춘 그림들.
+ * 역할: 도감과 같은 코드로 표정을 그려, 캐릭터 그림이 바뀌어도 게임에 그대로 반영되게 한다.
+ * 호출 예시: const { calm, happy } = await loadFriend(ref, ["happy"])
+ */
+export async function loadFriend(ref, emotions = []) {
   const canvas = document.createElement("canvas");
   const sprite = createGgumdoriSprite(canvas);
   sprite.setStill(true);
   if (!await sprite.setFigure(ref)) await sprite.setFigure(DEFAULT_FIGURE);
-  const copy = () => draw(128, 128, (c) => c.drawImage(canvas, 0, 0), "");
-  const calm = copy();
-  sprite.play("sad");
-  const hurt = copy();
+  const copy = () => drawSprite(128, 128, (c) => c.drawImage(canvas, 0, 0), "");
+  const pictures = { calm: copy() };
+  emotions.forEach((name) => { sprite.play(name); pictures[name] = copy(); });
   sprite.destroy();
-  return { calm, hurt };
+  return pictures;
 }
+
+/** 꿈씨패밀리의 그림 경로입니다. 이름은 도감 자료에서 가져옵니다. */
+export const FAMILY_REFS = Object.keys(FAMILY_FIGURES).map((name) => `/assets/ggumdori/${name}_128.png`);
 
 // 가장 넓게 칠해진 색을 살색으로 봅니다. 캐릭터마다 색이 달라도 이름을 적어 두지 않아도 됩니다.
 function getSkin(context) {
@@ -366,7 +298,7 @@ export async function loadRider(ref) {
   const passenger = !isCostume && isRound(image) ? (await loadFriend(ref)).calm : null;
   let skin;
   // 앞모습에서 볼을 지우고 배를 가리면 뒷모습이 됩니다.
-  const back = draw(128, 128, (c) => {
+  const back = drawSprite(128, 128, (c) => {
     // 손에 든 소품은 빼고 머리와 모자만 씁니다. 소품이 없는 캐릭터는 늘어진 귀까지 살립니다.
     c.drawImage(image, 0, 0, 128, isCostume ? 70 : 84, 0, 0, 128, isCostume ? 70 : 84);
     if (isCostume) c.drawImage(image, 32, 70, 65, 14, 32, 70, 65, 14);
@@ -388,7 +320,7 @@ export async function loadRider(ref) {
   const tone = (rate) => `rgb(${skin.slice(0, 3).map((value) => Math.round(value * rate)).join()})`;
   const [base, shade, line] = [tone(1), tone(0.88), tone(0.55)];
 
-  return [0, 1, 2, 3].map((frame) => draw(128, 150, (c) => {
+  return [0, 1, 2, 3].map((frame) => drawSprite(128, 150, (c) => {
     const pedal = [8, 0, -8, 0][frame];
     // 손잡이
     rect(c, "#5a5470", 28, 88, 72, 4);
