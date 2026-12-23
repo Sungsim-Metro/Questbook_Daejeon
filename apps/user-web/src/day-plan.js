@@ -82,8 +82,8 @@ export function toPlanItem(quest) {
     placeNameKo: quest.placeNameKo || quest.placeName,
     roadAddress: quest.roadAddress || "",
     placeImageUrl: quest.placeImageUrl || "",
-    questTitle: quest.questTitle,
-    rewardXp: quest.rewardXp,
+    questTitle: quest.questTitle || "",
+    rewardXp: quest.rewardXp || 0,
     category: quest.category,
     placeKind: quest.placeKind || "",
     placeLatitude: quest.placeLatitude,
@@ -91,6 +91,9 @@ export function toPlanItem(quest) {
     estimatedMinutes: quest.estimatedMinutes || STAY_MINUTES[quest.category] || DEFAULT_STAY_MINUTES,
     // 코스에서 맡은 자리입니다. "meal" | "snack" | "rest", 관광이면 "".
     slot: quest.slot || "",
+    // 행사는 열리는 장소와 기간을 함께 남겨, 어디로 언제 가야 하는지 일정에서도 알게 합니다.
+    ...(quest.venue ? { venue: quest.venue } : {}),
+    ...(quest.availableFrom && quest.availableUntil ? { availableFrom: quest.availableFrom, availableUntil: quest.availableUntil } : {}),
     visited: false,
     // 오늘 다녀왔다고 표시한 시각("14:20")입니다. 지난 날짜를 나중에 적으면 비어 있습니다.
     visitedAt: "",

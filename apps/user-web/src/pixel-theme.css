@@ -724,6 +724,8 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
   inline-size: max-content;
 }
 
+/* 꿈돌이가 가까이 서 있어도 지금 가야 할 곳의 이름과 번호는 가리지 않습니다. */
+.route-pin.is-active { z-index: 3; }
 .route-pin.is-active .route-pin__name { display: block; }
 .route-pin.is-active .route-pin__order { background: #ffd45c; }
 

@@ -41,13 +41,60 @@ const STAGE_KINDS = ["공연", "전시"];
 /**
  * 입력: 대전관광 누리집 행사(서버 cityEvents 항목).
  * 출력: 한국관광공사 행사와 같은 이름의 값을 쓰는 행사.
- * 역할: 좌표가 없어 지도와 일정에는 넣지 않고, 팝업에서만 함께 보여 준다.
+ * 역할: 팝업에서 한국관광공사 행사와 함께 보여 준다. 저장할 때는 toEventPlace()로 장소처럼 바꾼다.
  * 호출 예시: payload.cityEvents.map(toCityEvent)
  */
 export function toCityEvent({ id, title, kind, eventStart, eventEnd, venue, url }) {
   return {
     placeContentId: `djt-${id}`, placeName: title, kind, venue, url: url.startsWith("https://") ? url : "",
     availableFrom: eventStart, availableUntil: eventEnd,
+  };
+}
+
+/**
+ * 입력: 누리집에 적힌 행사 장소.
+ * 출력: 지도에서 찾을 수 있는 건물이나 동네 이름.
+ * 역할: "대전시립미술관 - 1전시실", "중앙시장 내 화월통 일원"처럼 덧붙은 말을 뗀다.
+ * 호출 예시: getVenueName("중앙시장 내 화월통 일원") === "중앙시장"
+ */
+export function getVenueName(venue) {
+  return String(venue || "").split(/\s+-\s+|[,(]|\s+내\s+/)[0].replace(/\s*(일원|일대)$/, "").trim();
+}
+
+/**
+ * 입력: 행사 장소, 대전 전체 장소 목록.
+ * 출력: 행사가 열리는 장소. 모르면 undefined.
+ * 역할: 누리집은 좌표를 주지 않아, 이미 받아 둔 장소에서 같은 이름을 찾는다. 이름이 여럿 맞으면 가장 긴 것이 정확하다.
+ * 호출 예시: findVenuePlace("대전예술의전당 아트홀", state.mapPlaces)
+ */
+export function findVenuePlace(venue, places) {
+  const toKey = (text) => String(text || "").replace(/[^\p{L}\p{N}]/gu, "");
+  const key = toKey(getVenueName(venue));
+  return places
+    .map((place) => ({ place, name: toKey(place.placeNameKo || place.placeName) }))
+    .filter(({ name }) => name.length >= 4 && key.startsWith(name))
+    .sort((left, right) => right.name.length - left.name.length)[0]?.place;
+}
+
+/**
+ * 입력: 누리집 행사, 행사가 열리는 장소(모르면 undefined).
+ * 출력: 저장하고 일정에 넣을 수 있는 장소.
+ * 역할: 행사 이름으로 저장하되, 이동 시간과 지도에는 열리는 곳의 좌표를 쓴다.
+ * 호출 예시: toEventPlace(event, findVenuePlace(event.venue, state.mapPlaces))
+ */
+export function toEventPlace(event, venuePlace) {
+  return {
+    instanceId: `event:${event.placeContentId}`,
+    placeName: event.placeName,
+    placeNameKo: event.placeName,
+    venue: event.venue,
+    roadAddress: venuePlace?.roadAddress || event.venue,
+    category: STAGE_KINDS.includes(event.kind) ? "culture" : "festival",
+    placeLatitude: venuePlace?.placeLatitude ?? null,
+    placeLongitude: venuePlace?.placeLongitude ?? null,
+    estimatedMinutes: STAGE_KINDS.includes(event.kind) ? 90 : 60,
+    availableFrom: event.availableFrom,
+    availableUntil: event.availableUntil,
   };
 }
 
@@ -109,7 +156,7 @@ function createKindThumb(kind) {
  * 호출 예시: buttons: [createSourceLink(event, t)]
  */
 function createSourceLink(event, t) {
-  const link = externalLink(event.url, "event-row__link", "자세히");
+  const link = externalLink(event.url, "px-button px-button--ghost event-row__link", "자세히");
   link.setAttribute("aria-label", t("{place} 대전관광 누리집에서 보기", { place: event.placeName }));
   return link;
 }
@@ -117,13 +164,13 @@ function createSourceLink(event, t) {
 /**
  * 입력: {
  *   events: 행사 목록, todayKey: 오늘 날짜, formatDay: 날짜 표시 함수, t: 문장 틀 번역 함수,
- *   createThumb(event): 사진이나 그림, createSave(event): 하트 단추, onOpen(event): 행사를 눌렀을 때 할 일, onClose(): 닫기,
+ *   createThumb(event): 사진이나 그림, createActions(event): 저장과 일정에 넣기 단추 목록, onOpen(event): 행사를 눌렀을 때 할 일, onClose(): 닫기,
  * }.
  * 출력: 행사 시트 본문.
- * 역할: 행사마다 상태, 기간, 장소를 보여 준다. 누리집 행사는 출처인 누리집 상세로 잇는다.
+ * 역할: 행사마다 상태, 기간, 장소를 보여 주고 그 자리에서 저장하거나 일정에 넣게 한다. 누리집 행사는 출처인 누리집 상세로 잇는다.
  * 호출 예시: openSheetPanel(sheet, "대전 축제·행사", "event-sheet-title", createEventBody(options), closeEventSheet)
  */
-export function createEventBody({ events, todayKey, formatDay, t, createThumb, createSave, onOpen, onClose }) {
+export function createEventBody({ events, todayKey, formatDay, t, createThumb, createActions, onOpen, onClose }) {
   const body = document.createElement("div");
   body.className = "quest-sheet__body event-list";
   events.forEach((event) => {
@@ -133,8 +180,13 @@ export function createEventBody({ events, todayKey, formatDay, t, createThumb, c
       thumb: event.url ? createKindThumb(event.kind) : createThumb(event),
       detail: period,
       onOpen: event.url ? null : () => onOpen(event),
-      buttons: [event.url ? createSourceLink(event, t) : createSave(event)],
+      buttons: [],
     });
+    row.dataset.eventId = event.placeContentId;
+    const actions = document.createElement("div");
+    actions.className = "event-row__actions";
+    actions.append(...createActions(event), ...(event.url ? [createSourceLink(event, t)] : []));
+    row.append(actions);
     // 누리집은 국문 이름만 줍니다.
     if (event.url) {
       row.querySelector("strong").dataset.keepKorean = "true";

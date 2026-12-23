@@ -254,6 +254,11 @@ export const UI_STRINGS_EN = {
   "저장": "Save",
   "취소": "Cancel",
   "확인": "Confirm",
+  "다음 갈 곳 {order}/{total}": "Next stop {order}/{total}",
+  "오늘 일정": "Today's plan",
+  "일정 짜기": "Make a plan",
+  "다음: {place}": "Next: {place}",
+  "길찾기": "Directions",
   "관광정보 제공: 한국관광공사(TourAPI)": "Data: Korea Tourism Organization (TourAPI)",
 
 
@@ -1090,8 +1095,8 @@ export const UI_STRINGS_EN = {
   "출발!": "Let's go!",
   "위치를 몰라 이동 정보가 없어요": "No travel info: location unknown",
   "약 {distance}": "about {distance}",
-  "걸어서 약 {minutes}분": "About {minutes} min on foot",
-  "택시로 약 {minutes}분": "About {minutes} min by taxi",
+  "걸어서 약 {minutes}분": "~{minutes} min walk",
+  "택시로 약 {minutes}분": "~{minutes} min by taxi",
   "버스를 타면 한 번에 {fare}원이에요. (성인 교통카드)": "A bus ride costs ₩{fare} each time (adult, transit card).",
   "택시는 네이버 지도의 지금 교통 기준이에요.": "Taxi figures use current traffic from Naver Map.",
   "걷는 길과 어림값은 직선거리로 계산해서 실제와 다를 수 있어요.": "Walks and estimates are based on straight-line distance and may differ from reality.",

@@ -51,12 +51,13 @@ export function listStripDays(selectedKey, todayKey) {
  * 역할: 어느 날에 몇 곳이 있는지 누르기 전에 알린다.
  * 호출 예시: createDayButton({ dateKey, todayKey, count: 3, isPicked: true, locale, t: message, onPick })
  */
-function createDayButton({ dateKey, todayKey, count, isPicked, locale, t, onPick }) {
+function createDayButton({ dateKey, todayKey, count, isPicked, isDisabled = false, locale, t, onPick }) {
   const date = new Date(`${dateKey}T00:00:00Z`);
   const format = (options) => date.toLocaleDateString(locale, { ...options, timeZone: "UTC" });
   const button = element("button", "day-button");
   button.type = "button";
   button.dataset.date = dateKey;
+  button.disabled = isDisabled;
   button.setAttribute("aria-pressed", String(isPicked));
   button.classList.toggle("is-today", dateKey === todayKey);
   button.classList.toggle("is-sunday", date.getUTCDay() === 0);
@@ -90,27 +91,32 @@ export function createDayStrip({ days, selectedKey, todayKey, countOf, locale, t
 }
 
 /**
- * 입력: { 안내 문장, 오늘 날짜, 이미 들어 있는 날짜 목록, 장소 수를 세는 함수, 로케일, 번역 함수, 눌렀을 때 할 일 }.
+ * 입력: { 안내 문장, 오늘 날짜, 고를 수 있는 첫날과 마지막 날(정해지지 않았으면 ""), 이미 들어 있는 날짜 목록, 장소 수를 세는 함수, 로케일, 번역 함수, 눌렀을 때 할 일 }.
  * 출력: 2주치 날짜를 고르는 시트 본문.
  * 역할: 장소를 넣거나 옮길 날을 달력을 열지 않고 고르게 한다.
  * 호출 예시: openSheetPanel(sheet, title, id, createDayPicker({ note, todayKey, pickedDays, countOf, locale, t, onPick }), close)
  */
-export function createDayPicker({ note, todayKey, pickedDays, countOf, locale, t, onPick }) {
+export function createDayPicker({ note, todayKey, from = "", until = "", pickedDays, countOf, locale, t, onPick }) {
   const body = element("div", "quest-sheet__body day-picker");
   const grid = element("div", "day-picker__grid");
-  grid.append(...Array.from({ length: PICK_DAY_COUNT }, (_, index) => shiftDateKey(todayKey, index)).map((dateKey) =>
-    createDayButton({ dateKey, todayKey, count: countOf(dateKey), isPicked: pickedDays.includes(dateKey), locale, t, onPick })));
+  grid.append(...Array.from({ length: PICK_DAY_COUNT }, (_, index) =>
+    // 2주보다 늦게 시작하는 행사는 시작하는 날부터 보여 줍니다.
+    shiftDateKey(from > shiftDateKey(todayKey, PICK_DAY_COUNT - 1) ? from : todayKey, index)).map((dateKey) =>
+    createDayButton({
+      dateKey, todayKey, count: countOf(dateKey), isPicked: pickedDays.includes(dateKey),
+      isDisabled: !pickedDays.includes(dateKey) && Boolean(from && dateKey < from || until && dateKey > until), locale, t, onPick,
+    })));
   body.append(element("p", "day-picker__note", note), grid);
   return body;
 }
 
 /**
- * 입력: { 장소 이름, 사진이나 그림, 도착 시각, 이동(모르면 null), 단추 목록, 번역 함수 }.
+ * 입력: { 장소 이름, 주소(모르면 ""), 사진이나 그림, 도착 시각, 이동(모르면 null), 단추 목록, 번역 함수 }.
  * 출력: 다음 갈 곳 카드.
  * 역할: 다니는 중에 탭을 열면 어디로, 어떻게, 언제 가는지 맨 먼저 보이게 한다.
  * 호출 예시: box.append(createNextStop({ name, thumb, arrival: "13:50", leg, buttons, t: message }))
  */
-export function createNextStop({ name, thumb, arrival, leg, buttons, t }) {
+export function createNextStop({ name, address = "", thumb, arrival, leg, buttons, t }) {
   const facts = element("div", "next-stop__facts");
   if (leg) {
     facts.append(createFact(leg.mode === "walk" ? "walk" : "taxi",
@@ -121,6 +127,12 @@ export function createNextStop({ name, thumb, arrival, leg, buttons, t }) {
   }
   const text = element("div", "next-stop__text");
   text.append(element("span", "next-stop__label", "다음 갈 곳"), element("strong", "next-stop__name", name), facts);
+  if (address) {
+    const line = element("span", "next-stop__address", address);
+    // 주소는 간판과 지도에서 찾을 수 있게 국문 그대로 둡니다.
+    line.dataset.keepKorean = "true";
+    text.append(line);
+  }
   const place = element("div", "next-stop__place");
   place.append(thumb, text);
   const actions = element("div", "next-stop__actions");

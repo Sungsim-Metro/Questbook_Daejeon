@@ -23,7 +23,7 @@ import { createTasteSurvey, getSavedStyles, getStyleCategories } from "./taste-s
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
-import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import { createNaverReviewPanel, createTaxiEstimate, directionsUrl, externalLink } from "./naver-tools.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
@@ -32,7 +32,7 @@ import {
   withOntongPin,
 } from "./ontong.js";
 import {
-  createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent,
+  createEventBody, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
 import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
@@ -3702,8 +3702,13 @@ function renderHomeRecommendations() {
   const { scrollLeft } = list;
   const previousLeft = findMapCard(state.selectedMapInstanceId)?.offsetLeft;
 
-  const cards = places.map(createMapCard);
-  if (places.length === 0) {
+  // 오늘 갈 곳이 있으면 다른 추천보다 먼저 다음 갈 곳을 보여 줍니다.
+  const next = state.isSavedOnly || state.explorationMode === "planned" ? null : getNextStop();
+  const cards = places.filter((place) => !next || !isSamePlace(place, next.item)).map(createMapCard);
+  if (next) {
+    cards.unshift(createNextStopCard(next));
+  }
+  if (cards.length === 0) {
     cards.push(createElement("p", "home-cards__empty", state.isSavedOnly
       ? "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요."
       : "이 위치에는 추천 퀘스트가 없습니다."));
@@ -3716,7 +3721,10 @@ function renderHomeRecommendations() {
   list.replaceChildren(...cards);
   // 다시 그려도 보던 카드가 그 자리에 있게 합니다. 앞에 카드가 늘거나 줄면 그만큼 옮깁니다.
   const nextLeft = findMapCard(state.selectedMapInstanceId)?.offsetLeft;
-  list.scrollLeft = scrollLeft + (nextLeft - previousLeft || 0);
+  // 다음 갈 곳이 새로 생기거나 바뀌었으면 그 카드부터 보여 줍니다.
+  const isNextChanged = Boolean(next) && list.dataset.nextStop !== next.item.instanceId;
+  list.dataset.nextStop = next?.item.instanceId || "";
+  list.scrollLeft = isNextChanged ? 0 : scrollLeft + (nextLeft - previousLeft || 0);
 }
 
 /**
@@ -3732,6 +3740,116 @@ function findMapCard(instanceId) {
 
 // 홈 지도 위에 놓는 추천 카드 수입니다. 더 많은 퀘스트는 퀘스트 화면에서 봅니다.
 const HOME_CARD_LIMIT = 12;
+
+/**
+ * 입력: 없음.
+ * 출력: { item, place, order, total, leg, arrival } 오늘 다음에 갈 곳. 갈 곳이 없으면 null.
+ * 역할: 홈과 오늘 탭의 지도가 같은 다음 장소를 가리키게 한다. 장소가 없는 식사와 휴식은 건너뛴다.
+ * 호출 예시: const next = getNextStop()
+ */
+function getNextStop() {
+  const todayKey = toKstDateKey(new Date());
+  const { items } = getDayPlan(state.dayPlans, todayKey);
+  const stops = items.filter((item) => !isBreakItem(item));
+  const item = stops.find((stop) => !stop.visited);
+  if (!item) {
+    return null;
+  }
+  const { legs, nextLeg, arrivals } = getTodaySchedule(items, todayKey);
+  const index = items.indexOf(item);
+  return {
+    item, place: getLivePlace(item), order: stops.indexOf(item) + 1, total: stops.length,
+    // 바로 앞이 쉬는 시간이면 그 앞 장소에서 오는 이동을 씁니다.
+    leg: items.find((stop) => !stop.visited) === item ? nextLeg : legs[index] || null,
+    arrival: arrivals[index],
+  };
+}
+
+/**
+ * 입력: getNextStop() 결과.
+ * 출력: 홈 지도 위 맨 앞에 놓는 카드.
+ * 역할: 앱을 열자마자 오늘 어디로, 어떻게, 몇 시까지 가는지 알게 한다. 누르면 그 장소를, 오른쪽 단추는 오늘 일정을 연다.
+ * 호출 예시: cards.unshift(createNextStopCard(next))
+ */
+function createNextStopCard({ item, place, order, total, leg, arrival }) {
+  const isSelected = place.instanceId === state.selectedMapInstanceId;
+  const card = createElement("article", `map-card map-card--next${isSelected ? " is-selected" : ""}`);
+  card.dataset.mapCard = place.instanceId;
+  const openToday = () => openDayPlan(toKstDateKey(new Date()));
+  const hasPoint = Number.isFinite(place.placeLatitude);
+
+  const body = createElement("button", "map-card__body");
+  body.type = "button";
+  body.addEventListener("click", () => {
+    if (!hasPoint || !place.placeContentId) {
+      openToday();
+      return;
+    }
+    focusMapPlace(place.instanceId);
+    openMapPlace(place);
+  });
+  const facts = createElement("span", "map-card__facts");
+  if (leg) {
+    facts.append(createFact(leg.mode === "walk" ? "walk" : "taxi",
+      message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }), "move"));
+  }
+  if (arrival) {
+    facts.append(createFact("clock", message("{time} 도착", { time: arrival })));
+  }
+  const text = createElement("span", "map-card__text");
+  text.append(
+    createElement("span", "map-card__next", message("다음 갈 곳 {order}/{total}", { order, total })),
+    createElement("strong", "map-card__place", place.placeName),
+    facts,
+  );
+  body.append(createQuestThumb(place, "map-card__photo"), text);
+  const done = createSignButton("stamp", "다녀왔어요", () => {
+    const todayKey = toKstDateKey(new Date());
+    const previous = state.dayPlans;
+    toggleTodayVisit(item, todayKey, todayKey);
+    updateSystemStatus(true, message("{place} 다녀왔어요", { place: place.placeName }), { label: "되돌리기", onClick: () => saveDayPlans(previous) });
+  }, "map-card__done");
+  const actions = createElement("div", "map-card__actions");
+  const route = createDirectionsLink(place, "map-card__done map-card__route");
+  actions.append(...(route ? [route] : []), done);
+  card.append(body, actions);
+  return card;
+}
+
+/**
+ * 입력: 장소 또는 일정 항목, CSS 클래스.
+ * 출력: 길찾기 링크. 좌표가 없으면 null.
+ * 역할: 다음 갈 곳까지 가는 길을 카카오맵에서 바로 열게 한다. 행사는 행사장 이름으로 연다.
+ * 호출 예시: const link = createDirectionsLink(place, "px-button px-button--ghost")
+ */
+function createDirectionsLink(place, className) {
+  const url = directionsUrl({
+    name: getVenueName(place.venue) || place.placeNameKo || place.placeName,
+    latitude: place.placeLatitude,
+    longitude: place.placeLongitude,
+  });
+  if (!url) {
+    return null;
+  }
+  const link = externalLink(url, className);
+  link.append(createSign("map"), createElement("span", "", "길찾기"));
+  return link;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 접힌 메뉴를 펼치지 않고도 오늘 일정으로 가게 하고, 남은 곳 수를 알린다.
+ * 호출 예시: renderHomePlanButton()
+ */
+function renderHomePlanButton() {
+  const { items } = getDayPlan(state.dayPlans, toKstDateKey(new Date()));
+  const left = items.filter((item) => !isBreakItem(item) && !item.visited).length;
+  select("#home-plan-button")?.replaceChildren(
+    createSign("calendar"), createElement("span", "", items.length > 0 ? "오늘 일정" : "일정 짜기"),
+    ...(left > 0 ? [createElement("b", "", String(left))] : []),
+  );
+}
 
 /**
  * 입력: 추천 항목 또는 지도에서 고른 장소.
@@ -4652,7 +4770,7 @@ function createQuestPlacePanel(quest) {
     }));
   }
 
-  // 외부 길찾기는 제공하지 않습니다. (명세 §1.4, §19)
+  // 길찾기는 다음 갈 곳에서만 엽니다. (명세 §1.4, §19)
   return panel;
 }
 
@@ -4745,15 +4863,25 @@ function createQuestTaskPanel(quest) {
  */
 function createPlaceActions(place) {
   const actions = createElement("div", "place-actions");
-  const planButton = createSignButton("calendar", "", () => openDayPicker(place), "px-button px-button--ghost plan-button");
-  planButton.placeRef = place;
-  updatePlanButton(planButton);
   actions.append(
     createPlaceSaveButton(place),
-    planButton,
+    createPlanButton(place),
     createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard(place)),
   );
   return actions;
+}
+
+/**
+ * 입력: 장소.
+ * 출력: 날짜를 골라 일정에 넣는 단추.
+ * 역할: 장소 상세, 화면 아래 고정 칸, 행사 목록이 같은 단추를 쓴다.
+ * 호출 예시: actions.append(createPlanButton(place))
+ */
+function createPlanButton(place) {
+  const button = createSignButton("calendar", "", () => openDayPicker(place), "px-button px-button--ghost plan-button");
+  button.placeRef = place;
+  updatePlanButton(button);
+  return button;
 }
 
 /**
@@ -4966,6 +5094,11 @@ function createQuestSheetCta(quest, questStatus, pendingAction) {
     button.addEventListener("click", () => handleQuestAction(quest.instanceId, cta.action));
   }
 
+  // 여행을 짜는 사람이 가장 많이 누르는 단추라, 스크롤하지 않아도 늘 보이게 둡니다.
+  if (cta.action !== "complete") {
+    footer.classList.add("has-plan");
+    footer.append(createPlanButton(quest));
+  }
   footer.append(button);
   return footer;
 }
@@ -6060,7 +6193,7 @@ function syncNaverPlaceMarkers(places) {
   // 계획 항목은 이미 placeName/category/좌표를 갖고 있어 그대로 쓸 수 있다.
   const isItinerary = state.mapViewMode === "itinerary";
   // 계획한 곳과 저장한 곳은 사람이 고른 목록이라 겹치더라도 빠뜨리지 않고 모두 그린다.
-  const chosenPlaces = isItinerary ? getPlannedQuests() : state.isSavedOnly ? getHomePlaces() : null;
+  const chosenPlaces = isItinerary ? getPlannedQuests() : state.isSavedOnly ? getHomePlaces().filter((place) => Number.isFinite(place.placeLatitude)) : null;
   const pins = chosenPlaces ? chosenPlaces.map((place, index) => ({
     place, latitude: place.placeLatitude, longitude: place.placeLongitude, look: getPinLook(place, zoom, place.instanceId === state.selectedMapInstanceId, isItinerary ? index + 1 : null),
   })) : layoutMapPins({
@@ -6227,12 +6360,12 @@ function maybeShowEventPopup() {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 짚어 줄 행사의 번호. 없으면 "".
  * 출력: 없음.
  * 역할: 대전 축제·행사 시트를 열고, 보여 준 소식은 다시 자동으로 뜨지 않게 기억한다.
- * 호출 예시: openEventSheet()
+ * 호출 예시: openEventSheet(); openEventSheet("djt-71")
  */
-function openEventSheet() {
+function openEventSheet(eventId = "") {
   const todayKey = toKstDateKey(new Date());
   // 앱을 켜 둔 채 날이 바뀌면 끝난 행사가 남을 수 있어 열 때 한 번 더 거릅니다.
   const events = sortEvents(state.events, todayKey);
@@ -6242,10 +6375,49 @@ function openEventSheet() {
   openSheetPanel(select("#event-sheet"), "대전 축제·행사", "event-sheet-title", createEventBody({
     events, todayKey, formatDay: formatContextDate, t: message,
     createThumb: (event) => createQuestThumb(event, "place-row__thumb"),
-    createSave: createPlaceSaveButton,
+    // 누리집 행사는 열리는 곳을 찾아 장소처럼 저장합니다.
+    createActions: (event) => {
+      const place = event.url ? toEventPlace(event, findVenuePlace(event.venue, state.mapPlaces)) : event;
+      return [createPlaceSaveButton(place), createPlanButton(place)];
+    },
     onOpen: openPlaceDetailSheet,
     onClose: closeEventSheet,
   }), closeEventSheet);
+  const pointed = eventId && select(`#event-sheet [data-event-id="${CSS.escape(eventId)}"]`);
+  if (pointed) {
+    pointed.classList.add("is-pointed");
+    pointed.scrollIntoView({ block: "center" });
+  }
+}
+
+/**
+ * 입력: 행사 장소(toEventPlace 결과).
+ * 출력: 위치를 찾는 Promise.
+ * 역할: 우리 장소 자료에 없는 행사장은 네이버에서 한 번 찾아, 저장한 곳과 일정에 좌표를 채운다. 못 찾으면 이름과 장소만 남긴다.
+ * 호출 예시: locateEventPlace(place)
+ */
+async function locateEventPlace(place) {
+  if (!place.instanceId.startsWith("event:") || Number.isFinite(place.placeLatitude)) {
+    return;
+  }
+  try {
+    const query = encodeURIComponent(`대전 ${getVenueName(place.venue)}`);
+    const payload = await fetchJson(`/api/naver-map/geocode?query=${query}&language=kor`);
+    const found = (Array.isArray(payload?.addresses) ? payload.addresses : unwrapList(payload))
+      .map((item) => ({ lat: Number(item.y ?? item.lat), lng: Number(item.x ?? item.lng), address: item.roadAddress || item.jibunAddress || "" }))
+      .find(({ lat, lng }) => lat > 36.1 && lat < 36.6 && lng > 127.2 && lng < 127.6);
+    if (!found) {
+      return;
+    }
+    const fill = (item) => (item.instanceId === place.instanceId
+      ? { ...item, placeLatitude: found.lat, placeLongitude: found.lng, roadAddress: found.address || item.roadAddress } : item);
+    // 시트에 남은 단추로 다른 날에 또 넣어도 좌표가 들어가게 합니다.
+    Object.assign(place, fill(place));
+    setSavedPlaces(state.savedPlaces.map(fill));
+    saveDayPlans(Object.fromEntries(Object.entries(state.dayPlans).map(([key, day]) => [key, { ...day, items: day.items.map(fill) }])));
+  } catch {
+    // 위치를 몰라도 이름과 장소는 저장돼 있습니다.
+  }
 }
 
 /**
@@ -6391,6 +6563,11 @@ function focusMapPlace(instanceId) {
  * 호출 예시: await openMapPlace(place)
  */
 async function openMapPlace(place) {
+  // 누리집 행사는 장소 상세가 없어 행사 목록에서 짚어 줍니다.
+  if (place.instanceId.startsWith("event:")) {
+    openEventSheet(place.instanceId.slice("event:".length));
+    return;
+  }
   const requestId = ++state.requestVersions.mapQuest;
   const sessionVersion = state.sessionVersion;
   const findQuest = () => state.recommendations.find((item) =>
@@ -6469,6 +6646,7 @@ function renderMapView() {
     state.selectedMapInstanceId = places[0]?.instanceId || "";
   }
   renderHomeRecommendations();
+  renderHomePlanButton();
 
   if (state.naverMapConfig.dynamicMapConfigured && state.naverMapConfig.keyId && state.naverMapLoadState !== "failed") {
     renderNaverMapView(canvas, places).catch(() => {
@@ -6483,7 +6661,7 @@ function renderMapView() {
     return;
   }
 
-  renderMockMapView(canvas, getHomePlaces());
+  renderMockMapView(canvas, getHomePlaces().filter((place) => Number.isFinite(place.placeLatitude)));
 }
 
 /**
@@ -9376,7 +9554,8 @@ function openTaxiCard(place) {
     "기사님께 보여주기",
     "taxi-sheet-title",
     createTaxiCardBody({
-      nameKo: place.placeNameKo || place.placeName,
+      // 기사님은 행사 이름보다 열리는 곳을 압니다.
+      nameKo: getVenueName(place.venue) || place.placeNameKo || place.placeName,
       address: place.roadAddress,
       localName: place.placeName,
       onCopy: async (event) => {
@@ -10132,6 +10311,7 @@ function setSavedPlaces(nextPlaces) {
 function togglePlaceSaved(place) {
   const previous = state.savedPlaces;
   setSavedPlaces(toggleSavedPlace(previous, place));
+  void locateEventPlace(place);
   if (state.savedPlaces.length < previous.length) {
     updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", onClick: () => setSavedPlaces(previous) });
     return;
@@ -10169,8 +10349,9 @@ function showSavedOnMap(isSavedOnly) {
   renderQuestsControls();
   renderMapView();
   select("#home-recommendation-list").scrollLeft = 0;
-  if (isSavedOnly && state.savedPlaces.length > 0 && state.naverMapInstance && hasNaverMaps()) {
-    const points = state.savedPlaces.map((place) => new window.naver.maps.LatLng(place.placeLatitude, place.placeLongitude));
+  const located = state.savedPlaces.filter((place) => Number.isFinite(place.placeLatitude));
+  if (isSavedOnly && located.length > 0 && state.naverMapInstance && hasNaverMaps()) {
+    const points = located.map((place) => new window.naver.maps.LatLng(place.placeLatitude, place.placeLongitude));
     // 한 곳뿐이면 범위에 맞추는 대신 지금 배율로 가운데에 둡니다. 끝까지 확대되는 것을 막습니다.
     if (points.length === 1) {
       state.naverMapInstance.setCenter(points[0]);
@@ -10247,6 +10428,7 @@ function openDayPicker(place, movingFrom = "") {
       return;
     }
     saveDayPlans(addPlanItems(state.dayPlans, dateKey, [toPlanItem(place)]));
+    void locateEventPlace(place);
     updateSystemStatus(true, message("{day} 일정에 넣었어요.", { day }), { label: "일정 보기", onClick: () => openDayPlan(dateKey) });
   };
   openSheetPanel(select("#day-picker-sheet"), movingFrom ? "언제로 옮길까요?" : "언제 갈까요?", "day-picker-title", createDayPicker({
@@ -10254,6 +10436,7 @@ function openDayPicker(place, movingFrom = "") {
       ? getLivePlace(place).placeName
       : message("{place} · 고른 날을 다시 누르면 빠져요.", { place: getLivePlace(place).placeName }),
     todayKey: toKstDateKey(new Date()), pickedDays, countOf: countPlanItems,
+    from: place.availableUntil ? place.availableFrom : "", until: place.availableFrom ? place.availableUntil : "",
     locale: getLanguageMeta(state.uiLanguage).locale, t: message, onPick,
   }), closeDayPicker);
 }
@@ -10320,7 +10503,8 @@ function getPickerAnchor(dateKey) {
 function describePlace(place, point) {
   const [, trip] = buildLegs([{ placeLatitude: point.latitude, placeLongitude: point.longitude }, place]);
   return [
-    getPlaceKindLabel(place),
+    // 행사는 종류보다 언제 여는지가 먼저 필요합니다.
+    place.venue ? [...new Set([place.availableFrom, place.availableUntil])].map(formatContextDate).join(" ~ ") : getPlaceKindLabel(place),
     trip && message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes }),
   ].filter(Boolean).join(" · ");
 }
@@ -10678,6 +10862,14 @@ async function updateTodayMap(items, dateKey) {
   const isPast = dateKey < toKstDateKey(new Date());
   const names = located.map((item) => getLivePlace(item).placeName);
   const legs = getTodayLegs(located).slice(1);
+  const nextIndex = isPast ? -1 : located.findIndex((item) => !item.visited);
+  const { nextLeg, arrivals } = getTodaySchedule(items, dateKey);
+  renderRouteStops(located, { names, nextIndex, times: located.map((item) => (isPast ? item.visitedAt : arrivals[items.indexOf(item)])) });
+  const isRoadKnown = legs.some((leg) => leg.path.length > 2);
+  select("#today-map-note").textContent = located.length < 2 ? "" : isRoadKnown
+    ? "실선은 자동차 도로, 점선은 직선으로 이은 구간이에요."
+    : "장소를 직선으로 이었어요. 실제 길과 달라요.";
+  const nextTrip = located[nextIndex] === items.find((item) => !item.visited) ? nextLeg : legs[nextIndex - 1];
   await todayMap.update(located.length === 0 ? null : {
     key: [dateKey, ...located.map((item) => item.instanceId)].join("|"),
     stops: located.map((item, index) => ({
@@ -10691,10 +10883,37 @@ async function updateTodayMap(items, dateKey) {
         ? message("약 {distance}", { distance: formatDistance(leg.distanceMeters) })
         : message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })}`,
     })),
-    idleCaption: legs.some((leg) => leg.path.length > 2)
-      ? "실선은 자동차 도로, 점선은 직선으로 이은 구간이에요."
-      : "장소를 직선으로 이었어요. 실제 길과 달라요.",
+    // 가만히 있을 때는 지금 가야 할 곳을 알립니다.
+    idleCaption: nextIndex < 0 ? message("{count}곳", { count: located.length }) : [
+      message("다음: {place}", { place: names[nextIndex] }),
+      nextTrip && message(nextTrip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: nextTrip.minutes }),
+    ].filter(Boolean).join(" · "),
   });
+}
+
+/**
+ * 입력: 위치를 아는 계획 항목, { 화면 언어 이름, 다음에 갈 순서(없으면 -1), 도착하거나 다녀온 시각 }.
+ * 출력: 없음.
+ * 역할: 지도의 번호가 어디인지 아래 목록에서 바로 읽게 한다. 누르면 지도에서 그 번호의 이름을 보여 준다.
+ * 호출 예시: renderRouteStops(located, { names, nextIndex: 1, times })
+ */
+function renderRouteStops(located, { names, nextIndex, times }) {
+  select("#today-map-stops").replaceChildren(...located.map((item, index) => {
+    const button = createElement("button", ["route-stops__stop", item.visited && "is-visited", index === nextIndex && "is-next"].filter(Boolean).join(" "));
+    button.type = "button";
+    button.append(
+      createElement("i", "", String(index + 1)),
+      createElement("strong", "", names[index]),
+      createElement("span", "", item.visited ? message("다녀왔어요") : times[index] ? message("{time} 도착", { time: times[index] }) : ""),
+    );
+    button.addEventListener("click", () => {
+      todayMap.point(index);
+      select("#today-map").scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    });
+    const row = createElement("li");
+    row.append(button);
+    return row;
+  }));
 }
 
 /**
@@ -10853,8 +11072,7 @@ function renderToday() {
 
   // 실제 도로를 받은 뒤 재생해야 꿈돌이가 길을 따라갑니다. 받지 못하면 직선으로 재생합니다.
   void updateTodayMap(items, dateKey)
-    .then(() => (state.activeView === "today" && !isPast ? loadTravelEstimates(items) : undefined))
-    .then(() => (state.todayMode === "map" ? todayMap?.autoplay() : undefined));
+    .then(() => (state.activeView === "today" && !isPast ? loadTravelEstimates(items) : undefined));
 
   list.replaceChildren();
   if (isEmpty) {
@@ -10941,6 +11159,7 @@ function renderTodayNext(items, dateKey) {
   const place = getLivePlace(item);
   const buttons = [createSignButton("stamp", "다녀왔어요", () => toggleTodayVisit(item, dateKey, todayKey), "px-button px-button--primary")];
   if (Number.isFinite(item.placeLatitude)) {
+    buttons.push(createDirectionsLink(item, "px-button px-button--ghost"));
     buttons.push(createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard({ ...item, placeName: place.placeName })));
   }
   if (item.placeContentId || state.recommendations.includes(place)) {
@@ -10950,6 +11169,7 @@ function renderTodayNext(items, dateKey) {
   thumb.classList.add("next-stop__thumb");
   box.replaceChildren(createNextStop({
     name: isBreakItem(item) ? getSlotLabel(item, arrivals[index]) : place.placeName,
+    address: item.venue || place.roadAddress || "",
     thumb, arrival: arrivals[index], leg: nextLeg, buttons, t: message,
   }));
 }
@@ -14300,7 +14520,17 @@ function bindEvents() {
   }
 
   // 홈에서 대전 축제·행사를 다시 여는 단추입니다.
-  select("#event-open-button")?.addEventListener("click", openEventSheet);
+  select("#event-open-button")?.addEventListener("click", () => openEventSheet());
+  select("#home-plan-button")?.addEventListener("click", () => openDayPlan(toKstDateKey(new Date())));
+  // 카드가 길어지면 지도 단추도 그만큼 올라가서 서로 덮지 않습니다.
+  const homeCards = select("#home-recommendation-list");
+  if (homeCards && typeof ResizeObserver === "function") {
+    new ResizeObserver(() => {
+      if (homeCards.offsetHeight > 0) {
+        homeCards.parentElement.style.setProperty("--home-cards-height", `${homeCards.offsetHeight}px`);
+      }
+    }).observe(homeCards);
+  }
 
   // TAP-TO-START 시작 화면입니다. 클릭이나 Enter/Space로 닫습니다.
   const startScreen = select("#start-screen");
@@ -14871,6 +15101,13 @@ function renderHomeContext() {
         renderHomeContext,
       ),
     );
+    // 한 줄에 들어가게 단추에는 월과 일만 씁니다. 전체 날짜는 화면 낭독기가 읽습니다.
+    const dateButton = dateSlot.querySelector(".date-field__toggle");
+    if (state.plannedDate) {
+      dateButton.setAttribute("aria-label", dateButton.textContent);
+      dateButton.textContent = new Date(`${state.plannedDate}T00:00:00+09:00`)
+        .toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "short", day: "numeric", timeZone: "Asia/Seoul" });
+    }
   }
 
   const placeText = select("#home-place-text");

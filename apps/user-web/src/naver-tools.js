@@ -41,6 +41,21 @@ export function naverMapSearchUrl(nameKo) {
 }
 
 /**
+ * 입력: 국문 이름과 좌표가 있는 장소.
+ * 출력: 카카오맵 길찾기 주소. 좌표가 없으면 빈 문자열.
+ * 역할: 도착지만 넘긴다. 출발지는 지도 앱에서 정하므로 이 앱이 잰 위치는 보내지 않는다.
+ * 호출 예시: directionsUrl({ name: "한빛탑", latitude: 36.3767, longitude: 127.3879 })
+ */
+export function directionsUrl({ name, latitude, longitude }) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return "";
+  }
+  // 주소가 "이름,위도,경도" 꼴이라 이름 속 쉼표와 빗금은 빈칸으로 바꿉니다.
+  const label = String(name || "").replace(/[,/]/g, " ").trim() || "도착지";
+  return `https://map.kakao.com/link/to/${encodeURIComponent(label)},${latitude},${longitude}`;
+}
+
+/**
  * 입력: 장소 ID, 국문 장소명, 후기 응답(아직 없으면 undefined).
  * 출력: 네이버 후기 패널.
  * 역할: 블로그 후기가 있으면 목록을, 없거나 키가 없으면 네이버 지도 링크만 보여 준다.
