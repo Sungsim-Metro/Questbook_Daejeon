@@ -110,13 +110,15 @@ def service() -> BaselineQuestbookService:
         호출 예시: user = get_user("alice")
         """
         users.setdefault(user_id, {"id": user_id, "preference": {
-            "categories": [], "distanceRangeMeters": 5000, "pace": "보통", "isConfigured": False,
+            "categories": [], "distanceRangeMeters": 5000, "pace": "보통", "traveler": {}, "isConfigured": False,
         }})
         return deepcopy(users[user_id])
 
-    def save_categories(user_id: str, categories: list[str], pace: str | None = None) -> dict[str, Any]:
+    def save_categories(
+        user_id: str, categories: list[str], pace: str | None = None, traveler: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """
-        입력: 사용자 ID와 검증된 관심사 코드, 여행 속도.
+        입력: 사용자 ID와 검증된 관심사 코드, 여행 속도, 여행자 조건.
         출력: 저장된 선호도.
         역할: 서비스의 실제 검증 뒤 저장 요청만 반영한다.
         호출 예시: preference = save_categories("alice", ["nature"])
@@ -125,6 +127,8 @@ def service() -> BaselineQuestbookService:
         users[user_id]["preference"].update(categories=list(categories), isConfigured=True)
         if pace is not None:
             users[user_id]["preference"]["pace"] = pace
+        if traveler is not None:
+            users[user_id]["preference"]["traveler"] = traveler
         return deepcopy(users[user_id]["preference"])
 
     # 변수 의미: DB 경계만 대체하는 저장소 대역이다.
@@ -156,7 +160,7 @@ def test_preferences_save_empty_and_separate_users(service: BaselineQuestbookSer
     assert service.update_preferences("alice", {"categories": ["nature", "market"]})["categories"] == ["nature", "market"]
     assert service.repository.get_user("bob")["preference"]["categories"] == []
     assert service.update_preferences("alice", {"categories": []}) == {
-        "categories": [], "distanceRangeMeters": 5000, "pace": "보통", "isConfigured": True,
+        "categories": [], "distanceRangeMeters": 5000, "pace": "보통", "traveler": {}, "isConfigured": True,
     }
 
 

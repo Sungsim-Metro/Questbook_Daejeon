@@ -96,11 +96,13 @@ CREATE TABLE IF NOT EXISTS preferences (
   distance_range_meters INTEGER NOT NULL,
   pace TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL,
-  categories_set_at TIMESTAMPTZ
+  categories_set_at TIMESTAMPTZ,
+  traveler_json JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
 ALTER TABLE preferences
-  ADD COLUMN IF NOT EXISTS categories_set_at TIMESTAMPTZ;
+  ADD COLUMN IF NOT EXISTS categories_set_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS traveler_json JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS level_progress (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -738,7 +740,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                 """
                 SELECT u.id, u.nickname, u.avatar, u.created_at, u.last_active_at,
                        lp.current_level, lp.current_xp, lp.total_xp, lp.next_level_required_xp,
-                       p.categories_json, p.distance_range_meters, p.pace, p.categories_set_at
+                       p.categories_json, p.distance_range_meters, p.pace, p.categories_set_at, p.traveler_json
                 FROM users u
                 JOIN level_progress lp ON lp.user_id = u.id
                 JOIN preferences p ON p.user_id = u.id
@@ -796,6 +798,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
                     "categories": row["categories_json"],
                     "distanceRangeMeters": row["distance_range_meters"],
                     "pace": row["pace"],
+                    "traveler": row["traveler_json"],
                     "isConfigured": row["categories_set_at"] is not None,
                 },
                 "stats": {
@@ -851,9 +854,11 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             )
             return variant_id
 
-    def update_preferences(self, user_id: str, categories: list[str], pace: str | None = None) -> dict[str, Any]:
+    def update_preferences(
+        self, user_id: str, categories: list[str], pace: str | None = None, traveler: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """
-        입력: 사용자 ID와 서비스에서 검증한 관심 카테고리 목록, 여행 속도(없으면 기존 값 유지).
+        입력: 사용자 ID와 서비스에서 검증한 관심 카테고리 목록, 여행 속도와 여행자 조건(없으면 기존 값 유지).
         출력: 저장한 사용자 선호도.
         역할: 기존 거리 설정을 유지하며 명시적 관심사 저장 시각을 기록한다.
         호출 예시: preference = repository.update_preferences("demo-user", ["nature"])
@@ -865,10 +870,14 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             self._connection.execute(
                 """
                 UPDATE preferences
-                SET categories_json = %s, pace = COALESCE(%s, pace), categories_set_at = %s, updated_at = %s
+                SET categories_json = %s, pace = COALESCE(%s, pace),
+                    traveler_json = COALESCE(%s, traveler_json), categories_set_at = %s, updated_at = %s
                 WHERE user_id = %s
                 """,
-                (Jsonb(categories), pace, current_time, current_time, user_id),
+                (
+                    Jsonb(categories), pace, None if traveler is None else Jsonb(traveler),
+                    current_time, current_time, user_id,
+                ),
             )
             return self.get_user(user_id)["preference"]
 

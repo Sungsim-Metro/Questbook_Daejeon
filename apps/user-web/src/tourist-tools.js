@@ -15,12 +15,32 @@ const INDOOR_FIRST_NOTES = {
 // 집중률 단계의 표시 이름입니다.
 const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
 
-// 추천 코스에서 고를 수 있는 남은 시간(분)입니다. 1시간은 기차를 기다리는 사람이 씁니다.
-export const COURSE_MINUTES = [60, 120, 240, 480];
+// 하루 코스의 시간(분)입니다. 서버가 한 번에 만드는 가장 긴 코스와 같습니다.
+export const DAY_COURSE_MINUTES = 480;
+// 추천 코스에서 고를 수 있는 머무는 시간(분)입니다. 1시간은 기차를 기다리는 사람이 쓰고,
+// 하루를 넘으면 하루 코스를 날마다 하나씩 만듭니다.
+export const COURSE_MINUTES = [60, 120, 240, 480, 960, 1440];
 export const DEFAULT_COURSE_MINUTES = 240;
-export const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
+export const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루", 960: "1박 2일", 1440: "2박 3일" };
 // 시간만큼 색칠한 시계 그림입니다. 홈의 시간 단추와 같습니다.
-const COURSE_SIGNS = { 60: "hours-1", 120: "hours-2", 240: "hours-half", 480: "hours-day" };
+const COURSE_SIGNS = { 60: "hours-1", 120: "hours-2", 240: "hours-half", 480: "hours-day", 960: "days-2", 1440: "days-3" };
+
+// 이동 방법마다의 그림과 문장입니다. 키는 서버 course_planner.py의 travelMode입니다.
+const TRAVEL_LOOKS = {
+  walk: { sign: "walk", text: "걸어서 {minutes}분" },
+  ride: { sign: "bus", text: "버스·택시로 {minutes}분" },
+  taxi: { sign: "taxi", text: "택시로 {minutes}분" },
+  car: { sign: "car", text: "자동차로 {minutes}분" },
+  bike: { sign: "bike", text: "자전거로 {minutes}분" },
+};
+
+// 이 시간에 이곳을 권하는 이유입니다. 키는 서버 course_planner.py의 reason입니다.
+const REASON_LABELS = {
+  snack: "간식 시간", digest: "소화시키며 산책", morning: "머리가 맑은 오전에", calm: "나른한 오후엔 실내에서",
+  active: "몸이 풀린 시간에", relax: "하루 피로 풀기", night: "저녁 풍경 보기", shelter: "날씨를 피해 실내로",
+};
+// 이 시각 전에 도착하는 식사는 점심으로 부릅니다.
+const DINNER_START = "15:00";
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -173,14 +193,30 @@ export function getStopTimes(stops, startTime) {
 }
 
 /**
- * 입력: 코스 상태(status, minutes, course, stops, times), 담기·보내기·시간 변경·퀘스트 열기 동작, 시간·거리 표기 함수.
+ * 입력: 코스 정류장 정보(reason, slot)와 도착 시각("HH:MM").
+ * 출력: 이 시간에 가는 이유 이름표. 알릴 이유가 없으면 null.
+ * 역할: 식사, 소화, 간식, 날씨를 고려한 순서라는 것을 짧게 알린다.
+ * 호출 예시: createReason({ reason: "meal", slot: "meal" }, "12:10")
+ */
+function createReason(leg, time) {
+  const label = leg.reason === "meal" ? (time < DINNER_START ? "점심 식사" : "저녁 식사") : REASON_LABELS[leg.reason];
+  if (!label) {
+    return null;
+  }
+  const reason = element("span", "course-stop__reason", label);
+  reason.dataset.slot = leg.slot || "";
+  return reason;
+}
+
+/**
+ * 입력: 코스 상태(status, minutes, days, day, course, stops, times), 담기·보내기·시간 변경·날짜 바꾸기·퀘스트 열기 동작, 시간·거리 표기 함수.
  * 출력: 반나절 코스 시트 본문.
  * 역할: 남은 시간을 고르면 이동 순서대로 갈 곳과 걸리는 시간을 보여 주고 한 번에 계획에 담게 한다.
  * 호출 예시: panel.append(createCourseBody({ view: state.courseSheet, t: message, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave, onShare }))
  */
-export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave, onShare }) {
+export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes, onDay, onOpenQuest, onSave, onShare }) {
   const body = element("div", "quest-sheet__body course");
-  body.append(element("p", "px-body", "시간이 얼마나 있나요?"));
+  body.append(element("p", "px-body", "대전에 얼마나 있나요?"));
 
   const choices = element("div", "time-tiles");
   choices.setAttribute("role", "group");
@@ -204,6 +240,17 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
     );
     return body;
   }
+  if (view.days.length > 1) {
+    const days = element("div", "course__days");
+    days.setAttribute("role", "group");
+    days.setAttribute("aria-label", "날짜 고르기");
+    view.days.forEach((_day, index) => {
+      const day = button("course__day", t("{day}일째", { day: index + 1 }), () => onDay(index));
+      day.setAttribute("aria-pressed", String(index === view.day));
+      days.append(day);
+    });
+    body.append(days);
+  }
   if (view.stops.length === 0) {
     body.append(element("p", "empty-message", "이 시간 안에 들를 만한 퀘스트가 없어요. 시간을 늘려 보세요."));
     return body;
@@ -220,6 +267,9 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   if (course.startsTomorrow) {
     body.append(element("p", "data-note", "지금 출발하기에는 늦어서, 내일 아침 10시에 출발하는 코스로 만들었어요."));
   }
+  if (course.isTravelRelaxed) {
+    body.append(element("p", "data-note", "고른 이동 방법과 시간 안에는 갈 곳이 없어서, 조금 더 멀리까지 찾았어요."));
+  }
   const note = createWeatherNote(course.situation);
   if (note) {
     body.append(note);
@@ -227,7 +277,7 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
 
   const list = element("ol", "course__stops");
   view.stops.forEach(({ quest, leg }, index) => {
-    const travel = leg.travelMode === "walk" ? "걸어서 {minutes}분" : "버스·택시로 {minutes}분";
+    const travel = TRAVEL_LOOKS[leg.travelMode] || TRAVEL_LOOKS.ride;
     const card = button("course-stop__card", "", () => onOpenQuest(quest.instanceId));
     card.dataset.category = quest.category;
     card.append(
@@ -236,12 +286,21 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
       element("span", "course-stop__quest", quest.questTitle),
       element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
     );
+    const reason = createReason(leg, view.times[index]);
+    if (reason) {
+      card.append(reason);
+    }
     if (leg.matchesPreference) {
       card.append(element("span", "course-stop__taste", "♥ 내 취향"));
     }
     const row = element("li", "course-stop");
+    if (leg.restBeforeMinutes > 0) {
+      const rest = element("span", "course-stop__rest");
+      rest.append(createSign("rest"), element("span", "", t("앉아서 {minutes}분 쉬어 가요", { minutes: leg.restBeforeMinutes })));
+      row.append(rest);
+    }
     const legLine = element("span", "course-stop__leg");
-    legLine.append(createFact(leg.travelMode === "walk" ? "walk" : "bus", t(travel, { minutes: leg.travelMinutes }), "move"));
+    legLine.append(createFact(travel.sign, t(travel.text, { minutes: leg.travelMinutes }), "move"));
     legLine.append(element("strong", "course-stop__time", t("{time} 도착", { time: view.times[index] })));
     row.append(legLine, card);
     list.append(row);

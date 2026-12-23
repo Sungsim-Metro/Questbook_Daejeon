@@ -5,7 +5,7 @@ import { createRewardFx, playRewardFlash } from "./reward-fx.js";
 import { detectUiLanguage, formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES, translateText } from "./i18n/index.js";
 import { toTraditionalPayload } from "./i18n/traditional.js";
 import {
-  addPlanItems, createOwnPlanItem, DAY_PLAN_KEY, findPlanDates, getDayPlan, isSamePlace, MEMO_MAX_LENGTH, movePlanItems,
+  addPlanItems, createBreakItem, createOwnPlanItem, DAY_PLAN_KEY, findPlanDates, getDayPlan, isSamePlace, MEMO_MAX_LENGTH, movePlanItems,
   parseDayPlans, removePlanItem, reorderPlanItems, sortByNearest, toPlanItem, updateDayPlan, updatePlanItem,
 } from "./day-plan.js";
 import {
@@ -16,10 +16,10 @@ import {
 } from "./today-plan.js";
 import { createAddButton, createPlacePicker, createPlaceRow } from "./place-picker.js";
 import {
-  createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, DEFAULT_COURSE_MINUTES,
+  createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, DAY_COURSE_MINUTES, DEFAULT_COURSE_MINUTES,
   getStopTimes, isIndoorFirst,
 } from "./tourist-tools.js";
-import { createTasteSurvey } from "./taste-survey.js";
+import { createTasteSurvey, getSavedStyles, getStyleCategories } from "./taste-survey.js";
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
@@ -2391,6 +2391,8 @@ function normalizePreference(payload) {
   return {
     categories,
     pace: String(preference.pace || ""),
+    // 관광 스타일, 나이대, 배려할 점, 이동 조건입니다. 자세히 답하지 않은 계정은 빈 객체입니다.
+    traveler: preference.traveler || {},
     categoriesSetAt: String(preference.categoriesSetAt || preference.categories_set_at || ""),
     isConfigured: Boolean(preference.isConfigured ?? preference.is_configured ?? categories.length > 0),
   };
@@ -9305,9 +9307,37 @@ function createQuestCrowdPanel(
 }
 
 /**
- * 입력: 남은 시간(분), 코스를 담을 날짜.
+ * 입력: 하루 안의 남은 시간(분), 가는 날, 다른 날 이미 넣은 정류장.
+ * 출력: 하루 코스 { dateKey, course, stops, times } Promise.
+ * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 하루 코스를 받는다. 다른 날 간 곳은 다시 넣지 않는다.
+ * 호출 예시: const day = await fetchCourseDay(480, "2026-09-22", [])
+ */
+async function fetchCourseDay(minutes, dateKey, visitedStops) {
+  const location = getRecommendationLocation();
+  const query = new URLSearchParams({
+    lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
+    mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, date: dateKey,
+  });
+  if (visitedStops.length > 0) {
+    query.set("exclude", visitedStops.map(({ quest }) => quest.placeContentId).join(","));
+  }
+  const course = await fetchJson(`/api/courses?${query}`);
+  const today = toKstDateKey(new Date());
+  const startDate = course.startsTomorrow ? shiftDateKey(today, 1) : dateKey;
+  const stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
+  // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
+  const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
+  state.recommendations.push(...stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
+  return {
+    dateKey: startDate, course, stops,
+    times: getStopTimes(stops, startDate === today ? getKstTime() : `${course.startHour}:00`),
+  };
+}
+
+/**
+ * 입력: 머무는 시간(분), 코스를 담을 날짜.
  * 출력: 코스 로드 Promise.
- * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다.
+ * 역할: 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다. 하루를 넘으면 날마다 하나씩 받는다.
  * 호출 예시: openCourseSheet(180, "2026-09-22")
  */
 async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate()) {
@@ -9316,33 +9346,57 @@ async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQu
   }
   // 이 요청의 화면입니다. 응답이 오기 전에 시간을 바꾸거나 닫으면 다른 객체가 됩니다.
   // requestedDate는 고른 날이고, dateKey는 늦은 시간이라 내일로 넘어가면 달라지는 실제 출발일입니다.
-  const view = { minutes, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [] };
+  // days에는 날마다의 코스가 있고, course·stops·times·dateKey는 지금 보고 있는 날의 값입니다.
+  const view = {
+    minutes, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [], days: [], day: 0,
+  };
   state.courseSheet = view;
   renderCourseSheet();
 
-  const location = getRecommendationLocation();
-  const query = new URLSearchParams({
-    lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
-    mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, date: dateKey,
-  });
   try {
-    const course = await fetchJson(`/api/courses?${query}`);
-    view.course = course;
-    if (course.startsTomorrow) {
-      view.dateKey = toKstDateKey(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    const days = [];
+    for (let index = 0; index < Math.ceil(minutes / DAY_COURSE_MINUTES); index += 1) {
+      // 앞날의 출발일이 내일로 밀렸으면 다음 날도 함께 밀립니다.
+      const date = index === 0 ? dateKey : shiftDateKey(days[0].dateKey, index);
+      // 앞날에 넣은 곳을 빼고 다음 날을 만들어야 해서 차례로 부릅니다.
+      days.push(await fetchCourseDay(Math.min(minutes, DAY_COURSE_MINUTES), date, days.flatMap((day) => day.stops)));
+      if (state.courseSheet !== view) {
+        return;
+      }
     }
-    view.stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
-    view.times = getStopTimes(view.stops, view.dateKey === toKstDateKey(new Date()) ? getKstTime() : `${course.startHour}:00`);
-    // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
-    const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
-    state.recommendations.push(...view.stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
-    view.status = "ready";
+    Object.assign(view, days[0], { days, status: "ready" });
   } catch (error) {
     view.status = "failed";
   }
   if (state.courseSheet === view) {
     renderCourseSheet();
   }
+}
+
+/**
+ * 입력: 코스 시트 상태.
+ * 출력: 계획에 담는 버튼의 글자.
+ * 역할: 어느 날 계획에 들어가는지, 며칠을 한 번에 담는지 알린다.
+ * 호출 예시: getCourseSaveLabel(state.courseSheet)
+ */
+function getCourseSaveLabel({ days, dateKey }) {
+  return days.length > 1
+    ? message("{count}일 일정에 모두 넣기", { count: days.length })
+    : message("{day} 일정에 넣기", { day: formatDayName(dateKey) });
+}
+
+/**
+ * 입력: 하루 코스 { dateKey, stops }, 저장된 날짜별 계획.
+ * 출력: 그날 계획에 더할 항목 배열.
+ * 역할: 머무는 시간, 끼니와 간식 표시를 함께 담고, 쉬어 가는 시간은 그다음 장소 앞에 넣는다. 이미 담은 곳은 쉬는 시간까지 뺀다.
+ * 호출 예시: createCoursePlanItems(state.courseSheet.days[0], state.dayPlans)
+ */
+function createCoursePlanItems({ dateKey, stops }, plans) {
+  const { items } = getDayPlan(plans, dateKey);
+  return stops.filter(({ quest }) => !items.some((item) => isSamePlace(item, quest))).flatMap(({ quest, leg }) => [
+    ...(leg.restBeforeMinutes > 0 ? [createBreakItem("rest", leg.restBeforeMinutes, `rest:${quest.instanceId}`)] : []),
+    toPlanItem({ ...quest, estimatedMinutes: leg.stayMinutes || quest.estimatedMinutes, slot: leg.slot || "" }),
+  ]);
 }
 
 /**
@@ -9365,10 +9419,12 @@ function renderCourseSheet() {
     view: state.courseSheet,
     t: message,
     formatDuration,
-    saveLabel: state.courseSheet.dateKey === toKstDateKey(new Date())
-      ? "오늘 계획에 담기"
-      : message("{date} 계획에 담기", { date: formatContextDate(state.courseSheet.dateKey) }),
+    saveLabel: getCourseSaveLabel(state.courseSheet),
     onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate),
+    onDay: (day) => {
+      Object.assign(state.courseSheet, state.courseSheet.days[day], { day });
+      renderCourseSheet();
+    },
     onShare: () => sharePlan(state.courseSheet.dateKey, state.courseSheet.stops.map(({ quest }, index) => ({
       ...quest, time: state.courseSheet.times[index],
     }))),
@@ -9378,8 +9434,9 @@ function renderCourseSheet() {
       openQuestSheet(instanceId);
     },
     onSave: () => {
-      const { dateKey } = state.courseSheet;
-      saveDayPlans(addPlanItems(state.dayPlans, dateKey, state.courseSheet.stops.map((stop) => toPlanItem(stop.quest))));
+      const { days } = state.courseSheet;
+      const [{ dateKey }] = days;
+      saveDayPlans(days.reduce((plans, day) => addPlanItems(plans, day.dateKey, createCoursePlanItems(day, plans)), state.dayPlans));
       closeCourseSheet();
       selectTodayDate(dateKey);
       state.todayMode = "list";
@@ -9441,10 +9498,15 @@ function continueFirstVisit() {
  * 호출 예시: openTasteSurvey()
  */
 function openTasteSurvey() {
+  const { traveler = {} } = state.preference;
   state.tasteSurvey = {
     step: 0,
     isFirst: !state.preference.isConfigured,
-    categories: [...state.preference.categories],
+    styles: getSavedStyles(state.preference),
+    transport: traveler.transport || "",
+    maxTravelMinutes: traveler.maxTravelMinutes || 0,
+    ageGroup: traveler.ageGroup || "",
+    needs: [...(traveler.needs || [])],
     // 처음에는 서버 기본값을 고른 것처럼 보이지 않게 비워 둡니다.
     pace: state.preference.isConfigured ? state.preference.pace : "",
     isSaving: false,
@@ -9473,18 +9535,19 @@ function renderTasteSurvey() {
   const panel = createTasteSurvey({
     survey,
     t: message,
-    onToggle: (code) => {
-      const isPicked = !survey.categories.includes(code);
-      survey.categories = isPicked
-        ? [...survey.categories, code]
-        : survey.categories.filter((category) => category !== code);
+    onToggle: (field, code) => {
+      const isPicked = !survey[field].includes(code);
+      survey[field] = isPicked ? [...survey[field], code] : survey[field].filter((picked) => picked !== code);
       return isPicked;
     },
-    onPace: (pace) => {
-      survey.pace = pace;
-      moveTasteSurvey(2);
+    onPick: (field, value) => {
+      survey[field] = value;
+      // 이동 방법은 이동 시간과 함께 묻고, 나머지는 누르면 바로 다음으로 넘어갑니다.
+      if (field === "ageGroup" || field === "pace") {
+        moveTasteSurvey(survey.step + 1);
+      }
     },
-    onMinutes: (minutes) => saveTasteSurvey({ categories: survey.categories, pace: survey.pace }, minutes),
+    onMinutes: (minutes) => saveTasteSurvey(getTasteAnswers(survey), minutes),
     onStep: moveTasteSurvey,
     onSkip: skipTasteSurvey,
   });
@@ -9550,7 +9613,21 @@ async function skipTasteSurvey() {
 }
 
 /**
- * 입력: 고른 카테고리와 여행 속도, 남은 시간(분).
+ * 입력: 조사 화면 상태.
+ * 출력: 서버에 저장할 { categories, pace, traveler }.
+ * 역할: 화면 상태와 저장 형식을 잇는다. 속도를 고르지 않았으면 빼서 저장된 값을 그대로 둔다.
+ * 호출 예시: saveTasteSurvey(getTasteAnswers(state.tasteSurvey), 240)
+ */
+function getTasteAnswers({ styles, transport, maxTravelMinutes, ageGroup, needs, pace }) {
+  return {
+    categories: getStyleCategories(styles),
+    ...(pace ? { pace } : {}),
+    traveler: { styles, transport, maxTravelMinutes, ageGroup, needs },
+  };
+}
+
+/**
+ * 입력: 저장할 답과 머무는 시간(분).
  * 출력: 저장과 코스 열기 Promise.
  * 역할: 답을 계정에 저장한 뒤 그 취향으로 만든 코스를 열고, 홈 추천도 새 취향으로 다시 받는다.
  * 호출 예시: await saveTasteSurvey({ categories: ["nature"], pace: "보통" }, 240)

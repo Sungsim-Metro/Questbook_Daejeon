@@ -1600,7 +1600,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
             """
-            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date)이 담긴 쿼리.
+            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date), 뺄 장소(exclude)가 담긴 쿼리.
             출력: 없음. 반나절 코스 JSON을 직접 전송한다.
             역할: 가는 날의 날씨를 반영한 코스를 만들고 사진과 언어별 이름을 붙인다.
             호출 예시: GET /api/courses?lat=36.3275&lng=127.4273&minutes=180&lang=jpn&date=2026-09-22
@@ -1621,15 +1621,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if starts_tomorrow:
                 visit_date = now.date() + timedelta(days=1)
             start_hour = None if starts_today and not starts_tomorrow else PLANNED_COURSE_START_HOUR
-            # 변수 의미: 가는 날 예보로 판단한 날씨 상황이다. 예보가 없으면 순위를 바꾸지 않는다.
-            situation = (
-                weather_situation(state.weather.fetch_forecast(latitude, longitude, visit_date)[0])
-                if state.weather is not None else "unknown"
+            # 변수 의미: 가는 날의 예보다. 예보가 없으면 순위를 바꾸지 않는다.
+            forecast = (
+                state.weather.fetch_forecast(latitude, longitude, visit_date)[0] if state.weather is not None else None
             )
+            # 변수 의미: 여러 날 코스에서 다른 날 이미 넣은 장소 ID다. 쉼표로 잇는다.
+            excluded_place_ids = frozenset(filter(None, first_query_value(query, "exclude").split(",")))
             course = state.service.get_half_day_course(
                 user_id, latitude, longitude, radius_meters, budget_minutes,
-                first_query_value(query, "mode", "nearby"), situation, start_hour,
-                visit_date.isoformat() if visit_date else "",
+                first_query_value(query, "mode", "nearby"), weather_situation(forecast), start_hour,
+                visit_date.isoformat() if visit_date else "", forecast, excluded_place_ids,
             )
             course["startsTomorrow"] = starts_tomorrow
             attach_place_images(course, state.repository)

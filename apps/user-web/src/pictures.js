@@ -37,7 +37,7 @@ export function createCategoryIcon(category) {
 }
 
 /**
- * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*).
+ * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*, days-2, days-3, car, bike, cane, child, stroller, wheelchair, pregnant, knee).
  * 출력: 테두리 없는 안내 그림.
  * 역할: 가는 방법, 시간, 할 일을 읽기 전에 알아보게 한다.
  * 호출 예시: button.prepend(createSign("taxi"))

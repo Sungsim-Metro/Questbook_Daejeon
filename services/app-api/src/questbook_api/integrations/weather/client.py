@@ -301,6 +301,7 @@ class WeatherClient:
                 "time": f"{fcst_time[:2]}시",
                 "temperatureC": _parse_optional_float(values.get("TMP")),
                 "precipitationProbability": _parse_optional_int(values.get("POP")),
+                "condition": sky_pty_to_condition(values.get("SKY", ""), values.get("PTY", "")),
             })
 
         # 변수 의미: 대표 값으로 쓸, 지금 이후 가장 가까운 슬롯이다(전부 지났으면 첫 슬롯).

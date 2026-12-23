@@ -533,11 +533,43 @@ test("취향 조사를 마치면 답을 저장한 뒤에 고른 시간의 코스
 test("답을 저장하지 못하면 고른 답을 둔 채 알리고, 코스를 열지 않는다", async () => {
   const app = createApp();
   app.context.fetch = async () => { throw new Error("offline"); };
-  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.categories = ['nature'];");
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.styles = ['nature'];");
   await app.run("saveTasteSurvey({ categories: ['nature'], pace: '보통' }, 240)");
-  assert.equal(app.run("state.tasteSurvey.categories[0]"), "nature");
+  assert.equal(app.run("state.tasteSurvey.styles[0]"), "nature");
   assert.notEqual(app.run("state.tasteSurvey.error"), "");
   assert.equal(app.run("state.courseSheet"), null);
+});
+
+test("고른 스타일을 6개 관심사로 바꾸고, 이동과 배려 답을 함께 저장한다", () => {
+  const app = createApp();
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); Object.assign(state.tasteSurvey, { styles: ['food', 'cafe', 'spa'], transport: 'car', maxTravelMinutes: 30, ageGroup: 'senior', needs: ['knee'] });");
+  assert.deepEqual(JSON.parse(app.run("JSON.stringify(getTasteAnswers(state.tasteSurvey))")), {
+    categories: ["market", "mobility"],
+    traveler: { styles: ["food", "cafe", "spa"], transport: "car", maxTravelMinutes: 30, ageGroup: "senior", needs: ["knee"] },
+  });
+  // 자세한 스타일을 묻기 전에 답한 계정은 관심사에 속한 스타일을 모두 골라 둡니다.
+  app.run("state.preference = { categories: ['science'], pace: '보통', isConfigured: true, traveler: {} }; openTasteSurvey();");
+  assert.equal(app.run("state.tasteSurvey.styles.join()"), "science");
+});
+
+test("1박 이상이면 날마다 코스를 받고, 앞날에 간 곳을 다음 날에서 뺀다", async () => {
+  const calls = [];
+  const app = createApp();
+  app.context.fetch = async (url) => {
+    calls.push(new URL(url, "http://local").searchParams);
+    const id = `place-${calls.length}`;
+    return { ok: true, json: async () => ({
+      startHour: 10, startsTomorrow: false,
+      stops: [{ slot: "meal", arrivalMinutes: 120, stayMinutes: 60, place: { contentId: id, title: id, latitude: 36.3, longitude: 127.4 }, quest: { id, instanceId: id, title: id } }],
+    }) };
+  };
+  app.run("renderCourseSheet = () => {}; ensureSessionReady = () => true;");
+  await app.run("openCourseSheet(1440, '2099-12-31')");
+  assert.deepEqual(calls.map((query) => query.get("date")), ["2099-12-31", "2100-01-01", "2100-01-02"]);
+  assert.deepEqual(calls.map((query) => query.get("minutes")), ["480", "480", "480"]);
+  assert.deepEqual(calls.map((query) => query.get("exclude")), [null, "place-1", "place-1,place-2"]);
+  assert.equal(app.run("state.courseSheet.status"), "ready");
+  assert.equal(app.run("state.courseSheet.times[0]"), "12:00");
 });
 
 test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", async () => {

@@ -44,15 +44,19 @@
 .taste-survey__back.is-hidden { visibility: hidden; }
 
 .taste-survey__steps { display: flex; gap: 6px; }
-.taste-survey__steps i { inline-size: 28px; block-size: 8px; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
+.taste-survey__steps i { inline-size: 20px; block-size: 8px; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
 .taste-survey__steps i.is-done { background: var(--px-gold); }
+@media (max-width: 380px) {
+  .taste-survey__steps { gap: 4px; }
+  .taste-survey__steps i { inline-size: 14px; }
+}
 
 .taste-survey__title { margin: var(--u2) 0 0; font: 700 26px/1.3 var(--font-display); text-align: center; word-break: keep-all; }
 .taste-survey__title:focus { outline: none; }
 .taste-survey__copy { margin: 0; color: var(--px-ink-sub); font-size: 16px; text-align: center; }
 
 .taste-survey__tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u3); }
-.taste-survey__tiles[data-step="1"] { grid-template-columns: 1fr; }
+.taste-survey__tiles[data-step="pace"] { grid-template-columns: 1fr; }
 
 /* 단추의 색과 고른 표시는 pictures.css의 .category-tile을 그대로 쓰고, 여기서는 크기만 키웁니다. */
 .taste-survey .category-tile {
@@ -70,15 +74,29 @@
 
 .taste-art { display: flex; align-items: center; justify-content: center; gap: 4px; }
 .taste-art :is(.category-icon, .sign) { inline-size: 72px; block-size: 72px; }
-.taste-art .category-icon:not(:only-child) { inline-size: 46px; block-size: 46px; }
-@media (max-width: 380px) {
-  .taste-art { gap: 2px; }
-  .taste-art .category-icon:not(:only-child) { inline-size: 40px; block-size: 40px; }
+
+/* 고를 것이 많은 질문은 한 줄에 셋씩 놓아 스크롤을 줄입니다. */
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--u2); }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile { min-block-size: 112px; padding: var(--u2) 4px; }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile__name { font-size: 15px; }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) :is(.category-icon, .sign) { inline-size: 56px; block-size: 56px; }
+
+.taste-minutes { display: grid; gap: var(--u2); }
+.taste-minutes__title { margin: var(--u2) 0 0; font: 700 18px/1.4 var(--font-body); text-align: center; word-break: keep-all; }
+.taste-minutes__choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u2); }
+.taste-minutes__choice {
+  min-block-size: 48px;
+  color: var(--px-ink);
+  background: #fff;
+  border: 2px solid color-mix(in srgb, var(--px-outline) 35%, transparent);
+  font: 600 16px/1.3 var(--font-body);
+  cursor: pointer;
 }
+.taste-minutes__choice[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); font-weight: 700; }
 .taste-face { inline-size: 80px; block-size: 80px; object-fit: contain; image-rendering: pixelated; }
 .taste-hint { font-size: 14px; font-weight: 500; }
 
-.taste-survey__tiles[data-step="1"] .category-tile {
+.taste-survey__tiles[data-step="pace"] .category-tile {
   display: grid;
   grid-template: "face label" auto "face hint" auto "face route" auto / 96px 1fr;
   justify-items: start;
@@ -87,9 +105,9 @@
   padding-inline: var(--u3);
 }
 
-.taste-survey__tiles[data-step="1"] .taste-art { grid-area: face; justify-self: center; }
-.taste-survey__tiles[data-step="1"] .category-tile__name { grid-area: label; font-size: 20px; }
-.taste-survey__tiles[data-step="1"] .taste-hint { grid-area: hint; text-align: start; }
+.taste-survey__tiles[data-step="pace"] .taste-art { grid-area: face; justify-self: center; }
+.taste-survey__tiles[data-step="pace"] .category-tile__name { grid-area: label; font-size: 20px; }
+.taste-survey__tiles[data-step="pace"] .taste-hint { grid-area: hint; text-align: start; }
 
 /* 들르는 곳의 수를 점과 선으로 보여 주는 작은 길입니다. */
 .taste-route { grid-area: route; display: flex; margin-block-start: 4px; }
@@ -106,3 +124,34 @@
 
 /* 추천 코스에서 고른 취향에 맞는 곳을 알리는 표시입니다. */
 .course-stop__taste { justify-self: start; margin-block-start: 4px; padding: 2px 8px; color: var(--px-ink); background: var(--px-gold); font-size: 13px; font-weight: 700; }
+
+/* 추천 코스에서 이 시간에 가는 이유와 쉬는 시간, 여러 날 코스의 날짜 단추입니다. */
+.course-stop__reason { justify-self: start; margin-block-start: 4px; padding: 2px 8px; color: var(--px-ink); background: #e1f0ff; font-size: 13px; font-weight: 700; }
+.course-stop__reason[data-slot="meal"] { background: #ffd9cc; }
+.course-stop__reason[data-slot="snack"] { background: #ffe6c2; }
+.course-stop__rest {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  padding: var(--u2) var(--u3);
+  background: #e4f7e8;
+  border: 2px dashed #4fa974;
+  font-size: 15px;
+  font-weight: 600;
+}
+.course-stop__rest .sign { inline-size: 32px; block-size: 32px; }
+/* 이름이 길어도 카드가 화면 밖으로 나가지 않게 줄을 바꿉니다. */
+.course__stops, .course-stop { grid-template-columns: minmax(0, 1fr); }
+.course-stop__card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.course .time-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.course__days { display: flex; gap: var(--u2); }
+.course__day {
+  flex: 1;
+  min-block-size: 44px;
+  color: var(--px-ink);
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  font: 600 15px/1.3 var(--font-body);
+  cursor: pointer;
+}
+.course__day[aria-pressed="true"] { background: var(--px-gold); font-weight: 700; }
