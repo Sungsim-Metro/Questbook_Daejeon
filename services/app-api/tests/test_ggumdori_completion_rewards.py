@@ -61,6 +61,21 @@ def test_each_category_unlocks_at_one_two_three_successes_without_xp_dependency(
         store.select_ggumdori("other", "ggumdori_science_3")
 
 
+def test_repeating_the_same_quest_does_not_grow_ggumdori(store):
+    first = store.complete_quest("owner", accepted(store, "same"), {"decision": "approved"}, 0)
+    assert [v["tier"] for v in first["unlockedGgumdori"]] == [1]
+    again = accepted(store, "same")
+    assert store.complete_quest("owner", again, {"decision": "approved"}, 0)["unlockedGgumdori"] == []
+    # 공용 퀘스트가 지워졌다 새 ID로 다시 생겨도 같은 퀘스트로 센다.
+    store._connection.execute("DELETE FROM reusable_quests WHERE id = %s", (again["reusable_quest_id"],))
+    recreated = accepted(store, "same")
+    assert recreated["reusable_quest_id"] != again["reusable_quest_id"]
+    assert store.complete_quest("owner", recreated, {"decision": "approved"}, 0)["unlockedGgumdori"] == []
+    assert all(v["completedCount"] == 1 for v in variants(store))
+    other = store.complete_quest("owner", accepted(store, "different"), {"decision": "approved"}, 0)
+    assert [v["tier"] for v in other["unlockedGgumdori"]] == [2]
+
+
 def test_old_completion_history_backfills_from_snapshot_after_quest_deleted(store):
     instance = accepted(store, "bread", "market", "성심당 본점")
     store.complete_quest("owner", instance, {"decision": "approved"}, 0)

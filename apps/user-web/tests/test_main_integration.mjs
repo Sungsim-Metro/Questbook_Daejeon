@@ -359,6 +359,13 @@ test("기록 저장 실패와 이전 계정의 응답은 현재 기록을 바꾸
   assert.equal(app.run("state.recordMessage"), "B의 화면");
 });
 
+test("소비 퀘스트는 실제 판정대로 위치로 확인한다고 안내한다", () => {
+  const app = createApp();
+  const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }).questType)`);
+  assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*현재 위치로 확인해요\. 사진은 내지 않아도 돼요/);
+  assert.match(guide("gps"), /장소에 도착해서 .*현재 위치로 확인해요/);
+});
+
 test("사진 URL 발급 중 계정이 바뀌면 업로드와 OCR을 시작하지 않는다", async () => {
   // 변수 의미: 업로드 경계를 제어할 앱과 지연 응답입니다.
   const app = createApp();

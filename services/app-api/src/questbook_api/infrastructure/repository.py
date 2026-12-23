@@ -1358,10 +1358,12 @@ class QuestbookRepository(
         return {"progressBadges": progress_badges, "earnedBadges": earned_badges}
 
     def _sync_completion_ggumdori(self, user_id: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
-        """완료 사본을 누적 집계하고 1·2·3회 보상을 멱등 지급한다. 호출자는 사용자 행을 잠근다."""
+        """서로 다른 완료 퀘스트를 집계하고 1·2·3회 보상을 멱등 지급한다. 호출자는 사용자 행을 잠근다."""
         rows = self._connection.execute(
             """
             SELECT qc.completed_at,
+                   COALESCE(uqi.quest_snapshot_json->>'place_content_id', rq.place_content_id, uqi.id) AS place_content_id,
+                   COALESCE(uqi.quest_snapshot_json->>'type', rq.type, '') AS quest_type,
                    COALESCE(uqi.quest_snapshot_json->>'category_code', rq.category_code) AS category,
                    COALESCE(uqi.quest_snapshot_json->>'place_name', rq.place_name, '') AS place_name,
                    COALESCE(uqi.quest_snapshot_json->>'title', rq.title, '') AS title,
@@ -1374,7 +1376,13 @@ class QuestbookRepository(
             """, (user_id,),
         ).fetchall()
         completion_times: dict[str, list[str]] = {}
+        # 변수 의미: 이미 센 퀘스트다. 공용 퀘스트는 지워졌다 새 ID로 다시 생길 수 있어 장소·분류·유형으로 구분한다.
+        counted_quests: set[tuple[str, str, str]] = set()
         for row in rows:
+            quest_key = (row["place_content_id"], row["category"] or "", row["quest_type"])
+            if quest_key in counted_quests:
+                continue
+            counted_quests.add(quest_key)
             category = completion_theme(
                 row["category"] or "", row["place_name"], row["title"], row["place_kind"],
             )
@@ -1587,7 +1595,7 @@ class QuestbookRepository(
         """
         입력: 사용자 ID.
         출력: 꿈돌이 도감 전체와 사용자 해금 상태.
-        역할: 카테고리별 누적 완료 1·2·3회 해금과 진행도를 제공한다. 이전 완료 기록도 반영한다.
+        역할: 카테고리별로 서로 다른 퀘스트 1·2·3개 완료 해금과 진행도를 제공한다. 이전 완료 기록도 반영한다.
         호출 예시: ggumdori = repository.list_ggumdori(\"demo-user\")
         """
         with self._lock, self._connection.transaction():
