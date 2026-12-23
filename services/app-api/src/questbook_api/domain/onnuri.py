@@ -3,18 +3,28 @@
 # 가게는 온통대전과 같은 기준(건물과 상호가 모두 일치)으로, 전통시장과 상점가는 소속 시장명으로 찾는다.
 from __future__ import annotations
 
+import csv
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+import gzip
+from pathlib import Path
 import re
 
 from questbook_api.domain.models import TourPlaceCandidate
-from questbook_api.domain.ontong import AddressKey, is_same_store, normalize_store_name, parse_road_address
+from questbook_api.domain.ontong import (
+    DATA_DIRECTORY, AddressKey, is_same_store, normalize_store_name, parse_road_address,
+)
 
 
 # 변수 의미: 지번주소에서도 구를 읽는다. 이름이 같은 다른 구의 시장과 섞이지 않게 한다.
 DISTRICT_PATTERN = re.compile(r"^\s*대전(?:광역시|시)?\s+([가-힣]+구)(?:\s|$)")
 # 변수 의미: 시장 이름 앞에 붙기도 하고 빠지기도 하는 지역 표기다.
 CITY_PREFIX_PATTERN = re.compile(r"^대전(?:광역시|시)?(?=.{3,})")
+# 변수 의미: "중앙시장활성화구역", "역전시장 상점가"처럼 시장 이름 뒤에 붙은 행정 구분이다.
+# "노은역 골목형상점가"를 노은역과 짝짓지 않도록 시장·상가로 끝나는 이름에서만 뗀다.
+MARKET_SUFFIX_PATTERN = re.compile(r"(?<=시장|상가)(?:상권)?(?:활성화구역|상점가)$")
+# 변수 의미: scripts/update_onnuri_merchants.py가 만드는 대전 가맹점 자료다. 이름에 기준일이 들어간다.
+DATA_FILE_PATTERN = re.compile(r"onnuri_merchants_(\d{4})(\d{2})(\d{2})\.csv\.gz")
 
 
 @dataclass(frozen=True)
@@ -51,11 +61,12 @@ class OnnuriMatch:
 def normalize_market_name(name: str) -> str:
     """
     입력: 관광지 이름 또는 소속 시장명.
-    출력: 지역 표기, 괄호, 공백을 없앤 비교용 이름.
-    역할: "대전 중앙시장"과 "중앙시장"을 같은 글자로 만든다.
+    출력: 지역 표기, 괄호, 공백, 행정 구분을 없앤 비교용 이름.
+    역할: "대전 중앙시장"과 "중앙시장활성화구역", "문창전통시장"과 "문창시장"을 같은 글자로 만든다.
     호출 예시: normalize_market_name("대전 중앙시장") == "중앙시장"
     """
-    return CITY_PREFIX_PATTERN.sub("", normalize_store_name(name))
+    text = CITY_PREFIX_PATTERN.sub("", normalize_store_name(name))
+    return MARKET_SUFFIX_PATTERN.sub("", text).replace("전통시장", "시장")
 
 
 def read_district(address: str) -> str:
@@ -130,3 +141,21 @@ class OnnuriDirectory:
             default=None,
         )
         return None if found is None else OnnuriMatch(found.name, found.accepts_paper, found.accepts_digital)
+
+
+def load_onnuri_directory(directory: Path = DATA_DIRECTORY) -> OnnuriDirectory | None:
+    """
+    입력: 자료가 들어 있는 폴더.
+    출력: 가장 최근 기준일의 색인. 자료가 없으면 None.
+    역할: API를 쓸 수 없을 때 앱에 넣어 둔 대전 가맹점 자료를 대신 쓴다.
+    호출 예시: directory = load_onnuri_directory()
+    """
+    files = sorted(path for path in directory.glob("onnuri_merchants_*.csv.gz") if DATA_FILE_PATTERN.fullmatch(path.name))
+    if not files:
+        return None
+    as_of = "-".join(DATA_FILE_PATTERN.fullmatch(files[-1].name).groups())
+    with gzip.open(files[-1], "rt", encoding="utf-8", newline="") as source:
+        return OnnuriDirectory.from_merchants(as_of, (
+            OnnuriMerchant(row["name"], row["address"], row["market"], row["paper"] == "Y", row["digital"] == "Y")
+            for row in csv.DictReader(source)
+        ))

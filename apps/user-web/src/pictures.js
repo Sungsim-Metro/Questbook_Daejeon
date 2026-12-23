@@ -9,6 +9,8 @@ export const CATEGORY_ART = {
   heritage: "heritage", culture: "culture", festival: "festival", sport: "sport", tashu: "tashu", spa: "spa",
   // 예전 관심사 이름입니다.
   downtown: "heritage", mobility: "tashu", nightview: "nightview",
+  // 고르는 단추는 없고 카드와 상세의 이름표에만 씁니다.
+  stay: "stay",
 };
 
 /**

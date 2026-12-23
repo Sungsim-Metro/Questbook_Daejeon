@@ -468,6 +468,9 @@ class BaselineQuestbookService:
                 continue
             if category_key != "all" and place.category_code != category_key:
                 continue
+            # 관광지 추천에는 숙소를 넣지 않는다. 개수를 제한하지 않는 지도에는 숙소 핀으로 남긴다.
+            if limit is not None and place.place_kind == "stay":
+                continue
             if not is_fallback and not any(
                 quest["category_code"] == place.category_code
                 for quest in catalog_quests.get(place.content_id, [])
@@ -602,6 +605,8 @@ class BaselineQuestbookService:
         eligible_places = [
             place for place in candidate_places
             if place.is_open_on(open_date)
+            # 모텔과 호텔은 볼거리가 아니다. 역사 분류에 섞이지 않게 퀘스트와 코스에서 빼고 지도에만 숙소로 둔다.
+            and place.place_kind != "stay"
             and (not place_id or place.content_id == place_id)
             and (not course_theme or is_theme_place(course_theme, place.title, place.place_kind))
             and (normalized_category == "all" or place.category_code == normalized_category)

@@ -795,6 +795,7 @@ export const UI_STRINGS_EN = {
   "음식": "Food",
   "카페": "Café",
   "숙소": "Lodging",
+  "장소 {count}곳이 모여 있어요. 누르면 확대돼요.": "{count} places here. Tap to zoom in.",
   "자연": "Nature",
   "스포츠": "Sports",
   "역사": "History",

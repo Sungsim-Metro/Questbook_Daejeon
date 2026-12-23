@@ -25,6 +25,51 @@
   transform: translate(-50%, -50%);
 }
 
+/* 여러 장소가 모인 자리의 숫자입니다. 모서리를 한 칸 깎은 도트 테두리에 흰 테를 둘러 지도 위에서 잘 보이게 합니다. */
+.map-cluster {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--cluster-size) - 8px);
+  block-size: calc(var(--cluster-size) - 8px);
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #43356b;
+  background: #ffe27a;
+  box-shadow:
+    0 -2px #43356b, 0 2px #43356b, -2px 0 #43356b, 2px 0 #43356b,
+    0 -4px #fff, 0 4px #fff, -4px 0 #fff, 4px 0 #fff,
+    -2px -2px #fff, 2px -2px #fff, -2px 2px #fff, 2px 2px #fff;
+  font: 700 12px/1 var(--font-display, inherit);
+}
+
+/* 작은 숫자도 손가락으로 누르기 쉽게 누름 영역을 넓힙니다. */
+.map-cluster::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 44px;
+  block-size: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* 핀 옆이라 숫자를 따로 놓지 못한 장소 수입니다. "내 일정"의 순번과 같은 자리이고 함께 나오지 않습니다. */
+.map-pin-more {
+  position: absolute;
+  inset-block-start: -8px;
+  inset-inline-start: calc(100% - 10px);
+  padding: 1px 3px;
+  border: 2px solid #43356b;
+  color: #43356b;
+  background: #ffe27a;
+  font: 700 12px/1 var(--font-display, inherit);
+}
+
 /* 전통시장은 이름표를 늘 달고, 색과 굵은 글자로 다른 장소와 구분합니다. */
 :is(.map-marker, .naver-marker).is-market :is(.map-marker-label, .naver-marker-label) {
   background: #ffb7cb;

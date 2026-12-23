@@ -92,6 +92,7 @@
 [data-category="nature"] { --cat-color: var(--cat-nature); }
 [data-category="heritage"] { --cat-color: var(--cat-heritage); }
 [data-category="culture"] { --cat-color: var(--cat-culture); }
+[data-category="stay"] { --cat-color: #8f93d9; }
 [data-category="market"] { --cat-color: var(--cat-market); }
 [data-category="tashu"] { --cat-color: var(--cat-tashu); }
 [data-category="festival"] { --cat-color: var(--cat-festival); }

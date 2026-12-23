@@ -15,7 +15,7 @@ BICYCLE_KEYWORDS = ("타슈", "자전거")
 # 변수 의미: 이름만으로 온천으로 보는 키워드다. 온천 테마는 completion_theme이 이름으로 정한다.
 HOTSPRING_KEYWORDS = ("온천", "족욕", "스파")
 
-# 변수 의미: 세부 종류가 보상과 필터에서 속하는 테마 코드다. stay는 별도 테마가 없어 기존 규칙을 따른다.
+# 변수 의미: 세부 종류가 보상과 필터에서 속하는 테마 코드다. stay는 퀘스트로 추천하지 않아 테마가 없다.
 PLACE_KIND_THEMES = {
     "food": "food", "cafe": "food", "bread": "bread", "market": "market",
     "sport": "sport", "festival": "festival", "culture": "culture",
