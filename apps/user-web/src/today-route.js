@@ -12,13 +12,14 @@ const LEG_HEIGHT = 44;
 const LEG_PATH = "M22 0C22 10 32 12 30 22S22 34 22 44";
 // 그림 위쪽에서 걷는 꿈돌이의 발까지의 거리입니다. 크기는 pixel-theme.css의 .today-walker가 정합니다.
 const WALKER_FEET = 35;
-const WALK_MS = 950;
+// 일곱 곳을 담아도 5초 안에 끝나게 짧게 둡니다. 계획을 보러 온 사람을 기다리게 하지 않습니다.
+const WALK_MS = 400;
 // 글자 1px을 쓰는 시간과 한 줄의 최소·최대 시간입니다.
-const WRITE_MS_PER_PX = 4;
-const WRITE_MIN_MS = 220;
-const WRITE_MAX_MS = 750;
+const WRITE_MS_PER_PX = 2;
+const WRITE_MIN_MS = 120;
+const WRITE_MAX_MS = 300;
 // 손글씨 글꼴을 기다리는 최대 시간입니다. 늦으면 기본 글꼴로 시작합니다.
-const FONT_WAIT_MS = 1200;
+const FONT_WAIT_MS = 800;
 // 줄이 화면에 보이는지 다시 확인하는 간격입니다.
 const SEEN_CHECK_MS = 200;
 
@@ -347,10 +348,6 @@ export function createTodayRoute(page, isStill) {
       if (isSeen) {
         await walk(row, current);
       }
-      const move = row.querySelector(".today-leg__move");
-      if (isSeen && !current.stopped && move) {
-        await write(move, current);
-      }
       if (isSeen && !current.stopped) {
         await write(row.querySelector(".today-row__main strong"), current);
       }
@@ -407,8 +404,9 @@ export function createTodayRoute(page, isStill) {
   }
 
   // 급한 사람은 노트를 눌러 바로 다 볼 수 있습니다.
-  const skip = () => {
-    if (!run.stopped) {
+  const skip = ({ target }) => {
+    // "동선 다시 보기"도 노트 안에 있어, 다시 보기를 누른 그 클릭으로 멈추지 않게 합니다.
+    if (!run.stopped && !target.closest("#today-replay")) {
       rowsOf().forEach((row) => written.add(row.dataset.routeKey));
       stop();
       rest();

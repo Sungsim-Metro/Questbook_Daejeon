@@ -887,26 +887,9 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
   pointer-events: none;
 }
 
-/* 아직 쓰지 않은 줄입니다. 자리는 그대로 두어 글이 나타날 때 화면이 밀리지 않습니다. */
-.is-unwritten .today-leg__move,
+/* 아직 쓰지 않은 줄은 이름과 점선만 비워 둡니다. 그림, 시각, 단추는 처음부터 보여서 기다리지 않아도 됩니다. */
 .is-unwritten .today-row__main strong { opacity: 0; }
 .is-unwritten .today-leg__reveal { stroke-dashoffset: 1; }
-.is-unwritten .today-row__picture,
-.is-unwritten .today-row__line > button:not(.today-row__main),
-.is-unwritten .today-row__actions,
-.is-unwritten .today-leg__detail,
-.is-unwritten .today-leg__text .sign,
-.is-unwritten .today-row__main > span { opacity: 0; pointer-events: none; }
-
-.today-row__line > *,
-.today-row__actions,
-.today-leg__text > *,
-.today-row__main > span { transition: opacity 0.25s; }
-
-body[data-reduced-motion="true"] .today-page * { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  .today-page * { transition: none; }
-}
 
 .today-row__main {
   display: grid;
