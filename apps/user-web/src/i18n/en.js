@@ -1282,4 +1282,7 @@ export const UI_STRINGS_EN = {
   "{days}일 뒤 시작해요": "Starts in {days} days",
   "앞으로 한 달 안에 알려 드릴 행사를 찾지 못했어요.": "We found no events for the next month.",
   "대전관광 누리집에서 더 보기": "More on the Daejeon Tour website (Korean)",
+  "출처: 대전관광 누리집(대전광역시), 한국관광공사(TourAPI)": "Source: Daejeon Tour website (Daejeon Metropolitan City), Korea Tourism Organization (TourAPI)",
+  "{place} 대전관광 누리집에서 보기": "View {place} on the Daejeon Tour website",
+  "자세히": "Details",
 };

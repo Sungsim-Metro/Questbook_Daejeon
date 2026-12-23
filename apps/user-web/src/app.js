@@ -30,7 +30,9 @@ import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
 } from "./ontong.js";
-import { createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY } from "./event-popup.js";
+import {
+  createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent,
+} from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
 import { getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
@@ -6136,9 +6138,10 @@ async function loadEvents() {
     if (!isCurrentRequest("events", requestId, sessionVersion)) {
       return;
     }
-    state.events = unwrapList(payload)
+    const places = unwrapList(payload)
       .map((item) => normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }))
       .filter((event) => event.availableFrom && event.availableUntil);
+    state.events = sortEvents([...places, ...(payload.cityEvents || []).map(toCityEvent)], toKstDateKey(new Date()));
   } catch {
     return;
   }
@@ -6174,7 +6177,7 @@ function maybeShowEventPopup() {
 function openEventSheet() {
   const todayKey = toKstDateKey(new Date());
   // 앱을 켜 둔 채 날이 바뀌면 끝난 행사가 남을 수 있어 열 때 한 번 더 거릅니다.
-  const events = state.events.filter((event) => event.availableUntil >= todayKey);
+  const events = sortEvents(state.events, todayKey);
   state.eventSheetReturnFocus = document.activeElement;
   state.isEventSheetOpen = true;
   writeStorageValue(SEEN_EVENTS_KEY, JSON.stringify(events.map((event) => getEventKey(event, todayKey))));

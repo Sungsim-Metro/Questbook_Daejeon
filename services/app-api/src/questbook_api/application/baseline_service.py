@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import math
 import re
@@ -24,6 +25,7 @@ from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient, normalize_event_title
 from questbook_api.integrations.object_storage.client import sanitize_object_key_token
 from questbook_api.integrations.tourapi.client import TourApiClient, haversine_meters, with_distances
 
@@ -254,9 +256,10 @@ class BaselineQuestbookService:
         repository: QuestbookRepository,
         cache: TourPlaceRedisCache,
         tour_client: TourApiClient,
+        daejeon_tour: DaejeonTourClient | None = None,
     ) -> None:
         """
-        입력: 저장소, 캐시, TourAPI 클라이언트.
+        입력: 저장소, 캐시, TourAPI 클라이언트, 대전관광 누리집 클라이언트(없으면 누리집 행사를 뺀다).
         출력: 없음.
         역할: baseline 서비스 의존성을 보관한다.
         호출 예시: service = BaselineQuestbookService(repository, cache, tour_client)
@@ -267,6 +270,8 @@ class BaselineQuestbookService:
         self.cache = cache
         # 변수 의미: TourAPI 조회 클라이언트다.
         self.tour_client = tour_client
+        # 변수 의미: 대전관광 누리집 행사 조회 클라이언트다.
+        self.daejeon_tour = daejeon_tour
         # 변수 의미: 사용자별 직전 추천 캐시 키다.
         self._last_query_keys: dict[str, tuple[str, str]] = {}
         # 변수 의미: 직전 추천 키 접근을 보호하는 잠금이다.
@@ -376,22 +381,29 @@ class BaselineQuestbookService:
     def get_events(self) -> dict[str, Any]:
         """
         입력: 없음.
-        출력: 지금 열리거나 곧 시작하는 대전 축제·행사와 기준 날짜.
-        역할: 끝난 행사를 빼고, 곧 끝나는 진행 중 행사와 곧 시작하는 행사 순서로 돌려준다.
+        출력: 지금 열리거나 곧 시작하는 대전 행사와 기준 날짜. recommendations는 지도에 놓을 수 있는
+              한국관광공사 축제, cityEvents는 좌표가 없는 대전관광 누리집 행사다.
+        역할: 끝난 행사를 빼고, 두 자료에 모두 있는 행사는 사진과 위치가 있는 한국관광공사 것만 남긴다.
         호출 예시: response = service.get_events()
         """
         today = korea_today()
         last_start = (date.fromisoformat(today) + timedelta(days=EVENT_NOTICE_DAYS)).isoformat()
-        events = [
-            event for event in self.tour_client.fetch_festivals()
-            if event.event_end >= today and event.event_start <= last_start
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            festivals = pool.submit(self.tour_client.fetch_festivals)
+            city_events = pool.submit(self.daejeon_tour.fetch_events) if self.daejeon_tour else None
+        places = [
+            place for place in festivals.result() if place.event_end >= today and place.event_start <= last_start
         ]
-        events.sort(key=lambda event: (
-            event.event_start > today, event.event_start if event.event_start > today else event.event_end, event.title,
-        ))
+        # 변수 의미: 한국관광공사 자료에 이미 있는 행사의 비교용 이름이다.
+        known_titles = {normalize_event_title(place.title) for place in places}
         return {
             "today": today,
-            "recommendations": [{"place": event.to_public_dict()} for event in events],
+            "recommendations": [{"place": place.to_public_dict()} for place in places],
+            "cityEvents": [
+                event.to_public_dict() for event in (city_events.result() if city_events else [])
+                if event.end >= today and event.start <= last_start
+                and normalize_event_title(event.title) not in known_titles
+            ],
             "attribution": "관광정보 제공: 한국관광공사(TourAPI)",
         }
 

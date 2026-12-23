@@ -137,6 +137,9 @@ http
           event("mock-event-1", "목업 야시장", -20, 8, "/assets/splash/start-screen.png"),
           event("mock-event-2", "목업 빛 축제", 1, 1),
           event("mock-event-3", "목업 불꽃 축제", 8, 9),
+        ], cityEvents: process.env.EVENTS === "none" ? [] : [
+          { id: "1", title: "목업 누리집 축제", kind: "축제", eventStart: day(8), eventEnd: day(9), venue: "목업 박물관", url: "https://daejeontour.co.kr/festival_djt" },
+          { id: "2", title: "목업 음악회", kind: "공연", eventStart: day(0), eventEnd: day(0), venue: "목업 공연장", url: "https://daejeontour.co.kr/festival_djt" },
         ] });
       }
       // 반나절 코스 목업입니다. 실제 서버의 /api/courses 와 같은 모양입니다.

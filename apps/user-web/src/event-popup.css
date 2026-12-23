@@ -4,6 +4,21 @@
 .event-list > .px-button { justify-content: center; text-align: center; }
 .event-row .place-row__main { grid-template-columns: 72px minmax(0, 1fr); align-items: start; }
 .event-row .place-row__thumb { inline-size: 72px; block-size: 72px; }
+.event-row__link {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: 50px;
+  min-block-size: 50px;
+  padding: 4px;
+  color: var(--px-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+}
+.event-row__link:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
 .event-row__status {
   justify-self: start;
   padding: 1px 6px;

@@ -27,6 +27,7 @@ from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_na
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
@@ -1820,7 +1821,7 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: TourAPI 조회 클라이언트다.
     tour_client = TourApiClient(settings.tourapi_service_key)
     # 변수 의미: baseline 유스케이스 서비스다.
-    service = BaselineQuestbookService(repository, cache, tour_client)
+    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient())
     # 변수 의미: OAuth 로그인 state 저장소다.
     oauth_state = OAuthStateStore(settings.redis_url)
     # 변수 의미: NCP Object Storage presigned URL 클라이언트다.
