@@ -183,7 +183,8 @@ def test_lodging_is_shown_on_map_but_not_recommended(catalog_service: BaselineQu
 
     assert content_ids(catalog_service.get_recommendations("alice", 36.327, 127.427, "all", 5000)) == {"near"}
     assert content_ids(catalog_service.get_place_recommendations("alice")) == {"near"}
-    assert content_ids(catalog_service.get_map_places("alice")) == {"near", "motel"}
+    map_ids = content_ids(catalog_service.get_map_places("alice"))
+    assert {place_id for place_id in map_ids if not place_id.startswith("branch-")} == {"near", "motel"}
 
 
 def test_map_places_are_not_cut_by_recommendation_limit(catalog_service: BaselineQuestbookService) -> None:
@@ -202,7 +203,10 @@ def test_map_places_are_not_cut_by_recommendation_limit(catalog_service: Baselin
         place.content_id: [{"category_code": place.category_code}] for place in places
     }
     response = catalog_service.get_map_places("alice")
-    assert {item["place"]["contentId"] for item in response["recommendations"]} == {p.content_id for p in places}
+    # 관광공사에 없는 대표 가게의 지점은 뒤에 붙는다.
+    listed_ids = [item["place"]["contentId"] for item in response["recommendations"]]
+    assert set(listed_ids[:45]) == {p.content_id for p in places}
+    assert all(place_id.startswith("branch-") for place_id in listed_ids[45:])
     assert {"latitude", "longitude", "titleKo", "placeKind"} <= response["recommendations"][0]["place"].keys()
     assert "summary" not in response["recommendations"][0]["place"]
     assert len(catalog_service.get_place_recommendations("alice")["recommendations"]) == 30

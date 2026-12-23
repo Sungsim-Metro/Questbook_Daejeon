@@ -609,7 +609,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#plann
 
 .home-map .mode-toggle { flex: none; padding: 0; box-shadow: var(--px-lift); }
 .home-map .mode-toggle__button { min-block-size: 40px; min-inline-size: 44px; padding: 0 var(--u2); font-family: var(--font-body); font-size: 14px; font-weight: 600; }
-.home-map .mode-toggle__button[aria-pressed="true"] { font-weight: 700; }
+.home-map .mode-toggle__button { display: inline-grid; place-items: center; }
+.home-map .mode-toggle__button .sign { inline-size: 24px; block-size: 24px; }
 
 .home-place {
   display: inline-flex;
@@ -1143,20 +1144,22 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 
 body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel .progress-fill) { animation: none; }
 
-/* ── 장소 찾기 결과: 이름을 누르면 퀘스트, 오른쪽 버튼은 추천 기준 바꾸기 ── */
-.plan-results {
-  display: grid;
-  gap: var(--u2);
-  margin-block: var(--u3);
-}
-
-.plan-results:empty { margin-block: var(--u2) 0; }
-.plan-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--u2); }
-#plan-sheet .account-field__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.plan-result .px-button { padding-inline: var(--u3); font-size: 14px; box-shadow: none; }
-.plan-results .quest-line { min-block-size: 52px; }
-.plan-results .quest-line__title { font-size: 16px; }
-.plan-results .quest-line__place { font-size: 14px; }
+/* ── 장소 검색 창: 기준 장소와 가고 싶은 곳. 구조는 place-finder.js가 만듭니다. ── */
+/* 적을 때마다 결과 수가 달라져도 검색 칸이 위아래로 움직이지 않게 높이를 고정합니다. */
+.place-finder { display: grid; align-content: start; gap: var(--u3); block-size: 66dvh; }
+.place-finder .segment { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-block-size: 44px; }
+.place-finder .segment .sign { inline-size: 22px; block-size: 22px; }
+.place-finder__results,
+.place-finder__idle { display: grid; gap: var(--u2); min-inline-size: 0; }
+.place-finder__results .section-title { margin: var(--u2) 0 0; }
+.place-finder__idle .data-note { margin: 0; }
+.place-finder__now,
+.place-finder__date { display: flex; gap: var(--u2); align-items: center; margin: 0; }
+.place-finder__now { font-size: 17px; }
+.place-finder__now .sign,
+.place-finder__date .sign { flex: none; inline-size: 26px; block-size: 26px; }
+/* 하트만으로 뜻이 통하는 자리라 글자는 화면 낭독기에만 남깁니다. */
+.place-finder .save-button span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* 외국어로 볼 때 간판과 맞춰 보도록 함께 적는 국문 이름입니다. */
 .quest-place__korean { margin: 0; color: var(--px-ink-sub); font-size: 16px; }
@@ -1226,7 +1229,6 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 /* ── 360px 안팎의 좁은 화면 ── */
 
 @media (max-width: 380px) {
-  .quests-toolbar__search .px-icon { display: none; }
   .quests-toolbar .px-select { max-inline-size: 118px; }
   .quest-card__body { grid-template-columns: 80px minmax(0, 1fr); gap: 10px; }
   .quest-card__photo { inline-size: 80px; }

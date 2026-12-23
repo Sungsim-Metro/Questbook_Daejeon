@@ -25,6 +25,7 @@ from questbook_api.domain.course_themes import THEME_START_HOURS
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
+from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -639,7 +640,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         radius_meters,
                         force_refresh,
                         mode,
-                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마로만 채운다.
+                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마(쉼표로 여럿)로만 채운다.
                         include_city=first_query_value(query, "reach") == "city",
                         theme=first_query_value(query, "theme"),
                         visit_date=parse_visit_date(first_query_value(query, "date")),
@@ -669,6 +670,11 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         map_places_payload, state.repository, first_query_value(query, "lang", "kor"),
                     )
                     self._send_json(HTTPStatus.OK, map_places_payload)
+                    return
+                if path == "/api/places/stores":
+                    # 로그인한 사용자만 쓰게 해 가맹점 자료를 통째로 긁어 가기 어렵게 한다.
+                    self._required_user_id()
+                    self._send_json(HTTPStatus.OK, {"stores": search_stores(first_query_value(query, "query"))})
                     return
                 if path == "/api/places/recommendations":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.

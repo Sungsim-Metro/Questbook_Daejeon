@@ -295,10 +295,14 @@ paths:
         - name: theme
           in: query
           required: false
-          description: 도감 테마로만 채운다. 섞기 전에 거르므로 드문 테마도 대전 전체에서 찾는다.
+          description: 고른 도감 테마로만 채운다. 여럿이면 쉼표로 잇는다. 섞기 전에 거르므로 드문 테마도 대전 전체에서 찾는다.
+          style: form
+          explode: false
           schema:
-            type: string
-            enum: [science, bread, food, nature, sport, downtown, culture, market, mobility, hotspring, festival]
+            type: array
+            items:
+              type: string
+              enum: [science, bread, food, nature, sport, downtown, culture, market, mobility, hotspring, festival]
         - name: date
           in: query
           required: false
@@ -457,6 +461,39 @@ paths:
           description: 좌표, 시간 또는 날짜 형식 오류
         "401":
           description: 유효한 인증 토큰 없음
+  /api/places/stores:
+    get:
+      summary: 온누리상품권 가맹점 자료에서 대전 가게를 이름으로 찾는다.
+      description: 관광공사 목록에 없는 동네 가게를 찾는 용도다. 좌표가 없으므로 고른 가게의 roadAddress로 /api/naver-map/geocode를 부른다. 두 글자보다 짧은 검색어에는 빈 목록을 돌려준다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 이름이 잘 맞는 순서의 가게. 최대 10곳.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stores]
+                properties:
+                  stores:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, address, roadAddress, market]
+                      properties:
+                        name: { type: string }
+                        address: { type: string }
+                        roadAddress: { type: string }
+                        market: { type: string }
+        "401":
+          description: 로그인이 필요하다.
   /api/places/{contentId}/crowd:
     get:
       summary: 한국관광공사 집중률 예측으로 앞으로 7일의 한산함을 반환한다.

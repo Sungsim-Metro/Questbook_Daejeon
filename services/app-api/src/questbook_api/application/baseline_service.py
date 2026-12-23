@@ -26,6 +26,7 @@ from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on
+from questbook_api.domain.store_branches import missing_branches
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -432,16 +433,21 @@ class BaselineQuestbookService:
         출력: 퀘스트가 있는 대전 전체 장소 가운데 지도 핀에 필요한 필드와 원천 상태.
         역할: 지도를 옮겼을 때 추천 반경 밖의 장소도 그릴 수 있게 개수 제한 없이 돌려준다.
               추천 목록과 같은 전체 지역 캐시를 써서 지도를 옮길 때마다 외부 호출을 하지 않는다.
+              관광공사가 싣지 않은 대표 가게의 지점은 퀘스트가 없어도 함께 돌려준다.
         호출 예시: response = service.get_map_places("demo-user")
         """
         # 변수 의미: 선호 순서로 정렬되고 개수가 잘리지 않은 대전 전체 장소 응답이다.
         response = self.get_place_recommendations(user_id, limit=None)
+        listed_titles = [item["place"]["title"] for item in response["recommendations"]]
         return {
             "scope": response["scope"],
             "cache": response["cache"],
             "recommendations": [
                 {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS if key in item["place"]}}
-                for item in response["recommendations"]
+                for item in [
+                    *response["recommendations"],
+                    *({"place": branch.to_public_dict()} for branch in missing_branches(listed_titles)),
+                ]
             ],
             "attribution": response["attribution"],
         }
@@ -542,7 +548,7 @@ class BaselineQuestbookService:
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
-              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
+              반경 밖 대전 전체에서도 고를지 여부, 쉼표로 이은 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
               이 장소의 퀘스트만 받을 contentId(비우면 전체), 추천 코스의 여행 테마 코드(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
@@ -553,7 +559,9 @@ class BaselineQuestbookService:
         """
         if mode not in {"nearby", "planning"}:
             raise ValueError("mode must be nearby or planning.")
-        if theme and theme not in THEME_CODES:
+        # 변수 의미: 함께 고른 도감 테마다. 비어 있으면 가리지 않는다.
+        themes = {code for code in theme.split(",") if code}
+        if not themes <= set(THEME_CODES):
             raise ValueError("theme is not supported.")
         if course_theme and course_theme not in THEME_PLACES:
             raise ValueError("course theme is not supported.")
@@ -630,9 +638,9 @@ class BaselineQuestbookService:
             and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
             and (is_fallback or any(
                 quest["category_code"] == place.category_code
-                and (not theme or theme == completion_theme(
+                and (not themes or completion_theme(
                     place.category_code, place.title, quest["title"], place.place_kind,
-                ))
+                ) in themes)
                 for quest in catalog_quests.get(place.content_id, [])
             ))
         ]

@@ -12,6 +12,8 @@ import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
 import * as savedPlaces from "../src/saved-places.js";
 import * as todayPlan from "../src/today-plan.js";
+import * as placeFinder from "../src/place-finder.js";
+import * as placeSearch from "../src/place-search.js";
 import * as placePicker from "../src/place-picker.js";
 import * as routeOptimizer from "../src/route-optimizer.js";
 import * as routePlanner from "../src/route-planner.js";
@@ -77,7 +79,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...travelHelp, ...eventPopup,
+    ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),
@@ -169,15 +171,18 @@ test("카테고리는 서버의 테마 코드로 요청하고 퀘스트가 없�
     paths.push(url);
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
-  app.run("state.selectedCategory='heritage'");
+  app.run("state.selectedCategories=['heritage']");
   await app.run("loadRecommendations()");
   assert.match(paths.at(-1), /reach=city&theme=downtown/);
-  app.run("state.selectedCategory='all'");
+  app.run("state.selectedCategories=['bread', 'nature', 'family']");
+  await app.run("loadRecommendations()");
+  assert.match(paths.at(-1), /theme=bread%2Cnature/);
+  app.run("state.selectedCategories=[]");
   await app.run("loadRecommendations()");
   assert.doesNotMatch(paths.at(-1), /theme=/);
-  app.run("state.selectedCategory='family'");
+  app.run("state.selectedCategories=['family']");
   await app.run("loadRecommendations()");
-  assert.equal(paths.length, 2);
+  assert.equal(paths.length, 3);
   assert.equal(app.run("state.recommendations.length"), 0);
 });
 
@@ -190,10 +195,39 @@ test("계획 위치 검색은 기존 NAVER geocode의 x y 응답을 좌표로 �
     path = url;
     return { ok: true, json: async () => ({ addresses: [{ x: "127.42", y: "36.32", roadAddress: "대전역" }] }) };
   };
-  await app.run("searchPlanLocation('대전역')");
+  const [place] = await app.run("searchAddress('대전역')");
   assert.match(path, /^\/api\/naver-map\/geocode\?/);
-  assert.equal(app.run("state.planSearchResults[0].lat"), 36.32);
-  assert.equal(app.run("state.planSearchResults[0].lng"), 127.42);
+  assert.equal(place.placeLatitude, 36.32);
+  assert.equal(place.placeLongitude, 127.42);
+});
+
+test("주소만 아는 가게는 저장할 때 좌표를 찾고, 다시 누르면 찾지 않고 취소한다", async () => {
+  const paths = [];
+  const app = createApp();
+  app.context.fetch = async (url) => {
+    paths.push(url);
+    return { ok: true, json: async () => ({ addresses: [{ x: "127.42", y: "36.32", roadAddress: "대전광역시 중구 중앙로 1" }] }) };
+  };
+  app.run("globalThis.store = createFoundPlace({ name: '궁칼국수', address: '대전광역시 중구 중앙로 1' })");
+  await app.run("toggleFoundPlace(store)");
+  assert.equal(app.run("state.savedPlaces[0].placeLatitude"), 36.32);
+  assert.equal(app.run("state.savedPlaces[0].placeName"), "궁칼국수");
+  await app.run("toggleFoundPlace(store)");
+  assert.equal(app.run("state.savedPlaces.length"), 0);
+  assert.equal(paths.length, 1);
+});
+
+test("주소와 가게 검색 가운데 하나만 실패하면 다른 결과를 보여 준다", async () => {
+  const app = createApp();
+  app.context.fetch = async (url) => {
+    if (url.includes("geocode")) {
+      throw new Error("지도 서버 오류");
+    }
+    return { ok: true, json: async () => ({ stores: [{ name: "궁칼국수", address: "", roadAddress: "대전광역시 중구 중앙로 1", market: "" }] }) };
+  };
+  assert.deepEqual([...(await app.run("findMorePlaces('칼국수')"))].map((place) => place.placeName), ["궁칼국수"]);
+  app.context.fetch = async () => { throw new Error("연결 끊김"); };
+  await assert.rejects(app.run("findMorePlaces('칼국수')"));
 });
 
 test("관심사 저장과 대전 전체 관광지 조회는 기존 API 계약을 사용한다", async () => {
@@ -413,12 +447,12 @@ test("초기 로드 도중 계정이 바뀌면 후속 추천 조회를 시작하
 test("모드를 왕복해도 현위치와 카테고리 선택은 복원된다", async () => {
   // 변수 의미: 모드 전환 후 네트워크만 생략한 앱입니다.
   const app = createApp();
-  app.run("loadRecommendations=async()=>{}; state.location={lat:36.35,lng:127.38}; state.selectedCategory='market'; state.explorationMode='current'");
-  app.run("setExplorationMode('planned'); state.selectedCategory='science'; state.plannedLocation={lat:36.37,lng:127.37}; setExplorationMode('current')");
-  assert.equal(app.run("state.selectedCategory"), "market");
+  app.run("loadRecommendations=async()=>{}; state.location={lat:36.35,lng:127.38}; state.selectedCategories=['market']; state.explorationMode='current'");
+  app.run("setExplorationMode('planned'); state.selectedCategories=['science', 'bread']; state.plannedLocation={lat:36.37,lng:127.37}; setExplorationMode('current')");
+  assert.equal(app.run("state.selectedCategories.join()"), "market");
   assert.equal(app.run("state.location.lat"), 36.35);
   app.run("setExplorationMode('planned')");
-  assert.equal(app.run("state.selectedCategory"), "science");
+  assert.equal(app.run("state.selectedCategories.join()"), "science,bread");
   assert.equal(app.run("state.plannedLocation.lat"), 36.37);
 });
 

@@ -38,6 +38,7 @@ const STATIC_ASSETS = [
   "../src/quest-view.js",
   "../src/pictures.js",
   "../src/place-search.js",
+  "../src/place-finder.js",
   "../src/plan-share.js",
   "../src/naver-tools.js",
   "../src/today-route.js",

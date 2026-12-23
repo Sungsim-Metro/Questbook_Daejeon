@@ -29,15 +29,16 @@ test("아는 수단이고 기준일 형식이 맞을 때만 쓸 수 있다고 �
 
 test("고른 수단이나 시장만 남기고, 주변에 있는 선택지만 보여 준다", () => {
   const quests = [ontong, market, plain];
-  assert.deepEqual(filterPayment(quests, ""), quests);
-  assert.deepEqual(filterPayment(quests, "ontong"), [ontong]);
-  assert.deepEqual(filterPayment(quests, "onnuri"), [market]);
-  assert.deepEqual(filterPayment(quests, "market"), [market]);
+  assert.deepEqual(filterPayment(quests, []), quests);
+  assert.deepEqual(filterPayment(quests, ["ontong"]), [ontong]);
+  assert.deepEqual(filterPayment(quests, ["onnuri"]), [market]);
+  assert.deepEqual(filterPayment(quests, ["market"]), [market]);
+  assert.deepEqual(filterPayment(quests, ["ontong", "market"]), [ontong, market]);
   assert.equal(getMarketMerchants(market), 120);
-  assert.deepEqual(getPaymentFilters(quests, "").map(({ key }) => key), ["ontong", "onnuri", "market"]);
-  assert.deepEqual(getPaymentFilters([plain], ""), []);
+  assert.deepEqual(getPaymentFilters(quests, []).map(({ key }) => key), ["ontong", "onnuri", "market"]);
+  assert.deepEqual(getPaymentFilters([plain], []), []);
   // 고른 뒤 목록이 바뀌어도 끌 수 있어야 한다.
-  assert.deepEqual(getPaymentFilters([plain], "market").map(({ key }) => key), ["market"]);
+  assert.deepEqual(getPaymentFilters([plain], ["market"]).map(({ key }) => key), ["market"]);
 });
 
 test("종이만 받는 가게와 시장을 다르게 설명한다", () => {

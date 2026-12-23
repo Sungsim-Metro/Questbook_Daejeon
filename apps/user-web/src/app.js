@@ -46,7 +46,8 @@ import {
 import {
   CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSavedTile, createShortFact, createSign,
 } from "./pictures.js";
-import { searchPlaces } from "./place-search.js";
+import { createPlaceFinder } from "./place-finder.js";
+import { searchPlaces, suggestPlaces } from "./place-search.js";
 import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
 
@@ -70,7 +71,7 @@ const FALLBACK_USER = {
 const FALLBACK_LOCATION = {
   lat: 36.3504,
   lng: 127.3845,
-  label: "대전광역시청 기준",
+  label: "대전광역시청",
   // 실측 GPS 좌표인지 여부입니다. 계획 좌표로는 완료 인증을 할 수 없습니다. (명세 §19)
   measured: false,
 };
@@ -79,7 +80,7 @@ const FALLBACK_LOCATION = {
 const DAEJEON_STATION_LOCATION = {
   lat: 36.3324,
   lng: 127.4342,
-  label: "대전역 기준",
+  label: "대전역",
   measured: false,
 };
 
@@ -181,23 +182,6 @@ const PLAN_LOCATION_PRESETS = [
   { label: "국립중앙과학관", lat: 36.3752, lng: 127.3764 },
   { label: "한밭수목원", lat: 36.3664, lng: 127.3881 },
 ];
-
-/**
- * 입력: 두 장소명.
- * 출력: 같은 장소로 볼 수 있는지 여부.
- * 역할: 공백 차이 등을 무시하고 상호명 검색 결과와 추천 항목의 장소명이 같은 곳을
- *       가리키는지 판정한다(반경이 아니라 이름으로 "그 장소만" 걸러내기 위해 쓴다).
- * 호출 예시: isSamePlaceName("성심당 본점", "성심당본점") === true
- */
-function isSamePlaceName(nameA, nameB) {
-  // 변수 의미: 공백을 없앤 비교용 문자열입니다.
-  const normalizedA = String(nameA || "").replace(/\s+/g, "");
-  const normalizedB = String(nameB || "").replace(/\s+/g, "");
-  if (!normalizedA || !normalizedB) {
-    return false;
-  }
-  return normalizedA.includes(normalizedB) || normalizedB.includes(normalizedA);
-}
 
 
 // 최상위 화면의 메타데이터입니다. (명세 §7.1)
@@ -693,9 +677,10 @@ const state = {
     fetchedAt: "",
     expiresAt: "",
   },
-  selectedCategory: "all",
-  currentCategory: "all",
-  plannedCategory: "all",
+  // 지도와 퀘스트 목록에서 함께 고른 카테고리입니다. 비어 있으면 전체입니다.
+  selectedCategories: [],
+  currentCategories: [],
+  plannedCategories: [],
   location: { ...FALLBACK_LOCATION },
   user: { ...FALLBACK_USER },
   userLoadState: "idle",
@@ -718,7 +703,7 @@ const state = {
   // 닉네임 중복 저장을 막는 현재 세션의 처리 상태입니다.
   nicknamePending: false,
   requestVersions: {
-    recommendation: 0, user: 0, preference: 0, attraction: 0, planSearch: 0, badges: 0, notes: 0, ggumdori: 0,
+    recommendation: 0, user: 0, preference: 0, attraction: 0, badges: 0, notes: 0, ggumdori: 0,
     mapPlaces: 0, mapQuest: 0, events: 0,
   },
 
@@ -793,10 +778,10 @@ const state = {
   weatherSheetOpen: false,
   // S15 계획 위치·날짜 시트가 열려 있는지 여부입니다. (명세 §10 S15)
   planSheetOpen: false,
-  // 계획 위치 검색어와 결과입니다. (명세 §6.3)
-  planSearchQuery: "",
-  planSearchResults: [],
-  planMessage: "",
+  // 장소 검색 창의 쓰임입니다. base 추천받을 기준 장소 | wish 가고 싶은 곳.
+  placeFinderMode: "wish",
+  // 열려 있는 장소 검색 창의 결과를 다시 그리는 함수입니다. 닫혀 있으면 null입니다.
+  refreshPlaceFinder: null,
   // S02 계정 설정 단계입니다. consent | nickname. (명세 §10 S02)
   accountStep: "consent",
   // 닉네임 입력 칸의 현재 값입니다. (명세 §9.4)
@@ -843,18 +828,19 @@ const state = {
   walkPosition: null,
   // 퀘스트 화면의 묶음입니다. find 찾기 | active 진행 중 | done 완료. 옛 "모험 중" 주소는 진행 중을 엽니다.
   questSegment: window.location.hash === "#view-adventure" ? "active" : "find",
-  // S05 이동 구간 필터입니다. "all" 이거나 quest-view.js의 구간 key입니다.
-  questsReach: "all",
-  // S05 실내·야외 필터입니다. all | indoor | outdoor.
-  questsEnvironment: "all",
+  // S05 필터입니다. 묶음마다 여러 개를 고를 수 있고, 비어 있으면 전체입니다.
+  // 이동 구간 필터입니다. 값은 quest-view.js의 구간 key입니다.
+  questsReach: [],
+  // 실내·야외 필터입니다. indoor | outdoor.
+  questsEnvironment: [],
   // 동네 가게와 시장만 볼지 여부입니다.
   isLocalOnly: false,
   // S05 필터 시트가 열려 있는지 여부입니다.
   isFilterSheetOpen: false,
-  // S05 난이도 필터입니다. "all" 이면 전체입니다. (명세 §4.2, §10 S05)
-  questsDifficulty: "all",
-  // 쓸 수 있는 결제 수단 필터입니다. ""은 전체이고 값은 ontong.js가 정합니다.
-  questsPayment: "",
+  // S05 난이도 필터입니다. 비어 있으면 전체입니다. (명세 §4.2, §10 S05)
+  questsDifficulty: [],
+  // 쓸 수 있는 결제 수단 필터입니다. 비어 있으면 전체이고 값은 ontong.js가 정합니다.
+  questsPayment: [],
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -875,8 +861,8 @@ const state = {
   todayMode: "list",
   // 하트로 저장한 가고 싶은 곳입니다. 최근에 저장한 곳이 앞에 옵니다.
   savedPlaces: parseSavedPlaces(readStorageValue(SAVED_PLACES_KEY)),
-  // 저장한 곳 목록에서 고른 카테고리입니다.
-  savedCategory: "all",
+  // 저장한 곳 목록에서 함께 고른 카테고리입니다. 비어 있으면 전체입니다.
+  savedCategories: [],
   // 홈 지도에서 저장한 곳만 보는 중인지 여부입니다.
   isSavedOnly: false,
   // 열려 있는 장소 넣기 시트의 목록을 다시 그리는 함수입니다. 닫혀 있으면 null입니다.
@@ -3724,9 +3710,10 @@ function renderHomeRecommendations() {
     cards.unshift(createNextStopCard(next));
   }
   if (cards.length === 0) {
-    cards.push(createElement("p", "home-cards__empty", state.isSavedOnly
-      ? "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요."
-      : "이 위치에는 추천 퀘스트가 없습니다."));
+    const savedNote = state.savedPlaces.length > 0
+      ? "저장한 곳 가운데 고른 종류가 없어요."
+      : "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요.";
+    cards.push(createElement("p", "home-cards__empty", state.isSavedOnly ? savedNote : "이 위치에는 추천 퀘스트가 없습니다."));
   } else {
     const moreButton = createElement("button", "map-card map-card--more", state.isSavedOnly ? "저장한 곳 목록 보기" : "퀘스트 더 보기");
     moreButton.type = "button";
@@ -5397,7 +5384,7 @@ function getVisibleQuests() {
   });
 
   const filtered = filterQuests(deduped, {
-    category: state.selectedCategory,
+    categories: state.selectedCategories,
     difficulty: state.questsDifficulty,
     reach: state.questsReach,
     environment: state.questsEnvironment,
@@ -5514,13 +5501,13 @@ function renderRecommendations() {
  * 호출 예시: const message = getQuestEmptyMessage()
  */
 function getQuestEmptyMessage() {
-  if (state.questsPayment) {
+  if (state.questsPayment.length > 0) {
     return "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.";
   }
   if (countQuestFilters() > 0 || state.isLocalOnly) {
     return "고른 조건에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.";
   }
-  if (state.selectedCategory !== "all") {
+  if (state.selectedCategories.length > 0) {
     return "이 카테고리의 퀘스트가 아직 없습니다.";
   }
 
@@ -5555,7 +5542,7 @@ function renderQuestsContext() {
 function getShortPlaceLabel() {
   return state.explorationMode !== "planned" && state.location.measured
     ? message("내 위치")
-    : message(getRecommendationLocation().label || "대전광역시청 기준");
+    : message(getRecommendationLocation().label || "대전광역시청");
 }
 
 /**
@@ -5740,11 +5727,12 @@ function renderQuestsControls() {
   };
   document.querySelectorAll(CATEGORY_TILES).forEach((button) => {
     const { category } = button.dataset;
-    // 동네 가게만 보는 중이면 "전체"는 꺼진 것으로 보여 줍니다.
+    // 카테고리, 동네 가게, 저장한 곳 가운데 하나라도 골랐으면 "전체"는 꺼진 것으로 보여 줍니다.
     const isHome = Boolean(button.closest("#view-home"));
+    const isEverything = state.selectedCategories.length === 0 && !state.isLocalOnly && !(isHome && state.isSavedOnly);
     setPressed(button, category === "saved"
       ? state.isSavedOnly
-      : state.selectedCategory === category && !(category === "all" && state.isLocalOnly) && !(isHome && state.isSavedOnly));
+      : category === "all" ? isEverything : state.selectedCategories.includes(category));
   });
   const localButton = select("[data-local-shops]");
   if (localButton) {
@@ -5770,25 +5758,25 @@ function renderQuestsControls() {
 
 /**
  * 입력: 없음.
- * 출력: 필터 시트의 조건 묶음 [{ title, stateKey, emptyValue, options: [{ key, label, signs }] }]. signs는 이름 앞에 놓을 그림이다.
+ * 출력: 필터 시트의 조건 묶음 [{ title, stateKey, options: [{ key, label, signs }] }]. signs는 이름 앞에 놓을 그림이고, key가 "all"이면 그 묶음을 비운다.
  * 역할: 시트의 칩, 초기화, 버튼의 개수가 같은 목록을 쓰게 한다.
- * 호출 예시: getQuestFilterGroups().filter(({ stateKey, emptyValue }) => state[stateKey] !== emptyValue)
+ * 호출 예시: getQuestFilterGroups().flatMap(({ stateKey }) => state[stateKey])
  */
 function getQuestFilterGroups() {
   const all = { key: "all", label: "전체" };
   return [
-    { title: "이동 거리", stateKey: "questsReach", emptyValue: "all", options: [all, ...TRAVEL_BANDS.map((band) => ({ ...band, signs: [REACH_SIGNS[band.key]] }))] },
+    { title: "이동 거리", stateKey: "questsReach", options: [all, ...TRAVEL_BANDS.map((band) => ({ ...band, signs: [REACH_SIGNS[band.key]] }))] },
     {
-      title: "쓸 수 있는 상품권", stateKey: "questsPayment", emptyValue: "",
-      options: [{ key: "", label: "전체" }, ...getPaymentFilters(state.recommendations, state.questsPayment)],
+      title: "쓸 수 있는 상품권", stateKey: "questsPayment",
+      options: [all, ...getPaymentFilters(state.recommendations, state.questsPayment)],
     },
     {
-      title: "장소", stateKey: "questsEnvironment", emptyValue: "all",
+      title: "장소", stateKey: "questsEnvironment",
       options: [all, ...Object.entries(ENVIRONMENT_LABELS).map(([key, label]) => ({ key, label, signs: [key] }))],
     },
     {
       // 난이도는 보상 단계가 아니라 예상 복잡도입니다. (명세 §4.2)
-      title: "난이도", stateKey: "questsDifficulty", emptyValue: "all",
+      title: "난이도", stateKey: "questsDifficulty",
       options: [all, ...Object.entries(DIFFICULTY_LABELS).map(([key, label], index) => ({ key, label, signs: Array(index + 1).fill("xp") }))],
     },
     // 고를 것이 "전체" 하나뿐이면 묶음을 보여 주지 않습니다.
@@ -5797,12 +5785,12 @@ function getQuestFilterGroups() {
 
 /**
  * 입력: 없음.
- * 출력: 켜 둔 필터 수.
+ * 출력: 켜 둔 조건 수. 한 묶음에서 둘을 골랐으면 2이다.
  * 역할: 시트를 열지 않아도 조건이 걸려 있음을 알린다.
  * 호출 예시: countQuestFilters() === 2
  */
 function countQuestFilters() {
-  return getQuestFilterGroups().filter(({ stateKey, emptyValue }) => state[stateKey] !== emptyValue).length;
+  return getQuestFilterGroups().reduce((count, { stateKey }) => count + state[stateKey].length, 0);
 }
 
 /**
@@ -5812,7 +5800,7 @@ function countQuestFilters() {
  * 호출 예시: resetQuestFilters()
  */
 function resetQuestFilters() {
-  getQuestFilterGroups().forEach(({ stateKey, emptyValue }) => { state[stateKey] = emptyValue; });
+  getQuestFilterGroups().forEach(({ stateKey }) => { state[stateKey] = []; });
   state.isLocalOnly = false;
   renderRecommendations();
   syncFilterSheet();
@@ -5821,7 +5809,7 @@ function resetQuestFilters() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 필터 시트를 연다. 고르는 즉시 목록에 반영한다.
+ * 역할: 필터 시트를 연다. 묶음마다 여러 개를 고를 수 있고, 고르는 즉시 목록에 반영한다.
  * 호출 예시: openFilterSheet()
  */
 function openFilterSheet() {
@@ -5844,7 +5832,7 @@ function openFilterSheet() {
       chip.dataset.filterState = stateKey;
       chip.dataset.filterValue = key;
       chip.addEventListener("click", () => {
-        state[stateKey] = key;
+        state[stateKey] = key === "all" ? [] : toggleItem(state[stateKey], key);
         renderRecommendations();
         syncFilterSheet();
       });
@@ -5880,7 +5868,8 @@ function syncFilterSheet() {
     return;
   }
   document.querySelectorAll("[data-filter-state]").forEach((chip) => {
-    const isActive = state[chip.dataset.filterState] === chip.dataset.filterValue;
+    const { filterState, filterValue } = chip.dataset;
+    const isActive = filterValue === "all" ? state[filterState].length === 0 : state[filterState].includes(filterValue);
     chip.classList.toggle("is-active", isActive);
     chip.setAttribute("aria-pressed", String(isActive));
   });
@@ -6297,17 +6286,11 @@ function readNaverMapBounds() {
 /**
  * 입력: 없음.
  * 출력: 지금 고른 분류에 맞는 대전 전체 장소.
- * 역할: 추천 목록과 같은 분류 필터를 쓰고, 상호명으로 "그 장소만" 찾는 중이면 다른 장소를 섞지 않는다.
+ * 역할: 추천 목록과 같은 분류 필터를 쓴다.
  * 호출 예시: layoutMapPins({ mapPlaces: getVisibleMapPlaces(), ... })
  */
 function getVisibleMapPlaces() {
-  if (state.explorationMode === "planned" && state.plannedLocation?.isPlaceSearch
-    && state.recommendations.some((item) => isSamePlaceName(item.placeName, state.plannedLocation.label))) {
-    return [];
-  }
-  return state.selectedCategory === "all"
-    ? state.mapPlaces
-    : state.mapPlaces.filter((place) => place.category === state.selectedCategory);
+  return state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
 }
 
 /**
@@ -6334,7 +6317,7 @@ async function loadMapPlaces() {
     state.mapPlaces = unwrapList(payload).map((item) =>
       normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }));
     syncNaverPlaceMarkers(state.recommendations);
-    renderPlanResults();
+    state.refreshPlaceFinder?.();
     state.refreshPlacePicker?.();
     refreshRoutePlanner();
   } catch {
@@ -6597,6 +6580,11 @@ async function openMapPlace(place) {
   // 누리집 행사는 장소 상세가 없어 행사 목록에서 짚어 줍니다.
   if (place.instanceId.startsWith("event:")) {
     openEventSheet(place.instanceId.slice("event:".length));
+    return;
+  }
+  // 검색으로 찾은 가게와 직접 더한 지점에는 퀘스트가 없어 바로 소개를 엽니다.
+  if (!place.placeContentId || place.placeContentId.startsWith("branch-")) {
+    openPlaceDetailSheet(place);
     return;
   }
   const requestId = ++state.requestVersions.mapQuest;
@@ -8976,7 +8964,7 @@ function renderInterestSettings() {
     button.append(createElement("span", "quest-line__title", item.placeName));
     button.disabled = !Number.isFinite(item.lat) || !Number.isFinite(item.lng);
     button.addEventListener("click", () => {
-      state.plannedCategory = normalizeCategory(item.category);
+      state.plannedCategories = [normalizeCategory(item.category)];
       setActiveView("home");
       setPlanningLocation(item.lat, item.lng, item.placeName);
     });
@@ -10296,13 +10284,35 @@ function getLivePlace(place) {
 }
 
 /**
+ * 입력: 장소, 고른 카테고리 목록.
+ * 출력: 고른 것 가운데 하나이면 true. 고른 것이 없으면 늘 true.
+ * 역할: 지도, 저장한 곳, 장소 넣기에서 카테고리를 여러 개 골라도 같은 규칙으로 가린다.
+ * 호출 예시: places.filter((place) => isInCategories(place, ["bread", "market"]))
+ */
+function isInCategories(place, categories) {
+  return categories.length === 0 || categories.includes(place.category);
+}
+
+/**
+ * 입력: 고른 값 목록, 누른 값.
+ * 출력: 새 목록. 없던 값이면 더하고, 있던 값이면 뺀다.
+ * 역할: 여러 개를 고르는 단추가 같은 방식으로 켜지고 꺼지게 한다.
+ * 호출 예시: toggleItem(["walk"], "ride") // ["walk", "ride"]
+ */
+function toggleItem(items, item) {
+  return items.includes(item) ? items.filter((known) => known !== item) : [...items, item];
+}
+
+/**
  * 입력: 없음.
- * 출력: 홈 지도와 카드에 놓을 장소. 저장한 곳만 보는 중이면 저장한 곳이다.
+ * 출력: 홈 지도와 카드에 놓을 장소. 저장한 곳만 보는 중이면 저장한 곳 가운데 고른 카테고리다.
  * 역할: 지도와 카드가 같은 목록을 쓰게 한다.
  * 호출 예시: renderMockMapView(canvas, getHomePlaces())
  */
 function getHomePlaces() {
-  return state.isSavedOnly ? state.savedPlaces.map(getLivePlace) : state.recommendations;
+  return state.isSavedOnly
+    ? state.savedPlaces.map(getLivePlace).filter((place) => isInCategories(place, state.selectedCategories))
+    : state.recommendations;
 }
 
 /**
@@ -10380,7 +10390,7 @@ function showSavedOnMap(isSavedOnly) {
   renderQuestsControls();
   renderMapView();
   select("#home-recommendation-list").scrollLeft = 0;
-  const located = state.savedPlaces.filter((place) => Number.isFinite(place.placeLatitude));
+  const located = getHomePlaces().filter((place) => Number.isFinite(place.placeLatitude));
   if (isSavedOnly && located.length > 0 && state.naverMapInstance && hasNaverMaps()) {
     const points = located.map((place) => new window.naver.maps.LatLng(place.placeLatitude, place.placeLongitude));
     // 한 곳뿐이면 범위에 맞추는 대신 지금 배율로 가운데에 둡니다. 끝까지 확대되는 것을 막습니다.
@@ -10532,12 +10542,27 @@ function getPickerAnchor(dateKey) {
  * 호출 예시: describePlace(place, anchor.point)
  */
 function describePlace(place, point) {
-  const [, trip] = buildLegs([{ placeLatitude: point.latitude, placeLongitude: point.longitude }, place]);
   return [
     // 행사는 종류보다 언제 여는지가 먼저 필요합니다.
     place.venue ? [...new Set([place.availableFrom, place.availableUntil])].map(formatContextDate).join(" ~ ") : getPlaceKindLabel(place),
-    trip && message(LEG_STYLES[trip.mode].text, { minutes: trip.minutes }),
+    describeTrip(place, point),
   ].filter(Boolean).join(" · ");
+}
+
+/**
+ * 입력: 장소, 출발하는 곳의 좌표.
+ * 출력: "걸어서 약 5분" 같은 글. 장소의 좌표를 모르면 "".
+ * 역할: 장소를 고르는 화면마다 거리를 같은 말로 알린다.
+ * 호출 예시: describeTrip(place, { latitude: 36.33, longitude: 127.43 })
+ */
+function describeTrip(place, point) {
+  if (!Number.isFinite(place.placeLatitude)) {
+    return "";
+  }
+  const [, trip] = buildLegs([{ placeLatitude: point.latitude, placeLongitude: point.longitude }, place]);
+  return trip
+    ? message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes })
+    : "";
 }
 
 // 장소 넣기 시트에서 한 종류에 보여 줄 장소 수입니다.
@@ -10561,20 +10586,30 @@ function openPlacePicker(dateKey) {
   const add = (item) => saveDayPlans(addPlanItems(state.dayPlans, dateKey, [{ ...item, visited: isPast }]));
   const findPlanned = (place) => getDayPlan(state.dayPlans, dateKey).items.find((item) => isSamePlace(item, place));
 
-  const listPlaces = ({ group, query }) => {
+  const listPlaces = ({ groups, query }) => {
     if (query) {
       const places = searchPlaces(allPlaces(), query).map(getLivePlace);
-      return { places, note: places.length === 0 ? "관광지 목록에 없는 이름이에요. 그대로 적어 둘 수 있어요." : "" };
-    }
-    if (group === "saved") {
-      // 아직 넣지 않은 곳을 앞에 둡니다.
-      const saved = state.savedPlaces.map(getLivePlace);
+      if (places.length > 0) {
+        return { places, note: "" };
+      }
+      const suggestions = suggestPlaces(allPlaces(), query).map(getLivePlace);
       return {
-        places: [...saved.filter((place) => !findPlanned(place)), ...saved.filter(findPlanned)],
-        note: state.savedPlaces.length === 0 ? "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요." : "",
+        places: suggestions,
+        note: suggestions.length > 0 ? "혹시 이 장소를 찾으시나요?" : "관광지 목록에 없는 이름이에요. 그대로 적어 둘 수 있어요.",
       };
     }
-    const places = allPlaces().filter((place) => (group === "all" ? place.placeKind !== "stay" : place.category === group))
+    const categories = groups.filter((group) => group !== "saved");
+    if (groups.includes("saved")) {
+      // 아직 넣지 않은 곳을 앞에 둡니다.
+      const saved = state.savedPlaces.map(getLivePlace).filter((place) => isInCategories(place, categories));
+      return {
+        places: [...saved.filter((place) => !findPlanned(place)), ...saved.filter(findPlanned)],
+        note: saved.length > 0 ? "" : state.savedPlaces.length > 0
+          ? "저장한 곳 가운데 고른 종류가 없어요."
+          : "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요.",
+      };
+    }
+    const places = allPlaces().filter((place) => (categories.length > 0 ? isInCategories(place, categories) : place.placeKind !== "stay"))
       .sort((left, right) => distanceOf(left) - distanceOf(right)).slice(0, PICKER_LIMIT).map(getLivePlace);
     return {
       places,
@@ -10739,9 +10774,8 @@ function renderSavedPane(viewDate) {
   }
 
   const categories = CATEGORY_ORDER.filter((key) => saved.some((place) => place.category === key));
-  if (!categories.includes(state.savedCategory)) {
-    state.savedCategory = "all";
-  }
+  // 마지막 한 곳을 지워 없어진 종류가 골라진 채로 남지 않게 합니다.
+  state.savedCategories = state.savedCategories.filter((category) => categories.includes(category));
   const head = createElement("div", "saved-pane__head");
   head.append(
     createElement("p", "", message("넣기를 누르면 {day} 일정에 들어가요.", { day: formatDayName(dateKey) })),
@@ -10758,9 +10792,9 @@ function renderSavedPane(viewDate) {
     tiles.setAttribute("aria-label", "관광 카테고리 선택");
     tiles.append(...["all", ...categories].map((key) => {
       const tile = createCategoryTile(key, CATEGORY_TILE_LABELS[key] || CATEGORY_LABELS[key]);
-      tile.setAttribute("aria-pressed", String(key === state.savedCategory));
+      tile.setAttribute("aria-pressed", String(key === "all" ? state.savedCategories.length === 0 : state.savedCategories.includes(key)));
       tile.addEventListener("click", () => {
-        state.savedCategory = key;
+        state.savedCategories = key === "all" ? [] : toggleItem(state.savedCategories, key);
         renderSavedPane(viewDate);
       });
       return tile;
@@ -10770,7 +10804,7 @@ function renderSavedPane(viewDate) {
 
   const { lat, lng } = getRecommendationLocation();
   const list = createElement("div", "saved-pane__list");
-  list.append(...saved.filter((place) => state.savedCategory === "all" || place.category === state.savedCategory).map((place) => {
+  list.append(...saved.filter((place) => isInCategories(place, state.savedCategories)).map((place) => {
     const planned = getDayPlan(state.dayPlans, dateKey).items.find((item) => isSamePlace(item, place));
     return createPlaceRow({
       name: place.placeName,
@@ -11599,27 +11633,25 @@ function isNowWithinOperatingHours(quest) {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 검색의 쓰임. "base"는 추천받을 기준 장소, "wish"는 가고 싶은 곳.
  * 출력: 없음.
- * 역할: 계획 위치·날짜 설정 시트를 연다. (명세 §10 S15)
- * 호출 예시: openPlanSheet()
+ * 역할: 장소 검색 창을 연다. (명세 §10 S15)
+ * 호출 예시: openPlanSheet("base")
  */
-function openPlanSheet() {
+function openPlanSheet(mode) {
   state.planSheetReturnFocus = document.activeElement;
   // 앞서 띄운 알림이 새로 연 화면을 가리지 않게 치웁니다.
   updateSystemStatus(true);
   loadMapPlaces();
   state.planSheetOpen = true;
-  state.planSearchQuery = "";
-  state.planSearchResults = [];
-  state.planMessage = "";
+  state.placeFinderMode = mode;
   renderPlanSheet();
 }
 
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 계획 설정 시트를 닫는다.
+ * 역할: 장소 검색 창을 닫는다.
  * 호출 예시: closePlanSheet()
  */
 function closePlanSheet() {
@@ -11631,68 +11663,90 @@ function closePlanSheet() {
 }
 
 /**
- * 입력: 검색어.
- * 출력: 검색 Promise.
- * 역할: 장소·주소·행정구역으로 계획 위치 후보를 찾는다. (명세 §6.3, §10 S15)
- * 호출 예시: await searchPlanLocation("유성구")
+ * 입력: 국문 이름, 주소, 위도, 경도(모르면 NaN), 화면에 보일 이름.
+ * 출력: 저장하고 일정에 넣을 수 있는 장소.
+ * 역할: 관광공사 목록에 없는 가게나 주소도 다른 장소와 같은 모양으로 다룬다.
+ * 호출 예시: createFoundPlace({ name: "오류김밥", address: "대전광역시 중구 계룡로 1" })
  */
-async function searchPlanLocation(keyword) {
-  const query = String(keyword || "").trim();
-  const requestId = ++state.requestVersions.planSearch;
-  const sessionVersion = state.sessionVersion;
+function createFoundPlace({ name, address, latitude = NaN, longitude = NaN, category = "market" }) {
+  return {
+    // 다시 찾아도 같은 곳이면 같은 식별자가 되어, 저장한 하트가 그대로 보입니다.
+    instanceId: `found:${name}@${address}`,
+    placeContentId: "",
+    placeName: name,
+    placeNameKo: name,
+    roadAddress: address,
+    placeLatitude: latitude,
+    placeLongitude: longitude,
+    category,
+  };
+}
 
-  if (!query) {
-    state.planSearchResults = [];
-    state.planMessage = "찾을 장소나 지역을 입력해주세요.";
-    renderPlanResults();
-    return;
+/**
+ * 입력: 주소 또는 장소 이름.
+ * 출력: 위치를 아는 장소 목록의 Promise.
+ * 역할: 네이버 장소 검색과 주소 검색 결과를 앱의 장소 모양으로 바꾼다. (명세 §6.3)
+ * 호출 예시: const [place] = await searchAddress("대전광역시 중구 대종로480번길 15")
+ */
+async function searchAddress(query) {
+  // 이 값이 빠지면 서버가 늘 국문으로만 찾아, 다른 언어에서 맞는 결과가 줄어듭니다.
+  const language = state.uiLanguage === "kor" ? "kor" : "eng";
+  const payload = await fetchJson(`/api/naver-map/geocode?query=${encodeURIComponent(query)}&language=${language}`);
+  const addresses = Array.isArray(payload?.addresses) ? payload.addresses : unwrapList(payload);
+  return addresses.map((item) => {
+    const address = String(item.roadAddress || item.jibunAddress || item.address || "");
+    return createFoundPlace({
+      // 가게 이름이 있으면 주소보다 알아보기 쉬워 먼저 씁니다.
+      name: String(item.label || item.name || address || query),
+      address,
+      latitude: Number(item.y ?? item.latitude ?? item.lat),
+      longitude: Number(item.x ?? item.longitude ?? item.lng),
+      // 주소만 찾았으면 어떤 곳인지 모릅니다.
+      category: item.label || item.name ? "market" : "all",
+    });
+  }).filter((place) => Number.isFinite(place.placeLatitude) && Number.isFinite(place.placeLongitude));
+}
+
+/**
+ * 입력: 검색어.
+ * 출력: 받아 둔 관광지 말고 더 찾은 가게와 주소의 Promise.
+ * 역할: 한쪽이 실패해도 다른 쪽 결과는 보여 준다. 둘 다 실패하면 오류를 알린다.
+ * 호출 예시: const places = await findMorePlaces("칼국수")
+ */
+async function findMorePlaces(query) {
+  const [located, stores] = await Promise.allSettled([
+    searchAddress(query),
+    fetchJson(`/api/places/stores?query=${encodeURIComponent(query)}`),
+  ]);
+  if (located.status === "rejected" && stores.status === "rejected") {
+    throw located.reason;
   }
+  return [
+    ...(located.value || []),
+    ...unwrapList(stores.value?.stores).map((store) => createFoundPlace({ name: store.name, address: store.roadAddress })),
+  ];
+}
 
-  state.planMessage = "검색 중입니다.";
-  renderPlanResults();
-
+/**
+ * 입력: 장소.
+ * 출력: 좌표가 있는 장소의 Promise. 위치를 찾지 못하면 null.
+ * 역할: 주소만 아는 가게는 고른 때에만 좌표를 찾아, 적을 때마다 지도 서버를 부르지 않는다.
+ * 호출 예시: const place = await locatePlace(foundPlace)
+ */
+async function locatePlace(place) {
+  if (Number.isFinite(place.placeLatitude)) {
+    return place;
+  }
   try {
-    // 변수 의미: NAVER Geocoding에 넘길 응답 언어입니다. 이 파라미터가 빠지면 백엔드가
-    // 항상 국문으로만 조회해서, 영문 모드에서 검색해도 매칭률이 떨어집니다.
-    const geocodeLanguage = state.uiLanguage === "kor" ? "kor" : "eng";
-    const payload = await fetchJson(
-      `/api/naver-map/geocode?query=${encodeURIComponent(query)}&language=${geocodeLanguage}`,
-    );
-    if (!isCurrentRequest("planSearch", requestId, sessionVersion)) {
-      return;
+    const [spot] = await searchAddress(place.roadAddress);
+    if (spot) {
+      return { ...place, placeLatitude: spot.placeLatitude, placeLongitude: spot.placeLongitude };
     }
-    const addresses = Array.isArray(payload?.addresses) ? payload.addresses : unwrapList(payload);
-    // 변수 의미: 지역검색(상호명 검색) 결과인지 여부입니다. 반경으로는 "그 장소만" 보여주는 걸
-    // 못 만든다(이웃 가게가 항상 반경 안에 섞여 들어옴). 그래서 반경 대신 이름 일치로
-    // 거른다 — loadRecommendations()의 isSamePlaceName() 필터 참고.
-    const isPlaceSearch = payload?.source === "localSearch";
-    state.planSearchResults = addresses
-      .map((item) => ({
-        // 변수 의미: 목록 위쪽 굵은 줄입니다. "성심당 본점"처럼 실제 상호명/장소명이 있으면
-        // 그게 주소보다 훨씬 직관적이라 우선한다(지역검색 결과의 label). 상호명이 없는
-        // 순수 주소 결과(Geocoding)일 때만 주소 자체를 대표 텍스트로 쓴다.
-        label: String(item.label || item.name || item.roadAddress || item.jibunAddress || query),
-        // 변수 의미: 목록 아래쪽 작은 줄입니다. 도로명주소를 보조 정보로 항상 보여준다.
-        address: String(item.roadAddress || item.jibunAddress || item.address || ""),
-        lat: Number(item.y ?? item.latitude ?? item.lat),
-        lng: Number(item.x ?? item.longitude ?? item.lng),
-        isPlaceSearch,
-      }))
-      .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-    state.planMessage = state.planSearchResults.length === 0 && searchPlaces(state.mapPlaces, query).length === 0
-      ? "검색 결과가 없어요. 다른 이름이나 주소로 찾아보세요."
-      : "";
-  } catch (error) {
-    if (!isCurrentRequest("planSearch", requestId, sessionVersion)) {
-      return;
-    }
-    state.planSearchResults = [];
-    state.planMessage = searchPlaces(state.mapPlaces, query).length === 0
-      ? "위치를 검색하지 못했어요. 다시 시도해주세요."
-      : "";
+  } catch {
+    // 아래에서 못 찾았을 때와 같이 알립니다.
   }
-
-  renderPlanResults();
+  updateSystemStatus(false, "이 가게의 위치를 찾지 못했어요. 잠시 뒤 다시 눌러 주세요.");
+  return null;
 }
 
 /**
@@ -11705,8 +11759,7 @@ function applyPlanLocation(candidate) {
   const lat = Number(candidate?.lat);
   const lng = Number(candidate?.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    state.planMessage = "이 위치는 쓸 수 없어요. 다른 곳을 골라 주세요.";
-    renderPlanResults();
+    updateSystemStatus(false, "이 위치는 쓸 수 없어요. 다른 곳을 골라 주세요.");
     return;
   }
 
@@ -11715,12 +11768,10 @@ function applyPlanLocation(candidate) {
     lng,
     label: String(candidate?.label || localize("선택한 계획 위치", "Selected plan location")),
     measured: false,
-    // 변수 의미: 상호명 검색 결과로 잡은 위치인지 여부입니다. loadRecommendations()가 이걸
-    // 보고 "그 장소만" 남기는 이름 일치 필터를 적용할지 결정한다.
-    isPlaceSearch: Boolean(candidate?.isPlaceSearch),
   };
   state.explorationMode = "planned";
-  state.selectedCategory = state.plannedCategory;
+  state.plannedDate ||= toKstDateKey(new Date());
+  state.selectedCategories = state.plannedCategories;
   state.requestVersions.recommendation += 1;
   persistPlanContext();
   closePlanSheet();
@@ -11773,120 +11824,121 @@ function readPlanContext() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 장소 검색, 추천 기준 위치, 계획 날짜 시트를 그린다. (명세 §10 S15)
+ * 역할: 장소 검색 창을 그린다. 고른 곳은 추천받을 기준 장소가 되거나, 가고 싶은 곳으로 저장된다. (명세 §10 S15)
  * 호출 예시: renderPlanSheet()
  */
 function renderPlanSheet() {
-  // 계획 설정 시트 컨테이너입니다.
   const sheet = select("#plan-sheet");
-
   if (!sheet) {
     return;
   }
-
   if (!state.planSheetOpen) {
+    state.refreshPlaceFinder = null;
     sheet.hidden = true;
     sheet.replaceChildren();
     return;
   }
 
-  sheet.hidden = false;
-  sheet.replaceChildren();
-
-  const scrim = createElement("div", "quest-sheet__scrim");
-  scrim.addEventListener("click", closePlanSheet);
-
-  const panel = createElement("section", "quest-sheet__panel");
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-modal", "true");
-  panel.setAttribute("aria-labelledby", "plan-sheet-title");
-
-  // 상단 고정 머리말입니다.
-  const head = createElement("header", "quest-sheet__head px-dialog__bar");
-  const titleGroup = createElement("div", "quest-sheet__title-group");
-  const title = createElement("h2", "px-label", "장소 찾기");
-  title.id = "plan-sheet-title";
-  title.tabIndex = -1;
-  titleGroup.append(title);
-
-  const closeButton = createElement("button", "px-button px-button--ghost quest-sheet__close");
-  closeButton.type = "button";
-  closeButton.append(createElement("span", "px-sr-only", "계획 설정 닫기"));
-  const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
-  closeIcon.setAttribute("aria-hidden", "true");
-  closeButton.append(closeIcon);
-  closeButton.addEventListener("click", closePlanSheet);
-
-  head.append(titleGroup, closeButton);
-
-  const body = createElement("div", "quest-sheet__body");
-
-  // 검색 줄입니다. 장소 이름은 적는 대로 바로 찾고, 주소와 지역은 검색을 누르면 찾습니다. (명세 §6.3)
-  const searchPanel = createElement("section", "px-panel");
-  const searchRow = createElement("div", "account-field__controls");
-  const searchInput = document.createElement("input");
-  searchInput.type = "search";
-  searchInput.id = "plan-search-input";
-  searchInput.placeholder = "장소 이름이나 주소";
-  searchInput.value = state.planSearchQuery;
-  searchInput.setAttribute("aria-label", "장소 이름이나 주소");
-  searchInput.addEventListener("input", (event) => {
-    state.planSearchQuery = event.target.value || "";
-    // 앞서 찾은 주소는 지금 적는 말과 다르므로 지웁니다.
-    state.requestVersions.planSearch += 1;
-    state.planSearchResults = [];
-    state.planMessage = "";
-    renderPlanResults();
+  const allPlaces = () => (state.mapPlaces.length > 0 ? state.mapPlaces : state.recommendations);
+  const { lat, lng } = getRecommendationLocation();
+  const finder = createPlaceFinder({
+    mode: state.placeFinderMode,
+    onMode: (mode) => { state.placeFinderMode = mode; },
+    allPlaces,
+    findPlaces: (query) => searchPlaces(allPlaces(), query),
+    findMore: findMorePlaces,
+    createIdle: (mode) => (mode === "base" ? createBasePlacePanel() : createWishPanel()),
+    onPick: pickFoundPlace,
+    createSaveButton: createFoundSaveButton,
+    createThumb: (place) => createQuestThumb(place, "place-row__thumb"),
+    // 같은 이름의 지점을 가려 고를 수 있게 주소를 함께 적습니다. 종류는 그림이 알려 줍니다.
+    describe: (place) => [describeTrip(place, { latitude: lat, longitude: lng }), place.roadAddress.replace(/^대전광역시 /, "")]
+      .filter(Boolean).join(" · "),
+    t: message,
   });
-  searchInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      searchPlanLocation(state.planSearchQuery);
-    }
-  });
+  state.refreshPlaceFinder = finder.refresh;
+  openSheetPanel(sheet, "어디로 갈까요?", "plan-sheet-title", finder.body, closePlanSheet);
+}
 
-  const searchButton = createElement("button", "px-button px-button--primary", "검색");
-  searchButton.type = "button";
-  searchButton.addEventListener("click", () => searchPlanLocation(state.planSearchQuery));
+/**
+ * 입력: 검색에서 고른 장소, 검색의 쓰임.
+ * 출력: 처리 Promise.
+ * 역할: 기준 장소를 고르는 중이면 그 주변을 추천하고, 가고 싶은 곳을 찾는 중이면 상세를 연다.
+ * 호출 예시: await pickFoundPlace(place, "base")
+ */
+async function pickFoundPlace(place, mode) {
+  const located = await locatePlace(place);
+  // 위치를 찾는 사이 창을 닫았으면 고른 것을 거둔 것으로 봅니다.
+  if (!located || !state.planSheetOpen) {
+    return;
+  }
+  if (mode === "base") {
+    setPlanningLocation(located.placeLatitude, located.placeLongitude, located.placeName);
+    return;
+  }
+  closePlanSheet();
+  await openMapPlace(located);
+}
 
-  searchRow.append(searchInput, searchButton);
-  const results = createElement("div", "plan-results");
-  results.id = "plan-results";
-  results.setAttribute("aria-live", "polite");
-  searchPanel.append(searchRow, results);
+/**
+ * 입력: 검색에서 찾은 장소.
+ * 출력: 처리 Promise.
+ * 역할: 저장할 때 좌표를 채워, 지도와 일정에서도 쓸 수 있게 한다. 취소할 때는 찾지 않는다.
+ * 호출 예시: await toggleFoundPlace(place)
+ */
+async function toggleFoundPlace(place) {
+  const located = isPlaceSaved(state.savedPlaces, place) ? place : await locatePlace(place);
+  if (located) {
+    togglePlaceSaved(located);
+  }
+}
 
-  // 추천 기준 위치를 바꾸는 단추입니다. 위치를 못 쓰는 사람도 여기서 출발점을 고릅니다.
+/**
+ * 입력: 검색에서 찾은 장소.
+ * 출력: 하트 저장 단추.
+ * 역할: 주소만 아는 가게도 다른 장소와 같은 하트로 저장하게 한다.
+ * 호출 예시: buttons: [createFoundSaveButton(place)]
+ */
+function createFoundSaveButton(place) {
+  return createSaveButton({ place, isSaved: isPlaceSaved(state.savedPlaces, place), t: message, onToggle: toggleFoundPlace });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 지금 기준 장소, 내 위치, 자주 고르는 곳, 계획 날짜를 담은 요소.
+ * 역할: 이름을 적지 않고도 기준 장소를 고르게 한다. 위치를 못 쓰는 사람도 여기서 출발점을 정한다.
+ * 호출 예시: createIdle: () => createBasePlacePanel()
+ */
+function createBasePlacePanel() {
+  const panel = createElement("div", "place-finder__idle");
+  const now = createElement("p", "place-finder__now");
+  now.append(createSign("flag"), createElement("strong", "", getShortPlaceLabel()));
+
   const presets = createElement("div", "chip-row chip-row--wrap");
-  const currentButton = createElement("button", "chip-button", "내 위치");
+  const currentButton = createElement("button", "chip-button");
   currentButton.type = "button";
+  const currentIcon = createElement("span", "px-icon px-icon--sm", "my_location");
+  currentIcon.setAttribute("aria-hidden", "true");
+  currentButton.append(currentIcon, createElement("span", "", "내 위치"));
   currentButton.addEventListener("click", () => {
     closePlanSheet();
     state.explorationMode = "current";
+    state.selectedCategories = state.currentCategories;
     renderAll();
     requestLocation();
   });
-  presets.append(currentButton);
-  PLAN_LOCATION_PRESETS.forEach((preset) => {
+  presets.append(currentButton, ...PLAN_LOCATION_PRESETS.map((preset) => {
     const button = createElement("button", "chip-button", preset.label);
     button.type = "button";
     button.addEventListener("click", () => applyPlanLocation(preset));
-    presets.append(button);
-  });
-  searchPanel.append(
-    createElement("h3", "section-title", "어디를 기준으로 추천할까요?"),
-    createElement("p", "data-note", message("지금 기준: {place}", { place: getShortPlaceLabel() })),
-    presets,
-  );
+    return button;
+  }));
+  panel.append(now, createElement("p", "data-note", "고른 곳에서 가까운 퀘스트를 추천해요."), presets);
 
-  body.append(searchPanel);
-
-  // 단일 날짜 선택입니다. 기간·시간대·일정표는 제공하지 않습니다. (명세 §6.3)
-  const datePanel = createElement("section", "px-panel");
-  datePanel.append(createElement("h3", "section-title", "날짜"));
-
-  const dateRow = createElement("div", "account-field__controls");
-  dateRow.append(
-    buildDateField(
+  // 현위치로 볼 때는 언제나 오늘이라 날짜를 고르지 않습니다. 기간·시간대는 제공하지 않습니다. (명세 §6.3)
+  if (state.explorationMode === "planned") {
+    const dateRow = createElement("div", "place-finder__date");
+    dateRow.append(createSign("calendar"), buildDateField(
       "plan",
       state.plannedDate || toKstDateKey(new Date()),
       (next) => {
@@ -11897,75 +11949,33 @@ function renderPlanSheet() {
         loadRecommendations();
         loadWeather(true);
       },
-      renderPlanSheet,
-    ),
-  );
-  datePanel.append(dateRow);
-  datePanel.append(
-    createElement("p", "data-note", "고른 날짜와 위치로 추천해 드려요. 완료 인증은 그 장소에 가서 할 수 있어요."),
-  );
-  // 현위치로 볼 때는 언제나 오늘이라 날짜를 고르지 않습니다.
-  if (state.explorationMode === "planned") {
-    body.append(datePanel);
+      () => state.refreshPlaceFinder?.(),
+    ));
+    panel.append(dateRow);
   }
-
-  panel.append(head, body);
-  sheet.append(scrim, panel);
-  renderPlanResults();
-  // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
-  trapFocus(panel);
-  panel.querySelector("#plan-sheet-title")?.focus({ preventScroll: true });
+  return panel;
 }
 
 /**
  * 입력: 없음.
- * 출력: 없음.
- * 역할: 검색 결과만 다시 그린다. 시트를 통째로 그리면 적던 글자와 키보드가 사라진다.
- * 호출 예시: renderPlanResults()
+ * 출력: 저장해 둔 곳 목록 또는 저장하는 방법.
+ * 역할: 가고 싶은 곳을 찾기 전에 이미 저장한 곳을 확인하게 한다.
+ * 호출 예시: createIdle: () => createWishPanel()
  */
-function renderPlanResults() {
-  const container = select("#plan-results");
-  if (!container) {
-    return;
+function createWishPanel() {
+  const panel = createElement("div", "place-finder__idle");
+  if (state.savedPlaces.length === 0) {
+    panel.append(createElement("p", "data-note", "가고 싶은 곳을 찾아 하트를 눌러 보세요."));
+    return panel;
   }
-  container.replaceChildren();
-
-  const createRow = (label, detail, onClick) => {
-    const row = createElement("button", "quest-line");
-    row.type = "button";
-    const main = createElement("span", "quest-line__main");
-    main.append(createElement("span", "quest-line__title", label));
-    if (detail) {
-      main.append(createElement("span", "quest-line__place", detail));
-    }
-    row.append(main);
-    row.addEventListener("click", onClick);
-    return row;
-  };
-
-  searchPlaces(state.mapPlaces, state.planSearchQuery).forEach((place) => {
-    const row = createElement("div", "plan-result");
-    const centerButton = createElement("button", "px-button px-button--ghost", "기준으로");
-    centerButton.type = "button";
-    centerButton.setAttribute("aria-label", message("{place} 주변 추천 보기", { place: place.placeName }));
-    centerButton.addEventListener("click", () => applyPlanLocation({
-      label: place.placeName, lat: place.placeLatitude, lng: place.placeLongitude,
-    }));
-    row.append(
-      createRow(place.placeName, place.placeNameKo !== place.placeName ? place.placeNameKo : place.roadAddress, () => {
-        closePlanSheet();
-        openMapPlace(place);
-      }),
-      centerButton,
-    );
-    container.append(row);
-  });
-  state.planSearchResults.forEach((candidate) => {
-    container.append(createRow(candidate.label, candidate.address, () => applyPlanLocation(candidate)));
-  });
-  if (state.planMessage) {
-    container.append(createElement("p", "data-note", state.planMessage));
-  }
+  panel.append(...state.savedPlaces.map(getLivePlace).map((place) => createPlaceRow({
+    name: place.placeName,
+    thumb: createQuestThumb(place, "place-row__thumb"),
+    detail: getPlaceKindLabel(place),
+    onOpen: () => pickFoundPlace(place, "wish"),
+    buttons: [createFoundSaveButton(place)],
+  })));
+  return panel;
 }
 
 /* ──────────────────────────────────────────────
@@ -13361,22 +13371,20 @@ function renderAll() {
 }
 
 /**
- * 입력: 카테고리 코드.
+ * 입력: 함께 고를 카테고리 코드 목록. 비우면 전체다.
  * 출력: 없음.
  * 역할: 카테고리 필터 버튼 상태와 추천 목록을 갱신한다.
- * 호출 예시: setCategory("science")
+ * 호출 예시: setCategories(["science", "bread"])
  */
-function setCategory(category) {
+function setCategories(categories) {
   if (!ensureSessionReady()) {
     return;
   }
 
-  if (!CATEGORY_LABELS[category]) return;
-
-  state.selectedCategory = category;
+  state.selectedCategories = categories.filter((category) => category !== "all" && CATEGORY_LABELS[category]);
   state.explorationMode === "planned"
-    ? (state.plannedCategory = category)
-    : (state.currentCategory = category);
+    ? (state.plannedCategories = state.selectedCategories)
+    : (state.currentCategories = state.selectedCategories);
 
   renderHomeContext();
 
@@ -14073,20 +14081,21 @@ function prefetchLocation() {
 async function loadRecommendations(forceRefresh = false) {
   const mode = state.explorationMode;
   const location = getRecommendationLocation();
-  const selectedCategory = state.selectedCategory;
+  const { selectedCategories } = state;
   const requestId = ++state.requestVersions.recommendation;
   const sessionVersion = state.sessionVersion;
 
-  const theme = SERVER_THEMES[selectedCategory] || "";
-  if (!theme && selectedCategory !== "all") {
+  // 고른 카테고리 가운데 하나라도 맞는 곳을 서버가 모두 돌려줍니다.
+  const themes = selectedCategories.map((category) => SERVER_THEMES[category]).filter(Boolean);
+  if (themes.length === 0 && selectedCategories.length > 0) {
     state.recommendations = [];
     state.dataSource = "api";
     state.recommendationMeta = {
       sourceStatus: "unsupported_category",
       cacheHit: false,
-      attribution: state.selectedCategory === "default"
+      attribution: selectedCategories.includes("default")
         ? "기본 꿈돌이는 기본 지급되며, 연결된 퀘스트가 없습니다."
-        : message("{category} 퀘스트는 준비 중입니다.", { category: message(CATEGORY_LABELS[state.selectedCategory] || "선택한 분류") }),
+        : message("{category} 퀘스트는 준비 중입니다.", { category: message(CATEGORY_LABELS[selectedCategories[0]] || "선택한 분류") }),
       fetchedAt: "",
       expiresAt: "",
     };
@@ -14107,8 +14116,8 @@ async function loadRecommendations(forceRefresh = false) {
     // 걸어서 갈 곳만이 아니라 대전 전체에서 고릅니다.
     reach: "city",
   });
-  if (theme) {
-    query.set("theme", theme);
+  if (themes.length > 0) {
+    query.set("theme", themes.join(","));
   }
   // 그날 열지 않는 축제를 서버가 빼도록 가는 날을 보냅니다.
   if (mode === "planned") {
@@ -14124,18 +14133,11 @@ async function loadRecommendations(forceRefresh = false) {
       return;
     }
     state.recommendations = unwrapList(payload).map(normalizeRecommendation);
-    if (selectedCategory !== "all") {
+    if (selectedCategories.length > 0) {
       // 이미 시작한 퀘스트는 카테고리가 달라도 "진행 중"에 남겨 둡니다.
       state.recommendations = state.recommendations.filter((item) => (
-        item.category === selectedCategory || isActiveQuest(item)
+        selectedCategories.includes(item.category) || isActiveQuest(item)
       ));
-    }
-    // 변수 의미: 계획 위치가 상호명 검색 결과면, 반경 안에 있는 다른 장소가 섞여 나오지
-    // 않도록 검색한 이름과 실제로 일치하는 장소만 남긴다("그 장소만" 요구사항).
-    // 퀘스트가 없는 가게를 골랐으면 빈 화면 대신 그 주변을 추천합니다.
-    if (mode === "planned" && location.isPlaceSearch) {
-      const samePlaces = state.recommendations.filter((item) => isSamePlaceName(item.placeName, location.label));
-      state.recommendations = samePlaces.length > 0 ? samePlaces : state.recommendations;
     }
     state.dataSource = "api";
     state.recommendationMeta = normalizeRecommendationMeta(payload);
@@ -14749,11 +14751,10 @@ function bindEvents() {
       tile.addEventListener("click", () => {
         if (category === "all") {
           state.isLocalOnly = false;
+          state.isSavedOnly = false;
         }
-        // 고른 것을 다시 누르면 전체로 돌아갑니다. 저장한 곳만 보던 중이면 누른 것을 그대로 고릅니다.
-        const wasSavedOnly = state.isSavedOnly;
-        state.isSavedOnly = false;
-        setCategory(state.selectedCategory === category && !wasSavedOnly ? "all" : category);
+        // 여러 개를 함께 고를 수 있고, 고른 것을 다시 누르면 그것만 빠집니다. "전체"는 모두 지웁니다.
+        setCategories(category === "all" ? [] : toggleItem(state.selectedCategories, category));
       });
       return tile;
     }));
@@ -15102,9 +15103,9 @@ function bindHomeContextEvents() {
     });
   });
 
-  document.querySelectorAll("#home-place-button, [data-open-place-search]").forEach((button) => {
-    button.addEventListener("click", openPlanSheet);
-  });
+  // 기준 장소 이름이 보이는 계획 모드에서는 그 이름을 바꾸려는 것으로 보고, 아니면 가고 싶은 곳을 찾습니다.
+  select("#home-place-button")?.addEventListener("click", () => openPlanSheet(state.explorationMode === "planned" ? "base" : "wish"));
+  select("[data-open-place-search]")?.addEventListener("click", () => openPlanSheet("wish"));
   select("#character-button")?.addEventListener("click", openCharacterSheet);
   bindMapCards();
 }
@@ -15124,7 +15125,7 @@ function bindSettingEvents() {
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:show-quests", (event) => {
     openQuestSegment("find");
-    setCategory(event.detail.category);
+    setCategories([event.detail.category]);
   });
 
   // 권한 상태는 화면을 열 때 한 번 읽습니다. 여기서 권한을 요청하지는 않습니다. (명세 §9.5)
@@ -15159,10 +15160,10 @@ function setExplorationMode(mode) {
   state.mapViewModeSavedView = null;
 
   state.explorationMode === "planned"
-    ? (state.plannedCategory = state.selectedCategory)
-    : (state.currentCategory = state.selectedCategory);
+    ? (state.plannedCategories = state.selectedCategories)
+    : (state.currentCategories = state.selectedCategories);
   state.explorationMode = nextMode;
-  state.selectedCategory = nextMode === "planned" ? state.plannedCategory : state.currentCategory;
+  state.selectedCategories = nextMode === "planned" ? state.plannedCategories : state.currentCategories;
   state.requestVersions.recommendation += 1;
 
   if (nextMode === "planned") {

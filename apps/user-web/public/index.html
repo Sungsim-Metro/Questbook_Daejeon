@@ -205,17 +205,17 @@
 
           <!-- 어디를 기준으로 볼지 정합니다. 지도, 카드, 날씨가 이 선택을 따릅니다. (명세 §6.1) -->
           <div class="home-map__top" id="home-context-bar">
-            <!-- 지도가 넓게 보이도록 모두 한 줄에 둡니다. 장소 찾기는 왼쪽에 남고 나머지는 옆으로 넘깁니다. -->
+            <!-- 지도가 넓게 보이도록 모두 한 줄에 둡니다. 장소 검색은 왼쪽에 남고 나머지는 옆으로 넘깁니다. -->
             <div class="home-map__row">
-              <button class="home-place" type="button" id="home-place-button">
+              <button class="home-place" type="button" id="home-place-button" title="장소 검색">
                 <span class="px-icon px-icon--sm" aria-hidden="true">search</span>
                 <!-- 이름은 계획 모드에서만 보입니다. 현위치에서는 지도 표시가 기준인 곳을 알려 줍니다. -->
-                <span class="home-place__name" id="home-place-text">대전광역시청 기준</span>
+                <span class="home-place__name" id="home-place-text">대전광역시청</span>
               </button>
               <div class="home-map__scroll">
-                <div class="mode-toggle" role="group" aria-label="탐색 기준 위치">
-                  <button class="mode-toggle__button" type="button" data-context-mode="current" aria-pressed="true">현위치</button>
-                  <button class="mode-toggle__button" type="button" data-context-mode="planned" aria-pressed="false">계획</button>
+                <div class="mode-toggle" role="group" aria-label="어디에서 볼까요?">
+                  <button class="mode-toggle__button" type="button" data-context-mode="current" aria-pressed="true" aria-label="현위치" title="현위치"><span class="px-icon px-icon--sm" aria-hidden="true">my_location</span></button>
+                  <button class="mode-toggle__button" type="button" data-context-mode="planned" aria-pressed="false" aria-label="계획" title="계획"><img class="sign" src="/assets/signs/calendar.svg" alt="" /></button>
                 </div>
                 <!-- 계획 날짜 -->
                 <div id="home-plan-controls" hidden>
@@ -374,9 +374,8 @@
             <button class="local-toggle" type="button" data-local-shops aria-pressed="false">
               <img class="sign" src="/assets/signs/shop.svg" alt="" /><span>동네 가게만</span>
             </button>
-            <button class="px-button px-button--ghost quests-toolbar__search" type="button" data-open-place-search>
+            <button class="px-button px-button--ghost quests-toolbar__search" type="button" data-open-place-search aria-label="가고 싶은 곳 검색" title="가고 싶은 곳 검색">
               <span class="px-icon px-icon--sm" aria-hidden="true">search</span>
-              장소 찾기
             </button>
             <label class="px-sr-only" for="quests-sort">정렬 기준</label>
             <select class="px-select" id="quests-sort">
