@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services/app-api/src"))
-from questbook_api.domain.ggumdori_rewards import FREE_VARIANT_IDS, GGUMDORI_SEEDS, THEMES
+from questbook_api.domain.ggumdori_rewards import GGUMDORI_SEEDS, REQUIRED_COUNTS, THEMES
 
 
 def main() -> int:
@@ -24,7 +24,7 @@ def main() -> int:
         entry = {
             "assetId": image.stem, "variantId": variant_id, "name": name,
             "category": categories.get(category, category), "tier": tier,
-            "requiredCount": 0 if variant_id in FREE_VARIANT_IDS else tier,
+            "requiredCount": REQUIRED_COUNTS[variant_id],
             "unlockCondition": condition, "stillImageRef": image_ref,
             "thumbImageRef": image_ref,
         }

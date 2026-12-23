@@ -46,20 +46,61 @@
   word-break: keep-all;
 }
 
-.minigame-card__line {
+/* 뱃지 셋입니다. 받지 못한 뱃지는 연보라 실루엣입니다. */
+.minigame-card__badges { display: flex; justify-content: center; gap: 4px; }
+.minigame-badge { display: block; flex: none; inline-size: 40px; block-size: 40px; }
+.minigame-badge canvas { display: block; inline-size: 100%; block-size: 100%; }
+
+/* 게임 수가 홀수면 첫 게임을 한 줄 가득 놓아 빈칸을 없앱니다. */
+.minigame-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+.minigame-card:first-child:nth-last-child(odd) .minigame-card__view { block-size: 148px; }
+
+/* ── 뱃지 진열장 ── */
+
+.minigame-shelf {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: var(--u4);
+  margin-block-end: var(--u3);
+  padding: 10px 26px 26px 12px;
+}
+
+.minigame-shelf__count { font-family: var(--font-display); font-size: 24px; line-height: 20px; color: var(--px-ink); }
+
+.minigame-shelf__bar {
+  position: relative;
+  block-size: 16px;
+  margin-block-start: 44px;
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+}
+
+.minigame-shelf__bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  inline-size: var(--rate, 0%);
+  background: linear-gradient(#fff0b8 0 3px, #ffd35c 3px);
+}
+
+.minigame-shelf__friend {
+  position: absolute;
+  inset-block-end: -20px;
+  inset-inline-start: var(--at);
+  display: grid;
+  justify-items: center;
+  inline-size: 44px;
+  margin-inline-start: -22px;
   color: var(--px-ink);
-  font-family: var(--font-body);
-  font-size: 13px;
-  line-height: 1.4;
-  word-break: keep-all;
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 14px;
 }
 
-.minigame-card__best {
-  margin-block-start: auto;
-  padding-block-start: 2px;
-}
+.minigame-shelf__friend img { inline-size: 44px; block-size: 44px; margin-block-end: 16px; image-rendering: pixelated; }
+.minigame-shelf__friend.is-locked img { filter: brightness(0) invert(0.35); opacity: 0.45; }
 
-.minigame-card__best,
 .minigame__best {
   color: var(--px-ink-sub);
   font-family: var(--font-display);
@@ -285,8 +326,70 @@ body[data-minigame-open] { overflow: hidden; }
   font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.55;
+  text-align: start;
   word-break: keep-all;
 }
+
+.minigame__story summary { min-block-size: 32px; font-family: var(--font-display); font-size: 12px; line-height: 32px; cursor: pointer; }
+.minigame__story p { margin: 0; }
+
+/* 왼쪽은 움직이는 예시 화면, 오른쪽은 조작 방법입니다. */
+.minigame__intro {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--u3);
+}
+
+.minigame__demo {
+  inline-size: 132px;
+  block-size: 217px;
+  overflow: hidden;
+  background: #e9e2f7;
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--px-lift);
+}
+
+/* 진짜 크기(390×640)로 그린 뒤 줄여서 보여 줍니다. */
+.minigame__demo-screen {
+  position: relative;
+  inline-size: 390px;
+  block-size: 640px;
+  overflow: hidden;
+  scale: 0.3334;
+  transform-origin: 0 0;
+}
+
+.minigame__demo-screen canvas { display: block; }
+.minigame__demo-screen > :not(canvas) { position: absolute; inset: 0; overflow: hidden; }
+
+.minigame__goal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u2);
+}
+
+.minigame__goal-text { display: grid; gap: 2px; text-align: start; }
+.minigame__hard { color: #c23a5c; font-family: var(--font-display); font-size: 12px; line-height: 16px; }
+.minigame__goal strong { color: var(--px-ink); font-family: var(--font-display); font-size: 18px; line-height: 22px; word-break: keep-all; }
+
+.minigame__reward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u2);
+  padding: 8px 12px;
+  color: var(--px-ink);
+  text-align: start;
+  background: #ffe08a;
+  border: 2px solid var(--px-outline);
+}
+
+.minigame__reward .minigame-badge { inline-size: 64px; block-size: 64px; }
+.minigame__reward-friend { inline-size: 96px; block-size: 96px; image-rendering: pixelated; }
+.minigame__reward p { margin: 0; font-family: var(--font-display); font-size: 18px; line-height: 24px; word-break: keep-all; }
 
 .minigame__guide {
   display: grid;
@@ -298,9 +401,9 @@ body[data-minigame-open] { overflow: hidden; }
 
 .minigame__guide li {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-columns: 40px minmax(0, 1fr);
   align-items: center;
-  gap: var(--u3);
+  gap: var(--u2);
   color: var(--px-ink);
   font-family: var(--font-body);
   font-size: 14px;
@@ -311,16 +414,14 @@ body[data-minigame-open] { overflow: hidden; }
 .minigame__guide-icon {
   display: grid;
   place-items: center;
-  block-size: 44px;
-  font-family: var(--font-display);
-  font-size: 24px;
+  block-size: 40px;
   background: #d9f2df;
   border: 2px solid var(--px-outline);
 }
 
 .minigame__guide-icon canvas {
-  max-inline-size: 38px;
-  max-block-size: 38px;
+  max-inline-size: 34px;
+  max-block-size: 34px;
   object-fit: contain;
 }
 
@@ -392,6 +493,9 @@ body[data-minigame-open] { overflow: hidden; }
   position: absolute;
   inset-block-end: 4px;
   inset-inline-end: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   padding: 2px 5px;
   color: var(--px-ink);
   font-family: var(--font-display);
@@ -400,6 +504,8 @@ body[data-minigame-open] { overflow: hidden; }
   background: #ffe08a;
   border: 2px solid var(--px-outline);
 }
+
+.minigame-card__badge canvas { inline-size: 18px; block-size: auto; }
 
 .minigame__levels--players { grid-template-columns: auto repeat(4, minmax(0, 1fr)); }
 

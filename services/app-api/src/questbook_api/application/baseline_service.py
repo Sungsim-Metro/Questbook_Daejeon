@@ -24,7 +24,7 @@ from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
+from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on
 from questbook_api.domain.store_branches import missing_branches
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
@@ -359,6 +359,24 @@ class BaselineQuestbookService:
         # 변수 의미: 앞뒤 공백을 제거한 legacy 꿈돌이 variant ID다.
         variant_id = raw_variant_id.strip()
         return {"selectedGgumdoriId": self.repository.select_ggumdori(user_id, variant_id)}
+
+    def add_game_wins(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """
+        입력: 인증된 사용자 ID와 wins([{game, level}]) 요청 본문. 빈 목록이면 저장된 기록만 돌려준다.
+        출력: 지금까지의 게임 뱃지와 새로 만난 게임 꿈돌이.
+        역할: 등록된 게임과 난이도만 받는다. 승패는 기기가 판정하므로 경험치나 퀘스트 보상에는 쓰지 않는다.
+        호출 예시: result = service.add_game_wins("demo-user", {"wins": [{"game": "tashu", "level": 2}]})
+        """
+        wins = payload.get("wins")
+        if not isinstance(wins, list) or len(wins) > len(GAMES) * len(GAME_LEVELS):
+            raise ValueError("wins must be a list of game badges.")
+        pairs = []
+        for win in wins:
+            game, level = (win.get("game"), win.get("level")) if isinstance(win, dict) else (None, None)
+            if game not in GAMES or isinstance(level, bool) or level not in GAME_LEVELS:
+                raise ValueError("wins must contain a known game and a level from 0 to 2.")
+            pairs.append((game, int(level)))
+        return self.repository.add_game_wins(user_id, pairs)
 
     def _get_citywide_places(self, user_id: str, force_refresh: bool = False) -> tuple[Any, bool]:
         """

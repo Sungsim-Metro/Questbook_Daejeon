@@ -33,6 +33,12 @@ FAMILY = (
     ("doreu", "도르", "사드르 별에서 온 오랜 소꿉친구예요."),
 )
 
+# 미니 게임 이름과 난이도 수. 화면 목록에서 숨긴 게임도 이미 얻은 뱃지를 지키려고 남긴다.
+GAMES = ("quiz", "jump", "nongak", "tashu", "spa", "blocks", "merge", "shell", "memory", "bakery", "flight")
+GAME_LEVELS = (0, 1, 2)
+# 게임 꿈돌이 단계별로 필요한 게임 뱃지 수. 게임 7종 × 난이도 3개 = 21개이고, 17개는 상 뱃지를 세 개 넘게 모아야 닿는다.
+GAME_BADGE_COUNTS = {1: 3, 2: 9, 3: 17}
+
 
 def artwork(prefix: str, tier: int) -> str:
     return f"/assets/ggumdori/{prefix}_lv{tier}_128.png"
@@ -54,16 +60,27 @@ GGUMDORI_SEEDS = [
         for order, (code, _, label, prefix) in enumerate(THEMES, 2)
         for tier in (1, 2, 3)
     ],
+    *[
+        (f"ggumdori_game_{tier}", f"게임 꿈돌이 Lv.{tier}", "game", tier, f"게임 뱃지 {count}개 모으기", artwork("game", tier),
+         f"게임 뱃지를 {count}개 모으면 해금됩니다.", ("common", "rare", "epic")[tier - 1], 200 + tier)
+        for tier, count in GAME_BADGE_COUNTS.items()
+    ],
 ]
 ACTIVE_VARIANT_IDS = [row[0] for row in GGUMDORI_SEEDS]
 # 퀘스트를 완료하지 않아도 누구나 고를 수 있는 캐릭터다. 사용자별 획득 기록을 따로 만들지 않는다.
 FREE_VARIANT_IDS = {row[0] for row in GGUMDORI_SEEDS if row[2] in {"default", "family"}}
 
+# 해금에 필요한 횟수다. 퀘스트 보상은 단계 수와 같고, 게임 꿈돌이는 게임 뱃지 수를 쓴다.
+REQUIRED_COUNTS = {
+    row[0]: 0 if row[0] in FREE_VARIANT_IDS else GAME_BADGE_COUNTS[row[3]] if row[2] == "game" else row[3]
+    for row in GGUMDORI_SEEDS
+}
+
 
 def badge_artwork(theme: str, tier: int) -> str:
     """도감 테마와 단계에 맞는 뱃지 그림 경로다. 뱃지 그림이 없는 테마는 빈 문자열이다."""
     name = {"downtown": "heritage", "mobility": "tashu", "hotspring": "spa"}.get(theme, theme)
-    has_art = theme in THEME_CODES or theme == "nightview"
+    has_art = theme in THEME_CODES or theme in {"nightview", "game"}
     return f"/assets/badge/badge_{name}_lv{min(3, max(1, tier))}_64.png" if has_art else ""
 
 

@@ -822,6 +822,12 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     payload = self._read_json_body()
                     self._send_json(HTTPStatus.OK, state.service.select_ggumdori(user_id, payload))
                     return
+                if path_parts == ["api", "me", "game-wins"]:
+                    # 변수 의미: 토큰에서 검증한 사용자 ID다.
+                    user_id = self._required_user_id()
+                    state.service.bootstrap_user(user_id)
+                    self._send_json(HTTPStatus.OK, state.service.add_game_wins(user_id, self._read_json_body()))
+                    return
                 if path_parts == ["api", "object-storage", "upload-url"]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()

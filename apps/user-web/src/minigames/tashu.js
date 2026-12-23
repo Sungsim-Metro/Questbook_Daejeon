@@ -16,9 +16,9 @@ export const STOPS = [
 ];
 // 난이도별 길이(m)·처음 속도·최고 속도·두 줄이 막힐 비율입니다.
 const LEVELS = [
-  { goal: 700, start: 11, top: 20, crowd: 0.15 },
-  { goal: 1200, start: 13, top: 27, crowd: 0.35 },
-  { goal: 2000, start: 16, top: 34, crowd: 0.6 },
+  { goal: 700, start: 11, top: 20, crowd: 0.15, gap: 0.98 },
+  { goal: 1200, start: 13, top: 27, crowd: 0.35, gap: 0.98 },
+  { goal: 2400, start: 24, top: 52, crowd: 0.95, gap: 0.6 },
 ];
 // 꿈돌이가 흘린 빵입니다. [그림, 점수, 나올 비율] 순서이고 딸기시루가 가장 귀합니다.
 const BREADS = [["bread", 10, 0.5], ["chive", 15, 0.2], ["croquette", 15, 0.16], ["cream", 25, 0.08], ["strawberry", 50, 0.06]];
@@ -75,8 +75,8 @@ export function createTashuRide(level = 1, random = Math.random) {
 
     while (nextRow < Math.min(ride.distance + FAR, rule.goal - 25)) {
       addRow(nextRow);
-      // 빨라져도 다음 줄까지 약 1초를 남깁니다.
-      nextRow += Math.max(17, target * 0.98);
+      // 빨라져도 다음 줄까지 gap 초를 남깁니다.
+      nextRow += Math.max(17, target * rule.gap);
     }
     ride.items = ride.items.filter((item) => {
       if (item.taken) return false;
@@ -218,6 +218,17 @@ export async function createTashuGame({ figure, time, isStill, level, t, onEvent
     resize(next) { size = next; },
     press(x) { ride.steer(x < size.width / 2 ? -1 : 1); },
     swipe(direction) { ride.steer(direction); },
+    demo() {
+      const { lane } = ride;
+      const ahead = ride.items.filter((item) => !item.passed && item.at - ride.distance < ride.speed * 0.9);
+      const blocks = ahead.filter((item) => item.kind !== "bread" && item.kind !== "heart");
+      const row = blocks.filter((item) => item.at === blocks[0].at).map((item) => item.lane);
+      const treat = ahead.find((item) => item.kind === "bread" && !row.includes(item.lane));
+      const want = treat ? treat.lane : row.includes(lane) ? [1, 0, 2].filter((i) => !row.includes(i)).sort((a, b) => Math.abs(a - lane) - Math.abs(b - lane))[0] : lane;
+      if (want === lane || Math.abs(ride.x - lane) > 0.1) return null;
+      ride.steer(Math.sign(want - lane));
+      return [size.width * (want < lane ? 0.2 : 0.8), size.height * 0.6];
+    },
     key(key) {
       const direction = { ArrowLeft: -1, a: -1, ArrowRight: 1, d: 1 }[key];
       if (direction) ride.steer(direction);

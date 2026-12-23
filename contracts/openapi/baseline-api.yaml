@@ -186,6 +186,48 @@ paths:
           description: 식별자가 비어 있거나 현재 사용자가 해금하지 않은 꿈돌이
         "401":
           description: 유효한 인증 토큰 없음
+  /api/me/game-wins:
+    post:
+      summary: 미니 게임에서 얻은 뱃지를 저장하고 게임 꿈돌이를 지급한다. 빈 목록을 보내면 저장된 뱃지만 읽는다.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [wins]
+              properties:
+                wins:
+                  type: array
+                  items: { $ref: "#/components/schemas/GameWin" }
+      responses:
+        "200":
+          description: 지금까지의 게임 뱃지와 새로 만난 게임 꿈돌이
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wins, unlockedGgumdori]
+                properties:
+                  wins:
+                    type: array
+                    items: { $ref: "#/components/schemas/GameWin" }
+                  unlockedGgumdori:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, tier, imageRef]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        tier: { type: integer }
+                        imageRef: { type: string }
+        "400":
+          description: 모르는 게임이거나 난이도가 0~2가 아님
+        "401":
+          description: 유효한 인증 토큰 없음
   /api/places/recommendations:
     get:
       summary: 현재 위치와 활동 이력 없이 관심사 기준으로 대전 전체 관광지를 추천한다.
@@ -946,6 +988,18 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    GameWin:
+      type: object
+      required: [game, level]
+      properties:
+        game:
+          type: string
+          enum: [quiz, jump, nongak, tashu, spa, blocks, merge, shell, memory, bakery, flight]
+        level:
+          type: integer
+          minimum: 0
+          maximum: 2
+          description: 0은 하, 1은 중, 2는 상
     UserProfile:
       type: object
       required:

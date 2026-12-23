@@ -5,8 +5,8 @@ import { drawNumber, drawScene, FAMILY_REFS, loadFriend, loadScene, makeCanvas, 
 export const BOX = { width: 360, height: 520 };
 export const RADII = [16, 22, 29, 37, 46, 56, 67, 79, 92];
 const COLORS = ["#ffd5dd", "#ffe9a8", "#dbe8ff", "#d9f7c8", "#ffe0c4", "#e2d8fb", "#c9f3ee", "#ffd0e6", "#fff0b8"];
-// 난이도별로 떨어지는 친구의 가짓수와 넘으면 안 되는 선의 높이입니다.
-const LEVELS = [{ kinds: 3, line: 70 }, { kinds: 4, line: 100 }, { kinds: 5, line: 140 }];
+// 난이도별 나오는 친구 종류, 넘치면 끝나는 선의 높이, 만나면 이기는 친구, 저절로 떨어질 때까지의 시간(ms)입니다.
+const LEVELS = [{ kinds: 3, line: 70, target: 5 }, { kinds: 4, line: 90, target: 7 }, { kinds: 5, line: 200, target: 8, hurry: 2200 }];
 const GRAVITY = 1500;
 const STEP = 1 / 120;
 
@@ -19,7 +19,7 @@ const STEP = 1 / 120;
 export function createMergeBox(level = 1, random = Math.random) {
   const rule = LEVELS[level];
   const pick = () => Math.floor(random() * rule.kinds);
-  const box = { balls: [], next: pick(), after: pick(), line: rule.line, wait: 0, score: 0, biggest: 0, over: false, events: [] };
+  const box = { balls: [], next: pick(), after: pick(), line: rule.line, target: rule.target, hurry: rule.hurry || 0, idle: 0, isClear: false, wait: 0, score: 0, biggest: 0, over: false, events: [] };
   let remain = 0;
 
   box.drop = (x) => {
@@ -30,6 +30,7 @@ export function createMergeBox(level = 1, random = Math.random) {
     box.next = box.after;
     box.after = pick();
     box.wait = 480;
+    box.idle = 0;
     return true;
   };
 
@@ -92,6 +93,7 @@ export function createMergeBox(level = 1, random = Math.random) {
   box.update = (ms) => {
     if (box.over) return;
     box.wait = Math.max(0, box.wait - ms);
+    if (!box.wait) box.idle += ms;
     remain += ms / 1000;
     while (remain >= STEP) {
       step();
@@ -101,6 +103,10 @@ export function createMergeBox(level = 1, random = Math.random) {
     box.balls.forEach((ball) => { ball.high = ball.age > 700 && ball.y - ball.r < box.line ? ball.high + ms : 0; });
     box.danger = Math.max(0, ...box.balls.map((ball) => ball.high));
     if (box.danger > 1600) box.over = true;
+    if (box.biggest >= rule.target) {
+      box.isClear = true;
+      box.over = true;
+    }
   };
   return box;
 }
@@ -144,10 +150,11 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
     update(ms) {
       clock += ms;
       box.update(ms);
+      if (box.hurry && box.idle > box.hurry && box.drop(aim)) onEvent("tick");
       box.events.splice(0).forEach((event) => {
         effects.push({ ...event, age: 0, life: 650 });
-        const isLast = event.kind === RADII.length - 1;
-        onEvent(event.kind > 5 ? "gold" : "bread", isLast ? "가장 큰 친구가 태어났어요!" : "");
+        const isLast = event.kind === box.target;
+        onEvent(event.kind > 5 ? "gold" : "bread", isLast ? "목표 친구가 태어났어요!" : "");
       });
       effects.forEach((effect) => { effect.age += ms; });
       while (effects[0]?.age >= effects[0]?.life) effects.shift();
@@ -161,6 +168,15 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
       if (type === "cancel") return;
       aim = Math.min(BOX.width, Math.max(0, (x - left) / scale));
       if (type === "up" && box.drop(aim)) onEvent("tick");
+    },
+    demo() {
+      if (box.wait || box.idle < 500) return null;
+      // 같은 친구가 있으면 그 위로, 없으면 빈 쪽으로 떨어뜨립니다.
+      const same = box.balls.filter((ball) => ball.kind === box.next).sort((a, b) => a.y - b.y)[0];
+      aim = same ? same.x : [60, 180, 300].sort((a, b) => box.balls.filter((ball) => Math.abs(ball.x - a) < 60).length - box.balls.filter((ball) => Math.abs(ball.x - b) < 60).length)[0];
+      if (box.drop(aim)) onEvent("tick");
+      const { scale, left, top } = getLayout();
+      return [left + aim * scale, top + 60];
     },
     key(key) {
       if (key === "ArrowLeft" || key === "ArrowRight") aim = Math.min(BOX.width, Math.max(0, aim + (key === "ArrowLeft" ? -14 : 14)));
@@ -198,6 +214,11 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
         for (let y = r + 12; y < BOX.height; y += 18) rect(context, "rgba(93, 76, 128, 0.2)", left + x * scale - 1, top + y * scale, 2, 8);
         if (!box.wait) place(box.next, x, -r + 10);
       }
+      // 상에서는 이 막대가 다 줄면 친구가 저절로 떨어집니다.
+      if (box.hurry && !box.over) {
+        rect(context, "#5d4c80", left, top - 22, w, 10);
+        rect(context, "#ff9aae", left + 2, top - 20, (w - 4) * Math.max(0, 1 - box.idle / box.hurry), 6);
+      }
       box.balls.forEach((ball) => place(ball.kind, ball.x, ball.y, ball.spin));
       // 다음 친구
       rect(context, "#5d4c80", width - 62, size.top + 8, 54, 54);
@@ -220,8 +241,8 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
         drawNumber(context, `+${effect.points}`, x, y - 10 - (isStill ? 0 : rate * 24), "#ffe08a", 3);
       });
     },
-    getHud: () => ({ score: box.score, progress: box.biggest / (RADII.length - 1), step: `${box.biggest + 1}/${RADII.length}` }),
+    getHud: () => ({ score: box.score, progress: Math.min(1, box.biggest / box.target), step: `${box.biggest + 1}/${box.target + 1}` }),
     isOver: () => box.over,
-    getResult: () => ({ score: box.score, isClear: box.biggest === RADII.length - 1, line: "{total}단계 중 {count}단계 친구까지 만났어요", values: { count: box.biggest + 1, total: RADII.length } }),
+    getResult: () => ({ score: box.score, isClear: box.isClear, line: "{total}단계 중 {count}단계 친구까지 만났어요", values: { count: box.biggest + 1, total: box.target + 1 } }),
   };
 }

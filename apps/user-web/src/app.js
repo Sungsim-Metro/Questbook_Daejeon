@@ -50,6 +50,7 @@ import { createPlaceFinder } from "./place-finder.js";
 import { searchPlaces, suggestPlaces } from "./place-search.js";
 import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
+import { syncWins } from "./minigames/rewards.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
 const FALLBACK_USER = {
@@ -94,7 +95,7 @@ const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 const CATEGORY_LABELS = {
   all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "음식",
   nature: "자연", sport: "스포츠", heritage: "역사", culture: "문화",
-  market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제", stay: "숙소",
+  market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제", stay: "숙소", game: "게임",
 };
 
 const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
@@ -7881,7 +7882,7 @@ function createCatalogCard(entry) {
   const showsCount = !isEarned && entry.requiredCount > 0;
   card.append(createElement("span", isEarned || showsCount ? "px-sr-only" : "catalog-card__state", getCatalogStateLabel(entry.state)));
   if (showsCount) {
-    card.append(createElement("span", "catalog-card__state", message("성공 {done} / {total}회", { done: Math.min(entry.completedCount, entry.requiredCount), total: entry.requiredCount })));
+    card.append(createElement("span", "catalog-card__state", message(entry.category === "game" ? "게임 뱃지 {done} / {total}개" : "성공 {done} / {total}회", { done: Math.min(entry.completedCount, entry.requiredCount), total: entry.requiredCount })));
   }
 
   return card;
@@ -8568,7 +8569,7 @@ function renderCatalogSheet() {
   );
   body.append(conditionPanel);
   if (entry.requiredCount > 0) {
-    conditionPanel.append(createElement("p", "px-body", message("이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
+    conditionPanel.append(createElement("p", "px-body", message(entry.category === "game" ? "게임 뱃지 {done}개 · {total}개면 만나요" : "이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
   }
 
   // 대표 설정 결과 등을 알리는 문구입니다.
@@ -8614,6 +8615,14 @@ function renderCatalogSheet() {
       openQuestSheet(targetInstanceId);
     });
     footer.append(questButton);
+  } else if (entry.category === "game") {
+    const gameButton = createElement("button", "px-button px-button--primary", "게임하러 가기");
+    gameButton.type = "button";
+    gameButton.addEventListener("click", () => {
+      closeCatalogSheet();
+      setActiveView("games");
+    });
+    footer.append(gameButton);
   } else {
     footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
   }
@@ -14577,6 +14586,24 @@ async function loadHealth() {
 }
 
 /**
+ * 입력: 없음.
+ * 출력: 게임 뱃지 맞추기 Promise.
+ * 역할: 게임에서 이긴 기록을 서버에 올리고, 새 게임 꿈돌이를 만났으면 도감을 다시 그린다.
+ * 호출 예시: await syncGameWins()
+ */
+async function syncGameWins() {
+  try {
+    const { unlocked, isChanged } = await syncWins((wins) => fetchJson("/api/me/game-wins", { method: "POST", body: JSON.stringify({ wins }) }));
+    if (!isChanged && unlocked.length === 0) return;
+    await loadGgumdori();
+    await loadCatalog();
+    renderCollection();
+  } catch (error) {
+    // 서버에 닿지 못하면 기기에 남겨 두었다가 다음에 다시 올립니다.
+  }
+}
+
+/**
  * 입력: 강제 새로고침 여부.
  * 출력: 초기 데이터 로드 Promise.
  * 역할: 화면에 필요한 API를 병렬 호출하고 실패 항목은 fallback으로 채운다.
@@ -14602,6 +14629,7 @@ async function loadInitialData(forceRefresh = false) {
   if (!isCurrentSession()) {
     return;
   }
+  syncGameWins();
   // 날씨 연동 준비 상태를 표시하되 지도와 추천은 막지 않습니다.
   loadWeather();
   renderAll();
@@ -14766,11 +14794,11 @@ function bindEvents() {
     }
   });
 
-  select("#collection-categories")?.append(...["all", "default", "family", ...CATEGORY_ORDER.slice(1)].map((category) => {
+  select("#collection-categories")?.append(...["all", "default", "family", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
     const tile = createCategoryTile(category, CATEGORY_TILE_LABELS[category] || CATEGORY_LABELS[category]);
     tile.dataset.collectionCategory = category;
-    // 카테고리가 아닌 두 묶음은 별 대신 그 꿈돌이의 얼굴을 보여 줍니다.
-    const face = { default: "default-1", family: "family_kkumsuni" }[category];
+    // 장소 카테고리가 아닌 묶음은 별 대신 그 꿈돌이의 얼굴을 보여 줍니다.
+    const face = { default: "default-1", family: "family_kkumsuni", game: "game_lv1" }[category];
     if (face) {
       tile.querySelector("img").src = `/assets/ggumdori/face/${face}.png`;
     }
@@ -15123,6 +15151,7 @@ function bindSettingEvents() {
   select("#me-record-open")?.addEventListener("click", () => openRecordSheet());
   select("#me-travel-help-open")?.addEventListener("click", openTravelHelp);
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
+  document.addEventListener("questbook:game-won", syncGameWins);
   document.addEventListener("questbook:show-quests", (event) => {
     openQuestSegment("find");
     setCategories([event.detail.category]);
