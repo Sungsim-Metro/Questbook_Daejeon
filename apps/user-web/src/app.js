@@ -5382,7 +5382,9 @@ function formatContextDate(dateKey) {
     return dateKey;
   }
 
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
+  // 영어 달 이름은 길어 좁은 카드에서 줄이 나뉘므로 짧게 씁니다. 다른 언어는 "12월"처럼 이미 짧습니다.
+  const month = state.uiLanguage === "eng" ? "short" : "long";
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month, day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -8338,7 +8340,7 @@ function renderCatalogSheet() {
     const featureButton = createElement(
       "button",
       "px-button px-button--primary",
-      isFeatured ? "현재 홈 대표" : "홈 대표 캐릭터로 설정",
+      isFeatured ? "현재 홈 대표" : "홈 대표로 설정",
     );
     featureButton.type = "button";
     featureButton.disabled = isFeatured;
@@ -13408,10 +13410,10 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
   // 변수 의미: 현재 퀘스트에 연결된 증빙 업로드 상태입니다.
   const evidence = state.evidenceUploads[recommendation?.instanceId || ""];
   // 변수 의미: 팝업에 표시할 세부 정보 목록입니다.
-  const details = [
-    recommendation?.questTitle || "퀘스트",
-    recommendation?.placeName || "장소 정보 없음",
-  ];
+  const questTitle = recommendation?.questTitle || "퀘스트";
+  const placeName = recommendation?.placeName || "장소 정보 없음";
+  // 퀘스트 이름에 장소 이름이 들어 있으면 같은 말을 두 번 적지 않습니다.
+  const details = questTitle.includes(placeName) ? [questTitle] : [questTitle, placeName];
 
   if (isComplete && actionResult?.verification) {
     details.push(message("위치 확인 완료"));

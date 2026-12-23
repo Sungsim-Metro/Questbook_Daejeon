@@ -13,7 +13,7 @@
 :root {
   --px-outline: #5d4c80;
   --px-ink: #3f3358;
-  --px-ink-sub: #6d6088;
+  --px-ink-sub: #655880;
   --px-paper: #fbf8ff;
   --px-panel: #ffffff;
   --px-panel-muted: #ece6f7;
@@ -21,11 +21,11 @@
 
   --px-gold: #ffb7cb;
   /* 계획 모드 강조색입니다. 현위치(금색)와 한눈에 구분되도록 한색을 씁니다. (명세 §6.3) */
-  --px-plan: #3a7fb0;
+  --px-plan: #2f749f;
   --px-plan-soft: #dceffb;
   --px-blue: #3d7fd6;
   --px-danger: #d64566;
-  --px-success: #2f8a63;
+  --px-success: #2a7f5a;
 
   --cat-science: #a3cdfb;
   --cat-bread: #ffc79b;
@@ -1244,6 +1244,7 @@ select {
   inset-inline-start: var(--u2);
   z-index: 100;
   padding: var(--u2) var(--u3);
+  color: var(--px-ink);
   background: var(--px-gold);
   border: 2px solid var(--px-outline);
   translate: -200% 0;
@@ -1669,7 +1670,7 @@ body[data-catalog-sheet-open="true"] {
 
 .weather-hourly__pop {
   font-size: 12px;
-  color: var(--px-blue);
+  color: #2b62ad;
 }
 
 /* 날씨 칩은 눌러서 상세를 여는 버튼입니다. */
@@ -1827,6 +1828,7 @@ body[data-catalog-sheet-open="true"] {
 .setting-row input[type="range"] {
   flex: 0 1 40%;
   min-inline-size: 0;
+  accent-color: var(--px-outline);
 }
 
 /* 음량 숫자는 자리를 고정해 슬라이더가 흔들리지 않게 합니다. */
@@ -1840,6 +1842,7 @@ body[data-catalog-sheet-open="true"] {
 
 /* 배경음·효과음 게이지 바 왼쪽의 음소거 버튼입니다. */
 .setting-row__mute {
+  position: relative;
   flex: 0 0 auto;
   inline-size: 26px;
   block-size: 26px;
@@ -1850,6 +1853,13 @@ body[data-catalog-sheet-open="true"] {
   color: var(--px-ink);
   background: var(--px-panel-muted);
   border: 2px solid var(--px-outline);
+}
+
+/* 보이는 크기는 그대로 두고 누르는 자리만 44px로 넓힙니다. */
+.setting-row__mute::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
 }
 
 .setting-row__mute[aria-pressed="false"] {
