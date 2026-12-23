@@ -16,6 +16,7 @@ import * as travelEstimate from "../src/travel-estimate.js";
 import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
+import * as companionFriends from "../src/companion-friends.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
 import * as pictures from "../src/pictures.js";
@@ -71,7 +72,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker,
+    ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),

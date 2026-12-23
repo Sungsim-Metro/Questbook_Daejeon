@@ -242,7 +242,8 @@ def kkumbichi():
     part(image, ellipse(64, 56, 31, 27), LEMON, (52, 41, 11, 5))
     cheeks(image, ((43, 67), (84, 67)), LEMON)
     beak(image, 64, 65, rgb("#f3b04f"))
-    return image, {"eyes": [[54, 62], [74, 62]], "cheeks": [[43, 67], [84, 67]]}
+    # 부리가 이미 있으므로 입 자리를 부리에 맞춰, 표정의 입이 하나 더 생기지 않게 합니다.
+    return image, {"eyes": [[54, 62], [74, 62]], "mouth": [64, 65], "cheeks": [[43, 67], [84, 67]]}
 
 
 def kkumgyeol():

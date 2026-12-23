@@ -978,3 +978,18 @@ html:lang(zh) body [data-keep-korean] * { word-break: keep-all; }
 
 /* 캐릭터 고르기에서는 긴 이름도 잘리지 않게 두 줄까지 보여 줍니다. */
 #character-sheet .catalog-card__name { overflow: visible; white-space: normal; }
+#character-sheet .catalog-card:disabled { opacity: 0.45; cursor: default; }
+
+#character-sheet .quest-sheet__panel { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.character-sheet__top { padding: var(--u3) var(--gutter-page); border-block-end: 2px solid #e6def5; }
+.character-modes { display: grid; grid-template-columns: 1fr 1fr; box-shadow: none; }
+.character-modes .mode-toggle__button { min-block-size: 44px; font-size: 14px; white-space: normal; }
+
+.character-sheet__foot {
+  display: grid;
+  gap: var(--u2);
+  padding: var(--u2) var(--gutter-page) calc(var(--u3) + var(--safe-bottom));
+  border-block-start: 2px solid #e6def5;
+}
+.character-sheet__foot .quest-sheet__message { margin: 0; }
+.character-sheet__foot .quest-sheet__message:empty { display: none; }

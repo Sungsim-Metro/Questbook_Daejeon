@@ -32,6 +32,7 @@ import {
 import { createLocationWalker } from "./location-walker.js";
 import { getPinLook, pickMapPlaces, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
+import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
 import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
 } from "./quest-view.js";
@@ -824,6 +825,9 @@ const state = {
   ggumdoriPickerSelection: [],
   // 홈의 "캐릭터 바꾸기" 시트가 열려 있는지와 닫은 뒤 포커스를 되돌릴 요소입니다.
   isCharacterSheetOpen: false,
+  // 캐릭터 시트에서 고르는 대상입니다. leader(대표) | friends(함께 걷는 친구)
+  characterSheetMode: "leader",
+  friendIds: parseFriends(readStorageValue(FRIENDS_KEY)),
   characterSheetReturnFocus: null,
   // 대표 캐릭터 저장이 끝나기 전에 다시 누르지 못하게 막습니다.
   isSavingCharacter: false,
@@ -2884,6 +2888,29 @@ function notifyCompanion(type, detail) {
 }
 
 /**
+ * 입력: 없음.
+ * 출력: 지금 대표와 함께 걷는 캐릭터 배열.
+ * 역할: 저장된 친구 가운데 산책로에 설 수 있는 캐릭터를 고른다.
+ * 호출 예시: getFriends().length
+ */
+function getFriends() {
+  return getWalkingFriends(state.friendIds, state.ggumdori, getSelectedGgumdori()?.id);
+}
+
+/**
+ * 입력: 방금 데려온 친구 ID(없으면 빈 문자열).
+ * 출력: 없음.
+ * 역할: 산책로에 함께 걷는 친구를 알린다. 방금 데려온 친구는 인사를 한다.
+ * 호출 예시: syncFriends("family_nebeu")
+ */
+function syncFriends(joinedId = "") {
+  notifyCompanion("friends", {
+    friends: getFriends().map((item) => ({ id: item.id, ref: getGgumdoriImageRef(item), name: item.name })),
+    joinedId,
+  });
+}
+
+/**
  * 입력: 꿈돌이 이미지 경로와 감정 이름.
  * 출력: 감정을 이어서 보여 주는 HTMLElement.
  * 역할: 도트로 표정을 그리는 ggumdori-emote 요소를 만든다.
@@ -3509,6 +3536,7 @@ function renderProfile() {
     ref: getGgumdoriImageRef(selectedGgumdori),
     name: selectedGgumdori?.name || "기본 꿈돌이",
   });
+  syncFriends();
 
   const progressTrack = createElement("span", "progress-bar");
   progressTrack.setAttribute("role", "img");
@@ -7809,6 +7837,7 @@ function renderGgumdoriPickerSheet() {
 function openCharacterSheet() {
   state.characterSheetReturnFocus = document.activeElement;
   state.isCharacterSheetOpen = true;
+  state.characterSheetMode = "leader";
   state.catalogMessage = "";
   renderCharacterSheet();
 }
@@ -7828,7 +7857,7 @@ function closeCharacterSheet() {
   // 저장하면 홈 머리글을 다시 그리므로 같은 자리의 새 버튼으로 돌아갑니다.
   const target = state.characterSheetReturnFocus?.isConnected
     ? state.characterSheetReturnFocus
-    : select("#profile-customize-link");
+    : select("#character-button");
   target?.focus?.({ preventScroll: true });
   state.characterSheetReturnFocus = null;
 }
@@ -7862,9 +7891,52 @@ async function chooseCharacter(entry) {
 }
 
 /**
+ * 입력: 도감 항목.
+ * 출력: 없음.
+ * 역할: 함께 걷는 친구로 데려오거나 보내고 이 기기에 기억한다. 여럿을 고르도록 시트는 열어 둔다.
+ * 호출 예시: chooseFriend(entry)
+ */
+function chooseFriend(entry) {
+  const ids = toggleFriend(getFriends().map((item) => item.id), entry.ggumdoriId);
+  if (ids) {
+    state.friendIds = ids;
+    writeStorageValue(FRIENDS_KEY, JSON.stringify(ids));
+    syncFriends(ids.includes(entry.ggumdoriId) ? entry.ggumdoriId : "");
+  }
+  markCharacterCards(ids ? "" : message("친구는 {max}명까지 함께 걸을 수 있어요. 한 명을 먼저 빼 주세요.", { max: MAX_FRIENDS }));
+}
+
+/**
+ * 입력: 시트 아래에 보여 줄 안내.
+ * 출력: 없음.
+ * 역할: 보던 자리를 지키도록 카드를 새로 만들지 않고 고른 표시와 인원수만 바꾼다.
+ * 호출 예시: markCharacterCards("")
+ */
+function markCharacterCards(notice) {
+  const sheet = select("#character-sheet");
+  const isFriendMode = state.characterSheetMode === "friends";
+  const leaderId = getSelectedGgumdori()?.id;
+  const friendIds = getFriends().map((item) => item.id);
+  sheet.querySelectorAll("[data-character]").forEach((card) => {
+    const id = card.dataset.character;
+    const isSelected = isFriendMode ? friendIds.includes(id) : id === leaderId;
+    card.classList.toggle("is-selected", isSelected);
+    card.setAttribute("aria-pressed", String(isSelected));
+    // 대표는 이미 산책로에 있으므로 친구로 다시 고르지 않습니다.
+    card.disabled = isFriendMode && id === leaderId;
+  });
+  sheet.querySelectorAll("[data-character-mode]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.characterMode === state.characterSheetMode));
+  });
+  sheet.querySelector("[data-friend-count]").textContent = message("함께 걷는 친구 {count}/{max}", { count: friendIds.length, max: MAX_FRIENDS });
+  sheet.querySelector(".quest-sheet__message").textContent = notice;
+}
+
+/**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 꿈씨패밀리와 지금까지 모은 꿈돌이를 나눠 보여 준다. 한 번 누르면 바로 바뀐다.
+ * 역할: 꿈씨패밀리와 지금까지 모은 꿈돌이를 나눠 보여 준다. 대표는 한 번 누르면 바로 바뀌고,
+ *       함께 걷는 친구는 여럿을 이어서 고른다.
  * 호출 예시: renderCharacterSheet()
  */
 function renderCharacterSheet() {
@@ -7902,7 +7974,26 @@ function renderCharacterSheet() {
   head.append(titleGroup, closeButton);
 
   const body = createElement("div", "quest-sheet__body");
-  const selectedId = getSelectedGgumdori()?.id;
+  const modes = createElement("div", "mode-toggle character-modes");
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", translateText("고를 캐릭터", state.uiLanguage));
+  modes.append(...["leader", "friends"].map((mode) => {
+    const button = createElement("button", "mode-toggle__button", mode === "leader" ? "대표 캐릭터" : "");
+    button.type = "button";
+    button.dataset.characterMode = mode;
+    button.toggleAttribute("data-friend-count", mode === "friends");
+    button.addEventListener("click", () => {
+      state.characterSheetMode = mode;
+      markCharacterCards("");
+    });
+    return button;
+  }));
+  const danceButton = createElement("button", "px-button px-button--secondary", "다 같이 춤추기");
+  danceButton.type = "button";
+  danceButton.addEventListener("click", () => {
+    closeCharacterSheet();
+    notifyCompanion("dance");
+  });
   const earned = state.catalog.entries.filter((entry) => entry.state === "earned");
   const isFamily = (entry) => entry.category === "family" || entry.category === "default";
   [
@@ -7915,12 +8006,10 @@ function renderCharacterSheet() {
     body.append(createElement("h3", "section-title", label));
     const grid = createElement("div", "ggumdori-grid");
     entries.forEach((entry) => {
-      const isSelected = entry.ggumdoriId === selectedId;
-      const card = createElement("button", `catalog-card${isSelected ? " is-selected" : ""}`);
+      const card = createElement("button", "catalog-card");
       card.type = "button";
       card.dataset.category = entry.category;
       card.dataset.character = entry.ggumdoriId;
-      card.setAttribute("aria-pressed", String(isSelected));
       const art = createElement("div", "catalog-card__art");
       const image = document.createElement("img");
       setGgumdoriImageSource(image, getGgumdoriImageRef(entry, false, true));
@@ -7930,7 +8019,10 @@ function renderCharacterSheet() {
       const meta = createElement("div", "catalog-card__meta");
       meta.append(createElement("span", "catalog-card__name", entry.ggumdoriName));
       card.append(art, meta);
-      card.addEventListener("click", () => chooseCharacter(entry));
+      card.addEventListener("click", () => {
+        if (state.characterSheetMode === "friends") chooseFriend(entry);
+        else void chooseCharacter(entry);
+      });
       grid.append(card);
     });
     body.append(grid);
@@ -7939,12 +8031,17 @@ function renderCharacterSheet() {
   if (!earned.some((entry) => !isFamily(entry))) {
     body.append(createElement("p", "data-note", "퀘스트를 완료하면 새로운 옷을 입은 꿈돌이도 여기에 모여요."));
   }
-  const notice = createElement("p", "data-note quest-sheet__message", state.catalogMessage);
+  // 카드 목록을 내려도 고르는 대상과 안내가 보이게 위아래에 붙여 둡니다.
+  const top = createElement("div", "character-sheet__top");
+  top.append(modes);
+  const foot = createElement("div", "character-sheet__foot");
+  const notice = createElement("p", "data-note quest-sheet__message");
   notice.setAttribute("aria-live", "polite");
-  body.append(notice);
+  foot.append(notice, danceButton);
 
-  panel.append(head, body);
+  panel.append(head, top, body, foot);
   sheet.append(scrim, panel);
+  markCharacterCards(state.catalogMessage);
   // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
   trapFocus(panel);
   panel.querySelector("#character-sheet-title")?.focus({ preventScroll: true });

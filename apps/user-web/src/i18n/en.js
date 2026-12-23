@@ -1004,6 +1004,10 @@ export const UI_STRINGS_EN = {
   "온통대전은 대전에서 쓰는 지역화폐 카드예요. 이 가게에서 쓸 수 있어요.": "Ontong Daejeon is Daejeon's local currency card. This shop accepts it.",
   "대전광역시 온통대전 가맹점 목록 {date} 기준이에요. 그 뒤로 바뀌었을 수 있으니 결제 전에 매장에서 확인해 주세요.": "Based on Daejeon City's Ontong Daejeon shop list as of {date}. It may have changed since, so please check with the shop before paying.",
   // 꿈씨패밀리와 캐릭터 고르기·움직이기
+  "고를 캐릭터": "Character to choose",
+  "함께 걷는 친구 {count}/{max}": "Walking friends {count}/{max}",
+  "다 같이 춤추기": "Everybody dance",
+  "친구는 {max}명까지 함께 걸을 수 있어요. 한 명을 먼저 빼 주세요.": "Up to {max} friends can walk with you. Take one off first.",
   "소개": "About",
   "꿈씨패밀리": "Ggumssi Family",
   "꿈순이": "Ggumsuni",

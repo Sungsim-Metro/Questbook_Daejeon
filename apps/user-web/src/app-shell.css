@@ -120,9 +120,36 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   inset-inline: 104px auto;
   max-inline-size: 148px;
   translate: none;
+  text-wrap: balance;
 }
 
+/* 일본어는 띄어쓰기가 없어, 낱말 가운데가 아니라 문절에서 줄을 바꿉니다. */
+.companion__bubble:lang(ja) { word-break: auto-phrase; }
+
 .companion__bubble[data-side="left"] { inset-inline: auto 104px; }
+
+/* 옆 친구를 가려도 누가 말하는지 보이게, 말하는 쪽으로 도트 꼬리를 냅니다. */
+.companion__bubble::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 5px);
+  inset-inline: -10px auto;
+  inline-size: 10px;
+  block-size: 10px;
+  background:
+    linear-gradient(var(--px-panel), var(--px-panel)) 100% 50% / 6px 6px no-repeat,
+    linear-gradient(var(--px-panel), var(--px-panel)) 50% 50% / 6px 2px no-repeat,
+    var(--px-outline);
+  clip-path: polygon(0 4px, 4px 4px, 4px 2px, 6px 2px, 6px 0, 100% 0, 100% 100%, 6px 100%, 6px 8px, 4px 8px, 4px 6px, 0 6px);
+}
+.companion__bubble[data-side="left"]::before { inset-inline: auto -10px; scale: -1 1; }
+
+/* 여럿이 서면 말하는 캐릭터가 맨 앞에 옵니다. 바깥의 정보 단추보다 앞서지는 않습니다. */
+.companion-stage { isolation: isolate; }
+.companion { z-index: 1; }
+.companion--friend { z-index: 0; }
+.companion.is-talking { z-index: 2; }
+.companion.is-held { z-index: 3; }
 
 .stage-hud {
   position: absolute;

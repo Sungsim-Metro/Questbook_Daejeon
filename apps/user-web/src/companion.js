@@ -1,270 +1,303 @@
-// 화면 위쪽 산책로에 사는 대표 캐릭터입니다. 모든 화면이 한 마리를 함께 씁니다.
-// 무대는 화면 맨 위에 늘 붙어 있습니다. 배경을 누르면 그 자리로 걷고, 끌면 들려 다니고,
-// 초점을 둔 채 방향키로도 움직입니다.
+// 화면 위쪽 산책로에 사는 캐릭터들입니다. 대표 한 명과 함께 걷는 친구 세 명까지 섭니다.
+// 무대는 화면 맨 위에 늘 붙어 있습니다. 배경을 누르면 대표가 그 자리로 걷고 친구들이 따라옵니다.
+// 캐릭터를 끌면 들려 다니고, 초점을 둔 채 방향키로도 움직입니다.
+//
+// 한 명의 걷기·말풍선·끌기는 companion-actor.js, 캐릭터마다 다른 말은 companion-lines.js 에 있습니다.
 //
 // app.js 는 이 파일을 직접 부르지 않고 이벤트만 보냅니다.
-//   questbook:companion { ref, name }     대표 캐릭터가 바뀜
-//   questbook:emote { emotion, text }     상황에 맞는 반응
-import { createGgumdoriSprite, REACTIONS } from "./ggumdori-sprite.js";
+//   questbook:companion { ref, name }              대표 캐릭터가 바뀜
+//   questbook:friends { friends, joinedId }        함께 걷는 친구 [{ id, ref, name }]. 방금 고른 친구는 인사합니다
+//   questbook:emote { emotion, text }              상황에 맞는 반응
+//   questbook:dance                                다 같이 춤추기
+import { REACTIONS } from "./ggumdori-sprite.js";
+import { createActor, lineUp, pickSpot, SPRITE_SIZE } from "./companion-actor.js";
+import { getLines, getLineText, pickTalk, SHOW_LINE, SHOWS } from "./companion-lines.js";
 import { formatMessage, SUPPORTED_UI_LANGUAGES, getLanguageMeta } from "./i18n/index.js";
+import { toTraditional } from "./i18n/traditional.js";
 
-const SPRITE_SIZE = 128;
 // 혼자 거닐 때와 사용자가 부를 때의 빠르기(초당 px)입니다.
 const STROLL_SPEED = 34;
 const WALK_SPEED = 120;
 // 방향키 한 번에 걷는 거리입니다.
 const KEY_STEP = 36;
-// 이만큼 움직이면 누르기가 아니라 끌기로 봅니다.
-const DRAG_SLOP = 8;
+// 마주 보고 이야기할 때의 거리입니다.
+const TALK_GAP = 84;
 // 사용자가 옮겨 둔 자리에 이만큼 머문 뒤 다시 혼자 거닙니다.
 const STAY_AFTER_MOVE = 20000;
 const SLEEP_AFTER = 45000;
-
-// 누를 때마다 차례로 보여 줄 반응과 말입니다.
-const TAPS = [
-  ["happy", "반가워요!"],
-  ["love", "같이 다녀서 좋아요"],
-  ["surprised", "앗, 깜짝이야!"],
-  ["excited", "오늘은 어디로 갈까요?"],
-  ["sad", "간지러워요…"],
-];
+// 옆에서 이런 동작을 하면 다른 캐릭터도 따라 합니다.
+const CATCHING = new Set(["dance", "twist", "sing", "cheer", "spin"]);
+const GLAD = new Set(["happy", "love", "excited", "cheer"]);
 
 // 화면을 처음 열 때 한 번씩만 건네는 말입니다.
 const GREETINGS = {
-  home: ["happy", "바닥을 누르면 그리로 갈게요!"],
+  home: ["wave", "바닥을 누르면 그리로 갈게요!"],
   quests: ["surprised", "새 퀘스트가 있을까요?"],
-  today: ["happy", "오늘 갈 곳을 적어 봐요"],
+  today: ["think", "오늘 갈 곳을 적어 봐요"],
   games: ["excited", "한 판 하고 갈까요?"],
   collection: ["love", "친구들을 모아 봐요"],
   me: ["happy", "여기까지 잘 왔어요"],
 };
 
-function startCompanion(stage) {
-  const button = stage.querySelector(".companion");
-  const canvas = stage.querySelector(".companion__sprite");
-  const fallback = stage.querySelector(".companion__image");
-  const bubble = stage.querySelector(".companion__bubble");
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+function startCompanions(stage) {
   const body = document.body;
   const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const sprite = createGgumdoriSprite(canvas);
   const greeted = new Set();
+  const leaderButton = stage.querySelector(".companion");
+  const blankButton = leaderButton.cloneNode(true);
 
-  let position = 0;
-  let tapCount = 0;
-  let bubbleTimer = 0;
-  let walkTimer = 0;
-  let busyUntil = 0;
+  // 맨 앞이 늘 대표입니다. [{ id, ref, tapCount, actor }]
+  const cast = [];
+  // 이야기나 춤처럼 여러 동작이 이어지는 장면입니다. 번호가 바뀌면 앞 장면의 남은 동작은 하지 않습니다.
+  let scene = 0;
+  let sceneTimers = [];
+  let actTimer = 0;
+  let showCount = 0;
+  let lastTalk = null;
   let lastTouch = performance.now();
-  let isWalking = false;
-  // 누르고 있는 손가락의 시작 자리입니다. 끌기 시작하면 isDragging 이 켜집니다.
-  let grab = null;
-  let hasDragged = false;
 
   const isStill = () => systemMotion.matches || body.dataset.reducedMotion === "true";
   // 앱이 문서에 적어 둔 언어로 말합니다.
-  const phrase = (korean, values = {}) => formatMessage(korean, values, SUPPORTED_UI_LANGUAGES
-    .find((language) => getLanguageMeta(language).html === document.documentElement.lang) || "kor");
-  const getLimit = () => Math.max(0, stage.clientWidth - SPRITE_SIZE);
-  const clamp = (x) => Math.min(getLimit(), Math.max(0, x));
-
-  function say(text) {
-    window.clearTimeout(bubbleTimer);
-    bubble.textContent = text;
-    bubble.hidden = !text;
-    if (text) {
-      // 머리 위에는 내 정보가 있으므로, 자리가 넓은 쪽 옆에 말풍선을 띄웁니다.
-      bubble.dataset.side = position + SPRITE_SIZE / 2 < stage.clientWidth / 2 ? "right" : "left";
-      bubbleTimer = window.setTimeout(() => { bubble.hidden = true; }, 2600);
-    }
-  }
-
-  function react(emotion, text) {
-    if (!REACTIONS[emotion]) return;
-    stopWalking();
-    busyUntil = performance.now() + REACTIONS[emotion];
-    sprite.play(emotion);
-    say(text || "");
-  }
-
-  function moveTo(x, seconds, y = 0) {
-    position = x;
-    button.style.transitionDuration = `${seconds}s`;
-    button.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-  }
-
-  // 걷는 도중에도 지금 보이는 자리에서 새 목적지로 이어서 걷습니다.
-  function walkTo(x, speed, onArrive) {
-    const target = clamp(x);
-    window.clearTimeout(walkTimer);
-    stopWalking();
-    if (isStill()) {
-      moveTo(target, 0);
-      onArrive?.();
-      return;
-    }
-    const distance = Math.abs(target - position);
-    if (distance < 2) {
-      onArrive?.();
-      return;
-    }
-    // 멈춘 자리를 먼저 화면에 반영해야 그 자리에서부터 움직입니다.
-    void button.offsetWidth;
-    sprite.setFacing(target < position ? -1 : 1);
-    sprite.setBase("walk");
-    isWalking = true;
-    const seconds = distance / speed;
-    moveTo(target, seconds);
-    walkTimer = window.setTimeout(() => {
-      isWalking = false;
-      sprite.setBase("idle");
-      onArrive?.();
-    }, seconds * 1000);
-  }
-
-  const rest = (wait) => {
-    window.clearTimeout(walkTimer);
-    walkTimer = window.setTimeout(wander, wait);
+  const getLanguage = () => SUPPORTED_UI_LANGUAGES
+    .find((language) => getLanguageMeta(language).html === document.documentElement.lang) || "kor";
+  const phrase = (korean, values = {}) => formatMessage(korean, values, getLanguage());
+  const read = (line) => {
+    const language = getLanguage();
+    const text = getLineText(line, language);
+    return language === "cht" ? toTraditional(text) : text;
   };
+  const speak = (member, line) => member.actor.react(line[0], read(line));
+  const isAsleep = () => performance.now() - lastTouch > SLEEP_AFTER;
 
-  // 사용자가 부른 자리로 걷고, 한동안 그 자리에 머뭅니다.
-  function comeTo(x) {
-    lastTouch = performance.now();
-    busyUntil = 0;
-    say("");
-    walkTo(x, WALK_SPEED, () => rest(STAY_AFTER_MOVE));
+  // 이어지던 이야기나 춤을 멈추고 새 동작으로 넘어갑니다.
+  function endScene() {
+    scene += 1;
+    sceneTimers.forEach((timer) => window.clearTimeout(timer));
+    sceneTimers = [];
+  }
+  const later = (wait, run) => sceneTimers.push(window.setTimeout(run, wait));
+
+  function createMember(id, ref, button) {
+    const member = { id, ref, tapCount: 0 };
+    const others = () => cast.filter((item) => item !== member);
+    member.actor = createActor(stage, button, {
+      isStill,
+      getOthers: () => others().map((item) => item.actor.getPosition()),
+      onTap() {
+        endScene();
+        const { taps } = getLines(member.ref);
+        const line = taps[member.tapCount % taps.length];
+        member.tapCount += 1;
+        others().forEach((item) => item.actor.say(""));
+        speak(member, line);
+        if (CATCHING.has(line[0])) later(260, () => others().forEach((item) => item.actor.react(line[0])));
+        navigator.vibrate?.(12);
+      },
+      onLift() {
+        endScene();
+        others().forEach((item) => item.actor.react("surprised"));
+      },
+      onDrop() {
+        member.actor.react("happy", phrase("여기가 좋아요!"));
+        member.actor.rest(STAY_AFTER_MOVE);
+      },
+      onIdle: () => stroll(member),
+    });
+    button.addEventListener("keydown", (event) => {
+      const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!direction || event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault();
+      endScene();
+      lastTouch = performance.now();
+      member.actor.stopWalking();
+      member.actor.calm();
+      member.actor.walkTo(member.actor.getPosition() + direction * KEY_STEP, WALK_SPEED, STAY_AFTER_MOVE);
+    });
+    return member;
   }
 
-  // 걷다가 눌리면 지금 보이는 자리에 멈춥니다. (button.style.translate 는 이미 목적지를 가리킵니다)
-  function stopWalking() {
-    if (!isWalking) return;
-    isWalking = false;
-    const box = button.getBoundingClientRect();
-    if (box.width) moveTo(box.left - stage.getBoundingClientRect().left, 0);
-    sprite.setBase("idle");
-  }
-
-  function wander() {
-    const now = performance.now();
-    if (!document.hidden && !isStill() && now > busyUntil && !grab) {
-      if (now - lastTouch > SLEEP_AFTER) {
-        sprite.setBase("sleepy");
-        rest(2000);
-        return;
-      }
-      if (getLimit() > 40) {
-        walkTo(Math.random() * getLimit(), STROLL_SPEED, () => rest(2600 + Math.random() * 3600));
-        return;
-      }
-      sprite.setBase("idle");
+  // 혼자 거닐기. 오래 만지지 않으면 그 자리에서 좁니다.
+  function stroll(member) {
+    const { actor } = member;
+    const wait = 2600 + Math.random() * 3600;
+    if (document.hidden || isStill() || !actor.isFree()) {
+      actor.rest(wait);
+    } else if (isAsleep()) {
+      actor.sprite.setBase("sleepy");
+      actor.rest(2000);
+    } else if (actor.getLimit() > 40) {
+      const others = cast.filter((item) => item !== member).map((item) => item.actor.getPosition());
+      actor.walkTo(pickSpot(actor.getLimit(), others), STROLL_SPEED, wait);
+    } else {
+      actor.sprite.setBase("idle");
+      actor.rest(wait);
     }
-    rest(2600 + Math.random() * 3600);
+  }
+
+  // 대표가 x 로 가고 친구들이 양옆에 섭니다. 서로 엇갈리지 않게 왼쪽 친구부터 왼쪽 자리를 줍니다.
+  function gather(x, onArrive) {
+    const [leader, ...friends] = cast;
+    const spots = lineUp(x, cast.length, leader.actor.getLimit());
+    const walks = [[leader, spots.leader], ...friends
+      .sort((a, b) => a.actor.getPosition() - b.actor.getPosition())
+      .map((friend, index) => [friend, spots.friends[index]])];
+    let waiting = walks.length;
+    walks.forEach(([member, spot]) => {
+      member.actor.calm();
+      member.actor.walkTo(spot, WALK_SPEED, STAY_AFTER_MOVE, () => {
+        waiting -= 1;
+        if (waiting === 0) onArrive?.();
+      });
+    });
+  }
+
+  // 모여 서서 같은 동작을 차례로 함께 합니다.
+  function dance() {
+    endScene();
+    lastTouch = performance.now();
+    const show = SHOWS[showCount % SHOWS.length];
+    showCount += 1;
+    const mine = scene;
+    gather(cast[0].actor.getLimit() / 2, () => {
+      // 모이는 사이에 다른 일을 시켰으면 춤추지 않습니다.
+      if (scene !== mine) return;
+      let wait = 0;
+      show.forEach((emotion, index) => {
+        later(wait, () => cast.forEach((member, order) => {
+          member.actor.react(emotion, index === 0 && order === 0 ? read(SHOW_LINE) : "");
+        }));
+        wait += REACTIONS[emotion];
+      });
+    });
+  }
+
+  // 둘이 다가가 한마디씩 주고받습니다.
+  function talk() {
+    const { from, to, first, reply } = pickTalk(cast.map((member) => member.ref), lastTalk);
+    lastTalk = first;
+    const speaker = cast[from];
+    const listener = cast[to];
+    listener.actor.holdFor(6000);
+    const there = listener.actor.getPosition();
+    // 설 수 있는 양옆 가운데 다른 친구와 덜 겹치는 쪽에 섭니다.
+    const others = cast.filter((member) => member !== speaker && member !== listener).map((member) => member.actor.getPosition());
+    const getRoom = (x) => (x < 0 || x > speaker.actor.getLimit() ? -1 : Math.min(TALK_GAP, ...others.map((other) => Math.abs(other - x))));
+    const isLeft = getRoom(there - TALK_GAP) > getRoom(there + TALK_GAP);
+    const mine = scene;
+    speaker.actor.walkTo(there + (isLeft ? -TALK_GAP : TALK_GAP), WALK_SPEED / 2, 9000, () => {
+      if (scene !== mine) return;
+      speaker.actor.sprite.setFacing(isLeft ? 1 : -1);
+      listener.actor.sprite.setFacing(isLeft ? -1 : 1);
+      speak(speaker, first);
+      const answerAt = Math.max(2000, REACTIONS[first[0]] - 400);
+      listener.actor.holdFor(answerAt + 500);
+      later(answerAt, () => {
+        speaker.actor.say("");
+        speak(listener, reply);
+      });
+    });
+  }
+
+  // 가끔 스스로 말을 걸거나, 저희끼리 이야기합니다. 앱을 만지지 않는 동안에는 조용합니다.
+  function act() {
+    const isQuiet = document.hidden || isStill() || isAsleep() || document.querySelector("#app-views")?.hidden !== false;
+    if (!isQuiet && cast.every((member) => member.actor.isFree())) {
+      endScene();
+      if (cast.length > 1 && Math.random() < 0.55) {
+        talk();
+      } else {
+        const member = pick(cast);
+        speak(member, pick(getLines(member.ref).idle));
+      }
+    }
+    actTimer = window.setTimeout(act, 12000 + Math.random() * 9000);
   }
 
   function onViewChange() {
-    // 화면이 바뀌어도 서 있던 자리를 지킵니다.
-    stopWalking();
-    sprite.setBase("idle");
-    moveTo(clamp(position), 0);
-    rest(3200);
+    endScene();
+    cast.forEach(({ actor }, index) => {
+      actor.settle();
+      actor.sprite.setBase("idle");
+      actor.rest(3200 + index * 900);
+    });
+    window.clearTimeout(actTimer);
+    actTimer = window.setTimeout(act, 9000);
 
     const view = body.dataset.activeView;
     if (document.querySelector("#app-views")?.hidden === false && GREETINGS[view] && !greeted.has(view)) {
       greeted.add(view);
       const [emotion, korean] = GREETINGS[view];
-      react(emotion, phrase(korean));
+      cast.forEach(({ actor }) => actor.say(""));
+      cast[0].actor.react(emotion, phrase(korean));
     }
   }
 
-  button.addEventListener("click", () => {
-    // 끌어다 놓은 직후의 click 은 인사로 치지 않습니다.
-    if (hasDragged) {
-      hasDragged = false;
-      return;
-    }
-    const [emotion, korean] = TAPS[tapCount % TAPS.length];
-    tapCount += 1;
-    react(emotion, phrase(korean));
-    navigator.vibrate?.(12);
-  });
+  function setFigure(member, ref, name) {
+    if (member.ref !== ref) member.tapCount = 0;
+    member.ref = ref;
+    member.actor.button.setAttribute("aria-label", phrase("{name}에게 인사하기", { name: phrase(name) }));
+    return member.actor.setFigure(ref);
+  }
 
-  // 캐릭터를 끌면 들려 다니다가, 놓은 자리의 산책로로 내려옵니다.
-  button.addEventListener("pointerdown", (event) => {
-    if (event.button) return;
-    hasDragged = false;
-    stopWalking();
-    window.clearTimeout(walkTimer);
-    grab = { id: event.pointerId, x: event.clientX, y: event.clientY, from: position };
-    button.setPointerCapture(event.pointerId);
-  });
-  button.addEventListener("pointermove", (event) => {
-    if (grab?.id !== event.pointerId) return;
-    const dx = event.clientX - grab.x;
-    const dy = event.clientY - grab.y;
-    if (!hasDragged && Math.hypot(dx, dy) < DRAG_SLOP) return;
-    if (!hasDragged) {
-      hasDragged = true;
-      busyUntil = 0;
-      say("");
-      sprite.stop();
-      sprite.setBase("held");
-      button.classList.add("is-held");
+  // 목록에서 빠진 친구를 보내고, 새 친구를 무대 끝에서 걸어 나오게 합니다.
+  function setFriends(friends, joinedId) {
+    const isSame = friends.length === cast.length - 1 && friends.every(({ id }) => cast.some((member) => member.id === id));
+    if (!isSame) endScene();
+    for (let index = cast.length - 1; index > 0; index -= 1) {
+      if (!friends.some(({ id }) => id === cast[index].id)) cast.splice(index, 1)[0].actor.remove();
     }
-    // 배경 밖으로 나가지 않게 위로는 배경 높이까지만 듭니다.
-    moveTo(clamp(grab.from + dx), 0, Math.min(0, Math.max(SPRITE_SIZE - stage.clientHeight - 24, dy)));
-  });
-  const letGo = (event) => {
-    if (grab?.id !== event.pointerId) return;
-    grab = null;
-    if (hasDragged) {
-      button.classList.remove("is-held");
-      sprite.setBase("idle");
-      moveTo(position, isStill() ? 0 : 0.22);
-      window.setTimeout(() => react("happy", phrase("여기가 좋아요!")), isStill() ? 0 : 220);
-    }
-    rest(STAY_AFTER_MOVE);
-  };
-  button.addEventListener("pointerup", letGo);
-  button.addEventListener("pointercancel", letGo);
+    friends.forEach(({ id, ref, name }) => {
+      let member = cast.find((item) => item.id === id);
+      if (!member) {
+        const button = blankButton.cloneNode(true);
+        button.classList.add("companion--friend");
+        stage.append(button);
+        member = createMember(id, ref, button);
+        cast.push(member);
+        const limit = member.actor.getLimit();
+        const others = cast.slice(0, -1).map((item) => item.actor.getPosition());
+        const spot = pickSpot(limit, others);
+        member.actor.sprite.setStill(isStill());
+        member.actor.moveTo(spot < limit / 2 ? 0 : limit, 0);
+        member.actor.walkTo(spot, WALK_SPEED, 6000, () => {
+          if (id === joinedId) speak(member, getLines(ref).taps.find(([emotion]) => emotion === "wave") || getLines(ref).taps[0]);
+        });
+      }
+      void setFigure(member, ref, name);
+    });
+  }
 
   // 배경의 빈 곳을 누르면 그 자리로 걸어갑니다. 버튼과 카드를 누른 것은 건드리지 않습니다.
   document.querySelector("#app-stage")?.addEventListener("click", (event) => {
-    const box = stage.getBoundingClientRect();
     if (event.target.closest("button")) return;
-    comeTo(event.clientX - box.left - SPRITE_SIZE / 2);
+    endScene();
+    gather(event.clientX - stage.getBoundingClientRect().left - SPRITE_SIZE / 2);
   });
 
-  button.addEventListener("keydown", (event) => {
-    const direction = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!direction || event.altKey || event.ctrlKey || event.metaKey) return;
-    event.preventDefault();
-    stopWalking();
-    comeTo(position + direction * KEY_STEP);
-  });
-
-  window.addEventListener("resize", () => {
-    stopWalking();
-    moveTo(clamp(position), 0);
-  });
+  window.addEventListener("resize", () => cast.forEach(({ actor }) => actor.settle()));
 
   // 손가락이나 커서가 있는 쪽을 바라봅니다.
-  window.addEventListener("pointermove", (event) => sprite.lookAt(event.clientX, event.clientY), { passive: true });
+  const look = (event) => cast.forEach(({ actor }) => actor.sprite.lookAt(event.clientX, event.clientY));
+  window.addEventListener("pointermove", look, { passive: true });
   window.addEventListener("pointerdown", (event) => {
+    if (isAsleep()) cast.forEach(({ actor }) => actor.sprite.setBase("idle"));
     lastTouch = performance.now();
-    sprite.lookAt(event.clientX, event.clientY);
+    look(event);
   }, { passive: true });
 
-  document.addEventListener("questbook:companion", async (event) => {
-    const { ref, name } = event.detail;
-    const isDrawn = await sprite.setFigure(ref);
-    canvas.hidden = !isDrawn;
-    // 바탕 그림이 없는 옛 캐릭터는 원래 이미지를 그대로 보여 줍니다.
-    fallback.hidden = isDrawn;
-    if (!isDrawn && fallback.getAttribute("src") !== ref) fallback.src = ref;
-    button.setAttribute("aria-label", phrase("{name}에게 인사하기", { name: phrase(name) }));
+  document.addEventListener("questbook:companion", (event) => void setFigure(cast[0], event.detail.ref, event.detail.name));
+  document.addEventListener("questbook:friends", (event) => setFriends(event.detail.friends, event.detail.joinedId));
+  document.addEventListener("questbook:dance", dance);
+  document.addEventListener("questbook:emote", ({ detail: { emotion, text } }) => {
+    endScene();
+    cast.forEach(({ actor }) => actor.say(""));
+    cast[0].actor.react(emotion, text);
+    if (GLAD.has(emotion)) later(300, () => cast.slice(1).forEach(({ actor }) => actor.react("cheer")));
   });
-  document.addEventListener("questbook:emote", (event) => react(event.detail.emotion, event.detail.text));
 
-  const applyMotion = () => sprite.setStill(isStill());
+  const applyMotion = () => cast.forEach(({ actor }) => actor.sprite.setStill(isStill()));
   new MutationObserver((records) => {
     if (records.some((record) => record.attributeName === "data-active-view")) onViewChange();
     else applyMotion();
@@ -273,13 +306,15 @@ function startCompanion(stage) {
   if (views) new MutationObserver(onViewChange).observe(views, { attributes: true, attributeFilter: ["hidden"] });
   systemMotion.addEventListener("change", applyMotion);
 
-  void sprite.setFigure("/assets/ggumdori/default-1.gif");
+  const leader = createMember("leader", "/assets/ggumdori/default-1.gif", leaderButton);
+  cast.push(leader);
+  void leader.actor.setFigure(leader.ref);
   applyMotion();
-  moveTo(getLimit() / 2, 0);
+  leader.actor.moveTo(leader.actor.getLimit() / 2, 0);
   onViewChange();
 }
 
 const stage = document.querySelector("#companion-stage");
 if (stage) {
-  startCompanion(stage);
+  startCompanions(stage);
 }
