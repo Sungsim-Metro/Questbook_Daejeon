@@ -1222,6 +1222,20 @@ class TourApiClient:
         with self._lock:
             return list(self._festivals)
 
+    def fetch_event_hours_text(self, content_id: str) -> str | None:
+        """
+        입력: 축제의 contentId.
+        출력: "공연 시간"으로 시작하는 안내 글. 적힌 시간이 없으면 빈 문자열, 읽지 못하면 None.
+        역할: 축제 목록에 없는 운영 시간을 상세에서 찾는다.
+        호출 예시: client.fetch_event_hours_text("2674675")
+        """
+        try:
+            self._record_quota_call()
+            amenities = self._fetch_detail_amenities(content_id, FESTIVAL_CONTENT_TYPE_ID)
+        except (OSError, ValueError):
+            return None
+        return next((f"{each['label']}: {each['value']}" for each in amenities if each["key"] == "playtime"), "")
+
     def _get_festival_periods(self) -> dict[str, tuple[str, str]]:
         """
         입력: 없음.

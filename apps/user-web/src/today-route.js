@@ -3,7 +3,7 @@
 // 계획 저장과 통신은 app.js가 맡습니다. 연출은 보기만 바꾸므로, 멈추거나 건너뛰어도 내용은 모두 남습니다.
 import { createGgumdoriSprite } from "./ggumdori-sprite.js";
 import { createShortFact, createSign } from "./pictures.js";
-import { BUS_FARE_WON } from "./travel-estimate.js";
+import { BUS_FARE_WON, LEG_STYLES } from "./travel-estimate.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 // 점선 그림의 크기와 모양입니다. 위 장소 그림의 아래에서 나와 다음 장소 그림의 위로 들어갑니다.
@@ -114,14 +114,13 @@ export function fillLegText(box, { leg, index, isBreak, isPast, formatDistance, 
     return;
   }
   // 무엇을 타는지는 그림과 색으로, 자세한 값은 옆에 작게 적습니다. 값의 출처는 합계 아래에서 한 번만 알립니다.
-  const isWalk = leg.mode === "walk";
+  const style = LEG_STYLES[leg.mode];
   box.dataset.mode = leg.mode;
-  const move = createShortFact(isWalk ? "walk" : "taxi", t("{minutes}분", { minutes: leg.minutes }),
-    t(isWalk ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }));
+  const move = createShortFact(style.sign, t("{minutes}분", { minutes: leg.minutes }), t(style.text, { minutes: leg.minutes }));
   move.classList.add("today-leg__move");
   box.replaceChildren(
     move,
-    element("span", "today-leg__detail", isWalk
+    element("span", "today-leg__detail", leg.fareWon === 0
       ? distance
       : `${distance} · ${t("{fare}원", { fare: leg.fareWon.toLocaleString(locale) })}`),
   );
@@ -159,7 +158,7 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
   [
     ["clock", "끝나는 시각", endTime],
     ["course", "이동 시간", `${t(hours > 0 ? "{hours}시간 {minutes}분" : "{minutes}분", { hours, minutes })} · ${formatDistance(totals.distanceMeters)}`],
-    ["taxi", "택시비", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : ""],
+    ["coin", "이동 비용", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : ""],
   ].filter(([, , value]) => value).forEach(([sign, label, value]) => {
     const cell = element("span", "today-travel__cell");
     cell.append(createSign(sign), element("span", "px-sr-only", label), element("strong", "", value));
@@ -181,6 +180,9 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
     notes.push(rides.some((leg) => !leg.isNaver)
       ? "걷는 길과 어림값은 직선거리로 계산해서 실제와 다를 수 있어요."
       : "걷는 길은 직선거리로 계산해서 실제와 다를 수 있어요.");
+  }
+  if (legs.some((leg) => leg?.mode === "transit")) {
+    notes.push("버스 노선과 배차는 지도 앱에서 확인해 주세요.");
   }
   if (totals.unknownCount > 0) {
     notes.push("위치를 모르는 곳은 빼고 더했어요.");

@@ -44,10 +44,10 @@ const STAGE_KINDS = ["공연", "전시"];
  * 역할: 팝업에서 한국관광공사 행사와 함께 보여 준다. 저장할 때는 toEventPlace()로 장소처럼 바꾼다.
  * 호출 예시: payload.cityEvents.map(toCityEvent)
  */
-export function toCityEvent({ id, title, kind, eventStart, eventEnd, venue, url }) {
+export function toCityEvent({ id, title, kind, eventStart, eventEnd, venue, url, eventHours }) {
   return {
     placeContentId: `djt-${id}`, placeName: title, kind, venue, url: url.startsWith("https://") ? url : "",
-    availableFrom: eventStart, availableUntil: eventEnd,
+    availableFrom: eventStart, availableUntil: eventEnd, eventHours: eventHours || null,
   };
 }
 
@@ -95,6 +95,7 @@ export function toEventPlace(event, venuePlace) {
     estimatedMinutes: STAGE_KINDS.includes(event.kind) ? 90 : 60,
     availableFrom: event.availableFrom,
     availableUntil: event.availableUntil,
+    eventHours: event.eventHours,
   };
 }
 

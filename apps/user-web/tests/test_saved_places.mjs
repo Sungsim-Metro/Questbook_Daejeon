@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addPlanItems, createBreakItem, createOwnPlanItem, findPlanDates, getDayPlan, movePlanItems, parseDayPlans, sortByNearest,
+  addPlanItems, createBreakItem, createOwnPlanItem, findPlanDates, getDayPlan, movePlanItems, parseDayPlans, applyRoute,
   toPlanItem, updateDayPlan, updatePlanItem,
 } from "../src/day-plan.js";
 import { isPlaceSaved, parseSavedPlaces, toggleSavedPlace } from "../src/saved-places.js";
@@ -43,14 +43,21 @@ test("다른 날로 옮기면 원래 날에서 빠지고 메모는 남는다", (
   assert.deepEqual(plans["2026-12-24"].items.map((item) => item.memo), ["예약함", ""]);
 });
 
-test("가까운 순으로 이을 때 다녀온 곳은 앞에, 직접 적은 곳은 앞 장소 뒤에 둔다", () => {
+test("코스 순서로 놓아도 다녀온 곳은 앞에, 직접 적은 일은 원래 앞에 있던 곳 뒤에 남는다", () => {
+  const spot = (name, latitude, extra = {}) => ({ ...toPlanItem({ instanceId: name, placeName: name, placeLatitude: latitude, placeLongitude: 127.4 }), ...extra });
   const items = [
-    toPlanItem(place("far", 127.45)), createOwnPlanItem("far 근처 숙소", "own-1"), toPlanItem(place("near", 127.401)),
-    { ...toPlanItem(place("done", 127.4)), visited: true }, toPlanItem(place("middle", 127.42)),
+    spot("done", 36.3, { visited: true }), spot("far", 36.4, { memo: "예약" }), createOwnPlanItem("far 근처 숙소", "own"), spot("near", 36.31), spot("skipped", 36.5),
   ];
-  assert.deepEqual(sortByNearest(items, null).map((item) => item.placeName), ["done", "near", "middle", "far", "far 근처 숙소"]);
-  assert.deepEqual(sortByNearest([], null), []);
-  assert.deepEqual(sortByNearest([createOwnPlanItem("산책", "own-1")], null).length, 1);
+  const routeLeg = { mode: "taxi", people: 2, walkSpeed: 67, fromId: "near" };
+  const routed = applyRoute(items, [
+    { instanceId: "near", routeLeg: null, opensAt: "" }, { instanceId: "far", routeLeg, opensAt: "18:00" },
+    { instanceId: "new", placeName: "new", placeLatitude: 36.2, placeLongitude: 127.4, routeLeg: null, opensAt: "" },
+  ]);
+  assert.deepEqual(routed.map((item) => item.placeName), ["done", "near", "far", "far 근처 숙소", "new", "skipped"]);
+  assert.equal(routed[2].memo, "예약");
+  assert.deepEqual(routed[2].routeLeg, routeLeg);
+  assert.equal(routed[2].opensAt, "18:00");
+  assert.deepEqual(applyRoute([], []), []);
 });
 
 test("장소 없는 휴식은 시간만 보내고 앞뒤 장소의 이동을 끊지 않는다", () => {

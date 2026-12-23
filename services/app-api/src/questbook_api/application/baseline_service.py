@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 import math
 import re
 from threading import Lock
@@ -13,6 +14,7 @@ from questbook_api.application.course_planner import (
     FULL_TRAVEL_COST_MINUTES, NIGHTVIEW_START_HOUR, PACE_MAX_STOPS, plan_course,
 )
 from questbook_api.application.day_rhythm import place_style
+from questbook_api.application.event_hours_reader import EventHoursReader
 from questbook_api.application.quest_generation import (
     QUEST_TEMPLATES,
     build_template_quest,
@@ -274,6 +276,8 @@ class BaselineQuestbookService:
         self.tour_client = tour_client
         # 변수 의미: 대전관광 누리집 행사 조회 클라이언트다.
         self.daejeon_tour = daejeon_tour
+        # 변수 의미: 행사별 운영 시간 보관소다.
+        self.event_hours = EventHoursReader()
         # 변수 의미: 사용자별 직전 추천 캐시 키다.
         self._last_query_keys: dict[str, tuple[str, str]] = {}
         # 변수 의미: 직전 추천 키 접근을 보호하는 잠금이다.
@@ -386,6 +390,7 @@ class BaselineQuestbookService:
         출력: 지금 열리거나 곧 시작하는 대전 행사와 기준 날짜. recommendations는 지도에 놓을 수 있는
               한국관광공사 축제, cityEvents는 좌표가 없는 대전관광 누리집 행사다.
         역할: 끝난 행사를 빼고, 두 자료에 모두 있는 행사는 사진과 위치가 있는 한국관광공사 것만 남긴다.
+              안내 글에서 확인한 운영 시간이 있으면 eventHours로 함께 준다.
         호출 예시: response = service.get_events()
         """
         today = korea_today()
@@ -400,9 +405,21 @@ class BaselineQuestbookService:
         known_titles = {normalize_event_title(place.title) for place in places}
         return {
             "today": today,
-            "recommendations": [{"place": place.to_public_dict()} for place in places],
+            "recommendations": [
+                {"place": {
+                    **place.to_public_dict(),
+                    "eventHours": self.event_hours.get(
+                        place.content_id, partial(self.tour_client.fetch_event_hours_text, place.content_id),
+                    ),
+                }}
+                for place in places
+            ],
             "cityEvents": [
-                event.to_public_dict() for event in (city_events.result() if city_events else [])
+                {
+                    **event.to_public_dict(),
+                    "eventHours": self.event_hours.get(event.url, partial(self.daejeon_tour.fetch_detail_text, event.url)),
+                }
+                for event in (city_events.result() if city_events else [])
                 if event.end >= today and event.start <= last_start
                 and normalize_event_title(event.title) not in known_titles
             ],

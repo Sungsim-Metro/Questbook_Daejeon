@@ -13,6 +13,8 @@ import * as todayRoute from "../src/today-route.js";
 import * as savedPlaces from "../src/saved-places.js";
 import * as todayPlan from "../src/today-plan.js";
 import * as placePicker from "../src/place-picker.js";
+import * as routeOptimizer from "../src/route-optimizer.js";
+import * as routePlanner from "../src/route-planner.js";
 import * as travelEstimate from "../src/travel-estimate.js";
 import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
@@ -73,7 +75,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
-    ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),

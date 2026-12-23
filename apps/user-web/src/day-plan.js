@@ -3,8 +3,6 @@
 // 하루에 목록 하나를 두고, 다녀오지 않은 곳은 계획, 다녀온 곳은 기록으로 봅니다.
 // 서버에는 보내지 않고 이 기기에만 저장합니다.
 
-import { straightMeters } from "./travel-estimate.js";
-
 // 브라우저에 저장할 하루 계획 전체의 키입니다.
 export const DAY_PLAN_KEY = "questbook:user-web:day-plans";
 
@@ -94,6 +92,10 @@ export function toPlanItem(quest) {
     // 행사는 열리는 장소와 기간을 함께 남겨, 어디로 언제 가야 하는지 일정에서도 알게 합니다.
     ...(quest.venue ? { venue: quest.venue } : {}),
     ...(quest.availableFrom && quest.availableUntil ? { availableFrom: quest.availableFrom, availableUntil: quest.availableUntil } : {}),
+    // 코스에서 고른 이동 방법, 그날 문을 여는 시각, 행사의 운영 시간입니다. 정하지 않은 곳에는 없습니다.
+    ...(quest.routeLeg ? { routeLeg: quest.routeLeg } : {}),
+    ...(quest.opensAt ? { opensAt: quest.opensAt } : {}),
+    ...(quest.eventHours ? { eventHours: quest.eventHours } : {}),
     visited: false,
     // 오늘 다녀왔다고 표시한 시각("14:20")입니다. 지난 날짜를 나중에 적으면 비어 있습니다.
     visitedAt: "",
@@ -209,16 +211,12 @@ export function movePlanItems(plans, fromKey, instanceIds, toKey) {
 }
 
 /**
- * 입력: 하루 계획 항목, 출발하는 곳의 좌표 { latitude, longitude }(모르면 null).
- * 출력: 가까운 곳부터 이은 새 순서의 항목.
- * 역할: 왔다 갔다 하지 않게 순서를 정리한다. 다녀온 곳은 앞에 그대로 두고,
- *       위치를 모르는 곳(직접 적은 곳, 쉬는 시간)은 원래 바로 앞에 있던 곳을 따라간다.
- * 호출 예시: const items = sortByNearest(day.items, station)
+ * 입력: 하루 계획 항목.
+ * 출력: { done, head, groups }. done은 다녀온 곳, head는 첫 장소보다 앞선 위치 없는 일, groups는 장소 하나와 그 뒤에 딸린 위치 없는 일의 묶음.
+ * 역할: 순서를 바꿔도 직접 적은 일과 쉬는 시간이 원래 바로 앞에 있던 곳을 따라가게 한다.
+ * 호출 예시: const { groups } = groupPlanItems(items)
  */
-export function sortByNearest(items, startPoint) {
-  const getPoint = (item) => ({ latitude: item.placeLatitude, longitude: item.placeLongitude });
-  const done = items.filter((item) => item.visited);
-  // 위치를 아는 곳 하나와 그 뒤에 딸린 위치 없는 곳을 한 묶음으로 옮깁니다.
+export function groupPlanItems(items) {
   const head = [];
   const groups = [];
   items.filter((item) => !item.visited).forEach((item) => {
@@ -228,15 +226,22 @@ export function sortByNearest(items, startPoint) {
       (groups.at(-1) || head).push(item);
     }
   });
-  const lastDone = done.filter((item) => Number.isFinite(item.placeLatitude)).at(-1);
-  // 출발하는 곳을 모르면 처음 담은 곳에서 시작합니다.
-  let point = lastDone ? getPoint(lastDone) : startPoint || (groups[0] && getPoint(groups[0][0]));
-  const sorted = [];
-  while (groups.length > 0) {
-    const distances = groups.map(([item]) => straightMeters(point, getPoint(item)));
-    const [group] = groups.splice(distances.indexOf(Math.min(...distances)), 1);
-    point = getPoint(group[0]);
-    sorted.push(...group);
-  }
-  return [...done, ...head, ...sorted];
+  return { done: items.filter((item) => item.visited), head, groups };
+}
+
+/**
+ * 입력: 하루 계획 항목, 고른 코스의 장소(toRouteItems 결과).
+ * 출력: 코스 순서로 놓은 새 항목. 코스에 없는 계획은 지우지 않고 맨 뒤에 남긴다.
+ * 역할: 이미 있던 곳은 메모를 지킨 채 순서와 이동 방법만 바꾸고, 새로 고른 곳은 더한다.
+ * 호출 예시: const items = applyRoute(day.items, toRouteItems(course))
+ */
+export function applyRoute(items, routeItems) {
+  const { done, head, groups } = groupPlanItems(items);
+  const left = [...groups];
+  const routed = routeItems.flatMap((stop) => {
+    const index = left.findIndex(([item]) => isSamePlace(item, stop));
+    const [first, ...followers] = index >= 0 ? left.splice(index, 1)[0] : [toPlanItem(stop)];
+    return [{ ...first, routeLeg: stop.routeLeg, opensAt: stop.opensAt }, ...followers];
+  });
+  return [...done, ...head, ...routed, ...left.flat()];
 }

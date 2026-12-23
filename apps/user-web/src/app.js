@@ -5,8 +5,8 @@ import { createRewardFx, playRewardFlash } from "./reward-fx.js";
 import { detectUiLanguage, formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES, translateText } from "./i18n/index.js";
 import { toTraditionalPayload } from "./i18n/traditional.js";
 import {
-  addPlanItems, createBreakItem, createOwnPlanItem, DAY_PLAN_KEY, findPlanDates, getDayPlan, isSamePlace, MEMO_MAX_LENGTH, movePlanItems,
-  parseDayPlans, removePlanItem, reorderPlanItems, sortByNearest, toPlanItem, updateDayPlan, updatePlanItem,
+  addPlanItems, applyRoute, createBreakItem, createOwnPlanItem, DAY_PLAN_KEY, findPlanDates, getDayPlan, groupPlanItems, isSamePlace, MEMO_MAX_LENGTH, movePlanItems,
+  parseDayPlans, removePlanItem, reorderPlanItems, toPlanItem, updateDayPlan, updatePlanItem,
 } from "./day-plan.js";
 import {
   createSaveButton, isPlaceSaved, parseSavedPlaces, SAVED_PLACES_KEY, toggleSavedPlace, updateSaveButton,
@@ -22,8 +22,10 @@ import {
 import { createTasteSurvey, getSavedStyles, getStyleCategories } from "./taste-survey.js";
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
-import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
+import { applyNaverEstimate, buildLegs, getPlanTimes, LEG_STYLES, straightMeters, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate, directionsUrl, externalLink } from "./naver-tools.js";
+import { createRoutePlanner, MAX_ROUTE_PLACES, parseRouteChoice, ROUTE_CHOICE_KEY } from "./route-planner.js";
+import { pickNearby, toMinutes, toRouteItems } from "./route-optimizer.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
@@ -896,6 +898,8 @@ const state = {
   // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
   taxiCard: null,
   isTravelHelpOpen: false,
+  // 열려 있는 코스 고르기 시트 { dateKey, source, refresh }입니다. 닫혀 있으면 null입니다.
+  routePlanner: null,
   // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
   crowdForecasts: {},
   // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
@@ -2198,6 +2202,8 @@ function normalizeRecommendation(rawItem) {
     placeKind: String(place.placeKind || item.placeKind || ""),
     // 대전관광 누리집에서 확인한 운영 시간과 전화번호입니다. 없으면 null 입니다.
     visitInfo: place.visitInfo || null,
+    // 행사 안내에서 확인한 운영 시간입니다. 행사 목록에만 있습니다.
+    eventHours: place.eventHours || null,
     // 예전에 수락한 숙소 퀘스트는 보상 테마가 역사로 남아 있어, 숙소인지 먼저 봅니다.
     category: place.placeKind === "stay" ? "stay" : normalizeCategory(
       quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
@@ -3799,8 +3805,8 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
   });
   const facts = createElement("span", "map-card__facts");
   if (leg) {
-    facts.append(createShortFact(leg.mode === "walk" ? "walk" : "taxi", message("{minutes}분", { minutes: leg.minutes }),
-      message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }), "move"));
+    facts.append(createShortFact(LEG_STYLES[leg.mode].sign, message("{minutes}분", { minutes: leg.minutes }),
+      message(LEG_STYLES[leg.mode].text, { minutes: leg.minutes }), "move"));
   }
   if (arrival) {
     facts.append(createShortFact("clock", arrival, message("{time} 도착", { time: arrival })));
@@ -3943,8 +3949,8 @@ function createTravelLine(quest) {
     const { lat, lng } = getRecommendationLocation();
     const [, trip] = buildLegs([{ placeLatitude: lat, placeLongitude: lng }, quest]);
     return trip
-      ? createShortFact(trip.mode === "walk" ? "walk" : "taxi", message("{minutes}분", { minutes: trip.minutes }),
-        message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes }), "move")
+      ? createShortFact(LEG_STYLES[trip.mode].sign, message("{minutes}분", { minutes: trip.minutes }),
+        message(LEG_STYLES[trip.mode].text, { minutes: trip.minutes }), "move")
       : createFact("pin", formatDistance(quest.distanceMeters), "move");
   }
   const isWalk = quest.travel.band === "walk";
@@ -6330,6 +6336,7 @@ async function loadMapPlaces() {
     syncNaverPlaceMarkers(state.recommendations);
     renderPlanResults();
     state.refreshPlacePicker?.();
+    refreshRoutePlanner();
   } catch {
     if (isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
       state.mapPlacesKey = "";
@@ -6356,6 +6363,7 @@ async function loadEvents() {
       .map((item) => normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }))
       .filter((event) => event.availableFrom && event.availableUntil);
     state.events = sortEvents([...places, ...(payload.cityEvents || []).map(toCityEvent)], toKstDateKey(new Date()));
+    refreshRoutePlanner();
   } catch {
     return;
   }
@@ -10528,7 +10536,7 @@ function describePlace(place, point) {
   return [
     // 행사는 종류보다 언제 여는지가 먼저 필요합니다.
     place.venue ? [...new Set([place.availableFrom, place.availableUntil])].map(formatContextDate).join(" ~ ") : getPlaceKindLabel(place),
-    trip && message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes }),
+    trip && message(LEG_STYLES[trip.mode].text, { minutes: trip.minutes }),
   ].filter(Boolean).join(" · ");
 }
 
@@ -10608,6 +10616,105 @@ function openPlacePicker(dateKey) {
 }
 
 /**
+ * 입력: 날짜 키.
+ * 출력: 코스에 넣을 수 있는 [{ place, name }]. 그날 계획한 곳이 앞에, 저장만 한 곳이 뒤에 온다.
+ * 역할: 계획과 저장한 곳을 합치고, 늦게 받은 이용 정보와 행사 운영 시간을 붙인다. 딸린 일정의 시간은 머무는 시간에 더한다.
+ * 호출 예시: const candidates = getRouteCandidates("2026-12-24")
+ */
+function getRouteCandidates(dateKey) {
+  const { groups } = groupPlanItems(getDayPlan(state.dayPlans, dateKey).items);
+  const planned = groups.map((group) => ({ ...group[0], estimatedMinutes: group.reduce((total, item) => total + (item.estimatedMinutes || 0), 0) }));
+  const { items } = getDayPlan(state.dayPlans, dateKey);
+  const saved = state.savedPlaces.filter((place) => !items.some((item) => isSamePlace(item, place)));
+  return [...planned, ...saved.map((place) => toPlanItem(getLivePlace(place)))].map((item) => {
+    const live = getLivePlace(item);
+    const event = state.events.find(({ placeContentId }) => placeContentId === (item.placeContentId || item.instanceId.replace(/^event:/, "")));
+    return {
+      place: { ...item, visitInfo: live.visitInfo || null, eventHours: event?.eventHours || item.eventHours || null },
+      name: live.placeName,
+    };
+  });
+}
+
+// 저장한 곳이 많을 때 처음에 골라 두는 장소 수입니다. 하루에 무리 없이 도는 수입니다.
+const ROUTE_START_COUNT = 6;
+
+/**
+ * 입력: 날짜 키, 어디서 열었는지("saved"는 저장한 곳, "plan"은 오늘 일정), 날짜를 바꾸기 전에 고른 장소 식별자(처음 열면 null).
+ * 출력: 없음.
+ * 역할: 저장한 곳이나 그날 일정을 도는 코스를 견주는 시트를 연다. 저장한 곳에서 열면 그날 돌 만큼만 미리 골라 둔다.
+ * 호출 예시: openRoutePlanner("2026-12-24", "saved")
+ */
+function openRoutePlanner(dateKey, source, pickedBefore = null) {
+  if (!state.routePlanner) {
+    state.planSheetsReturnFocus = document.activeElement;
+  }
+  updateSystemStatus(true);
+  loadMapPlaces();
+  const { items } = getDayPlan(state.dayPlans, dateKey);
+  const { done, head, groups } = groupPlanItems(items);
+  const candidates = getRouteCandidates(dateKey);
+  const lastDone = done.filter((item) => Number.isFinite(item.placeLatitude)).at(-1);
+  const here = getHerePoint(candidates.map(({ place }) => place), dateKey);
+  const start = here || (lastDone ? { latitude: lastDone.placeLatitude, longitude: lastDone.placeLongitude } : null);
+  const planned = candidates.slice(0, groups.length).map(({ place }) => place);
+  const saved = candidates.slice(groups.length).map(({ place }) => place).filter((place) => Number.isFinite(place.placeLatitude)
+    && (!place.availableUntil || dateKey >= place.availableFrom && dateKey <= place.availableUntil));
+  const anchor = start || (planned[0] ? { latitude: planned[0].placeLatitude, longitude: planned[0].placeLongitude } : null);
+  // 날짜만 바꾸면 고른 곳은 그대로 두고, 그날 이미 계획한 곳을 더합니다.
+  const extra = pickedBefore ? saved.filter(({ instanceId }) => pickedBefore.includes(instanceId))
+    : source === "saved" ? pickNearby(saved, Math.max(0, ROUTE_START_COUNT - planned.length), anchor) : [];
+  const picked = [...planned, ...extra].slice(0, MAX_ROUTE_PLACES);
+  const todayKey = toKstDateKey(new Date());
+  const planner = createRoutePlanner({
+    dateKey, start, candidates, pickedIds: picked.map(({ instanceId }) => instanceId),
+    startTime: toMinutes(getPlanStartTime(dateKey)) + head.reduce((total, item) => total + (item.estimatedMinutes || 0), 0),
+    choice: parseRouteChoice(readStorageValue(ROUTE_CHOICE_KEY), state.preference?.traveler),
+    traveler: state.preference?.traveler, comparesOrder: source === "plan",
+    dayStrip: createDayStrip({
+      days: listStripDays(dateKey, todayKey).filter((day) => day >= todayKey), selectedKey: dateKey, todayKey, countOf: countPlanItems,
+      locale: getLanguageMeta(state.uiLanguage).locale, t: message, onPick: (day) => openRoutePlanner(day, source, planner.getPicked()),
+    }),
+    saveLabel: message("{day} 일정에 넣기", { day: formatDayName(dateKey) }),
+    onChoice: (choice) => writeStorageValue(ROUTE_CHOICE_KEY, JSON.stringify(choice)),
+    onSave: (course) => {
+      const routed = toRouteItems(course, here ? "" : lastDone?.instanceId || "");
+      closeRoutePlanner();
+      selectTodayDate(dateKey);
+      state.todayMode = "list";
+      savePlansWithUndo(
+        updateDayPlan(state.dayPlans, dateKey, { items: applyRoute(getDayPlan(state.dayPlans, dateKey).items, routed) }),
+        message("{day} 일정을 코스 순서로 놓았어요.", { day: formatDayName(dateKey) }),
+      );
+    },
+    formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message,
+  });
+  state.routePlanner = { dateKey, refresh: planner.refresh };
+  openSheetPanel(select("#route-planner-sheet"), "코스 고르기", "route-planner-title", planner.body, closeRoutePlanner);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 장소 이용 정보나 행사 운영 시간이 늦게 오면 열려 있는 코스를 다시 계산한다.
+ * 호출 예시: refreshRoutePlanner()
+ */
+function refreshRoutePlanner() {
+  state.routePlanner?.refresh(getRouteCandidates(state.routePlanner.dateKey));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 코스 고르기를 닫고 열었던 단추로 돌아간다.
+ * 호출 예시: closeRoutePlanner()
+ */
+function closeRoutePlanner() {
+  state.routePlanner = null;
+  closePlanningSheet("#route-planner-sheet");
+}
+
+/**
  * 입력: 보고 있는 날짜.
  * 출력: 없음.
  * 역할: 저장한 곳만 모아 보여 주고, 보고 있는 날 일정에 바로 넣게 한다. 지난 날을 보고 있으면 오늘에 넣는다.
@@ -10641,6 +10748,9 @@ function renderSavedPane(viewDate) {
     createSignButton("map", "지도에서 보기", () => showSavedOnMap(true)),
   );
   const parts = [head];
+  if (saved.length > 1) {
+    parts.unshift(createSignButton("course", "저장한 곳으로 코스 짜기", () => openRoutePlanner(dateKey, "saved"), "px-button px-button--primary saved-pane__route"));
+  }
   // 종류가 하나뿐이면 고를 것이 없습니다.
   if (categories.length > 1) {
     const tiles = createElement("div", "category-tiles category-tiles--row");
@@ -10756,14 +10866,7 @@ function bindTodayEvents() {
     select(selector)?.addEventListener("click", () => openPlacePicker(getTodayViewDate()));
   });
   select("#today-sort")?.addEventListener("click", () => {
-    const dateKey = getTodayViewDate();
-    const { items } = getDayPlan(state.dayPlans, dateKey);
-    const sorted = sortByNearest(items, getHerePoint(items, dateKey));
-    if (sorted.every((item, index) => item === items[index])) {
-      updateSystemStatus(true, "이미 가까운 순서예요.");
-      return;
-    }
-    savePlansWithUndo(updateDayPlan(state.dayPlans, dateKey, { items: sorted }), "가까운 곳부터 이었어요.");
+    openRoutePlanner(getTodayViewDate(), "plan");
   });
 
   select("#today-note")?.addEventListener("change", (event) => {
@@ -10908,12 +11011,12 @@ async function updateTodayMap(items, dateKey) {
       distanceMeters: leg.distanceMeters,
       caption: `${names[index + 1]} · ${isPast
         ? message("약 {distance}", { distance: formatDistance(leg.distanceMeters) })
-        : message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })}`,
+        : message(LEG_STYLES[leg.mode].text, { minutes: leg.minutes })}`,
     })),
     // 가만히 있을 때는 지금 가야 할 곳을 알립니다.
     idleCaption: nextIndex < 0 ? message("{count}곳", { count: located.length }) : [
       message("다음: {place}", { place: names[nextIndex] }),
-      nextTrip && message(nextTrip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: nextTrip.minutes }),
+      nextTrip && message(LEG_STYLES[nextTrip.mode].text, { minutes: nextTrip.minutes }),
     ].filter(Boolean).join(" · "),
   });
 }
@@ -11082,7 +11185,7 @@ function renderToday() {
   select("#today-page").hidden = isEmpty && !isPast;
   select("#today-tools").hidden = isEmpty;
   select("#today-replay").hidden = state.isTodayEditing || prefersReducedMotion();
-  select("#today-sort").hidden = !state.isTodayEditing || items.filter((item) => !item.visited).length < 2;
+  select("#today-sort").hidden = isPast || items.filter((item) => !item.visited && Number.isFinite(item.placeLatitude)).length < 2;
   select("#today-edit").setAttribute("aria-pressed", String(state.isTodayEditing));
   select("#today-edit").setAttribute("aria-label", message(state.isTodayEditing ? "다 고쳤어요" : "순서 바꾸기·빼기"));
   select("#today-append-label").textContent = isPast ? "다녀온 곳 적기" : "장소 추가";
@@ -13160,6 +13263,10 @@ function closeTopOverlay() {
     closeTravelHelp();
     return true;
   }
+  if (state.routePlanner) {
+    closeRoutePlanner();
+    return true;
+  }
   if (state.isCharacterSheetOpen) {
     closeCharacterSheet();
     return true;
@@ -14809,6 +14916,10 @@ function bindEvents() {
 
     if (event.key === "Escape" && state.isTravelHelpOpen) {
       closeTravelHelp();
+      return;
+    }
+    if (event.key === "Escape" && state.routePlanner) {
+      closeRoutePlanner();
       return;
     }
 

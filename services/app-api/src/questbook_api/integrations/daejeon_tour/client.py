@@ -101,6 +101,19 @@ def parse_calendar(page: str) -> list[CityEvent]:
     return events
 
 
+def page_text(page: str) -> str:
+    """
+    입력: 상세 화면의 HTML.
+    출력: 줄마다 나눈 글자.
+    역할: 운영 시간을 찾을 수 있게 태그와 스크립트를 뺀다. 글은 저장하거나 보여 주지 않는다.
+    호출 예시: page_text("<p>기간</p><p>18:00</p>") == "기간\\n18:00"
+    """
+    without_code = re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.IGNORECASE | re.DOTALL)
+    broken = re.sub(r"<br\s*/?>|</(?:p|div|li|tr|dd|h\d)>", "\n", without_code, flags=re.IGNORECASE)
+    lines = (_clean_text(re.sub(r"<[^>]+>", " ", line)) for line in broken.splitlines())
+    return "\n".join(line for line in lines if line)
+
+
 def normalize_event_title(title: str) -> str:
     """
     입력: 행사 이름.
@@ -162,8 +175,29 @@ class DaejeonTourClient:
         호출 예시: events = self._read_calendar(CALENDAR_URLS[0])
         """
         try:
-            request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; event-calendar-reader)"})
-            with urlopen(request, timeout=UPSTREAM_TIMEOUT_SECONDS) as response:
-                return parse_calendar(response.read(MAX_PAGE_BYTES).decode("utf-8"))
+            return parse_calendar(self._read_page(url))
         except (OSError, ValueError):
             return None
+
+    def fetch_detail_text(self, url: str) -> str | None:
+        """
+        입력: 행사 상세 주소(parse_calendar가 누리집 주소인지 확인한 값).
+        출력: 안내 글. 읽지 못하면 None.
+        역할: 달력에 없는 운영 시간을 찾을 때만 쓴다.
+        호출 예시: client.fetch_detail_text(event.url)
+        """
+        try:
+            return page_text(self._read_page(url))
+        except (OSError, ValueError):
+            return None
+
+    def _read_page(self, url: str) -> str:
+        """
+        입력: 누리집 주소.
+        출력: HTML. 읽지 못하면 OSError나 ValueError.
+        역할: 두 화면이 같은 크기 제한과 대기 시간을 쓰게 한다.
+        호출 예시: html = self._read_page(CALENDAR_URLS[0])
+        """
+        request = Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; event-calendar-reader)"})
+        with urlopen(request, timeout=UPSTREAM_TIMEOUT_SECONDS) as response:
+            return response.read(MAX_PAGE_BYTES).decode("utf-8")
