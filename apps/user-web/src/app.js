@@ -2203,7 +2203,7 @@ function normalizeRecommendation(rawItem) {
     // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
     difficulty: String(item.difficulty || quest.difficulty || "discover"),
     // 인증 5종 중 하나입니다. (명세 §4.3)
-    questType: normalizeQuestType(item.questType || quest.questType || item.verificationType),
+    questType: normalizeQuestType(item.questType || quest.questType || item.verificationType || quest.verificationType),
     distanceMeters: toNumber(item.distanceMeters || item.distance || place.distanceMeters, 0),
     estimatedMinutes: toNumber(item.estimatedMinutes || quest.estimatedMinutes, 0),
     questTitle: item.questTitle || quest.title || item.title || "방문 퀘스트",
@@ -2452,7 +2452,7 @@ function normalizeQuestType(rawType) {
 
   // v1 데이터는 인증 방식을 한국어 문구로만 갖고 있습니다.
   const text = String(rawType || "");
-  if (text.includes("영수증") || text.includes("OCR")) {
+  if (text.includes("영수증") || text.includes("OCR") || questType.includes("receipt")) {
     return "spend";
   }
   if (text.includes("사진")) {
@@ -4826,7 +4826,7 @@ function createQuestTaskPanel(quest) {
   const steps = createElement("ol", "task-steps");
   [
     ["pin", "도착하기"],
-    [{ spend: "receipt", move: "walk" }[quest.questType] || "stamp", "완료 인증"],
+    [{ move: "walk" }[quest.questType] || "stamp", "완료 인증"],
     ["xp", `+${quest.rewardXp} XP`],
   ].forEach(([sign, label]) => {
     const step = createElement("li", "task-steps__step");
@@ -4983,7 +4983,7 @@ function createRewardPairPanel(quest, _questStatus) {
   const panel = createElement("section", "px-panel");
   panel.append(
     createElement("h3", "section-title", "만날 수 있는 꿈돌이"),
-    createElement("p", "data-note", "이 카테고리 퀘스트를 1번, 2번, 3번 완료할 때마다 새 꿈돌이를 만나요."),
+    createElement("p", "data-note", "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개 완료할 때마다 새 꿈돌이를 만나요."),
   );
 
   if (badge || ggumdori || nextGgumdori) {
@@ -5063,7 +5063,7 @@ function getVerificationGuide(questType) {
     visit: "장소에 도착해서 완료 인증을 누르면 현재 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
-    spend: "영수증이나 간판 사진에서 가게 이름을 확인해요.",
+    spend: "가게에 도착해서 완료 인증을 누르면 현재 위치로 확인해요. 사진은 내지 않아도 돼요.",
     theme: "이어진 퀘스트를 모두 마치면 완료돼요.",
   };
 
