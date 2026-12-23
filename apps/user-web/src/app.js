@@ -14871,6 +14871,13 @@ function renderHomeContext() {
         renderHomeContext,
       ),
     );
+    // 한 줄에 들어가게 단추에는 월과 일만 씁니다. 전체 날짜는 화면 낭독기가 읽습니다.
+    const dateButton = dateSlot.querySelector(".date-field__toggle");
+    if (state.plannedDate) {
+      dateButton.setAttribute("aria-label", dateButton.textContent);
+      dateButton.textContent = new Date(`${state.plannedDate}T00:00:00+09:00`)
+        .toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "short", day: "numeric", timeZone: "Asia/Seoul" });
+    }
   }
 
   const placeText = select("#home-place-text");

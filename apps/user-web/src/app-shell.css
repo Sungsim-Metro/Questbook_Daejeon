@@ -602,20 +602,36 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#plann
   pointer-events: none;
 }
 
-.home-map__row[hidden] { display: none; }
+/* 옆으로 넘기는 칸입니다. 지도 끝까지 이어져 더 있음을 보여 줍니다. */
+.home-map__scroll {
+  display: flex;
+  flex: 1;
+  gap: var(--u2);
+  min-inline-size: 0;
+  margin: -8px calc(var(--u3) * -1) -8px calc(var(--u2) * -1);
+  padding: 8px var(--u3) 8px var(--u2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.home-map__scroll::-webkit-scrollbar { display: none; }
+.home-map__scroll > * { flex: none; }
 
 .home-map .mode-toggle { flex: none; padding: 0; box-shadow: var(--px-lift); }
-.home-map .mode-toggle__button { min-block-size: 40px; min-inline-size: 56px; padding: 0 var(--u3); font-family: var(--font-body); font-size: 14px; font-weight: 600; }
+.home-map .mode-toggle__button { min-block-size: 40px; min-inline-size: 44px; padding: 0 var(--u2); font-family: var(--font-body); font-size: 14px; font-weight: 600; }
 .home-map .mode-toggle__button[aria-pressed="true"] { font-weight: 700; }
 
 .home-place {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-inline-size: 0;
-  flex: 1;
+  flex: none;
+  justify-content: center;
+  min-inline-size: 44px;
+  max-inline-size: 132px;
   min-block-size: 44px;
-  padding: 0 var(--u3);
+  padding: 0 var(--u2);
   font-size: 14px;
   font-weight: 600;
 }
@@ -626,11 +642,18 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#plann
   white-space: nowrap;
 }
 
-#home-plan-date-slot { flex: 1 1 0; min-inline-size: 0; }
-#home-plan-controls .px-button { flex: none; background: #fff; }
+/* 현위치에서는 돋보기만 남깁니다. 이름은 화면 낭독기가 읽을 수 있게 둡니다. */
+body[data-exploration-mode="current"] .home-place__name { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); }
 
-/* 지도 끝까지 이어져 옆으로 더 있음을 보여 줍니다. 지도가 넓게 보이도록 그림과 이름을 한 줄에 둡니다. */
-.home-map__top .category-tiles { margin-inline: calc(var(--u3) * -1); padding: 6px var(--u3); }
+#home-plan-controls .date-field__toggle { min-inline-size: 0; min-block-size: 44px; padding: 0 var(--u2); font-size: 14px; white-space: nowrap; background: #fff; }
+/* 달력은 옆으로 넘기는 칸에 잘리지 않게 줄 전체를 기준으로 아래에 펼칩니다. */
+#home-plan-controls .date-field { position: static; }
+#home-plan-controls .date-field__popover { inset: calc(100% + var(--u2)) 0 auto; max-block-size: calc(100dvh - var(--shell-top) - 136px); overflow-y: auto; }
+.home-map__top:has(.date-field__popover) { z-index: 5; }
+#home-plan-controls .date-field__cell { min-block-size: 0; block-size: 36px; }
+
+/* 지도가 넓게 보이도록 그림과 이름을 한 줄에 둡니다. */
+.home-map__scroll .category-tiles { padding: 0; overflow: visible; }
 .home-map__top .category-tiles--row .category-tile { grid-auto-flow: column; align-content: center; align-items: center; inline-size: auto; min-block-size: 40px; padding: 0 10px 0 6px; }
 .home-map__top .category-tiles--row .category-icon { inline-size: 28px; block-size: 28px; }
 .home-map__top .category-tiles--row .category-tile__name { font-size: 14px; white-space: nowrap; }

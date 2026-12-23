@@ -768,10 +768,6 @@ body[data-active-view="home"] #home-weather-text {
   font-size: 10px;
 }
 
-body[data-active-view="home"] #home-plan-controls {
-  grid-column: 1 / -1;
-}
-
 
 /* ---------- 프로필 ---------- */
 
