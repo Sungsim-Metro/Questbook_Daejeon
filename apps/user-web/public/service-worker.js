@@ -93,7 +93,7 @@ const STATIC_ASSETS = [
   ...["art", "badges", "bakery", "blocks", "cards", "daejeon-art", "demo", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
-  ...["ar", "booth", "booth-art", "camera", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
+  ...["ar", "booth", "booth-art", "camera", "camera-icons", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
     .map((name) => `../src/photo-studio/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>

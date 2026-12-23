@@ -11,6 +11,8 @@ import { UI_STRINGS_JA } from "../src/i18n/ja.js";
 import { UI_STRINGS_ZH } from "../src/i18n/zh.js";
 import { BOOTH_REFS, BOOTH_THEMES } from "../src/photo-studio/booth.js";
 import { WINDOW_SHAPES } from "../src/photo-studio/booth-art.js";
+import { getIconRows, ICON_NAMES } from "../src/photo-studio/camera-icons.js";
+import { TOOLS } from "../src/photo-studio/panels.js";
 import { applyLook, FILTERS, getLook, NO_ADJUST } from "../src/photo-studio/filters.js";
 import { SCENES, SHAPES, WINDOWS } from "../src/photo-studio/frame-art.js";
 import { FRAME_GROUPS, FRAMES } from "../src/photo-studio/frames.js";
@@ -195,4 +197,13 @@ test("동영상 크기는 비율을 지키며 짝수이고, 시간은 분:초로
 
 test("동영상을 녹화할 수 없는 환경에서는 빈 형식을 돌려준다", () => {
   assert.equal(getClipType(), "");
+});
+
+test("카메라 단추 그림은 모두 12 x 12 도트이고, 편집 도구와 컷 틀마다 그림이 있다", () => {
+  ICON_NAMES.forEach((name) => {
+    const rows = getIconRows(name);
+    assert.equal(rows.length, 12, name);
+    rows.forEach((row) => assert.match(row, /^[.#]{12}$/, name));
+  });
+  [...TOOLS, ...BOOTH_LAYOUTS].forEach(({ id }) => assert.ok(ICON_NAMES.includes(id), id));
 });

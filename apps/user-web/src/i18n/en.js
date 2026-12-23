@@ -1318,7 +1318,7 @@ export const UI_STRINGS_EN = {
   "여섯 컷": "6 cuts",
   "가로 세 컷": "3-cut wide",
   "여기서 고른 꿈돌이가 프레임 곳곳에 나와요.": "The Ggumdori you choose here appear around the frame.",
-  "캐릭터 옆에 서 보세요. 컷마다 3초를 세고 찍어요.": "Stand beside the character. Each shot counts down from 3.",
+  "캐릭터 옆에 서 보세요. 컷마다 3초를 세고 찍어요.": "Pose with the character. 3 seconds per shot.",
   "이 프레임은 다 찍은 뒤 사진에 둘러요.": "This frame is added after all the shots.",
   "춤춰요": "Dance",
   "만세": "Hooray",
