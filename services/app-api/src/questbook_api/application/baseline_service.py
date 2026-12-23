@@ -7,7 +7,9 @@ import re
 from threading import Lock
 from typing import Any
 
-from questbook_api.application.course_planner import FULL_TRAVEL_COST_MINUTES, NIGHTVIEW_START_HOUR, plan_course
+from questbook_api.application.course_planner import (
+    FULL_TRAVEL_COST_MINUTES, NIGHTVIEW_START_HOUR, PACE_MAX_STOPS, plan_course,
+)
 from questbook_api.application.quest_generation import (
     QUEST_TEMPLATES,
     build_template_quest,
@@ -271,9 +273,10 @@ class BaselineQuestbookService:
 
     def update_preferences(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """
-        입력: 인증된 사용자 ID와 관심 카테고리 배열을 담은 요청 본문.
+        입력: 인증된 사용자 ID와 관심 카테고리 배열, 선택적 여행 속도(pace)를 담은 요청 본문.
         출력: 저장된 사용자 선호도.
         역할: 실제 퀘스트를 지원하는 관심사만 허용하고 빈 선택도 명시적 설정으로 저장한다.
+              여행 속도가 없으면 저장된 값을 그대로 둔다.
         호출 예시: preference = service.update_preferences("demo-user", {"categories": ["nature"]})
         """
         # 변수 의미: 사용자가 저장하려는 관심 카테고리 목록이다.
@@ -286,7 +289,11 @@ class BaselineQuestbookService:
             raise ValueError("categories contains an unsupported interest category.")
         if len(set(categories)) != len(categories):
             raise ValueError("categories must not contain duplicates.")
-        return self.repository.update_preferences(user_id, categories)
+        # 변수 의미: 취향 조사에서 고른 여행 속도다. 관심사만 고칠 때는 오지 않는다.
+        pace = payload.get("pace")
+        if pace is not None and (not isinstance(pace, str) or pace not in PACE_MAX_STOPS):
+            raise ValueError("pace is not supported.")
+        return self.repository.update_preferences(user_id, categories, pace)
 
     def update_nickname(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """
@@ -630,6 +637,7 @@ class BaselineQuestbookService:
               가는 날(YYYY-MM-DD, 비우면 오늘).
         출력: 이동 순서로 정렬한 퀘스트와 이동·체류 시간 합계.
         역할: 추천 API와 같은 후보를 그대로 써서(같은 캐시 키) 추가 TourAPI 호출 없이 코스를 만든다.
+              취향 조사에서 고른 카테고리와 여행 속도를 반영한다.
         호출 예시: course = service.get_half_day_course("demo-user", 36.3275, 127.4273, 5000, 180)
         """
         # 변수 의미: 같은 좌표·반경의 추천 응답이다. 30분 캐시를 함께 쓴다.
@@ -650,10 +658,13 @@ class BaselineQuestbookService:
         ] if budget_minutes > FULL_TRAVEL_COST_MINUTES else []
         # 변수 의미: 야경 퀘스트를 넣을지 판단할 한국 시각의 출발 시다.
         resolved_start_hour = (utc_now().hour + 9) % 24 if start_hour is None else start_hour
+        # 변수 의미: 취향 조사로 저장한 카테고리와 여행 속도다.
+        preference = self.repository.get_user(user_id)["preference"]
         # 변수 의미: 계산한 코스다.
         course = plan_course(
             [*candidates, *meals], latitude, longitude, budget_minutes,
             situation=situation, start_hour=resolved_start_hour,
+            preferred_categories=preference["categories"], pace=preference["pace"],
         )
         return {
             **course,

@@ -1,6 +1,6 @@
 // main UI와 기존 백엔드의 계획, 계정, 수첩, 보상 계약을 검증합니다.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import * as dayPlan from "../src/day-plan.js";
@@ -10,10 +10,12 @@ import * as placeDetail from "../src/place-detail.js";
 import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
 import * as travelEstimate from "../src/travel-estimate.js";
+import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
+import * as pictures from "../src/pictures.js";
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
 const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8")
@@ -63,10 +65,10 @@ function createApp() {
     clearTimeout,
     ...dayPlan,
     ...i18n,
-    ...touristTools,
+    ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces, ...questView,
+    ...locationWalker, ...mapPlaces, ...questView, ...pictures,
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },
@@ -471,10 +473,74 @@ test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 �
 test("지도 핀·목록 아이콘·뱃지 그림이 모두 파일로 있다", () => {
   const app = createApp();
   // 변수 의미: 앱이 만들 수 있는 모든 그림 이름입니다.
-  const names = app.run("[...Object.values(CATEGORY_ART_NAMES),...Object.values(PLACE_KINDS).map((kind)=>kind.art),'default'].join()").split(",");
+  const names = app.run("[...Object.entries(CATEGORY_ART).filter(([key])=>key!=='all').map(([,art])=>art),...Object.values(PLACE_KINDS).map((kind)=>kind.art),'default'].join()").split(",");
   names.forEach((name) => ["marker", "icon"].forEach((shape) => {
     assert.match(readFileSync(new URL(`../public/assets/markers/${shape}-${name}.svg`, import.meta.url), "utf8"), /^<svg/);
   }));
+  assert.equal(app.run("getPlaceArtName({category:'all'})"), "default");
+  // 고르기 단추와 안내 그림도 코드에 적힌 이름마다 파일이 있어야 빈칸이 되지 않습니다.
+  app.run("CATEGORY_ORDER").forEach((category) => {
+    assert.ok(existsSync(new URL(`../public/assets/markers/icon-${pictures.CATEGORY_ART[category]}.svg`, import.meta.url)), category);
+  });
+  const code = ["app.js", "today-route.js", "tourist-tools.js"]
+    .map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")).join("");
+  const page = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const signs = [
+    ...[...code.matchAll(/create(?:Sign|Fact)\("([\w-]+)"/g)].map(([, name]) => name),
+    ...[...page.matchAll(/\/signs\/([\w-]+)\.svg/g)].map(([, name]) => name),
+    ...app.run("[...Object.values(REACH_SIGNS),...Object.keys(ENVIRONMENT_LABELS)].join()").split(","),
+  ];
+  assert.ok(signs.length > 20);
+  signs.forEach((name) => assert.ok(existsSync(new URL(`../public/assets/signs/${name}.svg`, import.meta.url)), name));
   app.run("state.ggumdori=[{id:'a',themeCategory:'food',tier:2,unlocked:false,badgeImageRef:'/assets/badge/badge_food_lv2_64.png'}]; state.badges=[]");
   assert.equal(app.run("buildServerCatalog().entries[0].badgeImageRef"), "/assets/badge/badge_food_locked_64.png");
+});
+
+test("처음 로그인한 계정에만 취향을 묻고, 닉네임을 정하는 동안에는 기다린다", () => {
+  const app = createApp();
+  app.run("renderTasteSurvey = () => {}; state.areViewsOpen = false; state.userLoadState = 'ready';");
+  app.run("continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey"), null);
+  app.run("state.areViewsOpen = true; continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey.isFirst"), true);
+  app.run("state.tasteSurvey = null; state.preference.isConfigured = true; continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey"), null);
+});
+
+test("취향 조사를 마치면 답을 저장한 뒤에 고른 시간의 코스를 연다", async () => {
+  const calls = [];
+  const app = createApp();
+  app.context.fetch = async (url, options = {}) => {
+    calls.push({ url, body: options.body });
+    return { ok: true, json: async () => (url === "/api/me/preferences"
+      ? { preference: { categories: ["science"], pace: "여유롭게", isConfigured: true } }
+      : { recommendations: [], stops: [] }) };
+  };
+  app.run("renderTasteSurvey = renderCourseSheet = () => {}; state.userLoadState = 'ready'; openTasteSurvey();");
+  await app.run("saveTasteSurvey({ categories: ['science'], pace: '여유롭게' }, 120)");
+  assert.equal(calls[0].url, "/api/me/preferences");
+  assert.deepEqual(JSON.parse(calls[0].body), { categories: ["science"], pace: "여유롭게" });
+  assert.match(calls[1].url, /^\/api\/courses\?.*minutes=120/);
+  assert.equal(app.run("state.tasteSurvey"), null);
+  assert.equal(app.run("state.preference.pace"), "여유롭게");
+});
+
+test("답을 저장하지 못하면 고른 답을 둔 채 알리고, 코스를 열지 않는다", async () => {
+  const app = createApp();
+  app.context.fetch = async () => { throw new Error("offline"); };
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.categories = ['nature'];");
+  await app.run("saveTasteSurvey({ categories: ['nature'], pace: '보통' }, 240)");
+  assert.equal(app.run("state.tasteSurvey.categories[0]"), "nature");
+  assert.notEqual(app.run("state.tasteSurvey.error"), "");
+  assert.equal(app.run("state.courseSheet"), null);
+});
+
+test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", async () => {
+  const app = createApp();
+  let requests = 0;
+  app.context.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+  app.run("renderTasteSurvey = () => {}; state.preference = { categories: ['nature'], pace: '보통', isConfigured: true }; openTasteSurvey();");
+  await app.run("skipTasteSurvey()");
+  assert.equal(requests, 0);
+  assert.equal(app.run("state.preference.categories[0]"), "nature");
 });
