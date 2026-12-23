@@ -496,14 +496,6 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
   border-block-end: 2px dashed var(--px-outline);
 }
 
-.home-course {
-  display: grid;
-  gap: var(--u2);
-  padding: var(--u3);
-}
-
-.home-course .chip-button { flex: 1; }
-
 .weather-note {
   margin: 0;
   padding: var(--u2) var(--u3);

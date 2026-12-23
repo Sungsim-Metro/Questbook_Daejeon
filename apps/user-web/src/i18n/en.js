@@ -254,7 +254,7 @@ export const UI_STRINGS_EN = {
   "저장": "Save",
   "취소": "Cancel",
   "확인": "Confirm",
-  "관광정보 제공: 한국관광공사(TourAPI)": "Tourism data provided by Korea Tourism Organization (TourAPI)",
+  "관광정보 제공: 한국관광공사(TourAPI)": "Data: Korea Tourism Organization (TourAPI)",
 
 
   // 장소 찾기, 코스, 계획 보내기
@@ -643,7 +643,6 @@ export const UI_STRINGS_EN = {
   "해금 조건": "Unlock condition",
   "보유한 꿈돌이입니다.": "You already have this Ggumdori.",
   "현재 홈 대표": "Current home display",
-  "시간별 코스와 축제": "Courses by time & festivals",
   "보기": "View",
   "서비스 이용약관 보기": "View Terms of Service",
   "개인정보 처리방침 보기": "View Privacy Policy",

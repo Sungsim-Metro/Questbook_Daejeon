@@ -1,5 +1,5 @@
-// 자리를 많이 차지하는 두 곳을 평소에 접어 두고, 손가락으로 쓸면 나오게 합니다.
-// 위에는 색인 탭, 아래에는 홈의 코스와 축제 칸이 있습니다. 화면 내용은 app.js가 그리고 여기서는 여닫기만 합니다.
+// 자리를 많이 차지하는 색인 탭을 평소에 접어 두고, 누르거나 손가락으로 쓸면 나오게 합니다.
+// 탭의 내용은 app.js가 그리고 여기서는 여닫기만 합니다.
 
 // 이만큼(px) 움직이면 누른 것이 아니라 쓴 것으로 봅니다.
 const SWIPE_DISTANCE = 24;
@@ -92,28 +92,7 @@ function startTabs(bar, handle, tabs, stage) {
   });
 }
 
-/**
- * 입력: 홈 아래 칸, 손잡이 요소.
- * 출력: 없음.
- * 역할: 아래 칸은 화면 스크롤로 올라오므로, 손잡이를 누르면 끝까지 올리거나 내리고 상태를 알린다.
- * 호출 예시: startDrawer(drawer, handle)
- */
-function startDrawer(drawer, handle) {
-  const isRaised = () => window.scrollY > SWIPE_DISTANCE;
-  const update = () => {
-    drawer.classList.toggle("is-open", isRaised());
-    handle.setAttribute("aria-expanded", String(isRaised()));
-  };
-  handle.addEventListener("click", () => {
-    const isStill = document.body.dataset.reducedMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top: isRaised() ? 0 : document.documentElement.scrollHeight, behavior: isStill ? "auto" : "smooth" });
-  });
-  window.addEventListener("scroll", update, { passive: true });
-  update();
-}
-
 if (typeof document !== "undefined") {
   const pick = (selector) => document.querySelector(selector);
   startTabs(pick("#tabs-bar"), pick("#tabs-handle"), pick("#index-tabs"), pick("#app-stage"));
-  startDrawer(pick("#home-drawer"), pick("#home-drawer-handle"));
 }

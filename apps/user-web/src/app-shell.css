@@ -9,7 +9,6 @@
   --bubble-lift: 36px;
   /* 화면 맨 위에서 무대까지의 거리와, 무대 안에서 비워 두는 윗부분입니다. 탭이 보일 때는 아래에서 바꿉니다. */
   --tabs-fold: 28px;
-  --drawer-fold: 44px;
   --stage-top: 0px;
   --stage-inset: var(--safe-top);
   --shell-top: calc(var(--stage-top) + var(--stage-inset) + var(--stage-height));
@@ -553,14 +552,16 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 
 /* ── 5. 홈: 지도가 첫 화면을 채웁니다 ── */
 
-#view-home { gap: 0; }
-body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-block-end: 0; }
+#view-home { gap: var(--u4); }
+/* 평소에는 지도가 화면 끝까지 차지합니다. 계획을 볼 때만 담은 목록이 이어지는 것을 한 줄 보여 줍니다. */
+body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#planned-quest-section[hidden]) { padding-block-end: 0; }
+/* 출처는 카드 아래 지도 끝에 한 줄로 둡니다. */
+#view-home #home-data-note { position: absolute; inset: auto 0 0; z-index: 4; margin: 0; padding: 0 var(--u3) var(--safe-bottom); color: var(--px-ink-sub); background: rgba(255, 255, 255, 0.86); overflow: hidden; font-size: 12px; line-height: 20px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+#view-home:has(#planned-quest-section:not([hidden])) .home-map { block-size: calc(100dvh - var(--shell-top) - 56px); }
 
 .home-map {
-  /* 무대 아래에 붙어 있어, 쓸어 올린 아래 칸이 지도 위로 겹쳐 올라옵니다. */
-  position: sticky;
-  inset-block-start: var(--shell-top);
-  block-size: calc(100dvh - var(--shell-top) - var(--safe-bottom) - var(--drawer-fold));
+  position: relative;
+  block-size: calc(100dvh - var(--shell-top));
   min-block-size: 320px;
   margin-inline: calc(var(--gutter-page) * -1);
   overflow: hidden;
@@ -639,7 +640,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .home-map__tools {
   position: absolute;
-  inset: auto var(--u3) 120px auto;
+  inset: auto var(--u3) calc(140px + var(--safe-bottom)) auto;
   z-index: 4;
   display: flex;
   gap: var(--u2);
@@ -654,10 +655,11 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 .map-tool[hidden] { display: none; }
+.map-tool img { inline-size: 28px; block-size: 28px; image-rendering: pixelated; }
 
 .home-cards {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0 calc(20px + var(--safe-bottom));
   z-index: 4;
   display: flex;
   gap: var(--u2);
@@ -746,30 +748,6 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   overflow-wrap: anywhere;
 }
 .map-card__quest { color: var(--px-ink-sub); font-size: 14px; }
-
-/* 코스와 축제는 손잡이만 남겨 둡니다. 화면을 위로 쓸면 지도 위로 올라옵니다. */
-.home-drawer { position: relative; z-index: 5; margin-inline: calc(var(--gutter-page) * -1); background: var(--page-ground); }
-.home-drawer__handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--u2);
-  inline-size: 100%;
-  min-block-size: var(--drawer-fold);
-  padding: 0 var(--u3);
-  color: var(--px-ink);
-  background: var(--px-panel);
-  border-block-end: 2px solid var(--card-line);
-  font: 700 15px/1.3 var(--font-body);
-  cursor: pointer;
-}
-.home-drawer__handle:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
-.home-drawer:not(.is-open) .fold-arrow { scale: 1 -1; }
-.home-drawer__body { display: grid; gap: var(--u4); padding: var(--u4) var(--gutter-page) calc(var(--u4) + var(--safe-bottom)); }
-
-.home-course { display: grid; gap: var(--u2); padding: 0; }
-.home-course .section-title { margin: 0; }
-.home-course .chip-row { display: grid; grid-template-columns: repeat(4, 1fr); }
 
 /* ── 6. 퀘스트 ── */
 
