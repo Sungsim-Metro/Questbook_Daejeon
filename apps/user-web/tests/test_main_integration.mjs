@@ -80,7 +80,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...tashuStations, ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
+    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),

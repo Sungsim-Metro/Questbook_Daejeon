@@ -39,12 +39,14 @@ import {
   withOntongPin,
 } from "./ontong.js";
 import {
-  createEventBody, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
+  createEventBody, describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
 import { createTashuStations } from "./tashu-stations.js";
 import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
+import { getPlaceTip } from "./course-themes.js";
+import { createGuideTalk } from "./companion-talk.js";
 import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
 import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
@@ -3311,6 +3313,9 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   if (!isSameView && select("#system-status .app-toast__action")) {
     updateSystemStatus(true);
   }
+
+  // 대화에서 다른 화면으로 넘어가면 대화를 닫습니다.
+  guideTalk.close();
 
   // 초기 로드·로그아웃 복원(shouldUpdateHash=false)과 뒤로가기 자체는 스택에 쌓지 않습니다.
   // 그 외의 명시적 화면 이동만 "돌아갈 곳"으로 기록합니다.
@@ -13509,6 +13514,10 @@ function closeTopOverlay() {
     closeFilterSheet();
     return true;
   }
+  if (guideTalk.isOpen()) {
+    guideTalk.close();
+    return true;
+  }
 
   return false;
 }
@@ -15196,11 +15205,124 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === "Escape" && guideTalk.isOpen()) {
+      guideTalk.close();
+      return;
+    }
+
     if (event.key === "Tab") {
       trapDrawerFocus(event);
     }
   });
 }
+
+// 캐릭터와 이야기하며 알게 된 동행입니다. 날마다 달라질 수 있어 그날만 기억합니다.
+const GUIDE_PARTY_KEY = "questbook.guide.party";
+
+/**
+ * 입력: 없음.
+ * 출력: 오늘 함께 다니는 사람(solo, pair, kids, elders). 모르면 "".
+ * 역할: 대화에서 고른 값을 먼저 쓰고, 없으면 취향 조사의 배려 항목으로 짐작해 같은 것을 두 번 묻지 않는다.
+ * 호출 예시: const party = getTravelParty()
+ */
+function getTravelParty() {
+  const [date, party] = (readStorageValue(GUIDE_PARTY_KEY) || "").split(":");
+  if (party && date === toKstDateKey(new Date())) {
+    return party;
+  }
+  const needs = state.preference.traveler?.needs || [];
+  if (needs.includes("child") || needs.includes("stroller")) return "kids";
+  return needs.includes("senior") ? "elders" : "";
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 캐릭터가 답할 때 쓰는 앱 상황. (companion-guide.js)
+ * 역할: 이미 받아 둔 장소, 날씨, 일정, 행사만 모아 넘긴다. 새로 통신하지 않는다.
+ * 호출 예시: getTips(getGuideContext())
+ */
+function getGuideContext() {
+  const todayKey = toKstDateKey(new Date());
+  const location = getRecommendationLocation();
+  const { temperatureC, precipitationProbability, condition, situation, status } = state.weather;
+  const next = getNextStop();
+  const isPlanned = (place) => findPlanDates(state.dayPlans, place).some((dateKey) => dateKey >= todayKey);
+  return {
+    language: state.uiLanguage,
+    hour: Number(getKstTime().slice(0, 2)),
+    here: { latitude: location.lat, longitude: location.lng },
+    places: state.mapPlaces.length > 0 ? state.mapPlaces : state.recommendations,
+    quests: state.recommendations,
+    events: sortEvents(state.events, todayKey).filter((event) => event.availableFrom <= todayKey),
+    categories: state.preference.categories || [],
+    party: getTravelParty(),
+    weather: {
+      isReady: status === "ready" && Number.isFinite(temperatureC),
+      situation,
+      condition: message(condition),
+      degrees: Math.round(temperatureC),
+      rain: Number.isFinite(precipitationProbability) ? Math.round(precipitationProbability) : null,
+    },
+    next: next && { name: next.place.placeName, place: next.place, minutes: next.leg?.minutes, mode: next.leg?.mode },
+    savedIdle: state.savedPlaces.filter((place) => !isPlanned(place)).map(getLivePlace),
+    todayCount: getDayPlan(state.dayPlans, todayKey).items.length,
+    activeCount: getActiveQuests().length,
+    isPlanned,
+    tipOf: (place) => message(getPlaceTip(place.placeNameKo || place.placeName)),
+    hoursOf: (place) => describeVisitInfo(place.visitInfo, message, getLanguageMeta(state.uiLanguage).locale).hours,
+  };
+}
+
+/**
+ * 입력: 캐릭터의 답에 딸린 일 { type, view, minutes }.
+ * 출력: 없음.
+ * 역할: 대화에서 고른 일을 앱의 원래 화면으로 잇는다. 시트는 대화 위에 열리고, 닫으면 대화로 돌아온다.
+ * 호출 예시: runGuideAction({ type: "course", minutes: 240 })
+ */
+function runGuideAction({ type, view, minutes }) {
+  if (type === "view") setActiveView(view);
+  else if (type === "course") void openCourseSheet(minutes);
+  else if (type === "weather") openWeatherSheet();
+  else if (type === "events") openEventSheet();
+  else if (type === "saved") openSavedPlaces();
+  else if (type === "help") openTravelHelp();
+  else if (type === "photo") {
+    guideTalk.close();
+    openGgumdoriPickerSheet("new");
+  }
+}
+
+// 산책로의 캐릭터를 누르면 여는 대화입니다. (companion-talk.js)
+const guideTalk = createGuideTalk({
+  root: select("#guide-talk"),
+  stage: select("#app-stage"),
+  getContext: getGuideContext,
+  prepare: loadMapPlaces,
+  setParty: (party) => writeStorageValue(GUIDE_PARTY_KEY, `${toKstDateKey(new Date())}:${party}`),
+  createPlaceItem: ({ place, detail }) => createPlaceRow({
+    name: place.placeName,
+    thumb: createQuestThumb(place, "place-row__thumb"),
+    detail,
+    onOpen: () => void openMapPlace(place),
+    buttons: [createPlaceSaveButton(place), createPlanButton(place)],
+  }),
+  createEventItem: (event) => {
+    const row = createPlaceRow({
+      name: event.placeName,
+      thumb: createQuestThumb(event, "place-row__thumb"),
+      detail: describeEvent(event, toKstDateKey(new Date()), formatContextDate, message).period,
+      onOpen: () => openEventSheet(event.placeContentId),
+      buttons: [],
+    });
+    // 누리집은 국문 이름만 줍니다.
+    if (event.url) {
+      row.querySelector("strong").dataset.keepKorean = "true";
+    }
+    return row;
+  },
+  createDirections: createDirectionsLink,
+  run: runGuideAction,
+});
 
 /**
  * 입력: 없음.

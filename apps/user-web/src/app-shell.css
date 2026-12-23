@@ -994,7 +994,8 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 }
 
 .catalog-card:active { translate: 0 2px; box-shadow: none; }
-.catalog-card__art { background: color-mix(in srgb, var(--cat-color, #eee) 38%, #fff); border: 0; }
+/* 흰 칸이 덜 지워진 배경처럼 보이지 않게, 색이 정해지지 않은 캐릭터에도 옅은 보라를 깝니다. */
+.catalog-card__art { background: color-mix(in srgb, var(--cat-color, #cbbcf0) 38%, #fff); border: 0; }
 .catalog-card__art img { inline-size: 92%; block-size: 92%; }
 .catalog-card.is-locked .catalog-card__art { background: var(--px-panel-muted); }
 .catalog-card.is-locked .catalog-card__art img { filter: grayscale(1) brightness(0.72); opacity: 0.45; }
