@@ -1,6 +1,6 @@
 // 편집 도구마다 보여 주는 단추·슬라이더·입력칸입니다. 상태는 studio.js 가 갖고, 여기서는 바꿔 달라고 알리기만 합니다.
 import { ADJUSTMENTS, applyLook, FILTERS, getDots, getLook, NO_ADJUST } from "./filters.js";
-import { drawFrame, FRAMES } from "./frames.js";
+import { drawFrame, FRAME_GROUPS, FRAMES } from "./frames.js";
 import {
   DATE_STYLES, drawCharacter, drawItem, drawSticker, STICKERS, TEXT_COLORS, TEXT_STYLES,
 } from "./items.js";
@@ -142,21 +142,49 @@ function movePanel({ doc, item, cell, change, changeCell, patchSelected, addItem
   return box;
 }
 
-function framePanel({ doc, change, rebuild }) {
+/**
+ * 입력: { selected 고른 프레임, group 보고 있는 갈래, onGroup, onPick }.
+ * 출력: 갈래 단추 줄과 프레임 그림 줄.
+ * 역할: 촬영 화면과 편집 화면에서 같은 모양으로 프레임을 고르게 한다. 어느 갈래에서나 "없음"이 맨 앞에 있다.
+ * 호출 예시: createFramePicker({ selected: "love", group: "mood", onGroup, onPick })
+ */
+export function createFramePicker({ selected, group, onGroup, onPick }) {
+  const box = element("div", "studio-frames");
+  const groups = element("div", "studio-row");
+  groups.dataset.scroll = "frame-groups";
+  groups.setAttribute("aria-label", "프레임 갈래");
+  groups.setAttribute("role", "group");
+  FRAME_GROUPS.forEach(({ id, label }) => {
+    const chip = button(label, () => onGroup(id), "studio-chip");
+    chip.dataset.key = `frame-group-${id}`;
+    chip.setAttribute("aria-pressed", String(id === group));
+    groups.append(chip);
+  });
+  const frames = FRAMES.filter((frame) => !frame.group || frame.group === group);
+  box.append(groups, pickRow(`frames-${group}`, frames, selected, onPick, (context, frame, size) => {
+    context.fillStyle = "#cfe3f2";
+    context.fillRect(0, 0, size, size);
+    drawFrame(context, size, size, frame, [{ x: 0, y: 0, w: size, h: size }]);
+  }));
+  return box;
+}
+
+function framePanel({ doc, change, rebuild, frameGroup, changeFrameGroup }) {
   // 네 컷은 컷마다 다른 표정이 재미이므로 프레임이 표정을 하나로 맞추지 않습니다.
   const isFour = doc.layout === "four";
   const box = element("div", "studio-panel");
   box.append(
-    pickRow("frames", FRAMES, doc.frame, ({ id, emotion }) => {
-      const framed = { ...doc, frame: id };
-      change(emotion && !isFour ? matchEmotion(framed, emotion) : framed);
-      rebuild();
-    }, (context, frame, size) => {
-      context.fillStyle = "#cfe3f2";
-      context.fillRect(0, 0, size, size);
-      drawFrame(context, size, size, frame, [{ x: 0, y: 0, w: size, h: size }]);
+    createFramePicker({
+      selected: doc.frame,
+      group: frameGroup,
+      onGroup: changeFrameGroup,
+      onPick({ id, emotion }) {
+        const framed = { ...doc, frame: id };
+        change(emotion && !isFour ? matchEmotion(framed, emotion) : framed);
+        rebuild();
+      },
     }),
-    isFour ? "" : element("p", "studio-hint", "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요."),
+    isFour || frameGroup !== "mood" ? "" : element("p", "studio-hint", "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요."),
   );
   return box;
 }

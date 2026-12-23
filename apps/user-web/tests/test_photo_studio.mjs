@@ -5,7 +5,13 @@ import { EYE_HEIGHT, findFloor, getCameraAxes, getTurn, project, standAt } from 
 import {
   createDocument, createHistory, getAspect, getCellRects, getCrop, matchEmotion, placeInCell, reorderItem, snap,
 } from "../src/photo-studio/document.js";
+import { UI_STRINGS_EN } from "../src/i18n/en.js";
+import { UI_STRINGS_JA } from "../src/i18n/ja.js";
+import { UI_STRINGS_ZH } from "../src/i18n/zh.js";
 import { applyLook, FILTERS, getLook, NO_ADJUST } from "../src/photo-studio/filters.js";
+import { SCENES, SHAPES, WINDOWS } from "../src/photo-studio/frame-art.js";
+import { FRAME_GROUPS, FRAMES } from "../src/photo-studio/frames.js";
+import { formatSeconds, getClipSize, getClipType } from "../src/photo-studio/recorder.js";
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} ≠ ${expected}`);
 const makeDoc = (layout, items = []) => createDocument({ layout, ratio: "3:4", items, date: "2026-12-23T09:30" });
@@ -106,4 +112,38 @@ test("원본은 사진을 건드리지 않고, 흑백은 색을 없애며, 세�
   applyLook(pixels, 2, 1, { ...getLook("mono"), grain: 0 });
   assert.ok(Math.max(...pixels.slice(0, 3)) - Math.min(...pixels.slice(0, 3)) <= 1);
   assert.equal(pixels[3], 255);
+});
+
+test("프레임은 이름이 겹치지 않고 모두 고를 수 있는 갈래에 들어 있다", () => {
+  const groups = FRAME_GROUPS.map(({ id }) => id);
+  const [none, ...framed] = FRAMES;
+  assert.equal(none.id, "none");
+  assert.equal(new Set(FRAMES.map(({ id }) => id)).size, FRAMES.length);
+  assert.equal(new Set(FRAMES.map(({ label }) => label)).size, FRAMES.length);
+  framed.forEach((frame) => {
+    assert.ok(groups.includes(frame.group), `${frame.id} 갈래`);
+    assert.equal(frame.colors.length, 3, `${frame.id} 색`);
+    if (frame.scene) assert.ok(SCENES[frame.scene], `${frame.id} 풍경`);
+    if (frame.shape) assert.ok(SHAPES[frame.shape], `${frame.id} 모양`);
+    if (frame.window) assert.ok(WINDOWS[frame.window], `${frame.id} 틀`);
+  });
+});
+
+test("새 프레임과 동영상 문구는 세 언어로 모두 번역되어 있다", () => {
+  const labels = [...FRAMES, ...FRAME_GROUPS].map(({ label }) => label).concat("동영상", "소리 켬", "소리 끔", "동영상 찍기", "찍은 동영상");
+  [UI_STRINGS_EN, UI_STRINGS_JA, UI_STRINGS_ZH].forEach((strings) => labels.forEach((label) => assert.ok(strings[label], label)));
+});
+
+test("동영상 크기는 비율을 지키며 짝수이고, 시간은 분:초로 적는다", () => {
+  [3 / 4, 1, 9 / 16].forEach((aspect) => {
+    const { width, height } = getClipSize(aspect);
+    assert.equal(width % 2 + height % 2, 0);
+    assert.ok(Math.abs(width / height - aspect) < 0.002);
+  });
+  assert.equal(formatSeconds(7.9), "0:07");
+  assert.equal(formatSeconds(65), "1:05");
+});
+
+test("동영상을 녹화할 수 없는 환경에서는 빈 형식을 돌려준다", () => {
+  assert.equal(getClipType(), "");
 });

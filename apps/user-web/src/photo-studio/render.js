@@ -1,7 +1,7 @@
 // 편집 상태를 캔버스 한 장으로 그립니다. 화면에 보이는 미리보기와 저장본이 모두 이 파일을 거칩니다.
 import { getCellRects, getCrop } from "./document.js";
 import { applyLook, getDots, getLook } from "./filters.js";
-import { drawFrame, drawFramePaper, getFrame } from "./frames.js";
+import { createFrameLayer, drawFramePaper, getFrame } from "./frames.js";
 import { drawItem, formatDate } from "./items.js";
 
 function makeCanvas(width, height) {
@@ -37,6 +37,7 @@ function drawPhoto(shot, cell, view, doc) {
  */
 export function createRenderer() {
   let cached = [];
+  const getLayer = createFrameLayer();
 
   return function render(context, doc, shots) {
     const { width, height } = context.canvas;
@@ -56,7 +57,7 @@ export function createRenderer() {
       context.imageSmoothingEnabled = cached[i].picture.width === cell.w;
       context.drawImage(cached[i].picture, cell.x, cell.y, cell.w, cell.h);
     });
-    drawFrame(context, width, height, frame, cells);
+    context.drawImage(getLayer(width, height, frame, cells), 0, 0);
 
     if (isFour) {
       // 네 컷 사진 아래 여백에는 포토부스처럼 이름과 날짜를 남깁니다.
@@ -64,7 +65,7 @@ export function createRenderer() {
       const middle = (last.y + last.h + height) / 2;
       context.textAlign = "center";
       context.textBaseline = "middle";
-      context.fillStyle = frame.film || frame.id === "sleepy" ? "#fff6df" : "#3f3358";
+      context.fillStyle = frame.isDark ? "#fff6df" : "#3f3358";
       context.font = `700 ${width * 0.042}px "Galmuri11", sans-serif`;
       context.fillText("QUESTBOOK DAEJEON", width / 2, middle - width * 0.026);
       context.font = `400 ${width * 0.026}px "Galmuri11", sans-serif`;

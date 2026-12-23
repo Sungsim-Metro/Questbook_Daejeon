@@ -95,6 +95,7 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 }
 .studio-stage canvas,
 .studio-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.studio-clip { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; background: #000000; touch-action: auto; }
 .studio-video { object-fit: cover; }
 .studio-video.is-mirrored { transform: scaleX(-1); }
 
@@ -148,6 +149,22 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   pointer-events: none;
 }
 
+.studio-record-time {
+  white-space: nowrap;
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-start: 50%;
+  margin: 0;
+  padding: 4px 10px 4px 26px;
+  color: #ffffff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  background: radial-gradient(circle at 14px 50%, #ff5c78 5px, transparent 5.5px) rgba(52, 42, 84, 0.8);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.studio-record-time[hidden] { display: none; }
+
 .studio-status {
   margin: 0;
   padding: 6px 12px 0;
@@ -162,6 +179,17 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 /* 셀 동안에는 셔터(멈추기)만 누를 수 있습니다. */
 .studio-controls.is-counting > :not(.studio-shutter-row),
 .studio-controls.is-counting .studio-side { visibility: hidden; }
+/* 찍는 동안에도 표정과 프레임은 바꿀 수 있습니다. */
+.studio-controls.is-recording > :is(.studio-options, .studio-modes),
+.studio-controls.is-recording .studio-side,
+.studio-controls.is-recording .studio-chip--add { visibility: hidden; }
+
+.studio-frames { display: grid; gap: 8px; min-inline-size: 0; }
+.studio-frames > * { min-inline-size: 0; }
+
+.studio-modes { display: flex; justify-content: center; gap: 4px; }
+.studio-mode { min-inline-size: 64px; min-block-size: 40px; padding: 0 12px; font-size: 15px; background: none; border: 0; border-block-end: 3px solid transparent; }
+.studio-mode[aria-pressed="true"] { font-weight: 700; border-block-end-color: #e0688f; }
 
 /* 옆으로 넘겨 보는 줄입니다. 끝의 단추가 잘려 보여 더 있음을 알 수 있습니다. */
 .studio-row {
@@ -207,7 +235,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 }
 .studio-shutter { inline-size: 68px; block-size: 68px; background: var(--px-gold); border: 4px solid var(--px-panel); border-radius: 50%; box-shadow: 0 0 0 3px var(--px-outline); }
 .studio-shutter:active { background: #ff8fae; }
-.is-counting .studio-shutter { background: conic-gradient(var(--px-outline) 0 0) center / 24px 24px no-repeat var(--px-panel); }
+.studio-shutter--video { background: #ff5c78; }
+:is(.is-counting, .is-recording) .studio-shutter { background: conic-gradient(var(--px-outline) 0 0) center / 24px 24px no-repeat var(--px-panel); }
 
 /* 도구를 바꿔도 사진 크기가 흔들리지 않게 가장 큰 도구에 맞춰 둡니다. */
 .studio-panel { display: grid; align-content: safe center; gap: 6px; block-size: 172px; min-inline-size: 0; overflow-y: auto; }

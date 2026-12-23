@@ -9,6 +9,7 @@
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
 const RELEASE_VERSION = "20261223-rhythm-1";
+const RELEASE_VERSION = "20261223-photo-3";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -83,7 +84,7 @@ const STATIC_ASSETS = [
   ...["art", "bakery", "blocks", "cards", "daejeon-art", "flight", "memory", "merge", "pixel", "shell", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
-  ...["ar", "camera", "document", "filters", "frames", "gestures", "items", "panels", "render", "studio"]
+  ...["ar", "camera", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
     .map((name) => `../src/photo-studio/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>
