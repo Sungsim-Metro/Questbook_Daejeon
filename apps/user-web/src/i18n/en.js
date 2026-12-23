@@ -1045,6 +1045,8 @@ export const UI_STRINGS_EN = {
   "다음 영상": "Next video",
   "유튜브에서 보기": "Watch on YouTube",
   "어떤 곳인가요?": "What is this place?",
+  "{name} 사진": "Photos of {name}",
+  "{name} 크게 보기": "{name}, view larger",
   "이전 사진": "Previous photo",
   "다음 사진": "Next photo",
   "사진 자동 넘기기 멈추기": "Pause slideshow",

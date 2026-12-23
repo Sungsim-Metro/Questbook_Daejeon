@@ -6,7 +6,6 @@ from datetime import datetime
 from html import unescape
 import json
 import re
-from threading import Lock
 from time import monotonic
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -15,16 +14,12 @@ from urllib.parse import urlparse
 # 변수 의미: NAVER API HUB 기본 URL과 블로그 검색 경로다.
 NAVER_API_HUB_BASE_URL = "https://naverapihub.apigw.ntruss.com"
 BLOG_SEARCH_PATH = "/search/v1/blog"
-# 변수 의미: 관련 없는 글을 걸러 낼 여유를 두고 받는 글 수와 화면에 보여 줄 글 수다.
-BLOG_FETCH_COUNT = 20
+# 변수 의미: 받아서 그대로 보여 줄 글 수다.
 BLOG_REVIEW_COUNT = 5
 # 변수 의미: 검색에 쓸 장소명의 최대 글자 수다.
 MAX_PLACE_NAME_LENGTH = 60
-# 변수 의미: 성공 결과와 실패를 다시 쓰는 시간(초)이다. 하루 25,000건 한도를 아끼되 오래 저장하지 않는다.
-REVIEW_TTL_SECONDS = 3600
-FAILURE_TTL_SECONDS = 300
-# 변수 의미: 메모리에 둘 장소 수의 상한이다.
-MAX_CACHED_PLACES = 500
+# 변수 의미: 호출 한도를 넘었다는 답(429)을 받은 뒤 다시 부르지 않고 기다리는 시간(초)이다.
+QUOTA_PAUSE_SECONDS = 300
 # 변수 의미: 블로그 글이 자주 생략하므로 이름 일치를 볼 때 요구하지 않는 말이다.
 OPTIONAL_NAME_WORDS = {"대전", "대전광역시", "본점"}
 
@@ -57,7 +52,7 @@ def is_about_place(place_name: str, title: str, snippet: str) -> bool:
     """
     입력: 국문 장소명, 글 제목, 글 요약.
     출력: 그 장소를 다룬 글로 볼지 여부.
-    역할: 검색어 일부만 겹치는 다른 장소의 글을 후기로 보여 주지 않는다.
+    역할: 검색어 일부만 겹치는 다른 장소의 글인지 가린다.
     호출 예시: is_about_place("성심당 본점", "성심당 튀김소보로", "") is True
     """
     text = re.sub(r"\s+", "", f"{title}{snippet}").lower()
@@ -77,15 +72,14 @@ class NaverBlogReviewClient:
         """
         입력: API HUB Client ID와 Secret, HTTP 요청 함수.
         출력: 없음.
-        역할: 인증 값과 장소명 단위 단기 캐시를 준비한다.
+        역할: 인증 값을 준비한다. 네이버 약관이 검색 결과 저장을 막으므로 결과는 어디에도 두지 않는다.
         호출 예시: client = NaverBlogReviewClient("", "", request_naver_json)
         """
         self.key_id = key_id
         self.key = key
         self.request_json = request_json
-        # 변수 의미: 장소명별 (만료 monotonic 시각, 응답) 캐시다.
-        self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        self._lock = Lock()
+        # 변수 의미: 한도를 넘어 호출을 쉬는 동안의 끝 monotonic 시각이다.
+        self._paused_until = 0.0
 
     def fetch_reviews(self, place_name: str) -> dict[str, Any]:
         """
@@ -99,23 +93,17 @@ class NaverBlogReviewClient:
             return self._unavailable("not_configured")
         if not name:
             return self._unavailable("no_match")
-        with self._lock:
-            cached = self._cache.get(name)
-            if cached is not None and cached[0] > monotonic():
-                return cached[1]
-        result = self._search(name)
-        ttl_seconds = FAILURE_TTL_SECONDS if result["reason"] == "upstream_error" else REVIEW_TTL_SECONDS
-        with self._lock:
-            if len(self._cache) >= MAX_CACHED_PLACES:
-                self._cache.clear()
-            self._cache[name] = (monotonic() + ttl_seconds, result)
-        return result
+        if monotonic() < self._paused_until:
+            return self._unavailable("upstream_error")
+        return self._search(name)
 
     def _search(self, name: str) -> dict[str, Any]:
         """
         입력: 정리한 국문 장소명.
         출력: 화면용 후기 응답.
-        역할: 블로그 검색을 한 번 호출하고 그 장소의 글만 남긴다.
+        역할: 블로그 검색을 한 번 호출하고 결과를 받은 순서 그대로 돌려준다.
+              약관이 결과를 고치거나 섞지 못하게 하므로 글을 골라내지 않는다. 절반 넘게 다른 곳 이야기면
+              후기로 볼 수 없어 통째로 보여 주지 않는다.
         호출 예시: result = self._search("성심당 본점")
         """
         query = f"{name} 후기" if name.startswith("대전") else f"대전 {name} 후기"
@@ -127,37 +115,34 @@ class NaverBlogReviewClient:
         try:
             body, _content_type, status = self.request_json(
                 NAVER_API_HUB_BASE_URL, BLOG_SEARCH_PATH,
-                {"query": query, "display": BLOG_FETCH_COUNT, "start": 1, "sort": "sim", "format": "json"}, headers,
+                {"query": query, "display": BLOG_REVIEW_COUNT, "start": 1, "sort": "sim", "format": "json"}, headers,
             )
+            if status == 429:
+                self._paused_until = monotonic() + QUOTA_PAUSE_SECONDS
             if status != 200:
                 return self._unavailable("upstream_error")
             raw_items = json.loads(body.decode("utf-8")).get("items") or []
         except (RuntimeError, OSError, ValueError, AttributeError):
             return self._unavailable("upstream_error")
-        items = []
-        for raw_item in raw_items:
-            item = self._normalize_item(name, raw_item)
-            if item is not None:
-                items.append(item)
-            if len(items) == BLOG_REVIEW_COUNT:
-                break
-        if not items:
+        items = [item for raw_item in raw_items if (item := self._normalize_item(raw_item)) is not None]
+        related_count = sum(is_about_place(name, item["title"], item["snippet"]) for item in items)
+        if related_count * 2 <= len(items):
             return self._unavailable("no_match")
         return {"available": True, "reason": "", "items": items}
 
-    def _normalize_item(self, name: str, raw_item: Any) -> dict[str, str] | None:
+    def _normalize_item(self, raw_item: Any) -> dict[str, str] | None:
         """
-        입력: 국문 장소명과 검색 결과 하나.
-        출력: 화면용 항목. 다른 장소의 글이거나 링크가 웹 주소가 아니면 None.
+        입력: 검색 결과 하나.
+        출력: 화면용 항목. 제목이 없거나 링크가 웹 주소가 아니면 None.
         역할: 안전한 링크와 필요한 필드만 남긴다.
-        호출 예시: item = self._normalize_item("성심당 본점", raw_item)
+        호출 예시: item = self._normalize_item(raw_item)
         """
         if not isinstance(raw_item, dict):
             return None
         title = plain_text(raw_item.get("title"))
         snippet = plain_text(raw_item.get("description"))
         url = str(raw_item.get("link") or "")
-        if not title or urlparse(url).scheme not in {"http", "https"} or not is_about_place(name, title, snippet):
+        if not title or urlparse(url).scheme not in {"http", "https"}:
             return None
         try:
             posted_on = datetime.strptime(str(raw_item.get("postdate") or ""), "%Y%m%d").date().isoformat()

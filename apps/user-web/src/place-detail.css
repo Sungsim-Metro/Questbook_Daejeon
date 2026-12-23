@@ -25,7 +25,7 @@
 .place-photos__slide {
   position: relative;
   flex: 0 0 100%;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 4 / 3;
   margin: 0;
   overflow: hidden;
   scroll-snap-align: start;
@@ -34,7 +34,7 @@
 
 /* 낮은 화면에서는 이름과 가는 방법이 첫 화면에 들어오게 사진을 낮춥니다. */
 @media (max-height: 700px) {
-  .place-photos__slide { aspect-ratio: 9 / 4; }
+  .place-photos__slide { aspect-ratio: 2 / 1; }
 }
 
 .place-photos__slide img {
@@ -85,6 +85,30 @@
   color: #fff;
   background: rgba(52, 42, 84, 0.75);
 }
+
+/* 사진을 눌러 크게 보기 */
+.place-photos__open { display: block; inline-size: 100%; block-size: 100%; padding: 0; background: none; border: 0; cursor: zoom-in; }
+.place-photos__open:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -3px; }
+
+.photo-viewer {
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #17131f;
+  border: 0;
+}
+
+.photo-viewer .place-photos { block-size: 100%; background: none; border: 0; }
+.photo-viewer .place-photos__track { block-size: 100%; }
+.photo-viewer .place-photos__slide { block-size: 100%; aspect-ratio: auto; }
+.photo-viewer .place-photos__slide img { object-fit: contain; }
+.photo-viewer .place-photos__credit { inset-block-end: env(safe-area-inset-bottom); }
+.photo-viewer .place-photos__count { inset: auto 8px calc(8px + env(safe-area-inset-bottom)) auto; }
+.photo-viewer__close { position: absolute; inset: env(safe-area-inset-top) 0 auto auto; z-index: 1; min-inline-size: 52px; min-block-size: 52px; margin: var(--u2); }
 
 /* 혼잡도. 접힌 한 줄에서 오늘 상태와 가장 한산한 날을 먼저 읽는다. */
 .crowd-panel { flex-shrink: 0; }
@@ -149,15 +173,11 @@
   overflow-wrap: anywhere;
 }
 
+/* 네이버 약관에 따라 검색 결과의 글은 줄이지 않고 받은 그대로 보여 준다. */
 .naver-reviews__title,
-.naver-reviews__snippet {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-}
+.naver-reviews__snippet { overflow-wrap: anywhere; }
 
-.naver-reviews__snippet { font-size: 14px; line-height: 1.55; -webkit-line-clamp: 3; }
+.naver-reviews__snippet { font-size: 14px; line-height: 1.55; }
 .naver-reviews__meta { margin-block-start: auto; font-size: 12px; opacity: 0.75; }
 
 /* 카카오맵 후기를 여는 단추 */

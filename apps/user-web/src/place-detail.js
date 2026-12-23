@@ -62,12 +62,12 @@ export function mergePlacePhotos(coverUrl, photos = []) {
 }
 
 /**
- * 입력: 장소 ID, 사진 목록, 대체 텍스트, 자동 넘김 허용 여부, 문장 틀 번역 함수, 카테고리, 대신 보일 그림을 만드는 함수.
+ * 입력: 장소 ID, 사진 목록, 대체 텍스트, 자동 넘김 허용 여부, 문장 틀 번역 함수, 카테고리, 대신 보일 그림을 만드는 함수, 사진을 눌렀을 때 할 일(없으면 누를 수 없다).
  * 출력: 사진 넘겨 보기 요소. 사진이 없으면 카테고리 색 바탕의 장소 그림.
  * 역할: 손으로 넘길 수 있는 사진을 자동으로도 넘기고, 사용자가 만지면 자동 넘김을 멈춘다.
- * 호출 예시: body.append(createPlacePhotos({ contentId, photos, alt: "성심당 사진", autoAdvance: true, t: message, category: "bread", createArt }))
+ * 호출 예시: body.append(createPlacePhotos({ contentId, photos, alt: "성심당 사진", autoAdvance: true, t: message, category: "bread", createArt, onOpen }))
  */
-export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, category, createArt }) {
+export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, category, createArt, onOpen = null }) {
   const root = element("div", "place-photos");
   // 사진 목록이 오면 이 요소만 갈아 끼우는 데 씁니다.
   root.dataset.placePhotos = contentId;
@@ -139,7 +139,18 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
         showArt();
       }
     }, { once: true });
-    slide.append(image, element("figcaption", "place-photos__credit", photo.credit === "한국관광공사"
+    let picture = image;
+    if (onOpen) {
+      picture = element("button", "place-photos__open");
+      picture.type = "button";
+      picture.setAttribute("aria-label", t("{name} 크게 보기", { name: alt }));
+      picture.append(image);
+      picture.addEventListener("click", () => {
+        stop();
+        onOpen(currentIndex());
+      });
+    }
+    slide.append(picture, element("figcaption", "place-photos__credit", photo.credit === "한국관광공사"
       ? "사진 제공: 한국관광공사"
       : t("사진 제공: {credit}", { credit: photo.credit })));
     track.append(slide);
@@ -158,8 +169,11 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
       iconButton("place-photos__move", "‹", "이전 사진", manualMove(-1)),
       counter,
       iconButton("place-photos__move", "›", "다음 사진", manualMove(1)),
-      playButton,
     );
+    // 크게 보는 화면은 손으로만 넘깁니다.
+    if (onOpen) {
+      controls.append(playButton);
+    }
     root.append(controls);
     showCount();
     if (autoAdvance) {
@@ -169,6 +183,42 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
     }
   }
   return root;
+}
+
+/**
+ * 입력: 사진 목록, 처음 보일 순서, 대체 텍스트, 문장 틀 번역 함수, 닫을 때 보던 순서를 받을 함수.
+ * 출력: 없음.
+ * 역할: 사진을 자르지 않고 화면 가득 띄워 옆으로 넘겨 보게 한다.
+ * 호출 예시: openPhotoViewer({ photos, index: 0, alt: "성심당 사진", t: message, onClose })
+ */
+export function openPhotoViewer({ photos, index, alt, t, onClose }) {
+  const dialog = element("dialog", "photo-viewer");
+  dialog.setAttribute("aria-label", alt);
+  const close = iconButton("px-button px-button--ghost photo-viewer__close", "✕", "닫기", () => dialog.close());
+  const viewer = createPlacePhotos({
+    contentId: "", photos, alt, autoAdvance: false, t, category: "", createArt: () => element("span"),
+  });
+  dialog.append(viewer, close);
+  const track = viewer.querySelector(".place-photos__track");
+  let current = index;
+  track.addEventListener("scroll", () => { current = Math.round(track.scrollLeft / (track.clientWidth || 1)); }, { passive: true });
+  // 화살표로도 넘기고, Escape가 아래에 열린 상세 시트까지 닫지 않게 합니다.
+  dialog.addEventListener("keydown", (event) => {
+    event.stopPropagation();
+    const step = { ArrowLeft: 0, ArrowRight: 1 }[event.key];
+    if (step !== undefined) {
+      event.preventDefault();
+      viewer.querySelectorAll(".place-photos__move")[step]?.click();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    onClose(current);
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  track.scrollLeft = index * track.clientWidth;
+  close.focus();
 }
 
 /**

@@ -47,7 +47,7 @@ def blog_item(title: str, link: str = "https://blog.naver.com/a/1", description:
 
 
 class BlogReviewTest(unittest.TestCase):
-    def test_keeps_only_posts_about_the_place_as_plain_text(self) -> None:
+    def test_shows_results_as_received_in_plain_text(self) -> None:
         upstream = FakeUpstream({"items": [
             blog_item("<b>성심당</b> 튀김소보로 &amp; 부추빵"),
             blog_item("대전 칼국수 맛집"),
@@ -56,19 +56,28 @@ class BlogReviewTest(unittest.TestCase):
         ]})
         result = NaverBlogReviewClient("id", "secret", upstream).fetch_reviews("성심당 본점")
         self.assertTrue(result["available"])
-        self.assertEqual([item["title"] for item in result["items"]], ["성심당 튀김소보로 & 부추빵", "대전 여행"])
-        self.assertEqual([item["postedOn"] for item in result["items"]], ["2026-12-01", ""])
+        self.assertEqual([item["title"] for item in result["items"]], ["성심당 튀김소보로 & 부추빵", "대전 칼국수 맛집", "대전 여행"])
+        self.assertEqual([item["postedOn"] for item in result["items"]], ["2026-12-01", "2026-12-01", ""])
         base_url, path, params, headers = upstream.calls[0]
         self.assertEqual(base_url + path, "https://naverapihub.apigw.ntruss.com/search/v1/blog")
-        self.assertEqual(params["query"], "대전 성심당 본점 후기")
+        self.assertEqual((params["query"], params["display"]), ("대전 성심당 본점 후기", 5))
         self.assertEqual(headers["X-NCP-APIGW-API-KEY-ID"], "id")
 
-    def test_returns_at_most_five_and_reuses_the_result(self) -> None:
-        upstream = FakeUpstream({"items": [blog_item(f"한밭수목원 {index}") for index in range(9)]})
+    def test_hides_everything_when_most_posts_are_about_other_places(self) -> None:
+        upstream = FakeUpstream({"items": [blog_item("한밭수목원"), blog_item("엑스포다리")]})
+        self.assertEqual(NaverBlogReviewClient("id", "secret", upstream).fetch_reviews("한밭수목원")["reason"], "no_match")
+
+    def test_calls_every_time_but_pauses_after_the_quota_is_used_up(self) -> None:
+        upstream = FakeUpstream({"items": [blog_item("한밭수목원")]})
         client = NaverBlogReviewClient("id", "secret", upstream)
-        self.assertEqual(len(client.fetch_reviews("한밭수목원")["items"]), 5)
-        client.fetch_reviews(" 한밭수목원 ")
-        self.assertEqual(len(upstream.calls), 1)
+        client.fetch_reviews("한밭수목원")
+        client.fetch_reviews("한밭수목원")
+        self.assertEqual(len(upstream.calls), 2)
+        upstream.status = 429
+        client.fetch_reviews("한밭수목원")
+        upstream.status = 200
+        self.assertEqual(client.fetch_reviews("성심당")["reason"], "upstream_error")
+        self.assertEqual(len(upstream.calls), 3)
 
     def test_unavailable_reasons(self) -> None:
         self.assertEqual(NaverBlogReviewClient("", "", FakeUpstream({})).fetch_reviews("성심당")["reason"], "not_configured")
