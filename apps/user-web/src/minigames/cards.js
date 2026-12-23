@@ -1,4 +1,5 @@
 // 게임 목록의 카드 그림입니다. 168x92 한 장에 게임의 한 장면을 그립니다.
+import { paintQuizScene } from "./quiz-scenes.js";
 import { FAMILY_REFS, getSprite, loadFriend, loadRider, makeCanvas, oval, rect } from "./art.js";
 
 const WIDTH = 168;
@@ -6,6 +7,37 @@ const HEIGHT = 92;
 const LINE = "#5d4c80";
 
 const PAINTERS = {
+  async quiz(c, figure) {
+    const friend = await loadFriend(figure, ["happy"]);
+    c.drawImage(paintQuizScene("expo", WIDTH * 2, HEIGHT * 2, 144), 0, 0);
+    c.drawImage(friend.happy, 40, 2, 88, 88);
+    [[118, 8, "#ffe08a"], [22, 26, "#ff9aae"]].forEach(([x, y, color]) => {
+      rect(c, LINE, x, y, 24, 24);
+      rect(c, color, x + 2, y + 2, 20, 20);
+      [[8, 6, 8, 3], [13, 6, 3, 7], [10, 11, 3, 4], [10, 17, 3, 3]].forEach(([dx, dy, w, h]) => rect(c, LINE, x + dx, y + dy, w, h));
+    });
+  },
+  async jump(c, figure) {
+    const [a, b, d] = await Promise.all([figure, FAMILY_REFS[0], FAMILY_REFS[4]].map((ref) => loadFriend(ref, ["happy"])));
+    rect(c, "#aee0fb", 0, 0, WIDTH, 66);
+    rect(c, "#f6dcbf", 0, 64, WIDTH, 28);
+    for (let x = 0; x < WIDTH; x += 14) rect(c, ["#ff8fa3", "#ffe08a", "#8fdda4", "#8cc4f0"][(x / 14) % 4], x + 2, 3 + Math.sin((x / WIDTH) * Math.PI) * 6, 9, 9);
+    [[b, 34], [a, 84], [d, 134]].forEach(([friend, x]) => { oval(c, "#d9b98f", x, 82, 16, 3); c.drawImage(friend.happy, x - 32, 12, 64, 64); });
+    for (let i = 0; i <= 84; i += 1) { const y = 58 + Math.sin((i / 84) * Math.PI) * 28; rect(c, LINE, i * 2 - 1, y - 1, 4, 5); rect(c, i % 8 < 4 ? "#ff8fa3" : "#ffffff", i * 2, y, 2, 3); }
+  },
+  async nongak(c, figure) {
+    const friends = await Promise.all([figure, FAMILY_REFS[2], FAMILY_REFS[4]].map((ref) => loadFriend(ref, ["happy"])));
+    c.drawImage(paintQuizScene("tradition", WIDTH * 2, HEIGHT * 2, 150), 0, 0);
+    friends.forEach(({ happy }, i) => {
+      const x = 34 + i * 50;
+      c.drawImage(happy, x - 32, 24, 64, 64);
+      rect(c, "#3a3450", x - 11, 32, 22, 4);
+      rect(c, "#3a3450", x - 6, 26, 12, 7);
+      for (let k = 0; k < 12; k += 1) rect(c, "#ffffff", x + k * 1.7, 24 - Math.sin(k / 3) * 6, 2, 2);
+      oval(c, LINE, x, 78, 13, 10);
+      oval(c, ["#ff9a78", "#fff6e4", "#ffd35c"][i], x, 77, 11, 8);
+    });
+  },
   async tashu(c, figure) {
     const [frame] = await loadRider(figure);
     rect(c, "#aee0fb", 0, 0, WIDTH, 34);

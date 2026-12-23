@@ -4,8 +4,14 @@ import { test } from "node:test";
 import { BREADS, createOven } from "../src/minigames/bakery.js";
 import { COLUMNS, createBlockYard, ROWS } from "../src/minigames/blocks.js";
 import { createFlight } from "../src/minigames/flight.js";
+import { createJumpRope } from "../src/minigames/jump.js";
 import { createMemoryDeck } from "../src/minigames/memory.js";
 import { BOX, createMergeBox, RADII } from "../src/minigames/merge.js";
+import { createNongak } from "../src/minigames/nongak.js";
+import { findPad, layoutPads } from "../src/minigames/pads.js";
+import { QUIZ_BANK } from "../src/minigames/quiz-bank.js";
+import { QUIZ_THEMES } from "../src/minigames/quiz-scenes.js";
+import { createQuizRound } from "../src/minigames/quiz.js";
 import { createShellTable, ROUNDS } from "../src/minigames/shell.js";
 import { createSpaRound, ROUND_MS } from "../src/minigames/spa.js";
 import { GAME_STRINGS_EN, GAME_STRINGS_JA, GAME_STRINGS_ZH } from "../src/minigames/strings.js";
@@ -232,4 +238,82 @@ test("미니 게임 문구는 세 언어에 모두 있다", () => {
   const keys = Object.keys(GAME_STRINGS_EN).sort();
   assert.deepEqual(Object.keys(GAME_STRINGS_JA).sort(), keys);
   assert.deepEqual(Object.keys(GAME_STRINGS_ZH).sort(), keys);
+});
+
+const PLAYERS = [1, 2, 3, 4];
+
+test("퀴즈 문제는 네 언어 모두 보기 네 개와 풀이, 출처를 갖춘다", () => {
+  QUIZ_BANK.forEach(([theme, hard, [source, url], texts]) => {
+    assert.ok(QUIZ_THEMES[theme] && [1, 2, 3].includes(hard) && source && url.startsWith("https://"), theme);
+    assert.deepEqual(Object.keys(texts).sort(), ["en", "ja", "ko", "zh"]);
+    Object.values(texts).forEach(([question, choices, why]) => {
+      assert.ok(question && why);
+      assert.equal(new Set(choices).size, 4, question);
+    });
+  });
+});
+
+test("퀴즈는 열 주제에서 한 문제씩 내고, 세 번 틀리거나 시간이 다 되면 끝난다", () => {
+  LEVELS.forEach((level) => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const round = createQuizRound(level, seeded(seed));
+      assert.equal(new Set(round.questions.map(({ theme }) => theme)).size, 10);
+      while (!round.over) {
+        const { order } = round.questions[round.index];
+        assert.equal(order.length, level === 0 ? 3 : 4);
+        assert.equal(round.choose(order.indexOf(0)), true);
+        assert.equal(round.choose(0), null);
+        round.next();
+      }
+      assert.deepEqual([round.right, round.hearts], [10, 3]);
+    }
+    const late = createQuizRound(level, seeded(1));
+    for (let i = 0; i < 3; i += 1) {
+      late.update(60000);
+      assert.equal(late.picked, -1);
+      late.next();
+    }
+    assert.ok(late.over && late.right === 0 && late.score === 0);
+  });
+});
+
+test("단체 줄넘기는 다 같이 때를 맞추면 성공하고, 한 명만 안 뛰어도 걸린다", () => {
+  LEVELS.forEach((level) => PLAYERS.forEach((players) => {
+    const play = (count) => {
+      const rope = createJumpRope(level, players, seeded(players + level));
+      for (let i = 0; i < 60 * 200 && !rope.over; i += 1) {
+        if (rope.getLeft() <= rope.getAirTime() / 2 + 10) for (let k = 0; k < count; k += 1) rope.jump(k);
+        rope.update(FRAME);
+      }
+      return rope;
+    };
+    const good = play(players);
+    assert.ok(good.isClear && good.hearts === 3, `level ${level} players ${players}`);
+    const bad = play(players - 1);
+    assert.ok(bad.over && !bad.isClear && bad.count === 0);
+  }));
+});
+
+test("농악 합주는 장단을 맞추면 끝까지 가고, 치지 않으면 흥이 떨어져 끝난다", () => {
+  LEVELS.forEach((level) => PLAYERS.forEach((players) => {
+    const band = createNongak(level, players, seeded(7));
+    while (!band.over) {
+      band.notes.forEach((note) => { if (note.state === "wait" && note.at <= band.time) assert.equal(band.hit(note.lane), "perfect"); });
+      band.update(FRAME);
+    }
+    assert.ok(band.isClear && band.hits === band.notes.length && band.together > 0);
+    const idle = createNongak(level, players, seeded(7));
+    while (!idle.over) idle.update(FRAME);
+    assert.ok(!idle.isClear && idle.score === 0);
+  }));
+});
+
+test("발판은 화면 안에 있고 서로 겹치지 않는다", () => {
+  [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 800, height: 600 }].forEach((size) => PLAYERS.forEach((count) => {
+    const layout = layoutPads(count, size);
+    layout.pads.forEach((pad, i) => {
+      assert.ok(pad.x >= 0 && pad.x + pad.w <= size.width && pad.y + pad.h <= size.height);
+      assert.equal(findPad(layout, pad.x + pad.w / 2, pad.y + pad.h / 2), i);
+    });
+  }));
 });

@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261223-round5-3";
+const RELEASE_VERSION = "20261223-round5-4";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -81,7 +81,7 @@ const STATIC_ASSETS = [
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,
-  ...["art", "bakery", "blocks", "cards", "daejeon-art", "flight", "memory", "merge", "pixel", "shell", "sound", "spa", "strings", "tashu"]
+  ...["art", "bakery", "blocks", "cards", "daejeon-art", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "shell", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
   ...["ar", "booth", "booth-art", "camera", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
