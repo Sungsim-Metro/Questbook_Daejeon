@@ -4,9 +4,11 @@
    장소 이름과 설명은 본문 서체, 짧은 라벨과 숫자는 도트 서체를 씁니다. */
 
 :root {
-  --stage-height: 140px;
+  --stage-height: 144px;
+  --sprite-scale: 1;
   --bubble-lift: 36px;
   /* 화면 맨 위에서 무대까지의 거리와, 무대 안에서 비워 두는 윗부분입니다. 탭이 보일 때는 아래에서 바꿉니다. */
+  --tabs-fold: 28px;
   --stage-top: 0px;
   --stage-inset: var(--safe-top);
   --shell-top: calc(var(--stage-top) + var(--stage-inset) + var(--stage-height));
@@ -15,14 +17,15 @@
   --card-line: #cdc1e4;
 }
 
+/* 메신저 안의 브라우저처럼 위아래 막대가 화면을 줄이는 곳입니다. 무대를 낮추고 캐릭터도 함께 줄입니다. */
 @media (max-height: 700px) {
-  :root { --stage-height: 122px; --bubble-lift: 20px; }
+  :root { --stage-height: 112px; --sprite-scale: 0.75; --bubble-lift: 16px; }
 }
 
-/* 탭이 보이면 고리가 꿰인 종이 윗단만큼 무대 안쪽을 비웁니다. */
+/* 탭은 접어 두고 손잡이 높이만 비웁니다. 펼친 탭은 무대 위에 겹쳐 지도와 목록의 자리를 밀지 않습니다. */
 :root:has(.index-tabs:not([hidden])) {
-  --stage-top: calc(var(--tabs-height) + var(--safe-top));
-  --stage-inset: 16px;
+  --stage-top: calc(var(--tabs-fold) + var(--safe-top));
+  --stage-inset: 0px;
 }
 
 /* ── 1. 뼈대 ── */
@@ -115,9 +118,14 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   pointer-events: none;
 }
 
+.companion-stage :is(.companion__sprite, .companion__image) {
+  scale: var(--sprite-scale);
+  transform-origin: 50% 100%;
+}
+
 .companion__bubble {
   inset-block-end: var(--bubble-lift);
-  inset-inline: 104px auto;
+  inset-inline: calc(64px + 40px * var(--sprite-scale)) auto;
   max-inline-size: 148px;
   translate: none;
   text-wrap: balance;
@@ -126,7 +134,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 /* 일본어는 띄어쓰기가 없어, 낱말 가운데가 아니라 문절에서 줄을 바꿉니다. */
 .companion__bubble:lang(ja) { word-break: auto-phrase; }
 
-.companion__bubble[data-side="left"] { inset-inline: auto 104px; }
+.companion__bubble[data-side="left"] { inset-inline: auto calc(64px + 40px * var(--sprite-scale)); }
 
 /* 옆 친구를 가려도 누가 말하는지 보이게, 말하는 쪽으로 도트 꼬리를 냅니다. */
 .companion__bubble::before {
@@ -189,22 +197,34 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-inline-size: 44px;
-  block-size: 44px;
-  padding: 0 var(--u2);
+  position: relative;
+  min-inline-size: 36px;
+  block-size: 32px;
+  padding: 0 6px;
+}
+
+/* 보이는 크기는 줄여도 누르는 자리는 44px을 지킵니다. */
+.stage-button::after,
+.profile-panel::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
 }
 
 .stage-button[hidden] { display: none; }
 
+/* 캐릭터 얼굴을 가리지 않게 한 줄로 얇게 둡니다. */
 .profile-panel {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 2px 6px;
-  flex: 0 1 168px;
+  flex-direction: row;
+  gap: 6px;
+  flex: 0 1 auto;
   min-inline-size: 0;
-  min-block-size: 44px;
-  padding: 4px var(--u2);
+  min-block-size: 0;
+  block-size: 32px;
+  padding: 0 6px;
   text-align: start;
 }
 
@@ -222,6 +242,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 .profile-panel__name {
+  min-inline-size: 0;
   overflow: hidden;
   font-size: 14px;
   line-height: 18px;
@@ -230,19 +251,15 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 .profile-panel__xp { color: var(--px-ink-sub); }
-.profile-panel__xp:first-child { grid-column: 1 / -1; }
 
 .profile-panel .progress-bar {
-  grid-row: 2;
-  grid-column: 1;
-  inline-size: 100%;
+  flex: none;
+  inline-size: 40px;
   block-size: 8px;
   margin: 0;
   background: var(--px-panel-muted);
   border: 2px solid var(--px-outline);
 }
-
-.profile-panel { grid-template-columns: minmax(48px, max-content) minmax(0, 1fr); }
 
 .profile-panel .progress-fill {
   display: block;
@@ -257,22 +274,67 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 /* ── 3. 바인더 색인 탭과 안내 ── */
 
-.index-tabs {
+.tabs-bar {
   position: sticky;
   inset-block-start: 0;
   z-index: 41;
   flex: none;
+  block-size: var(--stage-top);
+}
+
+.tabs-bar:has(.index-tabs[hidden]) { display: none; }
+
+.tabs-handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--safe-top) 0 0;
+  color: var(--px-ink);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  box-shadow: inset 0 -2px 0 var(--px-outline);
+  touch-action: none;
+}
+
+/* 보이는 높이는 28px이지만 무대 쪽으로 넓혀 44px을 누를 수 있습니다. 양옆의 무대 단추는 가리지 않습니다. */
+.tabs-handle::after { content: ""; position: absolute; inset: 0 30% -6px; }
+.tabs-handle:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
+.tabs-handle__name { font-family: var(--font-body); font-size: 14px; font-weight: 700; line-height: 20px; }
+/* 화면 이름 옆에 숫자만 두면 뜻을 알 수 없어, 오른쪽 끝에 글로 적습니다. */
+.tabs-handle__count { position: absolute; inset: auto var(--u2) 5px auto; padding: 1px 6px; color: #fff; background: #c03a55; font: 700 12px/16px var(--font-body); }
+.tabs-handle__count[hidden] { display: none; }
+
+/* 접힌 곳을 어느 쪽으로 쓸면 되는지 알리는 도트 화살표입니다. 기본은 아래쪽입니다. */
+.fold-arrow {
+  flex: none;
+  inline-size: 14px;
+  block-size: 8px;
+  background: currentcolor;
+  clip-path: polygon(0 0, 4px 0, 4px 2px, 6px 2px, 6px 4px, 8px 4px, 8px 2px, 10px 2px, 10px 0, 14px 0, 14px 2px, 12px 2px, 12px 4px, 10px 4px, 10px 6px, 8px 6px, 8px 8px, 6px 8px, 6px 6px, 4px 6px, 4px 4px, 2px 4px, 2px 2px, 0 2px);
+}
+
+.index-tabs {
+  position: absolute;
+  inset: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
   gap: 4px;
-  block-size: var(--stage-top);
+  block-size: calc(var(--tabs-height) + var(--safe-top));
   padding-inline: var(--u2);
   background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
   box-shadow: inset 0 -2px 0 var(--px-outline);
 }
 
 .index-tabs[hidden] { display: none; }
+
+/* 접힌 탭은 화면 위로 밀어 두고, 키보드와 보조기기도 건너뛰게 감춥니다. */
+.tabs-bar:not(.is-open) .index-tabs { visibility: hidden; translate: 0 calc(-100% - 20px); }
+.index-tabs { transition: translate 180ms ease-out, visibility 180ms; }
+body[data-reduced-motion="true"] .index-tabs { transition: none; }
 
 /* 고리가 꿰인 종이 윗단입니다. 무대의 비워 둔 윗부분을 덮습니다. */
 .index-tabs::after {
@@ -348,7 +410,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   font-size: 12px;
   line-height: 14px;
   color: #fff;
-  background: var(--px-danger);
+  background: #c03a55;
 }
 
 .index-tab__count { min-inline-size: 18px; padding: 2px 4px; text-align: center; }
@@ -381,6 +443,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .app-toast[hidden] { display: none; }
 .app-toast.is-error { background: #a42f4d; }
+/* 결과 창이 같은 말을 하고 있으면 알림은 숨깁니다. */
+body:has(#quest-action-dialog) .app-toast { display: none; }
 
 @keyframes app-toast {
   from { translate: 0 12px; opacity: 0; }
@@ -489,12 +553,16 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 /* ── 5. 홈: 지도가 첫 화면을 채웁니다 ── */
 
 #view-home { gap: var(--u4); }
+/* 평소에는 지도가 화면 끝까지 차지합니다. 계획을 볼 때만 담은 목록이 이어지는 것을 한 줄 보여 줍니다. */
+body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#planned-quest-section[hidden]) { padding-block-end: 0; }
+/* 출처는 카드 아래 지도 끝에 한 줄로 둡니다. */
+#view-home #home-data-note { position: absolute; inset: auto 0 0; z-index: 4; margin: 0; padding: 0 var(--u3) var(--safe-bottom); color: var(--px-ink-sub); background: rgba(255, 255, 255, 0.86); overflow: hidden; font-size: 12px; line-height: 20px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+#view-home:has(#planned-quest-section:not([hidden])) .home-map { block-size: calc(100dvh - var(--shell-top) - 56px); }
 
 .home-map {
   position: relative;
-  /* 아래로 이어지는 내용이 한 줄 보이도록 남겨 둡니다. */
-  block-size: calc(100dvh - var(--shell-top) - var(--safe-bottom) - 72px);
-  min-block-size: 360px;
+  block-size: calc(100dvh - var(--shell-top));
+  min-block-size: 320px;
   margin-inline: calc(var(--gutter-page) * -1);
   overflow: hidden;
   border-block-end: 2px solid var(--px-outline);
@@ -517,6 +585,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   inset: var(--u3) var(--u3) auto;
   z-index: 4;
   display: grid;
+  /* 이름이 긴 곳도 옆 단추를 화면 밖으로 밀지 않게 합니다. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--u2);
   pointer-events: none;
 }
@@ -543,8 +613,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   align-items: center;
   gap: 6px;
   min-inline-size: 0;
+  flex: 1;
   min-block-size: 44px;
-  margin-inline-start: auto;
   padding: 0 var(--u3);
   font-size: 14px;
   font-weight: 600;
@@ -559,16 +629,20 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 #home-plan-date-slot { flex: 1 1 0; min-inline-size: 0; }
 #home-plan-controls .px-button { flex: none; background: #fff; }
 
-/* 지도 끝까지 이어져 옆으로 더 있음을 보여 줍니다. */
-.home-map__top .category-tiles { margin-inline: calc(var(--u3) * -1); padding: 8px var(--u3) 6px; }
+/* 지도 끝까지 이어져 옆으로 더 있음을 보여 줍니다. 지도가 넓게 보이도록 그림과 이름을 한 줄에 둡니다. */
+.home-map__top .category-tiles { margin-inline: calc(var(--u3) * -1); padding: 6px var(--u3); }
+.home-map__top .category-tiles--row .category-tile { grid-auto-flow: column; align-content: center; align-items: center; inline-size: auto; min-block-size: 40px; padding: 0 10px 0 6px; }
+.home-map__top .category-tiles--row .category-icon { inline-size: 28px; block-size: 28px; }
+.home-map__top .category-tiles--row .category-tile__name { font-size: 14px; white-space: nowrap; }
+.home-map__top .category-tiles--row .category-tile[aria-pressed="true"]::after { inset: -6px -5px auto auto; inline-size: 16px; block-size: 16px; }
 .home-map__top .category-tile { background: color-mix(in srgb, var(--cat-color, #cfc4ec) 22%, #fff); border-color: var(--px-outline); box-shadow: var(--px-lift); }
 .home-map__top .category-tile[aria-pressed="true"] { background: var(--cat-color, #cfc4ec); }
 
 .home-map__tools {
   position: absolute;
-  inset: auto var(--u3) 130px auto;
+  inset: auto var(--u3) calc(140px + var(--safe-bottom)) auto;
   z-index: 4;
-  display: grid;
+  display: flex;
   gap: var(--u2);
 }
 
@@ -581,10 +655,11 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 .map-tool[hidden] { display: none; }
+.map-tool img { inline-size: 28px; block-size: 28px; image-rendering: pixelated; }
 
 .home-cards {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 0 calc(20px + var(--safe-bottom));
   z-index: 4;
   display: flex;
   gap: var(--u2);
@@ -608,7 +683,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .map-card {
   position: relative;
-  flex: 0 0 min(306px, calc(100% - 72px));
+  flex: 0 0 min(306px, calc(100% - 60px));
   scroll-snap-align: center;
   color: var(--px-ink);
   background: var(--px-panel);
@@ -638,8 +713,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   cursor: pointer;
 }
 
-.map-card__body { grid-template-columns: 88px minmax(0, 1fr); gap: var(--u3); block-size: 92px; }
-.map-card__photo { inline-size: 88px; block-size: 92px; }
+.map-card__body { grid-template-columns: 84px minmax(0, 1fr); gap: var(--u3); min-block-size: 92px; }
+.map-card__photo { inline-size: 84px; block-size: 100%; min-block-size: 92px; }
 
 .map-card__photo,
 .quest-card__photo {
@@ -652,7 +727,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 :is(.map-card__photo, .quest-card__photo) img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; image-rendering: auto; }
 :is(.map-card__photo, .quest-card__photo).is-icon img { inline-size: 40px; block-size: 40px; object-fit: contain; image-rendering: pixelated; }
 
-.map-card__text { display: grid; gap: 2px; min-inline-size: 0; padding-inline-end: 56px; }
+.map-card__text { display: grid; gap: 2px; min-inline-size: 0; padding: 6px 6px 6px 0; }
 
 .map-card__place,
 .map-card__quest {
@@ -661,12 +736,18 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   white-space: nowrap;
 }
 
-.map-card__place { font-size: 16px; line-height: 1.35; }
+/* 이름은 두 줄까지 보여 줍니다. "대전근현대사전시관"처럼 긴 이름이 많습니다. */
+.map-card__place {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 16px;
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .map-card__quest { color: var(--px-ink-sub); font-size: 14px; }
-
-.home-course { display: grid; gap: var(--u2); padding: 0; }
-.home-course .section-title { margin: 0; }
-.home-course .chip-row { display: grid; grid-template-columns: repeat(4, 1fr); }
 
 /* ── 6. 퀘스트 ── */
 
@@ -740,6 +821,10 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 .quest-card__body { grid-template-columns: 96px minmax(0, 1fr); gap: var(--u3); align-items: stretch; }
 .quest-card__photo { inline-size: 96px; min-block-size: 108px; block-size: 100%; position: relative; }
 .quest-card__photo:not(.is-icon) img { position: absolute; inset: 0; }
+/* 세로로 긴 사진이 와도 카드가 높아져 지도와 지도 단추를 가리지 않게 합니다. */
+.map-card__body { block-size: 100%; }
+.map-card__photo { position: relative; align-self: stretch; }
+.map-card__photo:not(.is-icon) img { position: absolute; inset: 0; }
 .quest-card__body:focus-visible,
 .map-card__body:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -3px; }
 
@@ -782,9 +867,11 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .quest-card__note { color: var(--px-ink-sub); font-size: 14px; }
 
+/* 번역된 이름이 길면 카드를 밀어내지 않고 단추 안에서 줄을 바꿉니다. */
+.quest-card .card-actions > .px-button { min-inline-size: 0; padding-inline: 6px; line-height: 1.3; white-space: normal; }
 .quest-card .card-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--u2);
   margin: 0;
   padding: 10px;
@@ -810,6 +897,19 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 .filter-sheet__actions .px-button { min-block-size: 48px; font-size: 18px; }
+
+/* 동의하기 전에 약관을 읽을 수 있게 줄마다 전문으로 가는 링크를 둡니다. */
+.consent-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.consent-row__view {
+  display: grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  color: var(--px-ink-sub);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ── 7. 도감 ── */
 
@@ -885,6 +985,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 .quest-sheet__title-group .px-label { font-family: var(--font-body); font-size: 16px; font-weight: 700; }
 .quest-sheet__close { min-inline-size: 44px; min-block-size: 40px; }
 .quest-sheet__cta .px-button { min-block-size: 52px; font-size: 18px; }
+/* 단추가 둘일 때 번역된 이름이 길면 화면 밖으로 밀리지 않고 다음 줄로 내려갑니다. */
+.catalog-detail__cta { flex-wrap: wrap; }
 
 :is(#quest-sheet, #place-detail-sheet) .quest-sheet__body {
   gap: 0;
@@ -907,7 +1009,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 }
 
 :is(#quest-sheet, #place-detail-sheet) .place-photos + .px-panel { border-block-start: 0; }
-.quest-sheet .px-body { font-size: 16px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+.quest-sheet .px-body { margin: var(--u1) 0; font-size: 16px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
 
 .quest-place { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--u2); }
 .quest-place .quest-card__kind,
@@ -1083,6 +1185,9 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 /* ── 360px 안팎의 좁은 화면 ── */
 
 @media (max-width: 380px) {
+  /* 닉네임이 잘리지 않게 막대를 빼고 숫자만 둡니다. 마이페이지에서는 바로 아래에 닉네임이 크게 나옵니다. */
+  .profile-panel .progress-bar { display: none; }
+  #app-back-button:not([hidden]) ~ .profile-panel .profile-panel__name { display: none; }
   .quests-toolbar__search .px-icon,
   .quests-toolbar__filter .px-icon { display: none; }
   .quests-toolbar .px-select { max-inline-size: 118px; }
@@ -1090,4 +1195,11 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
   .quest-card__photo { inline-size: 80px; }
   .view-head__title { font-size: 20px; overflow-wrap: normal; }
   .view-head .px-button { padding-inline: 10px; white-space: normal; }
+}
+
+/* 320px 화면에서는 경험치 숫자도 자리를 내주어 닉네임을 끝까지 보여 줍니다. 숫자는 마이페이지에서 봅니다. */
+@media (max-width: 340px) {
+  .course .time-tile { font-size: 14px; white-space: nowrap; }
+  .course .time-tile .sign { inline-size: 24px; block-size: 24px; }
+  #app-back-button[hidden] ~ .profile-panel .profile-panel__xp { display: none; }
 }

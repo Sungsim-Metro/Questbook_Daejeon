@@ -207,6 +207,8 @@ class AppSettings:
     # 변수 의미: 기상청 단기예보(getVilageFcst) 서비스 키다. 비어 있으면 /api/weather가
     # 항상 unavailable로 응답한다.
     kma_weather_service_key: str = ""
+    # 변수 의미: 기상청 API허브(apihub.kma.go.kr) 인증키다. 위 키 대신 쓸 수 있고, 둘 다 있으면 이 키를 쓴다.
+    kma_apihub_auth_key: str = ""
     # 변수 의미: 장소 쇼츠 검색용 YouTube Data API 키다. 비어 있으면 화면에 검색 링크만 보인다.
     youtube_api_key: str = ""
     # 변수 의미: 닉네임 단계에서 이 값을 입력하면 모든 꿈돌이·뱃지가 해금된 격리 테스트 계정으로
@@ -300,6 +302,7 @@ class AppSettings:
             naver_api_hub_key_id=get_env("NAVER_API_HUB_KEY_ID"),
             naver_api_hub_key=get_env("NAVER_API_HUB_KEY"),
             kma_weather_service_key=get_env("KMA_WEATHER_SERVICE_KEY"),
+            kma_apihub_auth_key=get_env("KMA_APIHUB_AUTH_KEY"),
             youtube_api_key=get_env("YOUTUBE_API_KEY"),
             test_account_nickname=get_env("QUESTBOOK_TEST_ACCOUNT_NICKNAME"),
         )

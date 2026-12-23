@@ -1675,6 +1675,10 @@ function setConsentPanelVisible(isVisible) {
   if (stageHud) {
     stageHud.hidden = isVisible;
   }
+  if (isOpening) {
+    // 동의 화면을 내려 둔 채 시작하면 홈이 중간부터 보이므로 맨 위로 되돌립니다.
+    window.scrollTo({ top: 0 });
+  }
   if (isVisible) {
     // 닉네임 단계가 남아 있으면 로그아웃·만료 뒤 다시 시작할 버튼이 보이지 않습니다.
     renderAccountStep();
@@ -3045,6 +3049,16 @@ function renderIndexTabs() {
   }));
 
   navigation.querySelector(`[data-view-target="${focusedView}"]`)?.focus({ preventScroll: true });
+
+  // 탭을 접어 두어도 지금 화면 이름과 진행 중인 퀘스트 수는 손잡이에 보입니다.
+  const handleName = select("#tabs-handle-name");
+  const handleCount = select("#tabs-handle-count");
+  if (handleName && handleCount) {
+    const meta = VIEW_META[state.activeView];
+    handleName.textContent = meta.tabLabel ? localize(...meta.tabLabel) : meta.label;
+    handleCount.hidden = activeCount === 0;
+    handleCount.textContent = message("진행 중 {count}개", { count: activeCount });
+  }
 }
 
 /**
@@ -5382,7 +5396,9 @@ function formatContextDate(dateKey) {
     return dateKey;
   }
 
-  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month: "long", day: "numeric", timeZone: "Asia/Seoul" });
+  // 영어 달 이름은 길어 좁은 카드에서 줄이 나뉘므로 짧게 씁니다. 다른 언어는 "12월"처럼 이미 짧습니다.
+  const month = state.uiLanguage === "eng" ? "short" : "long";
+  return parsed.toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { month, day: "numeric", timeZone: "Asia/Seoul" });
 }
 
 /**
@@ -6362,6 +6378,7 @@ async function openMapPlace(place) {
       // 기다리는 사이 추천이 새로 왔을 수 있으므로 한 번 더 확인하고 담습니다.
       if (!findQuest()) {
         state.recommendations.push(...quests.filter((quest) => quest.placeContentId === place.placeContentId));
+        renderRecommendations();
       }
     } catch {
       if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
@@ -8338,7 +8355,7 @@ function renderCatalogSheet() {
     const featureButton = createElement(
       "button",
       "px-button px-button--primary",
-      isFeatured ? "현재 홈 대표" : "홈 대표 캐릭터로 설정",
+      isFeatured ? "현재 홈 대표" : "홈 대표로 설정",
     );
     featureButton.type = "button";
     featureButton.disabled = isFeatured;
@@ -9631,7 +9648,12 @@ async function fetchCourseDay(minutes, dateKey, visitedStops, theme) {
   const stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
   // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
   const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
-  state.recommendations.push(...stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
+  const added = stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId));
+  if (added.length > 0) {
+    state.recommendations.push(...added);
+    // 목록을 다시 그려 필터 시트의 "{count}곳 보기"와 실제 카드 수를 맞춥니다.
+    renderRecommendations();
+  }
   return {
     dateKey: startDate, course, stops,
     times: getStopTimes(stops, startDate === today ? getKstTime() : `${course.startHour}:00`),
@@ -13408,10 +13430,10 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
   // 변수 의미: 현재 퀘스트에 연결된 증빙 업로드 상태입니다.
   const evidence = state.evidenceUploads[recommendation?.instanceId || ""];
   // 변수 의미: 팝업에 표시할 세부 정보 목록입니다.
-  const details = [
-    recommendation?.questTitle || "퀘스트",
-    recommendation?.placeName || "장소 정보 없음",
-  ];
+  const questTitle = recommendation?.questTitle || "퀘스트";
+  const placeName = recommendation?.placeName || "장소 정보 없음";
+  // 퀘스트 이름에 장소 이름이 들어 있으면 같은 말을 두 번 적지 않습니다.
+  const details = questTitle.includes(placeName) ? [questTitle] : [questTitle, placeName];
 
   if (isComplete && actionResult?.verification) {
     details.push(message("위치 확인 완료"));

@@ -1836,7 +1836,7 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: NAVER Papago 번역 클라이언트다.
     translation = TranslationClient(settings)
     # 변수 의미: 기상청 단기예보 조회 클라이언트다.
-    weather = WeatherClient(settings.kma_weather_service_key)
+    weather = WeatherClient(settings.kma_weather_service_key, settings.kma_apihub_auth_key)
     return AppState(
         settings=settings,
         repository=repository,

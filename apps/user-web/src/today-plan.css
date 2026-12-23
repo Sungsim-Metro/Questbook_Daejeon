@@ -38,10 +38,13 @@
 /* 카드에서는 카드를 누르는 자리와 겹치지 않게 오른쪽 아래에 둡니다. */
 .quest-card { position: relative; }
 :is(.map-card, .quest-card) > .save-button { position: absolute; }
-.map-card .map-card__text { padding-inline-end: 66px; }
-.map-card > .save-button { inset: 21px 6px auto auto; }
+/* 이름과 소개만 단추를 비켜 가고, 가는 방법은 단추 아래에서 한 줄을 다 씁니다. */
+.map-card :is(.map-card__place, .map-card__quest) { padding-inline-end: 56px; }
+.map-card > .save-button { inset: 6px 6px auto auto; }
 .quest-card > .save-button { inset: 50px 6px auto auto; }
-.quest-card__text > :not(.quest-card__kind) { padding-inline-end: 62px; }
+.quest-card__text > * { padding-inline-end: 62px; }
+/* 보상은 저장 단추 바로 위에 고정합니다. 표시가 여러 줄이 되어도 단추 밑으로 밀려 들어가지 않습니다. */
+.quest-card__text .fact[data-tone="reward"] { position: absolute; inset: 12px 10px auto auto; }
 
 /* 이미 일정에 있는 곳을 사진 위에 표시합니다. */
 .planned-mark {
@@ -192,7 +195,7 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 
 /* ── 장소 한 줄, 저장한 곳, 장소 넣기 시트 ── */
 
-.place-row { display: flex; gap: 6px; align-items: center; padding: 6px; background: #fff; border: 2px solid var(--card-line, #c9bbe8); }
+.place-row { display: flex; gap: 10px; align-items: center; padding: 6px; background: #fff; border: 2px solid var(--card-line, #c9bbe8); }
 .place-row__main { display: grid; flex: 1 1 0; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; min-inline-size: 0; padding: 0; color: var(--px-ink); font: inherit; text-align: start; background: none; border: 0; }
 button.place-row__main { cursor: pointer; }
 .place-row__thumb { display: grid; place-items: center; inline-size: 56px; block-size: 56px; overflow: hidden; background: #f3eefe; }
@@ -216,7 +219,7 @@ button.place-row__main { cursor: pointer; }
 .saved-pane__empty p { margin: 0; color: var(--px-ink-sub); font-size: 15px; line-height: 1.5; }
 .saved-pane__empty .px-button { inline-size: 100%; }
 
-.place-picker { display: flex; flex-direction: column; gap: var(--u3); }
+.place-picker { display: flex; flex-direction: column; gap: var(--u3); padding-block-end: 0; }
 .place-picker > * { flex: none; }
 .place-picker__search { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--u2); align-items: center; padding-inline-start: var(--u3); background: #fff; border: 2px solid var(--px-outline); }
 .place-picker__search input,
@@ -230,7 +233,8 @@ button.place-row__main { cursor: pointer; }
 .place-picker__write .sign { inline-size: 36px; block-size: 36px; }
 .place-picker__write span { display: grid; gap: 2px; overflow-wrap: anywhere; }
 /* 목록이 길어도 언제든 끝낼 수 있게 아래에 붙여 둡니다. */
-.place-picker__done { position: sticky; inset-block-end: 0; z-index: 1; min-block-size: 52px; font-size: 16px; }
+.place-picker__footer { position: sticky; inset-block-end: 0; z-index: 1; margin: auto calc(var(--u3) * -1) 0; padding: var(--u3) var(--u3) calc(var(--u3) + var(--safe-bottom)); background: var(--px-panel); border-block-start: 2px solid var(--card-line); }
+.place-picker__done { inline-size: 100%; min-block-size: 52px; font-size: 16px; }
 
 @media (max-width: 370px) {
   .saved-pane .place-row__main { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }

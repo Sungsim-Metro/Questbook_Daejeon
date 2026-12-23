@@ -254,7 +254,7 @@ export const UI_STRINGS_EN = {
   "저장": "Save",
   "취소": "Cancel",
   "확인": "Confirm",
-  "관광정보 제공: 한국관광공사(TourAPI)": "Tourism data provided by Korea Tourism Organization (TourAPI)",
+  "관광정보 제공: 한국관광공사(TourAPI)": "Data: Korea Tourism Organization (TourAPI)",
 
 
   // 장소 찾기, 코스, 계획 보내기
@@ -313,7 +313,7 @@ export const UI_STRINGS_EN = {
   "나중에": "Later",
 
   // 홈 화면
-  "현위치": "Current location",
+  "현위치": "Nearby",
   "계획 모드": "Plan mode",
   "계획 중": "Planning",
   "대전광역시청": "Daejeon City Hall",
@@ -643,7 +643,11 @@ export const UI_STRINGS_EN = {
   "해금 조건": "Unlock condition",
   "보유한 꿈돌이입니다.": "You already have this Ggumdori.",
   "현재 홈 대표": "Current home display",
-  "홈 대표 캐릭터로 설정": "Set as home character",
+  "보기": "View",
+  "서비스 이용약관 보기": "View Terms of Service",
+  "개인정보 처리방침 보기": "View Privacy Policy",
+  "위치기반서비스 이용약관 보기": "View Location Service Terms",
+  "홈 대표로 설정": "Set as home character",
   "이 퀘스트 보기": "View this quest",
   "아직 연결된 퀘스트가 없어요.": "No linked quest yet.",
   "대표 캐릭터를 저장하는 중이에요.": "Saving your character…",
@@ -797,7 +801,7 @@ export const UI_STRINGS_EN = {
   "문화": "Culture",
   "시장·쇼핑": "Markets",
   "온천": "Hot springs",
-  "추천 순": "Best for now",
+  "추천 순": "Best match",
   "실내": "Indoor",
   "야외": "Outdoor",
   "오늘의 계획": "Today's plan",
@@ -1273,7 +1277,7 @@ export const UI_STRINGS_EN = {
   "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요.": "Pick a mood frame and Ggumdori's expression changes to match.",
   "사진에 쓸 말을 적어 주세요": "Write something for your photo",
   "사진에 쓸 말": "Text for the photo",
-  "넣기": "Insert",
+  "넣기": "Add",
   "글자 색 {number}": "Text color {number}",
   "사진에 넣을 날짜": "Date for the photo",
   "시간도 표시": "Show the time",

@@ -156,6 +156,19 @@ class WeatherClientTest(unittest.TestCase):
         self.assertEqual(payload, {"unavailable": True})
         self.assertEqual(status, "fallback:not_configured")
 
+    def test_apihub_key_calls_apihub_with_auth_key(self) -> None:
+        """API허브 키가 있으면 API허브 주소를 authKey로 부르고, 없으면 공공데이터포털을 부른다."""
+        with patch("questbook_api.integrations.weather.client.urlopen", side_effect=URLError("boom")) as mocked_urlopen:
+            WeatherClient("", " hub-key ").fetch_forecast(36.3504, 127.3845, None)
+            WeatherClient("portal-key").fetch_forecast(36.3504, 127.3845, None)
+        hub_url, portal_url = (call.args[0] for call in mocked_urlopen.call_args_list)
+        self.assertTrue(hub_url.startswith("https://apihub.kma.go.kr/api/typ02/openApi/VilageFcstInfoService_2.0/getVilageFcst?"))
+        self.assertIn("authKey=hub-key", hub_url)
+        self.assertNotIn("serviceKey", hub_url)
+        self.assertTrue(portal_url.startswith("https://apis.data.go.kr/"))
+        self.assertTrue(WeatherClient("", "hub-key").status()["configured"])
+        self.assertIn("serviceKey=portal-key", portal_url)
+
     def test_returns_unavailable_when_date_outside_forecast_window(self) -> None:
         client = WeatherClient("fake-key")
         far_future_date = date.today() + timedelta(days=10)

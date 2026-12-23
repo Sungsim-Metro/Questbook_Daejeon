@@ -90,6 +90,8 @@ export function createPlacePicker(options) {
   const doneButton = element("button", "px-button px-button--primary place-picker__done");
   doneButton.type = "button";
   doneButton.addEventListener("click", onDone);
+  const footer = element("div", "place-picker__footer");
+  footer.append(doneButton);
 
   const showCount = () => {
     const count = countAdded();
@@ -148,6 +150,6 @@ export function createPlacePicker(options) {
 
   renderResults();
   showCount();
-  body.append(search, tiles, results, doneButton);
+  body.append(search, tiles, results, footer);
   return { body, refresh: renderResults };
 }

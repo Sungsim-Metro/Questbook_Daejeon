@@ -28,24 +28,3 @@
   background: #e6e0f7;
 }
 .event-row__status.is-open { background: #ffd9a8; }
-
-.event-open {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  inline-size: 100%;
-  min-block-size: 52px;
-  padding: 6px 12px;
-  color: var(--px-ink);
-  font: inherit;
-  font-size: 16px;
-  font-weight: 700;
-  text-align: start;
-  background: #fff;
-  border: 2px solid var(--px-outline);
-  box-shadow: var(--px-lift);
-  cursor: pointer;
-}
-.event-open img { inline-size: 32px; block-size: 32px; image-rendering: pixelated; }
-.event-open:active { translate: 0 2px; }
-.event-open:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
