@@ -30,6 +30,11 @@
   scroll-snap-stop: always;
 }
 
+/* 낮은 화면에서는 이름과 가는 방법이 첫 화면에 들어오게 사진을 낮춥니다. */
+@media (max-height: 700px) {
+  .place-photos__slide { aspect-ratio: 9 / 4; }
+}
+
 .place-photos__slide img {
   display: block;
   inline-size: 100%;

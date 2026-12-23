@@ -117,6 +117,8 @@
 
 /* 작은 화면에서도 스크롤하지 않고 다음으로 갈 수 있게 아래에 붙여 둡니다. */
 .taste-survey__next { position: sticky; inset-block-end: calc(var(--u4) + var(--safe-bottom)); z-index: 1; margin-block-start: auto; }
+/* 단추 뒤로 지나가는 그림이 비쳐 겹쳐 보이지 않게 아래쪽을 종이색으로 덮습니다. */
+.taste-survey .taste-survey__next { box-shadow: var(--px-lift), 0 0 0 8px var(--px-paper), 0 40px 0 8px var(--px-paper); }
 .taste-survey .taste-survey__next { font-size: 16px; }
 .taste-survey__error { margin: 0; color: var(--px-danger); font-size: 15px; font-weight: 600; text-align: center; }
 .taste-survey__loading { display: flex; flex-direction: column; align-items: center; gap: var(--u3); margin: auto 0; font-size: 17px; font-weight: 600; }

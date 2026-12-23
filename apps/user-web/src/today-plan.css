@@ -38,8 +38,9 @@
 /* 카드에서는 카드를 누르는 자리와 겹치지 않게 오른쪽 아래에 둡니다. */
 .quest-card { position: relative; }
 :is(.map-card, .quest-card) > .save-button { position: absolute; }
-.map-card .map-card__text { padding-inline-end: 66px; }
-.map-card > .save-button { inset: 21px 6px auto auto; }
+/* 이름과 소개만 단추를 비켜 가고, 가는 방법은 단추 아래에서 한 줄을 다 씁니다. */
+.map-card :is(.map-card__place, .map-card__quest) { padding-inline-end: 56px; }
+.map-card > .save-button { inset: 6px 6px auto auto; }
 .quest-card > .save-button { inset: 50px 6px auto auto; }
 .quest-card__text > :not(.quest-card__kind) { padding-inline-end: 62px; }
 
@@ -192,7 +193,7 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 
 /* ── 장소 한 줄, 저장한 곳, 장소 넣기 시트 ── */
 
-.place-row { display: flex; gap: 6px; align-items: center; padding: 6px; background: #fff; border: 2px solid var(--card-line, #c9bbe8); }
+.place-row { display: flex; gap: 10px; align-items: center; padding: 6px; background: #fff; border: 2px solid var(--card-line, #c9bbe8); }
 .place-row__main { display: grid; flex: 1 1 0; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; min-inline-size: 0; padding: 0; color: var(--px-ink); font: inherit; text-align: start; background: none; border: 0; }
 button.place-row__main { cursor: pointer; }
 .place-row__thumb { display: grid; place-items: center; inline-size: 56px; block-size: 56px; overflow: hidden; background: #f3eefe; }
