@@ -583,3 +583,14 @@ test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", as
   assert.equal(requests, 0);
   assert.equal(app.run("state.preference.categories[0]"), "nature");
 });
+
+test("코스를 담으면 쉬는 시간은 그다음 장소 앞에 들어가고, 다시 담아도 늘지 않는다", () => {
+  const app = createApp();
+  const run = (plans) => JSON.parse(app.run(`JSON.stringify(createCoursePlanItems({ dateKey: "2099-12-31", stops: [
+    { quest: { instanceId: "a", placeName: "가", category: "noodle" }, leg: { slot: "meal", stayMinutes: 50, restBeforeMinutes: 0 } },
+    { quest: { instanceId: "b", placeName: "나", category: "nature" }, leg: { slot: "", stayMinutes: 40, restBeforeMinutes: 15 } },
+  ] }, ${JSON.stringify(plans)}))`));
+  const items = run({});
+  assert.deepEqual(items.map((item) => [item.placeName, item.slot, item.estimatedMinutes]), [["가", "meal", 50], ["", "rest", 15], ["나", "", 40]]);
+  assert.deepEqual(run({ "2099-12-31": { items, note: "" } }), []);
+});

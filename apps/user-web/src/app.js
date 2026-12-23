@@ -9981,7 +9981,7 @@ function savePlansWithUndo(nextPlans, text) {
  * 호출 예시: countPlanItems("2026-12-24")
  */
 function countPlanItems(dateKey) {
-  return getDayPlan(state.dayPlans, dateKey).items.length;
+  return getDayPlan(state.dayPlans, dateKey).items.filter((item) => !isBreakItem(item)).length;
 }
 
 /**
@@ -10350,7 +10350,10 @@ function bindTodayEvents() {
     const dateKey = getTodayViewDate();
     const { items } = getDayPlan(state.dayPlans, dateKey);
     const { arrivals } = getTodaySchedule(items, dateKey);
-    sharePlan(dateKey, items.map((item, index) => ({ ...item, time: arrivals[index] || item.visitedAt })));
+    sharePlan(dateKey, items.map((item, index) => ({
+      ...item, time: arrivals[index] || item.visitedAt,
+      ...(isBreakItem(item) ? { placeName: message(getSlotLabel(item, arrivals[index])) } : {}),
+    })));
   });
 }
 
@@ -10548,7 +10551,9 @@ function renderToday() {
   const todayKey = toKstDateKey(new Date());
   const isPast = dateKey < todayKey;
   const { items, note } = getDayPlan(state.dayPlans, dateKey);
-  const visitedCount = items.filter((item) => item.visited).length;
+  // 쉬는 시간은 장소 수에 넣지 않습니다.
+  const places = items.filter((item) => !isBreakItem(item));
+  const visitedCount = places.filter((item) => item.visited).length;
   const isEmpty = items.length === 0;
   const mode = state.todayMode === "map" && isEmpty ? "list" : state.todayMode;
 
@@ -10589,12 +10594,12 @@ function renderToday() {
   renderTodayLate(dateKey, todayKey);
   const summary = select("#today-summary");
   select("#today-glance").hidden = isEmpty;
-  summary.textContent = !isEmpty && visitedCount === items.length
+  summary.textContent = !isEmpty && visitedCount === places.length
     ? "모두 다녀왔어요. 하루가 수첩에 남았어요!"
     : dateKey > todayKey
-      ? message("{count}곳을 담았어요", { count: items.length })
-      : message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: items.length });
-  select("#today-track").replaceChildren(...items.map((item) => {
+      ? message("{count}곳을 담았어요", { count: places.length })
+      : message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: places.length });
+  select("#today-track").replaceChildren(...places.map((item) => {
     const mark = createElement("span", `today-track__mark${item.visited ? " is-visited" : ""}`);
     mark.append(item.visited ? createSign("stamp") : createPlanArt(item));
     return mark;
@@ -10639,7 +10644,7 @@ function renderToday() {
   const nextId = isPast ? "" : items.find((item) => !item.visited)?.instanceId || "";
   items.forEach((item, index) => {
     const row = createTodayRow(item, {
-      list, dateKey, todayKey, index, arrival: isPast ? "" : arrivals[index], isNext: item.instanceId === nextId,
+      list, dateKey, todayKey, order: places.indexOf(item) + 1, arrival: isPast ? "" : arrivals[index], isNext: item.instanceId === nextId,
     });
     // 앞 장소까지 같아야 이미 써 놓은 줄로 봅니다. 순서를 바꾸면 달라진 구간만 다시 씁니다.
     row.dataset.routeKey = [dateKey, items[index - 1]?.instanceId || "", item.instanceId].join("|");
@@ -10797,19 +10802,19 @@ function getTodayDetail(item, arrival) {
     return item.visitedAt ? message("{time} 다녀왔어요", { time: item.visitedAt }) : message("다녀왔어요");
   }
   return [
-    arrival ? message("{time} 도착", { time: arrival }) : "",
+    arrival && !isBreakItem(item) ? message("{time} 도착", { time: arrival }) : arrival,
     item.estimatedMinutes > 0 ? formatDuration(item.estimatedMinutes) : "",
   ].filter(Boolean).join(" · ");
 }
 
 /**
- * 입력: 계획 항목과 { 목록 컨테이너, 보고 있는 날짜, 오늘 날짜, 방문 순서(0부터), 도착 시각, 다음에 갈 곳인지 }.
+ * 입력: 계획 항목과 { 목록 컨테이너, 보고 있는 날짜, 오늘 날짜, 방문 순서(1부터, 쉬는 시간은 0), 도착 시각, 다음에 갈 곳인지 }.
  * 출력: 계획 한 줄 요소.
  * 역할: 평소에는 그림, 이름, 시각, 체크만 보여 주고, 누르면 할 수 있는 일을 펼친다.
  *       순서를 바꾸는 중에는 체크 자리에 끌기와 빼기를 둔다.
- * 호출 예시: list.append(createTodayRow(item, { list, dateKey, todayKey, index, arrival, isNext }))
+ * 호출 예시: list.append(createTodayRow(item, { list, dateKey, todayKey, order, arrival, isNext }))
  */
-function createTodayRow(item, { list, dateKey, todayKey, index, arrival, isNext }) {
+function createTodayRow(item, { list, dateKey, todayKey, order, arrival, isNext }) {
   // 같은 장소를 지금 화면 언어로 받은 것이 있으면 그 이름을 씁니다.
   const place = getLivePlace(item);
   const slotLabel = getSlotLabel(item, arrival);
@@ -10822,7 +10827,10 @@ function createTodayRow(item, { list, dateKey, todayKey, index, arrival, isNext 
   row.dataset.category = item.category;
 
   const picture = createElement("span", "today-row__picture");
-  picture.append(createPlanArt(isBreakItem(item) ? item : place), createElement("span", "today-row__order", String(index + 1)));
+  picture.append(createPlanArt(isBreakItem(item) ? item : place));
+  if (order > 0) {
+    picture.append(createElement("span", "today-row__order", String(order)));
+  }
 
   const main = createElement("button", "today-row__main");
   main.type = "button";
@@ -10883,7 +10891,14 @@ function createTodayCheck(item, { dateKey, todayKey, placeName }) {
  */
 function toggleTodayVisit(item, dateKey, todayKey) {
   state.todayOpenId = "";
-  saveDayPlans(updatePlanItem(state.dayPlans, dateKey, item.instanceId, {
+  const { items } = getDayPlan(state.dayPlans, dateKey);
+  // 다음 장소에 다녀왔으면 그 앞의 쉬는 시간도 지나간 것입니다.
+  const passedBreaks = item.visited ? [] : items.slice(0, items.findIndex(({ instanceId }) => instanceId === item.instanceId))
+    .filter((before) => isBreakItem(before) && !before.visited);
+  const plans = passedBreaks.reduce(
+    (saved, { instanceId }) => updatePlanItem(saved, dateKey, instanceId, { visited: true }), state.dayPlans,
+  );
+  saveDayPlans(updatePlanItem(plans, dateKey, item.instanceId, {
     visited: !item.visited,
     visitedAt: !item.visited && dateKey === todayKey ? getKstTime() : "",
   }));
