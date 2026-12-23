@@ -1,0 +1,121 @@
+/* 그림과 색으로 알아보는 공용 조각입니다. 구조는 pictures.js 가 만듭니다. */
+
+/* 비슷한 살구색이 모여 있던 빵·음식·시장을 서로 다른 색으로 나눕니다. 지도 핀의 테두리 색과 같은 계열입니다.
+   진한 색은 이름표와 고른 단추에, 옅은 색은 고르지 않은 단추와 사진 없는 자리에 씁니다. */
+:root {
+  --cat-bread: #ffcf70;
+  --cat-noodle: #ffa98a;
+  --cat-market: #ff9cbb;
+  --cat-nature: #93dda5;
+  --cat-science: #93c5fb;
+  --cat-heritage: #c8b2f6;
+  --cat-culture: #f6b0e6;
+  --cat-festival: #ffe06b;
+  --cat-sport: #a4b5f6;
+  --cat-tashu: #80dcd6;
+  --cat-spa: #8ed8f3;
+}
+
+[data-category="downtown"] { --cat-color: var(--cat-heritage); }
+[data-category="mobility"] { --cat-color: var(--cat-tashu); }
+[data-category="nightview"] { --cat-color: #b0a9ea; }
+
+.category-icon,
+.sign {
+  display: block;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  image-rendering: pixelated;
+}
+
+/* ── 이름표 ── */
+
+.category-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 2px;
+  color: var(--px-ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  background: var(--cat-color, var(--px-panel-muted));
+}
+
+/* ── 고르기 단추 ── */
+
+.category-tiles {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* 지도 위처럼 자리가 좁은 곳은 한 줄로 밀어 고릅니다. */
+.category-tiles--row {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.category-tiles--row::-webkit-scrollbar { display: none; }
+.category-tiles--row .category-tile { flex: none; inline-size: 60px; }
+
+.category-tile {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-inline-size: 0;
+  min-block-size: 68px;
+  padding: 6px 2px 4px;
+  color: var(--px-ink);
+  background: color-mix(in srgb, var(--cat-color, #cfc4ec) 30%, #fff);
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.category-tile .category-icon { inline-size: 36px; block-size: 36px; }
+
+.category-tile__name {
+  max-inline-size: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 고른 것은 색, 테두리, 체크 표시로 함께 알립니다. (명세 §3.2) */
+.category-tile[aria-pressed="true"] {
+  background: var(--cat-color, #cfc4ec);
+  border-color: var(--px-outline);
+  box-shadow: 0 3px 0 rgba(74, 58, 112, 0.3);
+}
+
+.category-tile[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -8px -6px auto auto;
+  inline-size: 20px;
+  block-size: 20px;
+  background: url("/assets/signs/stamp.svg") 0 0 / 100% 100%;
+  image-rendering: pixelated;
+}
+
+.category-tile:active { translate: 0 2px; }
+.category-tile:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
+/* ── 이동, 시간, 보상, 비용 ── */
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--px-ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fact[data-tone="move"] { color: #2b5a8c; }
+.fact[data-tone="reward"] { color: #8a4a12; }

@@ -103,6 +103,8 @@ paths:
                   description: 빈 배열은 관심사 전체 해제이며 명시적으로 설정한 상태로 저장된다.
                   items:
                     $ref: "#/components/schemas/InterestCategory"
+                pace:
+                  $ref: "#/components/schemas/TravelPace"
       responses:
         "200":
           description: 저장된 관심사. 이후 로그인과 추천에 즉시 적용된다.
@@ -115,7 +117,7 @@ paths:
                   preference:
                     $ref: "#/components/schemas/UserPreference"
         "400":
-          description: 배열이 아닌 값, 중복 또는 지원하지 않는 카테고리
+          description: 배열이 아닌 값, 중복, 지원하지 않는 카테고리 또는 여행 속도
         "401":
           description: 유효한 인증 토큰 없음
   /api/me/nickname:
@@ -316,8 +318,8 @@ paths:
           description: 유효한 인증 토큰 없음
   /api/courses:
     get:
-      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 반환한다. 4시간 미만은 최대 3개, 4시간부터 4개, 6시간부터 7개다.
-      description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다. 점심(11~14시)과 저녁(17~20시)에 음식점을 한 곳씩 넣을 수 있다.
+      summary: 남은 시간 안에 들를 수 있는 퀘스트를 이동 순서대로 반환한다. 4시간 미만은 최대 3개, 4시간부터 4개, 6시간부터 7개다. 저장한 여행 속도가 여유롭게면 2·3·4개, 알차게면 4·6·9개다.
+      description: 추천 API와 같은 후보를 쓴다. 이동 시간은 직선거리, 체류 시간은 장소 종류로 어림한 값이다. 가는 날 예보가 비·눈·폭염·한파면 실내 장소를 우선한다. 저장한 관심 카테고리의 장소를 먼저 고르고 stops의 matchesPreference로 알려 준다. 점심(11~14시)과 저녁(17~20시)에 음식점을 한 곳씩 넣을 수 있다.
       security:
         - bearerAuth: []
       parameters:
@@ -880,6 +882,10 @@ components:
     InterestCategory:
       type: string
       enum: [nature, science, downtown, market, mobility, nightview]
+    TravelPace:
+      type: string
+      enum: [여유롭게, 보통, 알차게]
+      description: 추천 코스에 넣는 장소 수를 정한다. 저장 요청에서 빠지면 기존 값을 유지한다.
     UserPreference:
       type: object
       required: [categories, distanceRangeMeters, pace, isConfigured]
@@ -891,7 +897,7 @@ components:
         distanceRangeMeters:
           type: integer
         pace:
-          type: string
+          $ref: "#/components/schemas/TravelPace"
         isConfigured:
           type: boolean
           description: 사용자가 관심사를 직접 저장한 적이 있는지 여부. 신규 사용자와 미설정 기존 사용자는 false다.

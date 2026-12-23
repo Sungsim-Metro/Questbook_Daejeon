@@ -10,6 +10,7 @@ import * as placeDetail from "../src/place-detail.js";
 import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
 import * as travelEstimate from "../src/travel-estimate.js";
+import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
 import * as mapPlaces from "../src/map-places.js";
@@ -63,7 +64,7 @@ function createApp() {
     clearTimeout,
     ...dayPlan,
     ...i18n,
-    ...touristTools,
+    ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...locationWalker, ...mapPlaces, ...questView,
@@ -477,4 +478,53 @@ test("지도 핀·목록 아이콘·뱃지 그림이 모두 파일로 있다", (
   }));
   app.run("state.ggumdori=[{id:'a',themeCategory:'food',tier:2,unlocked:false,badgeImageRef:'/assets/badge/badge_food_lv2_64.png'}]; state.badges=[]");
   assert.equal(app.run("buildServerCatalog().entries[0].badgeImageRef"), "/assets/badge/badge_food_locked_64.png");
+});
+
+test("처음 로그인한 계정에만 취향을 묻고, 닉네임을 정하는 동안에는 기다린다", () => {
+  const app = createApp();
+  app.run("renderTasteSurvey = () => {}; state.areViewsOpen = false; state.userLoadState = 'ready';");
+  app.run("continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey"), null);
+  app.run("state.areViewsOpen = true; continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey.isFirst"), true);
+  app.run("state.tasteSurvey = null; state.preference.isConfigured = true; continueFirstVisit()");
+  assert.equal(app.run("state.tasteSurvey"), null);
+});
+
+test("취향 조사를 마치면 답을 저장한 뒤에 고른 시간의 코스를 연다", async () => {
+  const calls = [];
+  const app = createApp();
+  app.context.fetch = async (url, options = {}) => {
+    calls.push({ url, body: options.body });
+    return { ok: true, json: async () => (url === "/api/me/preferences"
+      ? { preference: { categories: ["science"], pace: "여유롭게", isConfigured: true } }
+      : { recommendations: [], stops: [] }) };
+  };
+  app.run("renderTasteSurvey = renderCourseSheet = () => {}; state.userLoadState = 'ready'; openTasteSurvey();");
+  await app.run("saveTasteSurvey({ categories: ['science'], pace: '여유롭게' }, 120)");
+  assert.equal(calls[0].url, "/api/me/preferences");
+  assert.deepEqual(JSON.parse(calls[0].body), { categories: ["science"], pace: "여유롭게" });
+  assert.match(calls[1].url, /^\/api\/courses\?.*minutes=120/);
+  assert.equal(app.run("state.tasteSurvey"), null);
+  assert.equal(app.run("state.preference.pace"), "여유롭게");
+});
+
+test("답을 저장하지 못하면 고른 답을 둔 채 알리고, 코스를 열지 않는다", async () => {
+  const app = createApp();
+  app.context.fetch = async () => { throw new Error("offline"); };
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.categories = ['nature'];");
+  await app.run("saveTasteSurvey({ categories: ['nature'], pace: '보통' }, 240)");
+  assert.equal(app.run("state.tasteSurvey.categories[0]"), "nature");
+  assert.notEqual(app.run("state.tasteSurvey.error"), "");
+  assert.equal(app.run("state.courseSheet"), null);
+});
+
+test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", async () => {
+  const app = createApp();
+  let requests = 0;
+  app.context.fetch = async () => { requests += 1; return { ok: true, json: async () => ({}) }; };
+  app.run("renderTasteSurvey = () => {}; state.preference = { categories: ['nature'], pace: '보통', isConfigured: true }; openTasteSurvey();");
+  await app.run("skipTasteSurvey()");
+  assert.equal(requests, 0);
+  assert.equal(app.run("state.preference.categories[0]"), "nature");
 });

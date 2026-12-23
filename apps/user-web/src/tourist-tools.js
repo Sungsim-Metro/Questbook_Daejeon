@@ -14,9 +14,9 @@ const INDOOR_FIRST_NOTES = {
 const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
 
 // 추천 코스에서 고를 수 있는 남은 시간(분)입니다. 1시간은 기차를 기다리는 사람이 씁니다.
-const COURSE_MINUTES = [60, 120, 240, 480];
+export const COURSE_MINUTES = [60, 120, 240, 480];
 export const DEFAULT_COURSE_MINUTES = 240;
-const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
+export const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -226,6 +226,9 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
       element("span", "course-stop__quest", quest.questTitle),
       element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
     );
+    if (leg.matchesPreference) {
+      card.append(element("span", "course-stop__taste", "♥ 내 취향"));
+    }
     const row = element("li", "course-stop");
     const legLine = element("span", "course-stop__leg", t(travel, { minutes: leg.travelMinutes }));
     legLine.append(element("strong", "course-stop__time", t("{time} 도착", { time: view.times[index] })));
