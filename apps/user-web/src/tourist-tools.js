@@ -4,7 +4,7 @@
 
 import { COURSE_THEMES, getPlaceTip, GUIDEBOOK_URL } from "./course-themes.js";
 import { externalLink } from "./naver-tools.js";
-import { createCategoryIcon, createFact, createSign } from "./pictures.js";
+import { createCategoryIcon, createFact, createSectionTitle, createSign } from "./pictures.js";
 import { describeVisitInfo, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 
 // 실내 장소를 먼저 권하는 날씨입니다. 서버 application/weather_fit.py와 같은 값입니다.
@@ -125,24 +125,22 @@ export function createTaxiCardBody({ nameKo, address, localName, onCopy }) {
 
 /**
  * 입력: 장소 ID, 혼잡 예보 응답(아직 없으면 undefined 또는 "loading"), 날짜 표기 로케일, 오늘 날짜 키, 문장 틀 번역 함수.
- * 출력: 혼잡도 칸. 예보가 있으면 눌러서 일주일을 펼친다.
+ * 출력: 혼잡도 칸. 눌러서 일주일을 펼친다. 예보가 없으면 숨긴 칸이다.
  * 역할: 오늘 단계와 가장 한산한 날을 한 줄로 먼저 말하고, 날짜별 단계는 색과 글자로 함께 보여 준다.
  * 호출 예시: const panel = createCrowdPanel({ contentId, forecast, locale: "ko-KR", todayKey, t: message })
  */
 export function createCrowdPanel({ contentId, forecast, locale, todayKey, t }) {
-  const isReady = Boolean(forecast?.available);
-  const panel = element(isReady ? "details" : "section", "px-panel crowd-panel");
+  const panel = element("details", "px-panel crowd-panel");
   // 응답이 오면 이 칸만 갈아 끼우는 데 씁니다.
   panel.dataset.crowd = contentId;
-  const summary = element(isReady ? "summary" : "div", "crowd-panel__summary");
-  summary.append(element("h3", "section-title", "혼잡도 예측"));
-  panel.append(summary);
-  if (!isReady) {
-    summary.append(element("span", "crowd-panel__best", forecast && forecast !== "loading"
-      ? "이 장소는 지금 볼 수 있는 혼잡도 예측이 없어요."
-      : "혼잡도를 불러오는 중이에요."));
+  // 예보가 없는 곳에는 빈 칸을 남기지 않습니다.
+  if (!forecast?.available) {
+    panel.hidden = true;
     return panel;
   }
+  const summary = element("summary", "crowd-panel__summary");
+  summary.append(createSectionTitle("calendar", "혼잡도 예측"));
+  panel.append(summary);
   // 날짜 키를 요일과 날짜로 바꿉니다. 한국 날짜라 정오 기준으로 풀어 시간대에 흔들리지 않게 합니다.
   const toDate = (dateKey) => new Date(`${dateKey}T12:00:00+09:00`);
   const dayName = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "Asia/Seoul" });

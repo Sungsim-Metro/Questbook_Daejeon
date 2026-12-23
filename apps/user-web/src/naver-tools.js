@@ -1,6 +1,7 @@
-// 네이버 연동 화면 조각(블로그 후기, 네이버 지도 링크, 택시 예상)을 만듭니다.
+// 지도 서비스 연동 화면 조각(카카오맵·블로그 후기, 네이버 지도 링크, 택시 예상)을 만듭니다.
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
 // 네이버 지도 방문자 리뷰는 공식 API가 없어 화면에 옮기지 않고 네이버 지도로 연결합니다.
+import { createSectionTitle, createSign } from "./pictures.js";
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -56,16 +57,26 @@ export function directionsUrl({ name, latitude, longitude }) {
 }
 
 /**
- * 입력: 장소 ID, 국문 장소명, 후기 응답(아직 없으면 undefined).
- * 출력: 네이버 후기 패널.
- * 역할: 블로그 후기가 있으면 목록을, 없거나 키가 없으면 네이버 지도 링크만 보여 준다.
- * 호출 예시: body.append(createNaverReviewPanel({ contentId, nameKo: "성심당 본점", reviews }))
+ * 입력: 장소 ID, 국문 장소명, 블로그 후기 응답, 카카오맵 페이지 응답(아직 없으면 undefined), 카카오맵 후기를 열 때 할 일.
+ * 출력: 후기 칸.
+ * 역할: 카카오맵 후기는 앱 안에서 열고, 블로그 후기는 카드로 보여 준다. 네이버 검색 결과에는 다른 내용을 끼워 넣지 않는다.
+ * 호출 예시: body.append(createReviewPanel({ contentId, nameKo: "성심당 본점", reviews, kakaoPage, onOpenKakao }))
  */
-export function createNaverReviewPanel({ contentId, nameKo, reviews }) {
+export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onOpenKakao }) {
   const panel = element("section", "px-panel naver-reviews");
   // 응답이 오면 이 패널만 갈아 끼우는 데 씁니다. 시트를 다시 그리면 읽던 위치가 처음으로 돌아갑니다.
-  panel.dataset.naverReviews = contentId;
-  panel.append(element("h3", "section-title", "네이버 후기"));
+  panel.dataset.placeReviews = contentId;
+  panel.append(createSectionTitle("review", "후기"));
+
+  if (kakaoPage?.available) {
+    const open = element("button", "review-open");
+    open.type = "button";
+    const next = element("span", "px-icon px-icon--sm", "chevron_right");
+    next.setAttribute("aria-hidden", "true");
+    open.append(createSign("pin"), element("strong", "", "카카오맵 별점과 후기"), next);
+    open.addEventListener("click", onOpenKakao);
+    panel.append(open);
+  }
 
   if (reviews?.available) {
     const list = element("ul", "naver-reviews__list");
@@ -86,8 +97,45 @@ export function createNaverReviewPanel({ contentId, nameKo, reviews }) {
     panel.append(list, element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."));
   }
 
-  panel.append(externalLink(naverMapSearchUrl(nameKo), "px-button px-button--ghost naver-reviews__map", "네이버 지도에서 사진·리뷰 보기"));
+  panel.append(externalLink(naverMapSearchUrl(nameKo), "text-link", "네이버 지도에서 사진·리뷰 보기"));
   return panel;
+}
+
+/**
+ * 입력: 카카오맵 장소 페이지 주소, 화면용 장소명, 닫은 뒤 할 일.
+ * 출력: 없음.
+ * 역할: 카카오맵 페이지를 앱 안에 띄운다. 카카오는 가리거나 자르지 않은 원본 화면만 허용하므로
+ *       페이지 위에 아무것도 겹치지 않고, 기능도 막지 않는다.
+ * 호출 예시: openKakaoPage({ url: "https://place.map.kakao.com/1", name: "성심당 본점", onClose })
+ */
+export function openKakaoPage({ url, name, onClose }) {
+  const dialog = element("dialog", "map-page");
+  const title = element("strong", "map-page__title", name);
+  title.id = "map-page-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const close = element("button", "px-button px-button--ghost map-page__close");
+  close.type = "button";
+  const mark = element("span", "px-icon px-icon--sm", "close");
+  mark.setAttribute("aria-hidden", "true");
+  close.append(mark, element("span", "px-sr-only", "닫기"));
+  close.addEventListener("click", () => dialog.close());
+  const head = element("header", "map-page__head px-dialog__bar");
+  head.append(title, close);
+
+  const frame = document.createElement("iframe");
+  frame.className = "map-page__frame";
+  frame.src = url;
+  frame.title = "카카오맵 별점과 후기";
+  dialog.append(head, frame);
+  // Escape가 아래에 열린 상세 시트까지 닫지 않게 합니다.
+  dialog.addEventListener("keydown", (event) => event.stopPropagation());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    onClose();
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  close.focus();
 }
 
 /**

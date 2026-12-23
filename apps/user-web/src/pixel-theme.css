@@ -504,12 +504,6 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
   border-inline-start: 6px solid #8dbdf0;
 }
 
-.place-actions {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: var(--u2);
-}
-
 /* 차 안에서 팔을 뻗어 보여 줘도 읽히게 장소와 주소를 크게 씁니다. */
 .taxi-card { gap: var(--u4); }
 

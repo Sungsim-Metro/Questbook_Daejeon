@@ -43,6 +43,11 @@
   background: var(--cat-color, var(--px-panel-muted));
 }
 
+/* ── 그림이 붙은 구역 제목 ── */
+
+.section-title--sign { display: flex; align-items: center; gap: 6px; }
+.section-title--sign .sign { inline-size: 24px; block-size: 24px; }
+
 /* ── 고르기 단추 ── */
 
 .category-tiles {

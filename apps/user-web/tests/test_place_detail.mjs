@@ -1,7 +1,10 @@
 // 장소 상세의 순수 함수를 검사합니다. 실행: node --test apps/user-web/tests/test_place_detail.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getPlaceTip } from "../src/course-themes.js";
+import { translateText } from "../src/i18n/index.js";
 import { mergePlacePhotos, splitDescription } from "../src/place-detail.js";
+import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "../src/place-guide.js";
 
 test("대표 사진을 맨 앞에 두고 축소본과 겹치는 사진은 한 장으로 본다", () => {
   const cover = "https://t.kr/12_image3_1.jpg";
@@ -22,4 +25,46 @@ test("설명은 첫 문장과 두 문장짜리 문단으로 나누고 날짜에�
   });
   assert.deepEqual(splitDescription("最初です。次です。"), { lead: "最初です。", paragraphs: ["次です。"] });
   assert.deepEqual(splitDescription(null), { lead: "", paragraphs: [] });
+});
+
+test("그곳에서만 할 수 있는 일을 먼저 권하고 같은 그림은 되풀이하지 않는다", () => {
+  const park = { placeNameKo: "뿌리 공원", category: "nature" };
+  const activities = getPlaceActivities(park);
+  assert.equal(activities[0].text, "내 성씨 조형물 찾기");
+  assert.equal(activities.length, 3);
+  assert.equal(new Set(activities.map(({ sign }) => sign)).size, 3);
+  assert.equal(getExtraTip(park, "도움말"), "");
+  assert.equal(getExtraTip({ placeNameKo: "성심당" }, "도움말"), "도움말");
+});
+
+test("바깥에 있는 문화 장소에는 작품 관람을 권하지 않는다", () => {
+  const texts = (environment) => getPlaceActivities({ placeNameKo: "보문산 전망대", category: "culture", environment }).map(({ text }) => text);
+  assert.ok(texts("indoor").includes("마음에 드는 작품 하나 찾기"));
+  assert.ok(!texts("outdoor").includes("마음에 드는 작품 하나 찾기"));
+});
+
+test("할 일은 모든 종류에서 네 언어로 보인다", () => {
+  const kinds = ["bread", "cafe", "food", "market", "nature", "science", "heritage", "culture", "festival", "sport", "spa", "tashu", "stay", "?"];
+  const names = ["성심당", "중앙시장", "대전근현대사전시관", "테미오래", "남간정사", "지질박물관", "대전시민천문대", "뿌리공원", "대전오월드",
+    "이응노미술관", "대전시립미술관", "한밭수목원", "엑스포다리", "한빛탑", "대동하늘공원", "스카이로드", "유성온천공원", "장태산자연휴양림",
+    "계족산황톳길", "상소동산림욕장"];
+  const activities = [...kinds.map((placeKind) => ({ placeKind })), ...names.map((placeNameKo) => ({ placeNameKo }))].flatMap(getPlaceActivities);
+  activities.forEach(({ text }) => {
+    ["eng", "jpn", "chs"].forEach((language) => assert.notEqual(translateText(text, language), text, text));
+  });
+  names.forEach((placeNameKo) => assert.notEqual(getPlaceActivities({ placeNameKo })[0].text, "천천히 둘러보기", placeNameKo));
+  assert.ok(getPlaceTip("성심당"));
+});
+
+test("근처 명소는 가까운 순서로 종류를 섞고 숙소와 자기 자신은 뺀다", () => {
+  const at = (placeContentId, meters, category) => ({
+    placeContentId, category, placeLatitude: 36.35 + meters / 111_000, placeLongitude: 127.38,
+  });
+  const here = at("here", 0, "nature");
+  const picked = pickNearbyPlaces(here, [
+    at("far", 5000, "science"), at("c", 300, "bread"), at("a", 100, "bread"), at("b", 200, "bread"),
+    at("hotel", 50, "stay"), at("bike", 60, "tashu"), at("d", 900, "science"), at("a", 100, "bread"), here,
+  ]);
+  assert.deepEqual(picked.map(({ placeContentId }) => placeContentId), ["a", "b", "d"]);
+  assert.deepEqual(pickNearbyPlaces({ placeContentId: "x" }, picked), []);
 });

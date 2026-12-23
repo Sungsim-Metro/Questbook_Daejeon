@@ -39,13 +39,28 @@ export function createCategoryIcon(category) {
 }
 
 /**
- * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, stay, me, sun, cloud, rain, snow, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*, days-2, days-3, car, bike, cane, child, stroller, wheelchair, pregnant, knee).
+ * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, stay, me, sun, cloud, rain, snow, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*, days-2, days-3, car, bike, cane, child, stroller, wheelchair, pregnant, knee, speaker, stop, video, review, copy).
  * 출력: 테두리 없는 안내 그림.
  * 역할: 가는 방법, 시간, 할 일을 읽기 전에 알아보게 한다.
  * 호출 예시: button.prepend(createSign("taxi"))
  */
 export function createSign(name) {
   return createImage(`/assets/signs/${name}.svg`, "sign");
+}
+
+/**
+ * 입력: 안내 그림 이름, 제목.
+ * 출력: 그림이 앞에 붙은 구역 제목.
+ * 역할: 긴 상세 화면을 훑을 때 글을 읽기 전에 어떤 칸인지 알아보게 한다.
+ * 호출 예시: section.append(createSectionTitle("video", "짧은 영상"))
+ */
+export function createSectionTitle(sign, text) {
+  const title = document.createElement("h3");
+  title.className = "section-title section-title--sign";
+  const label = document.createElement("span");
+  label.textContent = text;
+  title.append(createSign(sign), label);
+  return title;
 }
 
 /**

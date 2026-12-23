@@ -32,6 +32,7 @@ from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
+from questbook_api.integrations.kakao_local.client import KakaoPlaceClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
@@ -99,6 +100,7 @@ class AppState:
     crowding: CrowdingClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
+    kakao_places: KakaoPlaceClient | None = None
     # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
     place_photos: PlacePhotoClient | None = None
     # 변수 의미: 장소별 유튜브 쇼츠 조회 서비스다.
@@ -703,6 +705,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
                     self._handle_place_reviews(query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "kakao":
+                    self._handle_place_kakao(query)
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "photos":
                     self._handle_place_photos(unquote(place_parts[2]), query)
@@ -1595,6 +1600,23 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return
             self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
 
+        def _handle_place_kakao(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 국문 장소명(name)과 좌표(lat, lng)가 담긴 쿼리.
+            출력: 없음. 카카오맵 장소 페이지 주소 JSON을 직접 전송한다.
+            역할: 카카오 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/places/2788044/kakao?name=성심당 본점&lat=36.3277&lng=127.4273
+            """
+            self._required_user_id()
+            latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+            longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            if state.kakao_places is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured", "url": ""})
+                return
+            self._send_json(HTTPStatus.OK, state.kakao_places.find_page(
+                first_query_value(query, "name"), latitude, longitude,
+            ))
+
         def _handle_place_photos(self, content_id: str, query: dict[str, list[str]]) -> None:
             """
             입력: TourAPI contentId와 국문 장소명(name)이 담긴 쿼리.
@@ -1865,6 +1887,7 @@ def build_state(settings: AppSettings) -> AppState:
         blog_reviews=NaverBlogReviewClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),
+        kakao_places=KakaoPlaceClient(settings.kakao_rest_api_key, request_naver_json),
         taxi_estimate=TaxiEstimateClient(settings.naver_maps_key_id, settings.naver_maps_key, request_naver_json),
     )
 

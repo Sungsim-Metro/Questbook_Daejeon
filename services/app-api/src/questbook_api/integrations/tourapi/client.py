@@ -57,8 +57,8 @@ LANGUAGE_SERVICE_HOSTS: dict[str, str] = {
 LANGUAGE_MATCH_SEARCH_RADIUS_METERS = 1000
 # 변수 의미: 오디오 가이드(Odii) 검색 반경이다.
 ODII_SEARCH_RADIUS_METERS = 1500
-# 변수 의미: Odii 결과를 같은 장소로 인정할 최대 거리다. Odii 제목이 국문뿐이라 좌표로만 매칭한다.
-ODII_STORY_MATCH_RADIUS_METERS = 150.0
+# 변수 의미: Odii 결과를 같은 장소로 인정할 최대 거리다. 이름이 맞는 해설 중에서만 고른다.
+ODII_STORY_MATCH_RADIUS_METERS = 500.0
 # 변수 의미: detailIntro2 응답 필드를 사람이 읽을 라벨로 바꾸는 표다. 값이 있는 첫 필드만 사용한다.
 # detailIntro2는 contentTypeId(업종)마다 필드 이름이 완전히 다르다(예: 영업시간이
 # usetime/usetimeculture/opentimefood/opentime/checkintime로 제각각). 한 장소는
@@ -404,6 +404,24 @@ def normalize_match_text(text: str) -> str:
     호출 예시: normalize_match_text("한밭 수목원!") == normalize_match_text("한밭수목원")
     """
     return re.sub(r"[^0-9a-zA-Z가-힣]", "", (text or "")).lower()
+
+
+def is_story_about(place_title: str, story_title: str) -> bool:
+    """
+    입력: 국문 장소명, 오디오 가이드 해설 제목.
+    출력: 그 장소의 해설인지 여부.
+    역할: 가까이 붙은 다른 장소의 해설이 나오지 않게 이름을 비교한다. 앞의 "대전"과 괄호는 빼고 본다.
+    호출 예시: is_story_about("대전시립미술관", "이응노미술관") is False
+    """
+    place, story = (
+        re.sub(r"^대전(?=.{3,})", "", normalize_match_text(re.sub(r"\(.*?\)", "", title or "")))
+        for title in (place_title, story_title)
+    )
+    if len(place) < 2 or len(story) < 2:
+        return False
+    # "한밭수목원"과 "한밭수목원 동원"은 같은 곳으로 보고, "미술관"처럼 흔한 말은 똑같을 때만 인정한다.
+    shorter, longer = sorted((place, story), key=len)
+    return place == story or (len(shorter) >= 4 and longer.startswith(shorter))
 
 
 def extract_parenthetical_name(title: str) -> str:
@@ -853,13 +871,13 @@ class TourApiClient:
         역할: 국문 상세를 기준으로 요청 언어가 국문이 아니면 해당 언어 서비스에서 같은 장소를 찾아 대체한다.
         호출 예시: detail = client.fetch_localized_detail("126508", "12", "eng", 36.367, 127.388)
         """
-        audio_guide = self.find_audio_guide(latitude, longitude) if latitude is not None and longitude is not None else None
         normalized_language = language if language in LANGUAGE_SERVICE_HOSTS else "kor"
 
         # 변수 의미: fallback 장소인지 여부다. fallback은 실시간 언어 매칭을 시도하지 않고
         # 미리 준비한 국문/영문 텍스트를 그대로 쓴다.
         fallback_place = FALLBACK_PLACES_BY_ID.get(content_id)
         if fallback_place is not None:
+            audio_guide = self.find_audio_guide(fallback_place.title, latitude, longitude)
             fallback_texts = FALLBACK_PLACE_DETAILS.get(content_id, {})
             description = fallback_texts.get(normalized_language) or fallback_texts.get("kor", fallback_place.summary)
             return {
@@ -874,6 +892,7 @@ class TourApiClient:
             }
 
         kor_detail = self.fetch_detail(content_id, content_type_id)
+        audio_guide = self.find_audio_guide(kor_detail.get("title", ""), latitude, longitude)
 
         if normalized_language == "kor":
             return {**kor_detail, "language": "kor", "translationAvailable": True, "audioGuide": audio_guide}
@@ -908,14 +927,16 @@ class TourApiClient:
             "audioGuide": audio_guide,
         }
 
-    def find_audio_guide(self, latitude: float, longitude: float) -> dict[str, Any] | None:
+    def find_audio_guide(
+        self, place_title: str, latitude: float | None, longitude: float | None,
+    ) -> dict[str, Any] | None:
         """
-        입력: 기준 좌표.
-        출력: 근처 오디오 가이드 대본 정보. 없으면 None.
-        역할: TourAPI Odii 스토리 API에서 근처 대본을 찾는다. 실제 음성 파일이 아니라 텍스트 대본이다.
-        호출 예시: guide = client.find_audio_guide(36.367, 127.388)
+        입력: 국문 장소명과 좌표.
+        출력: 그 장소의 오디오 가이드 대본 정보. 없으면 None.
+        역할: TourAPI Odii 스토리 API에서 이름이 맞는 가장 가까운 대본을 찾는다. 실제 음성 파일이 아니라 텍스트 대본이다.
+        호출 예시: guide = client.find_audio_guide("한밭수목원", 36.367, 127.388)
         """
-        if not self.service_key:
+        if not self.service_key or not place_title or latitude is None or longitude is None:
             return None
         query_params = {
             "serviceKey": self.service_key,
@@ -942,7 +963,7 @@ class TourApiClient:
         best_distance = ODII_STORY_MATCH_RADIUS_METERS
         for candidate in extract_response_items(extract_response_body(payload)):
             script = str(candidate.get("script", "")).strip()
-            if not script:
+            if not script or not is_story_about(place_title, str(candidate.get("title", ""))):
                 continue
             try:
                 candidate_longitude = float(candidate.get("mapX"))

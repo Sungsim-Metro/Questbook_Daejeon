@@ -1,5 +1,7 @@
-// 장소 상세 안쪽 화면 조각(사진 넘겨 보기, 읽기 쉬운 설명, 이용 정보)을 만듭니다.
+// 장소 상세 안쪽 화면 조각(사진 넘겨 보기, 읽기 쉬운 설명, 할 일, 근처 명소, 이용 정보)을 만듭니다.
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
+
+import { createCategoryIcon, createSectionTitle, createSign } from "./pictures.js";
 
 // 사진을 자동으로 넘기는 간격(밀리초)입니다.
 const AUTO_ADVANCE_MS = 4000;
@@ -7,6 +9,8 @@ const AUTO_ADVANCE_MS = 4000;
 const SENTENCES_PER_PARAGRAPH = 2;
 // 접힌 설명에서 첫 문장 다음에 보여줄 문단 수입니다.
 const PREVIEW_PARAGRAPH_COUNT = 1;
+// 접힌 이용 정보에서 보여 줄 줄 수입니다.
+const PREVIEW_AMENITY_COUNT = 3;
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -58,16 +62,22 @@ export function mergePlacePhotos(coverUrl, photos = []) {
 }
 
 /**
- * 입력: 장소 ID, 사진 목록, 대체 텍스트, 자동 넘김 허용 여부, 문장 틀 번역 함수.
- * 출력: 사진 넘겨 보기 요소. 사진이 없으면 빈 자리만 있는 요소.
+ * 입력: 장소 ID, 사진 목록, 대체 텍스트, 자동 넘김 허용 여부, 문장 틀 번역 함수, 카테고리, 대신 보일 그림을 만드는 함수.
+ * 출력: 사진 넘겨 보기 요소. 사진이 없으면 카테고리 색 바탕의 장소 그림.
  * 역할: 손으로 넘길 수 있는 사진을 자동으로도 넘기고, 사용자가 만지면 자동 넘김을 멈춘다.
- * 호출 예시: body.append(createPlacePhotos({ contentId, photos, alt: "성심당 사진", autoAdvance: true, t: message }))
+ * 호출 예시: body.append(createPlacePhotos({ contentId, photos, alt: "성심당 사진", autoAdvance: true, t: message, category: "bread", createArt }))
  */
-export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t }) {
+export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, category, createArt }) {
   const root = element("div", "place-photos");
   // 사진 목록이 오면 이 요소만 갈아 끼우는 데 씁니다.
   root.dataset.placePhotos = contentId;
+  const showArt = () => {
+    root.classList.add("is-art");
+    root.dataset.category = category;
+    root.replaceChildren(createArt());
+  };
   if (photos.length === 0) {
+    showArt();
     return root;
   }
 
@@ -126,7 +136,7 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t }) {
         controls.remove();
       }
       if (track.children.length === 0) {
-        root.replaceChildren();
+        showArt();
       }
     }, { once: true });
     slide.append(image, element("figcaption", "place-photos__credit", photo.credit === "한국관광공사"
@@ -180,14 +190,19 @@ export function splitDescription(description) {
 }
 
 /**
- * 입력: 설명 글, 아직 불러오는 중인지 여부.
+ * 입력: 설명 글, 아직 불러오는 중인지 여부, 음성 안내 단추(읽을 글이 없으면 null).
  * 출력: 장소 소개 칸.
  * 역할: 첫 문장을 크게 보여 주고 나머지는 문단으로 나눈다. 길면 접어 두고 그 자리에서 펼친다.
- * 호출 예시: body.append(createPlaceDescription({ description, loading: false }))
+ * 호출 예시: section.append(createPlaceDescription({ description, loading: false, voiceButton }))
  */
-export function createPlaceDescription({ description, loading }) {
+export function createPlaceDescription({ description, loading, voiceButton = null }) {
   const section = element("section", "px-panel place-intro");
-  section.append(element("h3", "section-title", "어떤 곳인가요?"));
+  const head = element("div", "place-intro__head");
+  head.append(createSectionTitle("map", "어떤 곳인가요?"));
+  if (voiceButton) {
+    head.append(voiceButton);
+  }
+  section.append(head);
   const { lead, paragraphs } = splitDescription(description);
   if (loading || !lead) {
     section.append(element("p", "place-intro__text", loading ? "설명을 불러오는 중입니다." : "설명을 준비 중입니다."));
@@ -199,17 +214,78 @@ export function createPlaceDescription({ description, loading }) {
   section.append(...texts);
   const foldable = texts.slice(PREVIEW_PARAGRAPH_COUNT);
   if (foldable.length > 0) {
-    const toggle = element("button", "px-button px-button--ghost place-intro__toggle");
-    toggle.type = "button";
-    const setExpanded = (expanded) => {
-      foldable.forEach((text) => { text.hidden = !expanded; });
-      toggle.setAttribute("aria-expanded", String(expanded));
-      toggle.textContent = expanded ? "접기" : "더 보기";
-    };
-    toggle.addEventListener("click", () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"));
-    setExpanded(false);
-    section.append(toggle);
+    section.append(createFoldButton(foldable));
   }
+  return section;
+}
+
+/**
+ * 입력: 접었다 펼 요소 목록.
+ * 출력: "더 보기"와 "접기"를 오가는 단추. 처음에는 접어 둔다.
+ * 역할: 긴 글과 긴 목록이 같은 방식으로 펼쳐지게 한다.
+ * 호출 예시: section.append(createFoldButton(paragraphs.slice(1)))
+ */
+function createFoldButton(foldable) {
+  const toggle = element("button", "text-link place-fold");
+  toggle.type = "button";
+  const setExpanded = (expanded) => {
+    foldable.forEach((node) => { node.hidden = !expanded; });
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.textContent = expanded ? "접기" : "더 보기";
+  };
+  toggle.addEventListener("click", () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"));
+  setExpanded(false);
+  return toggle;
+}
+
+/**
+ * 입력: 할 일 목록 [{ sign, text }], 알아 두면 좋은 한 줄(없으면 "").
+ * 출력: 이곳에서 할 일을 권하는 칸.
+ * 역할: 도착해서 무엇을 하면 되는지 그림으로 먼저 보여 준다.
+ * 호출 예시: body.append(createPlaceActivities({ activities: getPlaceActivities(place), tip: getPlaceTip(place.placeNameKo) }))
+ */
+export function createPlaceActivities({ activities, tip }) {
+  const section = element("section", "px-panel place-todo");
+  section.append(createSectionTitle("flag", "이렇게 즐겨요"));
+  const list = element("ul", "place-todo__list");
+  activities.forEach(({ sign, text }) => {
+    const row = element("li", "place-todo__item");
+    // 빵과 음료는 안내 그림 대신 지도에서 쓰는 종류 그림이 더 알아보기 쉽습니다.
+    const icon = ["bread", "cafe"].includes(sign) ? createCategoryIcon(sign) : createSign(sign);
+    row.append(icon, element("span", "", text));
+    list.append(row);
+  });
+  section.append(list);
+  if (tip) {
+    section.append(element("p", "place-todo__tip", tip));
+  }
+  return section;
+}
+
+/**
+ * 입력: 장소 ID, 카드 목록 [{ name, picture, travel, onOpen }].
+ * 출력: 근처 명소 칸. 근처에 없으면 빈 자리만 있는 요소.
+ * 역할: 다 보고 난 뒤 이어서 갈 곳을 걸리는 시간과 함께 권한다.
+ * 호출 예시: body.append(createNearbyPanel({ contentId, cards }))
+ */
+export function createNearbyPanel({ contentId, cards }) {
+  const section = element("section", "px-panel nearby");
+  // 장소 목록이 늦게 오면 이 칸만 갈아 끼우는 데 씁니다.
+  section.dataset.nearby = contentId;
+  section.hidden = cards.length === 0;
+  const list = element("ul", "nearby__list");
+  cards.forEach(({ name, picture, travel, onOpen }) => {
+    const card = element("button", "nearby__card");
+    card.type = "button";
+    const frame = element("span", "nearby__photo");
+    frame.append(picture);
+    card.append(frame, element("strong", "nearby__name", name), travel);
+    card.addEventListener("click", onOpen);
+    const row = element("li");
+    row.append(card);
+    list.append(row);
+  });
+  section.append(createSectionTitle("pin", "근처 명소"), list);
   return section;
 }
 
@@ -221,17 +297,25 @@ export function createPlaceDescription({ description, loading }) {
  */
 export function createPlaceAmenities(amenities) {
   const section = element("section", "px-panel place-info");
-  section.append(element("h3", "section-title", "추가 정보"));
+  section.append(createSectionTitle("clock", "이용 정보"));
   if (amenities.length === 0) {
     section.append(element("p", "data-note", "등록된 편의 정보가 아직 없습니다."));
     return section;
   }
   const list = element("dl", "place-info__list");
-  amenities.forEach((amenity) => {
+  const foldable = [];
+  amenities.forEach((amenity, index) => {
     const value = element("dd");
     value.append(...String(amenity.value).split(" / ").map((line) => element("span", "", line)));
-    list.append(element("dt", "", amenity.label), value);
+    const row = [element("dt", "", amenity.label), value];
+    list.append(...row);
+    if (index >= PREVIEW_AMENITY_COUNT) {
+      foldable.push(...row);
+    }
   });
   section.append(list);
+  if (foldable.length > 0) {
+    section.append(createFoldButton(foldable));
+  }
   return section;
 }

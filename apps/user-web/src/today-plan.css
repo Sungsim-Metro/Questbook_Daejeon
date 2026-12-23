@@ -65,22 +65,7 @@
 }
 .planned-mark .sign { inline-size: 16px; block-size: 16px; }
 
-/* 상세에서 하는 세 가지 일은 그림을 위에 두어 한 줄에 놓습니다. */
-.quest-sheet .place-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.place-actions > :is(.save-button, .px-button) {
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-  align-content: center;
-  min-block-size: 68px;
-  padding: 6px 4px;
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.place-actions > * .sign { inline-size: 28px; block-size: 28px; }
-.plan-button.is-planned { background: #def5e4; }
+.quest-sheet .plan-button.is-planned { background: #def5e4; }
 
 /* 시트에는 맨 아래에 주 버튼이 있지만 화면에는 없으므로, 카드와 하트를 가리지 않게 알림을 더 아래에 띄웁니다. */
 body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(var(--safe-bottom) + 16px); }
