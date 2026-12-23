@@ -6,6 +6,9 @@ const WIDTH = 168;
 const HEIGHT = 92;
 const LINE = "#5d4c80";
 
+/** 함께 하는 게임 표지에 대표 캐릭터와 겹치지 않는 친구 둘을 고른다. */
+const getOthers = (figure) => [FAMILY_REFS[0], FAMILY_REFS[4], FAMILY_REFS[2]].filter((ref) => ref !== figure).slice(0, 2);
+
 const PAINTERS = {
   async quiz(c, figure) {
     const friend = await loadFriend(figure, ["happy"]);
@@ -18,7 +21,7 @@ const PAINTERS = {
     });
   },
   async jump(c, figure) {
-    const [a, b, d] = await Promise.all([figure, FAMILY_REFS[0], FAMILY_REFS[4]].map((ref) => loadFriend(ref, ["happy"])));
+    const [a, b, d] = await Promise.all([figure, ...getOthers(figure)].map((ref) => loadFriend(ref, ["happy"])));
     rect(c, "#aee0fb", 0, 0, WIDTH, 66);
     rect(c, "#f6dcbf", 0, 64, WIDTH, 28);
     for (let x = 0; x < WIDTH; x += 14) rect(c, ["#ff8fa3", "#ffe08a", "#8fdda4", "#8cc4f0"][(x / 14) % 4], x + 2, 3 + Math.sin((x / WIDTH) * Math.PI) * 6, 9, 9);
@@ -26,7 +29,7 @@ const PAINTERS = {
     for (let i = 0; i <= 84; i += 1) { const y = 58 + Math.sin((i / 84) * Math.PI) * 28; rect(c, LINE, i * 2 - 1, y - 1, 4, 5); rect(c, i % 8 < 4 ? "#ff8fa3" : "#ffffff", i * 2, y, 2, 3); }
   },
   async nongak(c, figure) {
-    const friends = await Promise.all([figure, FAMILY_REFS[2], FAMILY_REFS[4]].map((ref) => loadFriend(ref, ["happy"])));
+    const friends = await Promise.all([figure, ...getOthers(figure)].map((ref) => loadFriend(ref, ["happy"])));
     c.drawImage(paintQuizScene("tradition", WIDTH * 2, HEIGHT * 2, 150), 0, 0);
     friends.forEach(({ happy }, i) => {
       const x = 34 + i * 50;
