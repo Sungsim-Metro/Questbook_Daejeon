@@ -11,6 +11,7 @@ from threading import Event
 from typing import Any
 
 from questbook_api.application.quest_generation import build_catalog_quest
+from questbook_api.domain.onnuri import load_onnuri_directory
 from questbook_api.domain.ontong import load_ontong_directory
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.onnuri.client import fetch_onnuri_directory
@@ -210,7 +211,7 @@ def sync_onnuri_places(
     입력: 저장소와 이번 관측의 전체 장소, 공공데이터포털 서비스 키, 종료 이벤트.
     출력: 온누리상품권을 쓸 수 있는 contentId 집합.
     역할: 전국 가맹점 목록에서 대전 가게와 시장을 찾아 저장한다. 키가 없거나 API가 실패하면
-          지난 결과를 그대로 둔다.
+          앱에 넣어 둔 파일을 쓴다. 파일이 없거나 지난 결과보다 오래됐으면 지난 결과를 그대로 둔다.
     호출 예시: onnuri_ids = sync_onnuri_places(repository, places, service_key)
     """
     try:
@@ -220,7 +221,11 @@ def sync_onnuri_places(
         print(json.dumps({"status": "warning:onnuri_api", "reason": str(error)}), flush=True)
         directory = None
     if directory is None:
-        return set(repository.get_onnuri_places([place.content_id for place in places]))
+        directory = load_onnuri_directory()
+        # 변수 의미: 지난 수집에서 저장한 대조 결과다.
+        stored = repository.get_onnuri_places([place.content_id for place in places])
+        if directory is None or any(item["asOf"] > directory.as_of for item in stored.values()):
+            return set(stored)
     rows = [(place.content_id, match) for place in places if (match := directory.find(place)) is not None]
     repository.replace_onnuri_places(rows, directory.as_of)
     return {content_id for content_id, _match in rows}
