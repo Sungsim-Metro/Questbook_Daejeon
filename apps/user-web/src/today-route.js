@@ -194,7 +194,7 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
 /**
  * 입력: 동선이 그려지는 노트 요소, 모션을 줄여야 하는지 알려 주는 함수.
  * 출력: { show, replay } 연출 조작 객체.
- * 역할: 처음 보는 장소만 순서대로 써 내려가고, 끝나면 꿈돌이를 다음에 갈 곳 앞에 세운다.
+ * 역할: 평소에는 꿈돌이를 다음에 갈 곳 앞에 세우고, 다시 보기를 누르면 처음부터 써 내려간다.
  *       노트를 누르거나 키를 누르면 연출을 건너뛰고 전체를 보여 준다.
  * 호출 예시: const route = createTodayRoute(select("#today-page"), prefersReducedMotion)
  */
@@ -204,8 +204,6 @@ export function createTodayRoute(page, isStill) {
   const canvas = walker.querySelector("canvas");
   const image = walker.querySelector("img");
   const sprite = createGgumdoriSprite(canvas);
-  // 이미 써 놓은 줄입니다. 날짜와 앞뒤 장소가 같으면 다시 쓰지 않습니다.
-  const written = new Set();
   // 진행 중인 연출입니다. 새로 시작하면 앞 연출은 stopped가 됩니다.
   let run = { stopped: true, animations: new Set() };
   // 꿈돌이가 서 있는 줄의 키입니다.
@@ -324,7 +322,7 @@ export function createTodayRoute(page, isStill) {
     const panel = page.closest(".view-panel");
     while (!current.stopped) {
       if (page.offsetParent === null) {
-        // 다른 화면으로 갔습니다. 돌아오면 show()가 남은 줄부터 다시 시작합니다.
+        // 다른 화면으로 갔습니다. 연출을 그만두고, 돌아오면 다 적힌 채로 보여 줍니다.
         stop();
         return false;
       }
@@ -358,7 +356,6 @@ export function createTodayRoute(page, isStill) {
       if (current.stopped) {
         return;
       }
-      written.add(row.dataset.routeKey);
       row.classList.remove("is-unwritten");
       current.animations.forEach((animation) => animation.cancel());
       current.animations.clear();
@@ -368,7 +365,7 @@ export function createTodayRoute(page, isStill) {
     sprite.play("happy");
   }
 
-  function show() {
+  function show(isReplay = false) {
     stop();
     const rows = rowsOf();
     // 숨은 화면에서는 위치를 잴 수 없습니다. 화면을 열 때 다시 부릅니다.
@@ -378,17 +375,16 @@ export function createTodayRoute(page, isStill) {
     }
     loadHandwritingFont();
     sprite.setStill(isStill());
-    const fresh = rows.filter((row) => !written.has(row.dataset.routeKey));
     if (isStill()) {
-      rows.forEach((row) => written.add(row.dataset.routeKey));
       rest();
       return;
     }
     run = { stopped: false, animations: new Set() };
-    if (fresh.length > 0) {
-      fresh.forEach((row) => row.classList.add("is-unwritten"));
+    // 어디로 갈지 먼저 보여야 하므로, 이름을 써 내려가는 연출은 "동선 다시 보기"를 눌렀을 때만 합니다.
+    if (isReplay) {
+      rows.forEach((row) => row.classList.add("is-unwritten"));
       walker.hidden = true;
-      void play(fresh, run);
+      void play(rows, run);
       return;
     }
     // 다녀왔다고 체크해 다음 장소가 바뀌면 그 앞까지 걸어갑니다.
@@ -411,7 +407,6 @@ export function createTodayRoute(page, isStill) {
   const skip = ({ target }) => {
     // "동선 다시 보기"도 노트 안에 있어, 다시 보기를 누른 그 클릭으로 멈추지 않게 합니다.
     if (!run.stopped && !target.closest("#today-replay")) {
-      rowsOf().forEach((row) => written.add(row.dataset.routeKey));
       stop();
       rest();
     }
@@ -427,12 +422,11 @@ export function createTodayRoute(page, isStill) {
   }).observe(page);
 
   return {
-    show,
+    show: () => show(),
     /** 처음부터 다시 써 내려간다. */
     replay() {
-      written.clear();
       restKey = "";
-      show();
+      show(true);
     },
   };
 }

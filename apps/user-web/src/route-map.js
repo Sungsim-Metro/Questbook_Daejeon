@@ -19,10 +19,6 @@ const STOP_MS = 700;
 const FIT_MARGIN = { top: 64, right: 44, bottom: 40, left: 44 };
 // 전체 동선에 비해 이 비율보다 짧은 구간은 확대해서 보여 줍니다.
 const CLOSE_UP_RATIO = 0.35;
-// 지도가 이만큼 보여야 자동으로 재생합니다.
-const SEEN_RATIO = 0.75;
-// 화면에 보이는지 다시 확인하는 간격입니다.
-const SEEN_CHECK_MS = 200;
 const ROUTE_COLOR = "#a78fd6";
 const TRAIL_COLOR = "#e8527f";
 
@@ -230,8 +226,8 @@ function createSimpleBoard(canvas) {
 
 /**
  * 입력: 지도 패널 요소, 모션을 줄여야 하는지 알려 주는 함수, 네이버 지도를 준비하는 함수(못 쓰면 false).
- * 출력: { update, autoplay } 조작 객체.
- * 역할: 동선을 그리고, 처음 보는 동선이면 화면에 보일 때 한 번 재생한다.
+ * 출력: { update, point } 조작 객체.
+ * 역할: 동선을 그리고, 이동 보기를 누르면 순서대로 재생한다.
  *       update()의 route는 { key, stops: [{ point, name, isVisited }], legs: [{ path, isRoad, distanceMeters, caption }], idleCaption }이다.
  *       legs[i]는 stops[i]에서 stops[i + 1]로 가는 이동이다.
  * 호출 예시: const map = createRouteMap(select("#today-map"), prefersReducedMotion, prepareNaverMap)
@@ -252,8 +248,6 @@ export function createRouteMap(panel, isStill, prepareNaverMap) {
   let route = null;
   let board = null;
   let boardPromise = null;
-  // 이미 자동으로 보여 준 동선입니다.
-  let playedKey = "";
   // 재생을 새로 시작하거나 멈출 때마다 바뀌는 번호입니다. 번호가 다르면 앞 재생은 스스로 끝납니다.
   let run = 0;
   let isPlaying = false;
@@ -385,19 +379,10 @@ export function createRouteMap(panel, isStill, prepareNaverMap) {
     }
   }
 
-  // 시작 화면이나 안내에 가려진 동안 혼자 끝나지 않게, 지도가 실제로 보이는지 봅니다.
-  function isSeen() {
-    const box = canvas.getBoundingClientRect();
-    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
-    const seenHeight = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
-    return seenHeight >= box.height * SEEN_RATIO && canvas.contains(document.elementFromPoint(x, y));
-  }
-
   playButton.addEventListener("click", () => {
     if (isPlaying) {
       stop();
     } else if (board && canPlay()) {
-      playedKey = route.key;
       void play();
     }
   });
@@ -434,17 +419,15 @@ export function createRouteMap(panel, isStill, prepareNaverMap) {
         stop();
       }
     },
-    /** 아직 보여 주지 않은 동선이면 지도가 보일 때 한 번 재생한다. */
-    async autoplay() {
-      const target = route?.key;
-      while (route?.key === target && playedKey !== target && !isPlaying && canPlay() && panel.offsetParent !== null) {
-        if (board && isSeen()) {
-          playedKey = target;
-          await play();
-          return;
-        }
-        await wait(SEEN_CHECK_MS);
+    /** 지도에서 그 순서의 장소 이름을 보여 준다. 재생 중이면 멈춘다. */
+    point(index) {
+      if (!board || !route) {
+        return;
       }
+      if (isPlaying) {
+        stop();
+      }
+      nameOnly(index);
     },
   };
 }

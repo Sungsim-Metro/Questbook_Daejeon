@@ -143,7 +143,7 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 .today-modes { grid-auto-columns: auto; }
 .today-modes .segment { gap: 6px; padding-inline: 6px; }
 .today-modes .segment[hidden] { display: none; }
-.today-modes__count { min-inline-size: 20px; padding: 0 5px; color: #fff; font-size: 13px; line-height: 20px; background: #d9566a; }
+.today-modes__count { min-inline-size: 20px; padding: 0 5px; color: #fff; font-size: 13px; line-height: 20px; background: #c23a5e; }
 .today-modes__count[hidden] { display: none; }
 
 .today-late { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u2); padding: var(--u3); background: #fff4cc; border: 2px solid var(--px-outline); }
@@ -160,10 +160,12 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 .next-stop__text { display: grid; gap: 2px; min-inline-size: 0; }
 .next-stop__label { color: #a03050; font-size: 13px; font-weight: 700; }
 .next-stop__name { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.next-stop__address { color: var(--px-ink-sub); font-size: 13px; overflow-wrap: anywhere; }
 .next-stop__facts { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.next-stop__actions { display: flex; flex-wrap: wrap; gap: var(--u2); }
-.next-stop__actions .px-button { display: inline-flex; flex: 1 1 auto; gap: 6px; align-items: center; justify-content: center; padding-inline: 10px; font-family: var(--font-body); font-size: 14px; }
-.next-stop__actions .px-button--primary { flex-basis: 100%; font-size: 16px; }
+.next-stop__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--u2); }
+.next-stop__actions .px-button { display: inline-flex; flex: 1 1 auto; gap: 6px; align-items: center; justify-content: center; padding-inline: 6px; font-family: var(--font-body); font-size: 14px; line-height: 1.2; white-space: normal; }
+.next-stop__actions .px-button--primary { grid-column: 1 / -1; font-size: 16px; }
+.next-stop__actions .px-button:nth-child(2):last-child { grid-column: 1 / -1; }
 .next-stop__actions .sign { inline-size: 24px; block-size: 24px; }
 
 .today-row .planned-quest-row__handle { inline-size: 40px; block-size: 44px; }
@@ -240,3 +242,31 @@ button.place-row__main { cursor: pointer; }
   .saved-pane .place-row__main { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
   .saved-pane .place-row__thumb { inline-size: 44px; block-size: 44px; }
 }
+
+/* 행사처럼 갈 수 있는 날이 정해진 곳은 나머지 날을 흐리게 둡니다. */
+.day-button:disabled { color: #a79fb8; background: #f4f2f8; cursor: not-allowed; opacity: 0.7; }
+
+/* 지도에서도 다음 갈 곳과 순서를 글로 함께 보여 줍니다. */
+.route-stops { display: grid; gap: 6px; margin: var(--u3) 0 0; padding: 0; list-style: none; }
+.route-stops__stop {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: var(--u2);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 6px 10px;
+  color: var(--px-ink);
+  font-size: 15px;
+  text-align: start;
+  background: #fff;
+  border: 2px solid var(--card-line);
+  cursor: pointer;
+}
+.route-stops__stop > i { display: grid; place-items: center; block-size: 28px; color: #fff; font-style: normal; font-weight: 700; background: #5b4a86; }
+.route-stops__stop > strong { overflow-wrap: anywhere; line-height: 1.3; }
+.route-stops__stop > span { color: var(--px-ink-sub); font-size: 13px; }
+.route-stops__stop.is-next { background: #ffe9ee; border-color: var(--px-outline); }
+.route-stops__stop.is-next > i { background: #c23a5e; }
+.route-stops__stop.is-visited { opacity: 0.65; }
+.route-stops__stop:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }

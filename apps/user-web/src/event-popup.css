@@ -1,24 +1,20 @@
 /* 대전 축제·행사 알림 시트와 홈의 여는 단추입니다. 구조는 event-popup.js가 만듭니다. */
 
-.event-list { display: grid; gap: var(--u2); align-content: start; }
+.event-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--u2); align-content: start; }
 .event-list > .px-button { justify-content: center; text-align: center; }
 .event-row .place-row__main { grid-template-columns: 72px minmax(0, 1fr); align-items: start; }
 .event-row .place-row__thumb { inline-size: 72px; block-size: 72px; }
-.event-row__link {
-  display: grid;
-  flex: none;
-  place-items: center;
-  min-inline-size: 50px;
-  min-block-size: 50px;
-  padding: 4px;
-  color: var(--px-ink);
-  font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-  background: #fff;
-  border: 2px solid var(--px-outline);
-}
-.event-row__link:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+/* 저장, 일정에 넣기, 자세히를 행사 바로 아래에 나란히 둡니다. */
+.event-row { flex-wrap: wrap; min-inline-size: 0; }
+.event-row .place-row__main { flex: 1 1 100%; }
+.event-row__actions { display: grid; flex: 1 1 100%; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+.event-row__actions > * { min-block-size: 44px; }
+.event-row__actions .save-button { display: flex; gap: 6px; align-items: center; inline-size: auto; padding-inline: 10px; }
+.event-row__actions .save-button .sign { inline-size: 22px; block-size: 22px; }
+.event-row__actions .px-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; padding-inline: 10px; font-size: 14px; white-space: normal; line-height: 1.2; }
+.event-row__actions .plan-button:not(.is-planned) { background: var(--px-gold); }
+.event-row__actions .plan-button .sign { inline-size: 22px; block-size: 22px; }
+.event-row.is-pointed { outline: 3px solid var(--px-blue); outline-offset: 1px; }
 .event-row__status {
   justify-self: start;
   padding: 1px 6px;

@@ -1,5 +1,5 @@
 /* 앱의 뼈대와 화면 배치입니다. index.html 에서 마지막에 읽습니다.
-   - 위: 바인더 색인 탭과 대표 캐릭터가 사는 무대. 스크롤해도 늘 보입니다.
+   - 위: 바인더 색인 탭과 대표 캐릭터가 사는 무대. 스크롤하면 탭 손잡이만 남습니다.
    - 아래: 차분한 바탕 위의 본문. 도트 무늬는 무대와 버튼에만 두어 글과 사진이 먼저 읽히게 합니다.
    장소 이름과 설명은 본문 서체, 짧은 라벨과 숫자는 도트 서체를 씁니다. */
 
@@ -94,9 +94,9 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 /* ── 2. 상단 무대 ── */
 
+/* 목록을 읽을 때는 무대도 함께 올라가 화면을 넓게 씁니다. 맨 위의 메뉴 손잡이는 늘 보입니다. */
 .app-stage {
-  position: sticky;
-  inset-block-start: var(--stage-top);
+  position: relative;
   z-index: 40;
   flex: none;
   block-size: calc(var(--stage-height) + var(--stage-inset));
@@ -663,7 +663,7 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 
 .home-map__tools {
   position: absolute;
-  inset: auto var(--u3) calc(140px + var(--safe-bottom)) auto;
+  inset: auto var(--u3) calc(max(140px, 24px + var(--home-cards-height, 116px)) + var(--safe-bottom)) auto;
   z-index: 4;
   display: flex;
   gap: var(--u2);
@@ -678,6 +678,9 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 }
 
 .map-tool[hidden] { display: none; }
+.map-tool--plan { display: inline-flex; gap: 6px; align-items: center; inline-size: auto; padding: 0 10px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.map-tool--plan .sign { inline-size: 24px; block-size: 24px; }
+.map-tool--plan b { display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; color: #fff; background: #c23a5e; font-size: 13px; }
 .map-tool img { inline-size: 28px; block-size: 28px; image-rendering: pixelated; }
 
 .home-cards {
@@ -715,6 +718,36 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 }
 
 .map-card.is-selected { border-color: var(--px-outline); box-shadow: 0 3px 0 var(--px-outline); }
+
+/* 오늘 다음에 갈 곳입니다. 추천 카드와 헷갈리지 않게 바탕과 이름표를 다르게 합니다. */
+.map-card--next { flex-basis: min(340px, calc(100% - 44px)); background: #fff3d6; border-color: var(--px-outline); }
+.map-card--next .map-card__body { grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
+.map-card--next .map-card__photo { inline-size: 72px; }
+.map-card--next .map-card__facts { padding-inline-end: 72px; }
+.map-card--next .map-card__facts > * { min-inline-size: 0; white-space: normal; }
+.map-card__next { justify-self: start; padding: 1px 6px; color: #fff; background: #c23a5e; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.map-card__facts { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.map-card__done {
+  position: absolute;
+  inset: auto 6px 6px auto;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0;
+  inline-size: 70px;
+  min-block-size: 46px;
+  padding: 2px;
+  color: var(--px-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+.map-card__done .sign { inline-size: 24px; block-size: 24px; }
+/* 일본어는 글자가 두 줄이 되어 장소 이름을 덮으므로 그림을 뺍니다. */
+:lang(ja) .map-card__done .sign { display: none; }
 
 .map-card--more {
   flex-basis: 128px;
@@ -1225,4 +1258,19 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
   .course .time-tile { font-size: 14px; white-space: nowrap; }
   .course .time-tile .sign { inline-size: 24px; block-size: 24px; }
   #app-back-button[hidden] ~ .profile-panel .profile-panel__xp { display: none; }
+}
+
+/* 상세 아래 고정 칸: 일정에 넣기와 시작을 나란히 둡니다. */
+.quest-sheet__cta.has-plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--u2); }
+.quest-sheet__cta.has-plan .px-button { inline-size: 100%; margin: 0; font-size: 16px; line-height: 1.2; white-space: normal; }
+.quest-sheet__cta .plan-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; }
+
+/* 눌러서 옮겨 간 곳이 맨 위 메뉴 손잡이에 가리지 않게 합니다. */
+html { scroll-padding-block-start: calc(var(--stage-top) + var(--u2)); }
+
+/* 아주 좁은 화면에서는 일정 단추의 그림을 빼서 지도 단추가 화면 밖으로 밀리지 않게 합니다. */
+@media (max-width: 340px) {
+  .map-tool--plan .sign { display: none; }
+  .map-card--next .map-card__body { grid-template-columns: 48px minmax(0, 1fr); }
+  .map-card--next .map-card__photo { inline-size: 48px; }
 }

@@ -1,7 +1,10 @@
 // 축제·행사 알림의 판단 함수를 검사합니다. 실행: node --test apps/user-web/tests/test_event_popup.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describeEvent, getEventKey, hasNewEvents, parseSeenEvents, sortEvents, toCityEvent } from "../src/event-popup.js";
+import {
+  describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, sortEvents, toCityEvent, toEventPlace,
+} from "../src/event-popup.js";
+import { toPlanItem } from "../src/day-plan.js";
 import { formatMessage } from "../src/i18n/index.js";
 
 const TODAY = "2026-12-23";
@@ -42,4 +45,25 @@ test("누리집 행사를 함께 정렬하고 공연만으로는 팝업을 띄�
   assert.equal(hasNewEvents([events[2], events[3]], [], TODAY), false);
   assert.equal(hasNewEvents([events[0]], [], TODAY), true);
   assert.equal(toCityEvent({ id: "x", title: "x", url: "javascript:alert(1)" }).url, "");
+});
+
+test("누리집 행사는 열리는 장소를 찾아 일정에 넣을 수 있다", () => {
+  assert.equal(getVenueName("중앙시장 내 화월통 일원"), "중앙시장");
+  assert.equal(getVenueName("대전시립미술관 - 1전시실,2전시실"), "대전시립미술관");
+  assert.equal(getVenueName(undefined), "");
+  const hall = { placeName: "Daejeon Arts Center", placeNameKo: "대전예술의전당", roadAddress: "둔산대로 135", placeLatitude: 36.36, placeLongitude: 127.38 };
+  const places = [{ placeName: "대전", placeNameKo: "대전" }, { placeName: "대전예술", placeNameKo: "대전예술" }, hall];
+  assert.equal(findVenuePlace("대전예술의전당 아트홀", places), hall);
+  assert.equal(findVenuePlace("옛터민속박물관", places), undefined);
+
+  const event = toCityEvent({ id: "1", title: "송년음악회", kind: "공연", eventStart: "2026-12-29", eventEnd: "2026-12-29", venue: "대전예술의전당 아트홀", url: "https://daejeontour.co.kr/1" });
+  const item = toPlanItem(toEventPlace(event, hall));
+  assert.deepEqual(
+    [item.instanceId, item.placeName, item.venue, item.placeLatitude, item.availableFrom, item.availableUntil],
+    ["event:djt-1", "송년음악회", "대전예술의전당 아트홀", 36.36, "2026-12-29", "2026-12-29"],
+  );
+  // 장소를 못 찾아도 이름과 행사장은 남습니다.
+  const unknown = toEventPlace(event, undefined);
+  assert.equal(unknown.placeLatitude, null);
+  assert.equal(unknown.roadAddress, "대전예술의전당 아트홀");
 });
