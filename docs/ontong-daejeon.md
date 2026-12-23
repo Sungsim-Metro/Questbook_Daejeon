@@ -33,7 +33,8 @@ python scripts/update_ontong_merchants.py <내려받은 CSV> 20261106
 ## 온누리상품권
 
 - 원본: 공공데이터포털 [소상공인시장진흥공단_전국 온누리상품권 가맹점 현황](https://www.data.go.kr/data/3060079/fileData.do). 이용허락범위 제한이 없고, 온통대전과 별도로 **활용신청**을 해야 한다. 키는 같은 `TOURAPI_SERVICE_KEY`다.
-- 매일 `catalog-sync`가 전국 목록을 받아 대전 가맹점만 대조하고 `onnuri_places`에 결과만 남긴다. 활용신청 전이거나 API가 실패하면 지난 결과를 그대로 두고 `warning:onnuri_api`를 남긴다. 파일 대체 수단은 없다.
+- 매일 `catalog-sync`가 전국 목록을 받아 대전 가맹점만 대조하고 `onnuri_places`에 결과만 남긴다. 활용신청 전이거나 API가 실패하면 `warning:onnuri_api`를 남기고 앱에 넣어 둔 파일(`onnuri_merchants_<기준일>.csv.gz`, 대전 가맹점만)을 쓴다. 지난 결과가 파일보다 새것이면 지난 결과를 그대로 둔다.
+- 파일은 내려받은 전국 CSV로 새로 만든다: `python scripts/update_onnuri_merchants.py <내려받은 CSV> 20261031`
 - 가게는 온통대전과 같은 기준으로 대조한다. 시장·상점가는 장소 이름이 가맹점의 "소속 시장명"과 같고 구도 같을 때 표시하며, 그 시장의 가맹점 수를 함께 보여 준다.
 - 종이와 디지털을 모두 받지 않는 가맹점은 뺀다.
 - 온통대전 가맹점이 아닌 상권 장소에는 온누리상품권 사용처 퀘스트(80 XP)를 만든다.

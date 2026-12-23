@@ -11,7 +11,9 @@ from questbook_api.application.quest_generation import (
     build_localized_quest_text,
 )
 from questbook_api.domain.ggumdori_rewards import completion_theme
-from questbook_api.domain.onnuri import OnnuriDirectory, OnnuriMatch, OnnuriMerchant
+from questbook_api.domain.onnuri import (
+    OnnuriDirectory, OnnuriMatch, OnnuriMerchant, load_onnuri_directory, normalize_market_name,
+)
 from questbook_api.integrations.onnuri import client as onnuri_client
 from questbook_api.integrations.ontong.client import OntongApiError
 from questbook_api.server import attach_ontong_places
@@ -34,9 +36,9 @@ ROWS = [
 ]
 
 
-def make_directory(rows: list[dict] = ROWS) -> OnnuriDirectory:
+def make_directory(rows: list[dict] = ROWS, as_of: str = "2026-10-31") -> OnnuriDirectory:
     return OnnuriDirectory.from_merchants(
-        "2026-10-31", [row for item in rows if (row := onnuri_client.read_merchant(item)) is not None],
+        as_of, [row for item in rows if (row := onnuri_client.read_merchant(item)) is not None],
     )
 
 
@@ -53,6 +55,26 @@ def make_directory(rows: list[dict] = ROWS) -> OnnuriDirectory:
 ])
 def test_markets_and_shops_are_matched(title: str, address: str, expected: object) -> None:
     assert make_directory().find(make_place("1", title, address)) == expected
+
+
+@pytest.mark.parametrize(("place", "market", "same"), [
+    ("대전 중앙시장", "중앙시장활성화구역", True),
+    ("문창전통시장", "문창시장", True),
+    ("역전시장", "역전시장 상점가", True),
+    ("중앙로지하상가", "중앙로 지하상가 상점가", True),
+    # 역이나 동네 이름만으로 상점가 전체와 짝짓지 않는다.
+    ("노은역", "노은역 골목형상점가", False),
+    ("둔산3동", "둔산3동상점가", False),
+])
+def test_market_names_ignore_only_administrative_suffixes(place: str, market: str, same: bool) -> None:
+    assert (normalize_market_name(place) == normalize_market_name(market)) is same
+
+
+def test_bundled_file_covers_well_known_markets() -> None:
+    directory = load_onnuri_directory()
+    for title, district in (("대전 중앙시장", "동구"), ("도마큰시장", "서구"), ("문창전통시장", "중구"), ("송강전통시장", "유성구")):
+        match = directory.find(make_place("1", title, f"대전광역시 {district} 어느로 1"))
+        assert match is not None and match.market_merchants > 10, title
 
 
 def test_download_without_daejeon_rows_is_an_error(monkeypatch) -> None:
@@ -86,6 +108,8 @@ def test_daily_sync_attaches_methods_and_keeps_them_on_failure(repository, monke
     ]
     monkeypatch.setattr(catalog_sync, "fetch_catalog", lambda *_args, **_kwargs: (places, "live"))
     monkeypatch.setattr(catalog_sync, "load_ontong_directory", lambda: None)
+    bundled = {"directory": None}
+    monkeypatch.setattr(catalog_sync, "load_onnuri_directory", lambda: bundled["directory"])
     for name in ("sync_place_name_translations", "sync_place_name_localizations", "sync_place_images"):
         monkeypatch.setattr(catalog_sync, name, lambda *_args, **_kwargs: None)
     current = {"error": None, "directory": make_directory()}
@@ -109,6 +133,10 @@ def test_daily_sync_attaches_methods_and_keeps_them_on_failure(repository, monke
     assert run(1) == (1, ONNURI_QUEST_TYPE)
     current["error"] = OntongApiError("request failed")
     assert run(2) == (1, ONNURI_QUEST_TYPE)
+    # 앱에 넣어 둔 파일이 지난 결과보다 오래됐으면 쓰지 않는다.
+    empty = [make_row("새집", "대전 중구 중앙로 1", "은행동상점가")]
+    bundled["directory"] = make_directory(empty, "2026-07-31")
+    assert run(3) == (1, ONNURI_QUEST_TYPE)
 
     repository.replace_ontong_places([("onnuri-1", "중앙시장")], "2026-11-06")
     payload = {"stops": [{"place": place.to_public_dict()} for place in places]}
@@ -121,5 +149,10 @@ def test_daily_sync_attaches_methods_and_keeps_them_on_failure(repository, monke
     }
     assert (second["paymentMethods"], second["paymentDetails"], second["ontongAsOf"]) == ([], {}, None)
 
-    current.update(error=None, directory=make_directory([make_row("새집", "대전 중구 중앙로 1", "은행동상점가")]))
-    assert run(3) == (0, "소비형")
+    # API를 쓸 수 없어도 같거나 새 기준일의 파일이 있으면 파일로 대조한다.
+    bundled["directory"] = make_directory(empty, "2026-10-31")
+    assert run(4) == (0, "소비형")
+    current["directory"] = None
+    current["error"] = None
+    bundled["directory"] = make_directory(as_of="2027-04-15")
+    assert run(5) == (1, ONNURI_QUEST_TYPE)
