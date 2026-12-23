@@ -11,8 +11,16 @@ export const PIN_SIZES = {
   large: { width: 44, height: 52, anchorX: 22, anchorY: 50 },
 };
 const SIZE_STEPS = Object.keys(PIN_SIZES);
-// 핀 둘레에 비워 둘 여백(px)입니다. 지도가 보이도록, 덜 중요한 장소일수록 넓게 띄웁니다.
-const PIN_GAPS = { featured: 6, recommended: 14, ordinary: 44, street: 14 };
+// 핀 둘레에 비워 둘 여백(px)입니다.
+const PIN_GAP = 6;
+// 핀 오른쪽 위에 붙는 "+3" 표시가 핀 밖으로 나가는 길이(px)입니다.
+const MORE_MARK = { top: 8, right: 16 };
+// 숫자로 묶은 표시의 크기(px)입니다. 많이 모인 곳일수록 크게 그립니다.
+const CLUSTER_SIZES = [{ from: 30, size: 40 }, { from: 10, size: 34 }, { from: 0, size: 28 }];
+// 이 거리(px) 안에 모인 장소를 숫자 하나로 묶습니다. 동네 배율부터는 가게를 하나씩 볼 수 있게 덜 묶습니다.
+const CLUSTER_REACH = { far: 92, street: 48 };
+// 같은 자리의 장소를 끝까지 확대해 펼칠 때 한 칸의 크기(px)입니다.
+const SPREAD_STEP = 48;
 // 이름표의 글자 폭과 안쪽 여백, 높이, 최대 폭(px)입니다. map-places.css와 styles.css의 값과 같아야 합니다.
 const LABEL = { wide: 12, narrow: 8, padding: 14, height: 18, maxWidth: 92, featuredMaxWidth: 132 };
 // 내 위치 캐릭터와 이름표가 덮는 자리입니다. 바닥 원의 중심에서 잰 거리(px)입니다.
@@ -124,10 +132,86 @@ function isOverlapping(left, right, gap) {
 }
 
 /**
+ * 입력: 화면 픽셀 좌표, 지도 배율.
+ * 출력: 위도와 경도.
+ * 역할: toWorldPixel()을 거꾸로 계산해, 펼친 핀을 지도 좌표로 옮긴다.
+ * 호출 예시: const { latitude, longitude } = fromWorldPixel({ x, y }, 20)
+ */
+function fromWorldPixel({ x, y }, zoom) {
+  const scale = 256 * 2 ** zoom;
+  return {
+    latitude: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / scale))) * 180) / Math.PI,
+    longitude: (x / scale) * 360 - 180,
+  };
+}
+
+/**
+ * 입력: 묶인 장소 수.
+ * 출력: 숫자 표시 한 변의 크기(px).
+ * 역할: 많이 모인 곳을 크기로도 알아보게 한다.
+ * 호출 예시: getClusterSize(12) === 34
+ */
+export function getClusterSize(count) {
+  return CLUSTER_SIZES.find(({ from }) => count >= from).size;
+}
+
+/**
+ * 입력: 화면 좌표 두 개.
+ * 출력: 가로와 세로 거리 가운데 긴 쪽(px).
+ * 역할: 핀과 숫자는 네모라서, 이 거리가 네모 한 변보다 길면 겹치지 않는다.
+ * 호출 예시: getGap({ x: 0, y: 0 }, { x: 30, y: 50 }) === 50
+ */
+function getGap(left, right) {
+  return Math.max(Math.abs(left.x - right.x), Math.abs(left.y - right.y));
+}
+
+/**
+ * 입력: 숫자로 묶인 장소들, 지금 배율.
+ * 출력: 그 장소들이 갈라져 보이는 가장 낮은 배율.
+ * 역할: 숫자를 눌렀을 때 얼마나 확대할지 정한다. 한 건물에 모인 곳이면 끝까지 확대해 펼친다.
+ * 호출 예시: getClusterZoom(places, 14) === 16
+ */
+export function getClusterZoom(places, zoom) {
+  for (let next = Math.floor(zoom) + 1; next < MAX_DETAIL_ZOOM; next += 1) {
+    const reach = next >= STREET_ZOOM ? CLUSTER_REACH.street : CLUSTER_REACH.far;
+    const points = places.map((place) => toWorldPixel(place.placeLatitude, place.placeLongitude, next));
+    if (points.some((point) => getGap(point, points[0]) >= reach)) {
+      return next;
+    }
+  }
+  return MAX_DETAIL_ZOOM;
+}
+
+/**
+ * 입력: 원하는 화면 좌표, 그 자리에 놓을 수 있는지 묻는 함수.
+ * 출력: 비어 있는 가장 가까운 화면 좌표.
+ * 역할: 같은 건물의 장소를 끝까지 확대했을 때 둘레로 펼쳐 하나씩 누를 수 있게 한다.
+ * 호출 예시: const spot = findFreeSpot(point, (spot) => isFree(spot))
+ */
+function findFreeSpot(point, isFreeAt) {
+  if (isFreeAt(point)) {
+    return point;
+  }
+  for (let ring = 1; ring <= 8; ring += 1) {
+    for (let step = 0; step < ring * 8; step += 1) {
+      const angle = (step / (ring * 8)) * 2 * Math.PI;
+      const spot = {
+        x: point.x + Math.cos(angle) * ring * SPREAD_STEP, y: point.y + Math.sin(angle) * ring * SPREAD_STEP,
+      };
+      if (isFreeAt(spot)) {
+        return spot;
+      }
+    }
+  }
+  return point;
+}
+
+/**
  * 입력: 추천 장소, 대전 전체 장소, 지도 범위({ south, west, north, east }), 배율, 고른 장소 ID, 내 위치(없으면 null).
- * 출력: 지금 화면에 그릴 { place, look } 목록.
- * 역할: 고른 곳, 명소와 시장, 추천, 나머지 순으로 자리를 주고, 먼저 놓인 핀이나 이름표와 겹치는 장소는 뺀다.
- *       이름표만 겹치면 이름표를 뺀다. 빠진 장소는 지도를 확대하면 나온다.
+ * 출력: 지금 화면에 그릴 목록. 핀은 { place, look, latitude, longitude, more }이고, 숫자 표시는 { cluster, latitude, longitude }이다.
+ *       more는 그 핀에 가려진 장소 수, cluster는 숫자 하나로 묶은 장소들이다.
+ * 역할: 고른 곳, 명소와 시장, 추천 순으로 핀을 놓고, 나머지는 가까운 것끼리 숫자로 묶는다.
+ *       어떤 장소도 말없이 빠지지 않게, 핀 옆이라 숫자를 놓을 자리가 없으면 그 핀에 "+3"처럼 더한다.
  * 호출 예시: layoutMapPins({ recommendations, mapPlaces, bounds, zoom: 12, selectedId: "", player: null })
  */
 export function layoutMapPins({ recommendations, mapPlaces, bounds, zoom, selectedId, player }) {
@@ -143,33 +227,85 @@ export function layoutMapPins({ recommendations, mapPlaces, bounds, zoom, select
     ...mapPlaces
       .filter((place) => !recommendedIds.has(place.placeContentId))
       .map((place) => ({ place, rank: rankPlace(place, false) })),
-  ].sort((left, right) => left.rank - right.rank);
+  ].map((entry) => ({ ...entry, point: toWorldPixel(entry.place.placeLatitude, entry.place.placeLongitude, zoom) }))
+    .sort((left, right) => left.rank - right.rank);
 
-  const usedBoxes = [];
-  const isFree = (box, gap) => !usedBoxes.some((used) => isOverlapping(box, used, gap));
   const playerPixel = player && toWorldPixel(player.lat, player.lng, zoom);
   const playerBox = playerPixel && {
     left: playerPixel.x + PLAYER_BOX.left, right: playerPixel.x + PLAYER_BOX.right,
     top: playerPixel.y + PLAYER_BOX.top, bottom: playerPixel.y + PLAYER_BOX.bottom,
   };
+  const usedBoxes = [];
+  const isFree = (box, gap) => !usedBoxes.some((used) => isOverlapping(box, used, gap));
+  const isBehindPlayer = (box) => Boolean(playerBox) && isOverlapping(box, playerBox, 0);
 
-  // 화면 밖까지 한꺼번에 자리를 정해야 지도를 조금씩 밀 때 핀이 나타났다 사라지지 않습니다.
-  return ranked.flatMap(({ place, rank }) => {
+  // 화면 밖까지 한꺼번에 자리를 정해야 지도를 조금씩 밀 때 핀이 나타났다 사라지거나 숫자가 바뀌지 않습니다.
+  const pins = [];
+  const addPin = ({ place, rank }, point) => {
     const look = getPinLook(place, zoom, rank === 0, null);
-    const { pin, label } = measurePin(toWorldPixel(place.placeLatitude, place.placeLongitude, zoom), look, place);
-    const gap = rank < 3 ? PIN_GAPS.featured
-      : rank === 3 ? PIN_GAPS.recommended : zoom >= STREET_ZOOM ? PIN_GAPS.street : PIN_GAPS.ordinary;
-    const isBehindPlayer = rank >= 3 && Boolean(playerBox) && isOverlapping(pin, playerBox, 0);
-    if (rank > 0 && zoom < MAX_DETAIL_ZOOM && (!isFree(pin, gap) || isBehindPlayer)) {
-      return [];
-    }
+    const { pin, label } = measurePin(point, look, place);
     const hasLabel = look.hasLabel && (rank === 0 || isFree(label, 2));
-    usedBoxes.push(pin);
-    if (hasLabel) {
-      usedBoxes.push(label);
+    usedBoxes.push(
+      { ...pin, top: pin.top - MORE_MARK.top, right: pin.right + MORE_MARK.right }, ...(hasLabel ? [label] : []),
+    );
+    pins.push({ place, look: { ...look, hasLabel }, point, more: 0, isSelected: rank === 0 });
+  };
+
+  const waiting = [];
+  ranked.forEach((entry) => {
+    const { place, rank, point } = entry;
+    const measure = (spot) => measurePin(spot, getPinLook(place, zoom, rank === 0, null), place).pin;
+    if (rank === 0) {
+      addPin(entry, point);
+    } else if (zoom >= MAX_DETAIL_ZOOM) {
+      addPin(entry, findFreeSpot(point, (spot) => isFree(measure(spot), 2)));
+    } else if (rank < 4 && isFree(measure(point), PIN_GAP) && (rank < 3 || !isBehindPlayer(measure(point)))) {
+      addPin(entry, point);
+    } else {
+      waiting.push(entry);
     }
-    const isInside = place.placeLatitude >= bounds.south && place.placeLatitude <= bounds.north
-      && place.placeLongitude >= bounds.west && place.placeLongitude <= bounds.east;
-    return isInside || rank === 0 ? [{ place, look: { ...look, hasLabel } }] : [];
+  });
+
+  // 남은 장소는 서로 떨어진 곳을 묶음의 가운데로 삼고, 가까운 묶음에 넣습니다.
+  const reach = zoom >= STREET_ZOOM ? CLUSTER_REACH.street : CLUSTER_REACH.far;
+  // 숫자도 핀처럼 아래 가운데가 좌표입니다.
+  const measureCluster = ({ x, y }, size) => ({ left: x - size / 2, right: x + size / 2, top: y - size, bottom: y });
+  const groups = [];
+  const leftovers = waiting.filter((entry) => {
+    const { point } = entry;
+    const box = measureCluster(point, CLUSTER_SIZES[0].size);
+    const isApart = groups.every((group) => getGap(group.point, point) >= reach);
+    if (!isApart || !isFree(box, 4) || isBehindPlayer(box)) {
+      return true;
+    }
+    groups.push({ point, entries: [entry] });
+    return false;
+  });
+  leftovers.forEach((entry) => {
+    const nearestOf = (spots) => spots.reduce((best, spot) =>
+      (best && getGap(best.point, entry.point) <= getGap(spot.point, entry.point) ? best : spot), null);
+    const group = nearestOf(groups);
+    // 가까운 숫자가 있으면 거기에 넣고, 핀에 둘러싸여 숫자가 멀면 바로 옆 핀에 더합니다.
+    const pin = group && getGap(group.point, entry.point) < reach ? null : nearestOf(pins);
+    if (pin && (!group || getGap(pin.point, entry.point) < getGap(group.point, entry.point))) {
+      pin.more += 1;
+    } else if (group) {
+      group.entries.push(entry);
+    } else {
+      groups.push({ point: entry.point, entries: [entry] });
+    }
+  });
+  // 하나뿐인 곳의 이름표가 숫자를 덮지 않게 숫자의 자리를 먼저 잡습니다.
+  const clusters = groups.filter((group) => group.entries.length > 1).map(({ point, entries }) => {
+    usedBoxes.push(measureCluster(point, getClusterSize(entries.length)));
+    return { cluster: entries.map(({ place }) => place), point };
+  });
+  groups.filter((group) => group.entries.length === 1).forEach(({ point, entries }) => addPin(entries[0], point));
+
+  return [...pins, ...clusters].flatMap(({ point, isSelected, ...entry }) => {
+    const position = fromWorldPixel(point, zoom);
+    const isInside = position.latitude >= bounds.south && position.latitude <= bounds.north
+      && position.longitude >= bounds.west && position.longitude <= bounds.east;
+    return isInside || isSelected ? [{ ...entry, ...position }] : [];
   });
 }

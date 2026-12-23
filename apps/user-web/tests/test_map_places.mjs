@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { existsSync } from "node:fs";
-import { getLandmarkArt, getPinLook, isTraditionalMarket, layoutMapPins } from "../src/map-places.js";
+import { getClusterZoom, getLandmarkArt, getPinLook, isTraditionalMarket, layoutMapPins } from "../src/map-places.js";
 
 const DAEJEON = { south: 36.2, west: 127.2, north: 36.5, east: 127.6 };
 const makePlace = (id, latitude, longitude, extra = {}) => ({
@@ -12,7 +12,8 @@ const makePlace = (id, latitude, longitude, extra = {}) => ({
 const layout = (options) => layoutMapPins({
   recommendations: [], mapPlaces: [], bounds: DAEJEON, zoom: 14, selectedId: "", player: null, ...options,
 });
-const pickIds = (options) => layout(options).map(({ place }) => place.instanceId);
+const pickIds = (options) => layout(options).filter(({ place }) => place).map(({ place }) => place.instanceId);
+const countPlaces = (entries) => entries.reduce((sum, { cluster, more }) => sum + (cluster ? cluster.length : 1 + more), 0);
 
 test("전통시장만 시장으로 강조하고 백화점과 시장 이름의 식당은 뺀다", () => {
   assert.equal(isTraditionalMarket({ placeKind: "market", placeNameKo: "중앙시장" }), true);
@@ -80,18 +81,49 @@ test("겹치는 자리에서는 명소, 시장, 추천, 나머지 순으로 남�
   assert.deepEqual(pickIds({ recommendations, mapPlaces }), ["중앙시장"]);
   assert.deepEqual(pickIds({ recommendations, mapPlaces: [...mapPlaces, landmark] }), ["성심당 본점"]);
   assert.deepEqual(pickIds({ recommendations, mapPlaces, selectedId: "밥집" }), ["밥집"]);
-  // 끝까지 확대하면 같은 건물에 있는 장소도 모두 나옵니다.
-  assert.equal(pickIds({ recommendations, mapPlaces, zoom: 21 }).length, 3);
 });
 
 test("이름표가 옆 핀과 겹치면 핀은 두고 이름표만 뺀다", () => {
-  // 배율 14에서 옆으로 약 41px, 위로 약 9px 떨어진 두 명소입니다.
-  const pins = layout({ mapPlaces: [makePlace("한빛탑", 36.37, 127.38), makePlace("엑스포다리", 36.3706, 127.3835)] });
+  // 배율 14에서 옆으로 약 58px, 위로 약 14px 떨어진 두 명소입니다.
+  const pins = layout({ mapPlaces: [makePlace("한빛탑", 36.37, 127.38), makePlace("엑스포다리", 36.371, 127.385)] });
   assert.deepEqual(pins.map(({ look }) => look.hasLabel), [true, false]);
 });
 
-test("내 위치 캐릭터에 가려지는 일반 장소는 빼고 명소는 남긴다", () => {
+test("모인 가게는 숫자 하나로 묶고, 떨어진 가게는 핀으로 둔다", () => {
+  const crowd = [0, 1, 2, 3, 4].map((index) => makePlace(`가게${index}`, 36.35 + index * 0.0002, 127.38));
+  const lonely = makePlace("외딴 가게", 36.3, 127.5);
+  const entries = layout({ mapPlaces: [...crowd, lonely] });
+  assert.deepEqual(entries.filter(({ cluster }) => cluster).map(({ cluster }) => cluster.length), [5]);
+  assert.deepEqual(pickIds({ mapPlaces: [...crowd, lonely] }), ["외딴 가게"]);
+});
+
+test("핀 바로 옆의 가게는 그 핀에 더한 수로 알리고, 어떤 배율에서도 장소가 빠지지 않는다", () => {
+  const shops = [makePlace("한빛탑", 36.37, 127.38), makePlace("밥집", 36.37, 127.3801), makePlace("카페", 36.3701, 127.38)];
+  assert.deepEqual(layout({ mapPlaces: shops }).map(({ more }) => more), [2]);
+  // 규칙적으로 흩어진 가게 400곳입니다.
+  const city = Array.from({ length: 400 }, (_, index) =>
+    makePlace(`가게${index}`, 36.25 + ((index * 37) % 400) / 2000, 127.3 + ((index * 91) % 400) / 2000));
+  for (const zoom of [10, 12, 14, 16, 18, 20]) {
+    assert.equal(countPlaces(layout({ mapPlaces: city, zoom, player: { lat: 36.35, lng: 127.4 } })), 400, `배율 ${zoom}`);
+  }
+});
+
+test("숫자를 누르면 갈라지는 배율까지, 같은 건물이면 끝까지 확대해 핀을 펼친다", () => {
+  const near = [makePlace("가", 36.35, 127.38), makePlace("나", 36.35, 127.381)];
+  const zoom = getClusterZoom(near, 14);
+  assert.ok(zoom > 14 && zoom < 20);
+  assert.equal(layout({ mapPlaces: near, zoom }).length, 2);
+  const same = [0, 1, 2].map((index) => makePlace(`매장${index}`, 36.35, 127.38));
+  assert.equal(getClusterZoom(same, 14), 20);
+  const spread = layout({ mapPlaces: same, zoom: 20 });
+  assert.equal(new Set(spread.map(({ latitude, longitude }) => `${latitude.toFixed(6)},${longitude.toFixed(6)}`)).size, 3);
+  // 펼친 자리는 실제 위치에서 몇 미터 안입니다.
+  assert.ok(spread.every(({ latitude, longitude }) => Math.abs(latitude - 36.35) < 0.0002 && Math.abs(longitude - 127.38) < 0.0002));
+});
+
+test("내 위치 캐릭터에 가려지는 일반 장소는 옆으로 모으고 명소는 남긴다", () => {
   const player = { lat: 36.35, lng: 127.38 };
-  assert.deepEqual(pickIds({ mapPlaces: [makePlace("밥집", 36.35, 127.38)], player }), []);
+  const beside = makePlace("옆집", 36.35, 127.384);
+  assert.deepEqual(layout({ mapPlaces: [makePlace("밥집", 36.35, 127.38), beside], player }).map(({ cluster }) => cluster?.length), [2]);
   assert.deepEqual(pickIds({ mapPlaces: [makePlace("한빛탑", 36.35, 127.38)], player }), ["한빛탑"]);
 });

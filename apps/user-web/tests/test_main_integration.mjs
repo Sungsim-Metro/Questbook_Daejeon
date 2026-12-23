@@ -474,7 +474,7 @@ test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 �
   }));
   app.run("var normalized=items.map(normalizeRecommendation)");
   assert.equal(app.run("normalized.map(getPlaceArtName).join()"), "food,cafe,stay,market,heritage");
-  assert.equal(app.run("normalized.map((item)=>item.category).join()"), "noodle,noodle,heritage,market,heritage");
+  assert.equal(app.run("normalized.map((item)=>item.category).join()"), "noodle,noodle,stay,market,heritage");
   // 퀘스트가 아직 없는 관광지도 서버 카테고리 대신 장소 종류로 분류합니다.
   assert.equal(app.run("normalizeRecommendation({place:{categoryCode:'market',placeKind:'food'}}).category"), "noodle");
 });

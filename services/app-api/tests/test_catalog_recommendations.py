@@ -163,6 +163,29 @@ def test_citywide_filters_catalog_before_limit(catalog_service: BaselineQuestboo
     assert [item["place"]["contentId"] for item in catalog_service.get_place_recommendations("alice")["recommendations"]] == ["near"]
 
 
+def test_lodging_is_shown_on_map_but_not_recommended(catalog_service: BaselineQuestbookService) -> None:
+    """
+    입력: 저장 퀘스트가 있는 관광지와 모텔.
+    출력: 추천에는 관광지만, 지도에는 숙소로 표시된 모텔까지.
+    역할: 숙박 시설이 원도심(역사) 퀘스트로 추천되는 회귀를 방지한다.
+    호출 예시: pytest -k lodging_is_shown
+    """
+    # 변수 의미: 관광공사 분류가 없어 원도심으로 묶이던 숙박 시설이다.
+    motel = replace(PLACES[0], content_id="motel", title="유성 모텔", content_type_id="32", place_kind="stay")
+    catalog_service.repository.get_catalog_quests.return_value = {
+        place.content_id: [deepcopy(SAVED_QUEST) | {"place_content_id": place.content_id}] for place in (PLACES[0], motel)
+    }
+    catalog_service.tour_client.fetch_nearby.return_value = ([PLACES[0], motel], "live")
+    catalog_service.tour_client.fetch_daejeon.return_value = ([PLACES[0], motel], "live")
+
+    def content_ids(response: dict[str, Any]) -> set[str]:
+        return {item["place"]["contentId"] for item in response["recommendations"]}
+
+    assert content_ids(catalog_service.get_recommendations("alice", 36.327, 127.427, "all", 5000)) == {"near"}
+    assert content_ids(catalog_service.get_place_recommendations("alice")) == {"near"}
+    assert content_ids(catalog_service.get_map_places("alice")) == {"near", "motel"}
+
+
 def test_map_places_are_not_cut_by_recommendation_limit(catalog_service: BaselineQuestbookService) -> None:
     """
     입력: 저장 퀘스트가 있는 장소 45곳과 없는 장소 1곳.

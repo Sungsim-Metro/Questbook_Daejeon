@@ -35,7 +35,7 @@ import {
   createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
-import { getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
+import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
 import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
 import {
@@ -91,7 +91,7 @@ const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 const CATEGORY_LABELS = {
   all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "음식",
   nature: "자연", sport: "스포츠", heritage: "역사", culture: "문화",
-  market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제",
+  market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제", stay: "숙소",
 };
 
 const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
@@ -108,13 +108,14 @@ const CATEGORY_TILE_LABELS = { market: "시장", family: "패밀리" };
 // 홈 지도와 퀘스트 화면의 카테고리 단추입니다. 카드에도 data-category가 있어 단추만 가리킵니다.
 const CATEGORY_TILES = "[data-category-tiles] .category-tile";
 
-// 서버가 알려 주는 세부 장소 종류입니다. 카페와 숙소는 분류는 그대로 두고 그림만 따로 씁니다.
+// 서버가 알려 주는 세부 장소 종류입니다. 카페는 분류는 그대로 두고 그림만 따로 씁니다.
+// 숙소는 볼거리가 아니라서 역사나 문화에 섞지 않습니다. 고르는 단추가 없고 "전체"와 이름 검색에서만 나옵니다.
 const PLACE_KINDS = {
   food: { category: "noodle", art: "food", label: "음식" },
   cafe: { category: "noodle", art: "cafe", label: "카페" },
   bread: { category: "bread", art: "bread", label: "빵" },
   market: { category: "market", art: "market", label: "시장·쇼핑" },
-  stay: { category: "heritage", art: "stay", label: "숙소" },
+  stay: { category: "stay", art: "stay", label: "숙소" },
   sport: { category: "sport", art: "sport", label: "스포츠" },
   festival: { category: "festival", art: "festival", label: "축제" },
   culture: { category: "culture", art: "culture", label: "문화" },
@@ -2195,7 +2196,8 @@ function normalizeRecommendation(rawItem) {
     placeKind: String(place.placeKind || item.placeKind || ""),
     // 대전관광 누리집에서 확인한 운영 시간과 전화번호입니다. 없으면 null 입니다.
     visitInfo: place.visitInfo || null,
-    category: normalizeCategory(
+    // 예전에 수락한 숙소 퀘스트는 보상 테마가 역사로 남아 있어, 숙소인지 먼저 봅니다.
+    category: place.placeKind === "stay" ? "stay" : normalizeCategory(
       quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
     ),
     // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
@@ -2689,22 +2691,43 @@ function loadNaverMapsSdk(keyId) {
 }
 
 /**
- * 입력: 추천 항목.
- * 출력: NAVER Maps 좌표 객체.
- * 역할: 추천 장소를 NAVER 지도 마커 좌표로 변환한다.
- * 호출 예시: const position = toNaverLatLng(recommendation)
+ * 입력: 숫자 하나로 묶은 장소 목록.
+ * 출력: NAVER Maps HTML 마커 아이콘.
+ * 역할: 여러 장소가 모인 자리에 핀 대신 장소 수를 보여 준다.
+ * 호출 예시: const icon = buildNaverClusterIcon(places)
  */
-function toNaverLatLng(recommendation) {
-  return new window.naver.maps.LatLng(recommendation.placeLatitude, recommendation.placeLongitude);
+function buildNaverClusterIcon(places) {
+  const size = getClusterSize(places.length);
+  const label = escapeHtml(message("장소 {count}곳이 모여 있어요. 누르면 확대돼요.", { count: places.length }));
+  return {
+    content: `<button class="map-cluster" type="button" style="--cluster-size: ${size}px" aria-label="${label}">${places.length}</button>`,
+    // 핀처럼 아래 가운데가 좌표에 놓이게 한다.
+    anchor: new window.naver.maps.Point(size / 2, size),
+  };
 }
 
 /**
- * 입력: 추천 항목, 일정 순번(없으면 null), getPinLook()이 정한 모양과 선택 여부.
+ * 입력: 숫자 하나로 묶은 장소 목록.
+ * 출력: 없음.
+ * 역할: 묶인 장소가 갈라져 보일 만큼 그 자리로 확대한다.
+ * 호출 예시: openMapCluster(places)
+ */
+function openMapCluster(places) {
+  const average = (key) => places.reduce((sum, place) => sum + place[key], 0) / places.length;
+  const map = state.naverMapInstance;
+  map.morph(
+    new window.naver.maps.LatLng(average("placeLatitude"), average("placeLongitude")),
+    getClusterZoom(places, map.getZoom()),
+  );
+}
+
+/**
+ * 입력: 추천 항목, 일정 순번(없으면 null), getPinLook()이 정한 모양, 선택 여부, 이 핀에 가려진 장소 수.
  * 출력: NAVER Maps HTML 마커 아이콘.
  * 역할: 기존 간단 지도와 같은 배지형 마커를 실제 NAVER 지도 위에 올린다.
  * 호출 예시: const icon = buildNaverPlaceMarkerIcon(place, null, getPinLook(place, 14, true, null), true)
  */
-function buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected) {
+function buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected, more = 0) {
   // 선택 상태 클래스입니다.
   const selectedClass = isSelected ? " is-selected" : "";
   // 변수 의미: 계획한 퀘스트 목록에 담긴 순번(1부터)입니다. 없으면 null입니다.
@@ -2712,7 +2735,8 @@ function buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected) {
   // HTML 마커에 넣을 안전한 장소명입니다.
   const safePlaceName = escapeHtml(place.placeName);
   // 일정에 담긴 장소는 핀 위에 방문 순번을 얹어, 순서와 장소 종류를 함께 보여 줍니다.
-  const orderMarkup = itineraryOrder ? `<span class="map-pin-order">${itineraryOrder}</span>` : "";
+  const orderMarkup = itineraryOrder ? `<span class="map-pin-order">${itineraryOrder}</span>`
+    : more > 0 ? `<span class="map-pin-more">+${more}</span>` : "";
   // 화면 낭독기가 읽을 장소 종류입니다.
   const kindLabel = getPlaceKindLabel(place);
   const accessibleName = kindLabel ? `${safePlaceName}, ${escapeHtml(kindLabel)}` : safePlaceName;
@@ -6038,7 +6062,7 @@ function syncNaverPlaceMarkers(places) {
   // 계획한 곳과 저장한 곳은 사람이 고른 목록이라 겹치더라도 빠뜨리지 않고 모두 그린다.
   const chosenPlaces = isItinerary ? getPlannedQuests() : state.isSavedOnly ? getHomePlaces() : null;
   const pins = chosenPlaces ? chosenPlaces.map((place, index) => ({
-    place, look: getPinLook(place, zoom, place.instanceId === state.selectedMapInstanceId, isItinerary ? index + 1 : null),
+    place, latitude: place.placeLatitude, longitude: place.placeLongitude, look: getPinLook(place, zoom, place.instanceId === state.selectedMapInstanceId, isItinerary ? index + 1 : null),
   })) : layoutMapPins({
     recommendations: places,
     mapPlaces: getVisibleMapPlaces(),
@@ -6050,38 +6074,47 @@ function syncNaverPlaceMarkers(places) {
   });
 
   // 변수 의미: 아직 화면에 남아 있는 마커다. 지도를 옮길 때마다 전부 다시 만들면 깜빡이므로 재사용한다.
-  const previousEntries = new Map(state.naverMapMarkers.map((entry) => [entry.place.instanceId, entry]));
-  state.naverMapMarkers = pins.map(({ place, look }, index) => {
+  const previousEntries = new Map(state.naverMapMarkers.map((entry) => [entry.id, entry]));
+  state.naverMapMarkers = pins.map(({ place, look, more, cluster, latitude, longitude }, index) => {
+    const id = cluster ? `cluster:${cluster[0].instanceId}` : place.instanceId;
     // 변수 의미: 계획한 퀘스트 목록에서의 순번입니다(1부터). "내 일정" 보기일 때만 번호
     // 뱃지를 쓴다 — 검색 결과 화면에서는 일정에 담긴 것만 번호가 섞여 나오면 오히려
     // 더 지저분해 보인다는 피드백을 받아, 검색 결과에서는 항상 일반 카테고리 아이콘을 쓴다.
     const itineraryOrder = isItinerary ? index + 1 : null;
-    const isSelected = place.instanceId === state.selectedMapInstanceId;
-    const icon = withOntongPin(buildNaverPlaceMarkerIcon(place, itineraryOrder, look, isSelected), place);
-    const previous = previousEntries.get(place.instanceId);
+    const icon = cluster ? buildNaverClusterIcon(cluster) : withOntongPin(
+      buildNaverPlaceMarkerIcon(place, itineraryOrder, look, id === state.selectedMapInstanceId, more), place,
+    );
+    // 고른 곳, 일정에 담긴 곳, 명소와 시장, 숫자 순으로 위에 올려 겹쳐도 식별과 클릭이 쉽게 한다.
+    const zIndex = cluster ? 20 : look.zIndex;
+    const position = new window.naver.maps.LatLng(latitude, longitude);
+    const entry = { id, cluster, latitude, longitude, content: icon.content };
+    const previous = previousEntries.get(id);
     if (previous) {
-      previousEntries.delete(place.instanceId);
+      previousEntries.delete(id);
       if (previous.content !== icon.content) {
         previous.marker.setIcon(icon);
-        previous.marker.setZIndex(look.zIndex);
+        previous.marker.setZIndex(zIndex);
       }
-      return { marker: previous.marker, place, content: icon.content };
+      if (previous.latitude !== latitude || previous.longitude !== longitude) {
+        previous.marker.setPosition(position);
+      }
+      return { ...entry, marker: previous.marker };
     }
-    // 장소 마커입니다.
-    const marker = new window.naver.maps.Marker({
-      map: state.naverMapInstance,
-      position: toNaverLatLng(place),
-      icon,
-      // 고른 곳, 일정에 담긴 곳, 시장 순으로 다른 마커들 위에 올려 겹쳐도 식별과 클릭이 쉽게 한다.
-      zIndex: look.zIndex,
-    });
+    // 장소 하나 또는 여러 장소를 묶은 숫자의 마커입니다.
+    const marker = new window.naver.maps.Marker({ map: state.naverMapInstance, position, icon, zIndex });
 
     window.naver.maps.Event.addListener(marker, "click", () => {
+      // 마커를 다시 쓰는 사이 묶인 장소가 바뀔 수 있어, 누른 때의 목록을 찾는다.
+      const current = state.naverMapMarkers.find((item) => item.id === id);
+      if (current?.cluster) {
+        openMapCluster(current.cluster);
+        return;
+      }
       // 마커를 눌러 모달을 열 때도 지도를 확대/이동시키지 않는다(사용자가 옮겨 둔 상태 보존).
-      selectMapPlace(place.instanceId);
+      selectMapPlace(id);
     });
 
-    return { marker, place, content: icon.content };
+    return { ...entry, marker };
   });
   previousEntries.forEach((entry) => entry.marker.setMap(null));
 }
