@@ -1274,4 +1274,15 @@ export const UI_STRINGS_EN = {
   "삐졌어요": "Grumpy",
   "졸려요": "Sleepy",
   "슬퍼요": "Sad",
+  // 대전 축제·행사 알림
+  "대전 축제·행사": "Daejeon festivals & events",
+  "지금 열려요": "On now",
+  "오늘까지 열려요": "Last day today",
+  "내일 시작해요": "Starts tomorrow",
+  "{days}일 뒤 시작해요": "Starts in {days} days",
+  "앞으로 한 달 안에 알려 드릴 행사를 찾지 못했어요.": "We found no events for the next month.",
+  "대전관광 누리집에서 더 보기": "More on the Daejeon Tour website (Korean)",
+  "출처: 대전관광 누리집(대전광역시), 한국관광공사(TourAPI)": "Source: Daejeon Tour website (Daejeon Metropolitan City), Korea Tourism Organization (TourAPI)",
+  "{place} 대전관광 누리집에서 보기": "View {place} on the Daejeon Tour website",
+  "자세히": "Details",
 };
