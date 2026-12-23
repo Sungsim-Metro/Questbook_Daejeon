@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
+from itertools import combinations
 from typing import Any
 
 from questbook_api.application.day_rhythm import (
@@ -270,7 +271,46 @@ def _search_course(
             not counts_meals or _count_meals(longest_stops) >= _count_meals(best_stops)
         ):
             best_stops = longest_stops
-    return best_stops
+    return _untangle(best_stops, conditions)
+
+
+def _untangle(stops: list[dict[str, Any]], conditions: CourseConditions) -> list[dict[str, Any]]:
+    """
+    입력: 고른 장소의 방문 목록, 코스 조건.
+    출력: 같은 장소를 이동이 더 짧은 순서로 놓은 목록. 더 나은 순서가 없으면 그대로다.
+    역할: 한 곳씩 이어 붙인 순서는 앞에서 지나친 곳으로 되돌아올 수 있어, 한 곳을 옮기거나 두 곳을 바꿔 보며 푼다.
+          끼니때, 쉬는 간격, 날씨, 야경 시간은 처음 고를 때와 같은 함수로 다시 확인한다.
+    호출 예시: stops = _untangle(stops, conditions)
+    """
+    def arrange(items: list[dict[str, Any]]) -> tuple[float, list[dict[str, Any]]] | None:
+        # 변수 의미: 이 순서로 돌 때의 가치(생활 리듬과 날씨 점수에서 이동 시간을 뺀 값)와 방문 목록이다.
+        value, arranged = 0.0, []
+        for item in items:
+            candidate = _next_stop(arranged, item, conditions)
+            if candidate is None:
+                return None
+            value += candidate[0] - candidate[1]["travelMinutes"]
+            arranged.append(candidate[1])
+        return value, arranged
+
+    best = arrange(stops)
+    while best is not None:
+        _, current = best
+        # 변수 의미: 한 곳을 다른 자리로 옮기거나 두 곳의 자리를 바꾼 순서들이다.
+        orders = [
+            [*rest[:target], current[source], *rest[target:]]
+            for source in range(len(current)) for rest in [current[:source] + current[source + 1:]]
+            for target in range(len(current)) if target != source
+        ]
+        for left, right in combinations(range(len(current)), 2):
+            swapped = list(current)
+            swapped[left], swapped[right] = swapped[right], swapped[left]
+            orders.append(swapped)
+        improved = max(filter(None, map(arrange, orders)), key=lambda pair: pair[0], default=None)
+        if improved is None or improved[0] <= best[0]:
+            return current
+        best = improved
+    return stops
 
 
 def _pick_candidates(

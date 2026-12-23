@@ -3,6 +3,7 @@
 // 네이버 클립은 공식 검색 API가 없어 영상을 옮기지 않고 네이버 동영상 검색으로 연결합니다.
 
 import { element, externalLink } from "./naver-tools.js";
+import { createSectionTitle } from "./pictures.js";
 
 /**
  * 입력: 국문 장소명.
@@ -38,7 +39,7 @@ export function createPlaceShortsPanel({ contentId, nameKo, shorts, onVisible, o
   const panel = element("section", "px-panel place-shorts");
   // 응답이 오면 이 칸만 갈아 끼우는 데 씁니다.
   panel.dataset.placeShorts = contentId;
-  panel.append(element("h3", "section-title", "짧은 영상"));
+  panel.append(createSectionTitle("video", "영상"));
 
   if (shorts?.available) {
     const list = element("ul", "place-shorts__list");
@@ -82,8 +83,8 @@ export function createPlaceShortsPanel({ contentId, nameKo, shorts, onVisible, o
   const urls = shortsSearchUrls(nameKo);
   const links = element("div", "place-shorts__links");
   links.append(
-    externalLink(urls.youtube, "px-button px-button--ghost", "유튜브 쇼츠에서 찾기"),
-    externalLink(urls.naver, "px-button px-button--ghost", "네이버 클립에서 찾기"),
+    externalLink(urls.youtube, "text-link", "유튜브 쇼츠에서 찾기"),
+    externalLink(urls.naver, "text-link", "네이버 클립에서 찾기"),
   );
   panel.append(links);
   return panel;

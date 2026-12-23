@@ -2,11 +2,11 @@
 import { drawNumber, drawScene, FAMILY_REFS, loadFriend, loadScene, oval, rect } from "./art.js";
 import { drawPad, findPad, keyToPad, layoutPads, PLAYER_COLORS } from "./pads.js";
 
-// 난이도별 줄이 한 바퀴 도는 시간(ms), 가장 빠를 때의 시간, 목표 횟수입니다. 상에서는 빠르기가 자꾸 바뀝니다.
+// 난이도별 줄이 한 바퀴 도는 시간(ms), 가장 빠를 때의 시간, 목표 횟수입니다. 상에서는 빠르기가 자꾸 바뀌고, 발이 떠 있어야 하는 시간(edge)도 빠듯합니다.
 const LEVELS = [
   { period: 1500, fastest: 1100, goal: 20 },
   { period: 1250, fastest: 820, goal: 30 },
-  { period: 1050, fastest: 680, goal: 40, sway: true },
+  { period: 920, fastest: 470, goal: 50, sway: true, edge: 85 },
 ];
 const REST_MS = 1500;
 const TOGETHER_MS = 110;
@@ -39,8 +39,10 @@ export function createJumpRope(level = 1, players = 1, random = Math.random) {
 
   function pass() {
     const airTime = rope.getAirTime();
+    // 함께 뛰는 사람이 많을수록 다 같이 맞추기 어려우니 조금 너그럽게 봅니다.
+    const edge = rule.edge ? rule.edge - (players - 1) * 8 : 50;
     // 막 뛰었거나 거의 내려온 발은 줄에 걸립니다.
-    const tripped = rope.jumpers.filter(({ air }) => air < 50 || air > airTime - 50);
+    const tripped = rope.jumpers.filter(({ air }) => air < edge || air > airTime - edge);
     if (tripped.length) {
       tripped.forEach((jumper) => { jumper.isTripped = true; });
       rope.hearts -= 1;
@@ -69,7 +71,7 @@ export function createJumpRope(level = 1, players = 1, random = Math.random) {
     const speed = rule.period - (rule.period - rule.fastest) * (rope.count / rule.goal);
     if (!rule.sway) {
       rope.period = speed;
-    } else if (rope.count % 5 === 0) {
+    } else if (rope.count % 4 === 0) {
       const rate = [0.85, 1, 1.3][Math.floor(random() * 3)];
       if (rate !== 1) rope.events.push({ type: rate < 1 ? "fast" : "slow" });
       rope.period = Math.max(rule.fastest, speed * rate);
@@ -148,6 +150,13 @@ export async function createJumpGame({ figure, time, isStill, level, players, on
     },
     resize(next) { size = next; },
     press(x, y) { press(findPad(getPads(), x, y)); },
+    demo() {
+      // 줄이 발밑에 왔을 때 가장 높이 뜨도록, 모두 한꺼번에 누릅니다.
+      if (rope.getLeft() > rope.getAirTime() / 2 + 10 || rope.jumpers[0].air >= 0) return null;
+      const { pads } = getPads();
+      pads.forEach((pad, i) => press(i));
+      return pads.map((pad) => [pad.x + pad.w / 2, pad.y + pad.h / 2]);
+    },
     key(key) {
       const index = keyToPad(key, players);
       press(index);

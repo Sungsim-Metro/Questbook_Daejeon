@@ -7,8 +7,10 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from questbook_api.application.event_hours_reader import EventHoursReader
+from questbook_api.domain.event_hours import parse_event_hours
 from questbook_api.integrations.daejeon_tour.client import (
-    CALENDAR_URLS, DaejeonTourClient, normalize_event_title, parse_calendar,
+    CALENDAR_URLS, DaejeonTourClient, normalize_event_title, page_text, parse_calendar,
 )
 from questbook_api.integrations.tourapi.client import TourApiClient
 from test_planning_service import service  # noqa: F401
@@ -142,3 +144,30 @@ def test_city_events_drop_the_ones_already_in_tourapi(service: Any) -> None:  # 
         response = service.get_events()
     assert [event["id"] for event in response["cityEvents"]] == ["71"]
     assert len(response["recommendations"]) == 1
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("- 기간/시간: 2026. 11. 06 ~ 12. 31 / 매주 금·토 18:00~22:00", ("18:00", "22:00", [4, 5])),
+    ("등록일 2026.10.31 15:01\n일 시 : 2026. 12. 22.(화) ~ 23.(수) 19:30", ("19:30", "", [])),
+    ("공연 시간: 매주 금~일 9:00 - 18:00", ("09:00", "18:00", [4, 5, 6])),
+    # 날마다 시작 시각이 다르면 짐작하지 않는다.
+    ("일시: 12. 25. 15:00, 12. 26. 19:00", None),
+    ("기간 2026.12.31.(목) ~ 2027.01.01.(금)", None),
+    ("입장 시간 18:30", None),
+])
+def test_event_hours_are_read_only_when_clear(text: str, expected: tuple[str, str, list[int]] | None) -> None:
+    assert parse_event_hours(text) == (expected and dict(zip(("opens", "closes", "weekdays"), expected, strict=True)))
+
+
+def test_event_hours_are_read_in_the_background_once() -> None:
+    reader, read_text = EventHoursReader(), Mock(return_value="시간 10:00~17:00")
+    assert reader.get("djt-71", read_text) is None
+    reader._pool.shutdown(wait=True)
+    assert reader.get("djt-71", read_text)["closes"] == "17:00"
+    assert read_text.call_count == 1
+
+
+def test_detail_page_text_drops_tags_and_scripts() -> None:
+    page = "<script>var a = '시간 01:00~02:00';</script><p>기간&nbsp;안내</p><li>매주 토 <b>18:00</b>~22:00</li>"
+    assert page_text(page) == "기간 안내\n매주 토 18:00 ~22:00"
+    assert parse_event_hours(page_text(page))["weekdays"] == [5]

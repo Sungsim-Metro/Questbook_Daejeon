@@ -223,15 +223,35 @@ http
           [startLng + (goalLng - startLng) * x, startLat + (goalLat - startLat) * y]);
         return json(200, { available: true, reason: "", minutes: 12, distanceMeters: 4300, fareWon: 8900, path });
       }
-      // 위치 검색 목업입니다.
-      if (apiPath === "/api/places/search") {
-        const q = decodeURIComponent((req.url.split("query=")[1] || "").split("&")[0]);
-        return json(200, {
-          items: [
-            { name: q + " 일대", roadAddress: "대전광역시 유성구 대덕대로 480", latitude: 36.3745, longitude: 127.3865 },
-            { name: q + " 시장", roadAddress: "대전광역시 중구 대종로 480", latitude: 36.3283, longitude: 127.4275 },
-          ],
-        });
+      // 대전 전체 장소 목업입니다. 검색, 지도, 분류 필터를 확인할 만큼만 둡니다.
+      if (apiPath === "/api/places/map") {
+        const place = (contentId, title, address, latitude, longitude, categoryCode, placeKind = "") => ({ place: {
+          contentId, title, titleKo: title, address, latitude, longitude, categoryCode, placeKind, contentTypeId: "39", environment: "indoor", imageUrl: "",
+        } });
+        return json(200, { recommendations: [
+          place("mock-sungsim", "성심당", "대전광역시 중구 대종로480번길 15", 36.3277, 127.4272, "market", "bread"),
+          place("mock-sungsim-culture", "성심당문화원", "대전광역시 중구 중교로73번길 11", 36.3271, 127.4274, "downtown", "culture"),
+          place("branch-sungsimdang-dcc", "성심당 DCC점", "대전광역시 유성구 엑스포로 107 대전컨벤션센터 1층", 36.375, 127.3917, "market", "bread"),
+          place("branch-sungsimdang-lotte", "성심당 롯데백화점 대전점", "대전광역시 서구 계룡로 598 롯데백화점 1층", 36.3406, 127.3895, "market", "bread"),
+          place("branch-sungsimdang-station", "성심당 대전역점", "대전광역시 동구 중앙로 215 대전역", 36.3324, 127.4342, "market", "bread"),
+          place("mock-arboretum", "한밭수목원", "대전광역시 서구 둔산대로 169", 36.3671, 127.3882, "nature"),
+          place("mock-science", "국립중앙과학관", "대전광역시 유성구 대덕대로 481", 36.3762, 127.3745, "science"),
+          place("mock-market", "대전중앙시장", "대전광역시 동구 대전로 783", 36.329, 127.4315, "market", "market"),
+        ] });
+      }
+      // 동네 가게 검색 목업입니다.
+      if (apiPath === "/api/places/stores") {
+        const word = new URL(req.url, "http://localhost").searchParams.get("query") || "";
+        const stores = ["궁칼국수", "진칼국수", "공주칼국수"].filter((name) => name.includes(word)).map((name, index) => ({
+          name, address: `대전광역시 중구 중앙로 ${index + 1} (은행동) 1층`, roadAddress: `대전광역시 중구 중앙로 ${index + 1}`, market: "목업 시장",
+        }));
+        return json(200, { stores });
+      }
+      // 주소 검색 목업입니다. 실제 서버처럼 도로명주소만 찾습니다.
+      if (apiPath === "/api/naver-map/geocode") {
+        const word = new URL(req.url, "http://localhost").searchParams.get("query") || "";
+        return json(200, { addresses: /[로길]\s?\d/.test(word)
+          ? [{ roadAddress: word.startsWith("대전") ? word : `대전광역시 중구 ${word}`, jibunAddress: "", x: "127.4270", y: "36.3280" }] : [] });
       }
       return json(503, { ok: false, error: "api-not-running" });
     }

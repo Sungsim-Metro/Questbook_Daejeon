@@ -55,15 +55,17 @@ export function groupByBand(quests) {
  * 입력: 퀘스트 목록과 필터 { category, difficulty, reach, environment }. 값이 "all"이면 거르지 않는다.
  * 출력: 조건을 모두 만족하는 퀘스트 목록.
  * 역할: 목록과 필터 시트의 "n곳 보기"가 같은 결과를 세게 한다.
- * 호출 예시: filterQuests(quests, { category: "all", difficulty: "all", reach: "walk", environment: "all" })
+ * 호출 예시: filterQuests(quests, { categories: ["bread", "market"], difficulty: [], reach: ["walk"], environment: [] })
  */
-export function filterQuests(quests, { category, difficulty, reach, environment }) {
+export function filterQuests(quests, { categories, difficulty, reach, environment }) {
+  // 한 묶음에서 고른 것끼리는 하나만 맞아도 되고, 묶음끼리는 모두 맞아야 합니다.
+  const isPicked = (picked, value) => picked.length === 0 || picked.includes(value);
   return quests.filter((quest) => (
-    (category === "all" || quest.category === category)
-    && (difficulty === "all" || quest.difficulty === difficulty)
-    && (reach === "all" || quest.travel?.band === reach)
+    isPicked(categories, quest.category)
+    && isPicked(difficulty, quest.difficulty)
+    && isPicked(reach, quest.travel?.band)
     // 실내와 실외가 섞인 곳은 어느 쪽을 골라도 보여 줍니다.
-    && (environment === "all" || quest.environment === environment || quest.environment === "mixed")
+    && (quest.environment === "mixed" || isPicked(environment, quest.environment))
   ));
 }
 

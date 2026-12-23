@@ -12,6 +12,7 @@ import { findPad, layoutPads } from "../src/minigames/pads.js";
 import { QUIZ_BANK } from "../src/minigames/quiz-bank.js";
 import { QUIZ_THEMES } from "../src/minigames/quiz-scenes.js";
 import { createQuizRound } from "../src/minigames/quiz.js";
+import { addWin, CHARACTER_COUNTS, countWins, hasWin, syncWins } from "../src/minigames/rewards.js";
 import { createShellTable, ROUNDS } from "../src/minigames/shell.js";
 import { createSpaRound, ROUND_MS } from "../src/minigames/spa.js";
 import { GAME_STRINGS_EN, GAME_STRINGS_JA, GAME_STRINGS_ZH } from "../src/minigames/strings.js";
@@ -316,4 +317,51 @@ test("발판은 화면 안에 있고 서로 겹치지 않는다", () => {
       assert.equal(findPad(layout, pad.x + pad.w / 2, pad.y + pad.h / 2), i);
     });
   }));
+});
+
+test("상 난이도 퀴즈는 주제마다 어려운 문제를 세 개 넘게 두고 그 가운데서만 낸다", () => {
+  Object.keys(QUIZ_THEMES).forEach((theme) => {
+    assert.ok(QUIZ_BANK.filter(([name, hard]) => name === theme && hard === 3).length >= 3, theme);
+  });
+  const round = createQuizRound(2, seeded(3));
+  round.questions.forEach(({ texts }) => assert.equal(QUIZ_BANK.find((row) => row[3] === texts)[1], 3));
+});
+
+test("온천 인증샷은 난이도마다 목표만큼 찍어야 이긴다", () => {
+  LEVELS.forEach((level) => {
+    const round = createSpaRound(level, seeded(2), 3);
+    // 나온 지 0.35초가 지난 친구만 누르는, 사람과 비슷한 빠르기입니다.
+    for (let frame = 0; !round.over; frame += 1) {
+      const hole = round.holes.findIndex((item) => item && item.kind !== "asleep" && item.hitAt === null && item.age >= 350);
+      if (frame % 12 === 0 && hole >= 0) round.hit(hole);
+      round.update(FRAME);
+    }
+    assert.ok(round.isClear, `level ${level} ${round.caught}/${round.goal}`);
+    const idle = createSpaRound(level, seeded(2), 3);
+    while (!idle.over) idle.update(FRAME);
+    assert.equal(idle.isClear, false);
+  });
+});
+
+test("게임 뱃지는 난이도마다 한 번만 받고, 수가 차면 게임 꿈돌이를 알린다", async () => {
+  const saved = new Map();
+  globalThis.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  globalThis.document ??= new EventTarget();
+  const tiers = [];
+  ["quiz", "jump", "nongak", "tashu", "spa", "blocks", "merge"].forEach((game) => LEVELS.forEach((level) => {
+    const { isNew, tier } = addWin(game, level);
+    assert.ok(isNew);
+    if (tier) tiers.push([tier, countWins()]);
+  }));
+  assert.deepEqual(tiers, CHARACTER_COUNTS.map((count, i) => [i + 1, count]));
+  assert.deepEqual(addWin("quiz", 0), { isNew: false, tier: 0 });
+
+  // 서버에 닿지 못하면 올릴 목록이 남고, 닿으면 서버의 기록으로 맞춥니다.
+  await assert.rejects(syncWins(async () => { throw new Error("offline"); }));
+  const calls = [];
+  const send = async (wins) => { calls.push(wins.length); return { wins: [{ game: "quiz", level: 0 }], unlockedGgumdori: [{ id: "ggumdori_game_1" }] }; };
+  assert.deepEqual(await syncWins(send), { unlocked: [{ id: "ggumdori_game_1" }], isChanged: true });
+  assert.equal((await syncWins(send)).isChanged, false);
+  assert.deepEqual(calls, [21, 0]);
+  assert.ok(hasWin("quiz", 0) && !hasWin("quiz", 1));
 });

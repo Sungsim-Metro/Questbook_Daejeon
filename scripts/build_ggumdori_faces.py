@@ -43,8 +43,27 @@ STAR = {rgb("#347ddf"): rgb("#8dbdf0"), rgb("#2251a1"): rgb("#6697d6"), rgb("#23
 GOLD_BODY = {"shopping_lv3"}
 # 살색과 같은 노랑을 옷·소품에도 쓰는 꿈돌이입니다. 기본 몸과 다른 도트는 모두 소품으로 봅니다.
 GOLD_ITEMS = {"baseball_lv3", "bread_lv1", "bread_lv2", "bread_lv3", "festival_lv3", "food_lv3", "spa_lv3", "tashu_lv3", "science_lv3", "shopping_lv3"}
+# 별과 같은 남색 모자를 쓴 꿈돌이입니다. 별 자리에 걸친 모자까지 별 색으로 칠하지 않습니다.
+NAVY_CAP = {"baseball_lv1", "baseball_lv2"}
 # 원본이 두 칸 아래에 그려진 꿈돌이입니다. 저장할 때 끌어올려 눈과 발 높이를 다른 꿈돌이와 맞춥니다.
 OFFSET = {"science_lv1": 2}
+# 원본에서 소품과 몸 사이에 흰 배경이 남은 자리입니다. 흰 옷과 구분되지 않아 자리를 하나씩 적습니다.
+HOLES = {
+    "baseball_lv1": [(54, 20), (41, 35)],
+    "baseball_lv2": [(54, 20), (44, 33), (43, 34), (32, 70), (33, 73), (40, 82), (48, 100), (49, 99), (47, 103), (77, 99), (79, 103), (45, 104)],
+    "baseball_lv3": [(61, 19), (54, 20), (62, 24), (67, 25), (44, 33), (45, 34), (31, 60), (32, 62), (36, 76), (37, 77)],
+    "bread_lv3": [(38, 90)],
+    "festival_lv2": [(52, 32), (77, 32)],
+    "food_lv3": [(93, 87), (92, 88), (91, 89), (78, 97)],
+    "history_lv3": [(52, 21), (50, 27)],
+    "shopping_lv1": [(50, 101)],
+    "shopping_lv2": [(36, 93), (91, 93)],
+    "shopping_lv3": [(32, 82), (94, 82), (45, 92), (82, 92), (63, 105)],
+    "tashu_lv2": [(82, 82), (81, 83)],
+    "tashu_lv3": [(29, 58), (82, 82), (81, 83)],
+}
+# 흰 바지와 맞닿은 자리입니다. 바지의 순백은 두고 배경의 연회색만 지웁니다.
+GREY_HOLES = {("baseball_lv2", 48, 100), ("baseball_lv2", 77, 99)}
 EYES = ((57, 62), (70, 62))
 EYE_ROWS = (".###.", "#ww##", "#ww##", "#w###", "#####", "#####", "#####", "#####", "##ll#", "#lll#", ".###.")
 BLINK_ROWS = ("#.....#", "##...##", ".#####.")
@@ -69,7 +88,22 @@ def read_source(name):
             is_lid = 56 <= x < 72 and 62 <= y < 70 and sum(dst[x, y][:3]) < 200
             if src[x, y] != dst[x, y] or is_lid:
                 dst[x, y] = skin
-    return closed
+    return clear_holes(name, closed)
+
+
+def clear_holes(name, image):
+    """HOLES 에 적힌 자리에서 이어진 흰 배경을 투명하게 지웁니다."""
+    px = image.load()
+    for x, y in HOLES.get(name, ()):
+        lightest = 250 if (name, x, y) in GREY_HOLES else 256
+        spots = [(x, y)]
+        while spots:
+            i, j = spots.pop()
+            color = px[i, j]
+            if color[3] and min(color[:3]) >= 200 and max(color[:3]) - min(color[:3]) < 30 and min(color[:3]) < lightest:
+                px[i, j] = CLEAR
+                spots += [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]
+    return image
 
 
 def paint_body(base):
@@ -135,7 +169,7 @@ def compose(name, base, body):
                 px[x, y] = fresh[x, by]
             elif name in GOLD_BODY and before[3] and not is_star(x, by) and BODY.get(color, color) != LINE and is_goldish(color):
                 px[x, y] = fresh[x, by]
-            elif is_star(x, by) and color in STAR and color != rgb("#241e1b"):
+            elif name not in NAVY_CAP and is_star(x, by) and color in STAR and color != rgb("#241e1b"):
                 px[x, y] = STAR[color]
             elif name not in GOLD_ITEMS and color in BODY and BODY[color] in (SKIN, SHADE, LIGHT, DEEP, LINE_SOFT):
                 px[x, y] = BODY[color]

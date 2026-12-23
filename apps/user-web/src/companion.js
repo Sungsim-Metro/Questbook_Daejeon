@@ -7,8 +7,11 @@
 // app.js 는 이 파일을 직접 부르지 않고 이벤트만 보냅니다.
 //   questbook:companion { ref, name }              대표 캐릭터가 바뀜
 //   questbook:friends { friends, joinedId }        함께 걷는 친구 [{ id, ref, name }]. 방금 고른 친구는 인사합니다
-//   questbook:emote { emotion, text }              상황에 맞는 반응
+//   questbook:emote { emotion, text, ref }         상황에 맞는 반응. ref 를 주면 그 그림의 캐릭터만 움직입니다
+//   questbook:tips { tips }                        먼저 말을 걸 때 쓸 소식 [{ id, emotion, text, message }].
+//                                                  말하기 직전에 questbook:need-tips 를 보내면 바로 돌아옵니다
 //   questbook:dance                                다 같이 춤추기
+// 캐릭터를 누르면 questbook:talk { ref, name, tip, line } 을 보내 대화를 엽니다. (companion-talk.js)
 import { REACTIONS } from "./ggumdori-sprite.js";
 import { createActor, lineUp, pickSpot, SPRITE_SIZE } from "./companion-actor.js";
 import { getLines, getLineText, pickTalk, SHOW_LINE, SHOWS } from "./companion-lines.js";
@@ -29,9 +32,15 @@ const SLEEP_AFTER = 45000;
 const CATCHING = new Set(["dance", "twist", "sing", "cheer", "spin"]);
 const GLAD = new Set(["happy", "love", "excited", "cheer"]);
 
+// 같은 소식을 다시 꺼내기까지 기다리는 시간입니다.
+const TIP_REPEAT_AFTER = 30 * 60 * 1000;
+
+// 소식을 건넨 뒤 이 안에 누르면 그 소식에 답한 것으로 봅니다.
+const TIP_ANSWER_WITHIN = 12 * 1000;
+
 // 화면을 처음 열 때 한 번씩만 건네는 말입니다.
 const GREETINGS = {
-  home: ["wave", "바닥을 누르면 그리로 갈게요!"],
+  home: ["wave", "저를 누르면 여행을 도와줄게요!"],
   quests: ["surprised", "새 퀘스트가 있을까요?"],
   today: ["think", "오늘 갈 곳을 적어 봐요"],
   games: ["excited", "한 판 하고 갈까요?"],
@@ -56,9 +65,13 @@ function startCompanions(stage) {
   let actTimer = 0;
   let showCount = 0;
   let lastTalk = null;
+  // app.js 가 알려 준 소식과, 소식마다 마지막으로 말한 시각입니다.
+  let tips = [];
+  const toldAt = new Map();
   let lastTouch = performance.now();
 
   const isStill = () => systemMotion.matches || body.dataset.reducedMotion === "true";
+  const isAppOpen = () => document.querySelector("#app-views")?.hidden === false;
   // 앱이 문서에 적어 둔 언어로 말합니다.
   const getLanguage = () => SUPPORTED_UI_LANGUAGES
     .find((language) => getLanguageMeta(language).html === document.documentElement.lang) || "kor";
@@ -90,10 +103,19 @@ function startCompanions(stage) {
         const { taps } = getLines(member.ref);
         const line = taps[member.tapCount % taps.length];
         member.tapCount += 1;
-        others().forEach((item) => item.actor.say(""));
-        speak(member, line);
+        cast.forEach((item) => item.actor.say(""));
+        const canTalk = isAppOpen();
+        member.actor.react(line[0], canTalk ? "" : read(line));
         if (CATCHING.has(line[0])) later(260, () => others().forEach((item) => item.actor.react(line[0])));
         navigator.vibrate?.(12);
+        // 로그인하기 전에는 알려 줄 것이 없어 인사만 합니다.
+        if (!canTalk) return;
+        // 방금 건넨 소식이면 그 이야기부터 잇고, 한참 지났으면 새로 인사합니다.
+        const tip = member.tip && Date.now() - toldAt.get(member.tip.id) < TIP_ANSWER_WITHIN ? member.tip : null;
+        member.tip = null;
+        document.dispatchEvent(new CustomEvent("questbook:talk", {
+          detail: { ref: member.ref, name: member.name, tip, line: { emotion: line[0], text: read(line) } },
+        }));
       },
       onLift() {
         endScene();
@@ -200,12 +222,28 @@ function startCompanions(stage) {
     });
   }
 
-  // 가끔 스스로 말을 걸거나, 저희끼리 이야기합니다. 앱을 만지지 않는 동안에는 조용합니다.
+  // 지금 도움이 될 소식을 하나 말합니다. 누르면 그 이야기로 대화를 이어 갑니다.
+  function tell() {
+    const now = Date.now();
+    document.dispatchEvent(new CustomEvent("questbook:need-tips"));
+    const tip = tips.find(({ id }) => now - (toldAt.get(id) ?? -Infinity) > TIP_REPEAT_AFTER);
+    if (!tip) return false;
+    toldAt.set(tip.id, now);
+    cast.forEach((item) => { item.tip = null; });
+    cast[0].tip = tip;
+    cast[0].actor.react(tip.emotion, tip.text);
+    return true;
+  }
+
+  // 쓸모 있는 소식부터 말하고, 전할 것이 없을 때만 잡담을 합니다. 앱을 만지지 않거나 대화 중이면 조용합니다.
   function act() {
-    const isQuiet = document.hidden || isStill() || isAsleep() || document.querySelector("#app-views")?.hidden !== false;
+    const isQuiet = Boolean(body.dataset.talkOpen) || document.hidden || isStill() || isAsleep() || !isAppOpen()
+      || Boolean(document.querySelector(".quest-sheet:not([hidden])"));
     if (!isQuiet && cast.every((member) => member.actor.isFree())) {
       endScene();
-      if (cast.length > 1 && Math.random() < 0.55) {
+      if (tell()) {
+        // 소식을 말했으면 이번에는 잡담을 하지 않습니다.
+      } else if (cast.length > 1 && Math.random() < 0.55) {
         talk();
       } else {
         const member = pick(cast);
@@ -226,7 +264,7 @@ function startCompanions(stage) {
     actTimer = window.setTimeout(act, 9000);
 
     const view = body.dataset.activeView;
-    if (document.querySelector("#app-views")?.hidden === false && GREETINGS[view] && !greeted.has(view)) {
+    if (isAppOpen() && GREETINGS[view] && !greeted.has(view)) {
       greeted.add(view);
       const [emotion, korean] = GREETINGS[view];
       cast.forEach(({ actor }) => actor.say(""));
@@ -237,7 +275,8 @@ function startCompanions(stage) {
   function setFigure(member, ref, name) {
     if (member.ref !== ref) member.tapCount = 0;
     member.ref = ref;
-    member.actor.button.setAttribute("aria-label", phrase("{name}에게 인사하기", { name: phrase(name) }));
+    member.name = name;
+    member.actor.button.setAttribute("aria-label", phrase("{name}에게 물어보기", { name: phrase(name) }));
     return member.actor.setFigure(ref);
   }
 
@@ -290,10 +329,13 @@ function startCompanions(stage) {
   document.addEventListener("questbook:companion", (event) => void setFigure(cast[0], event.detail.ref, event.detail.name));
   document.addEventListener("questbook:friends", (event) => setFriends(event.detail.friends, event.detail.joinedId));
   document.addEventListener("questbook:dance", dance);
-  document.addEventListener("questbook:emote", ({ detail: { emotion, text } }) => {
+  document.addEventListener("questbook:tips", (event) => { tips = event.detail.tips; });
+  document.addEventListener("questbook:emote", ({ detail: { emotion, text, ref } }) => {
     endScene();
     cast.forEach(({ actor }) => actor.say(""));
-    cast[0].actor.react(emotion, text);
+    lastTouch = performance.now();
+    (cast.find((member) => ref && member.ref === ref) || cast[0]).actor.react(emotion, text);
+    if (ref) return;
     if (GLAD.has(emotion)) later(300, () => cast.slice(1).forEach(({ actor }) => actor.react("cheer")));
   });
 

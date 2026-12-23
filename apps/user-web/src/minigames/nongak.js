@@ -3,14 +3,13 @@ import { drawNumber, FAMILY_REFS, getSprite, loadFriend, makeCanvas, oval, rect 
 import { findPad, keyToPad, layoutPads, drawPad, PLAYER_COLORS } from "./pads.js";
 import { QUIZ_THEMES } from "./quiz-scenes.js";
 
-// 난이도별 빠르기(1분 박자 수), 박자 수, 내려오는 시간(ms), 박마다·반 박마다 나올 비율입니다.
+// 난이도별 빠르기(1분 박자 수), 박자 수, 내려오는 시간(ms), 박마다·반 박마다 나올 비율, 맞은 것으로 보는 시간 차(ms), 놓쳤을 때 줄어드는 흥입니다.
 const LEVELS = [
-  { bpm: 84, beats: 56, travel: 1900, beat: 0.6, half: 0 },
-  { bpm: 100, beats: 72, travel: 1600, beat: 0.8, half: 0.3 },
-  { bpm: 120, beats: 96, travel: 1300, beat: 0.9, half: 0.55 },
+  { bpm: 84, beats: 56, travel: 1900, beat: 0.6, half: 0, good: 180, miss: 0.06 },
+  { bpm: 100, beats: 72, travel: 1600, beat: 0.8, half: 0.3, good: 180, miss: 0.06 },
+  { bpm: 152, beats: 128, travel: 950, beat: 1, half: 0.75, good: 92, miss: 0.1 },
 ];
 const PERFECT_MS = 85;
-const GOOD_MS = 180;
 // 줄마다 맡는 악기입니다. 소리 이름은 sound.js 와 같습니다.
 export const DRUMS = ["janggu", "buk", "kkwaeng", "jing"];
 // 사람 수에 따른 악기 수입니다. 한두 명이면 두 손으로 나눠 칩니다.
@@ -45,10 +44,10 @@ export function createNongak(level = 1, players = 1, random = Math.random) {
   /** 악기를 두드린다. 맞는 장단이 없으면 null, 있으면 "perfect"·"good" 을 돌려준다. */
   band.hit = (lane) => {
     if (band.over) return null;
-    const near = notes.filter((note) => note.state === "wait" && note.lane === lane && Math.abs(note.at - band.time) <= GOOD_MS)
+    const near = notes.filter((note) => note.state === "wait" && note.lane === lane && Math.abs(note.at - band.time) <= rule.good)
       .sort((a, b) => Math.abs(a.at - band.time) - Math.abs(b.at - band.time))[0];
     if (!near) return null;
-    const result = Math.abs(near.at - band.time) <= PERFECT_MS ? "perfect" : "good";
+    const result = Math.abs(near.at - band.time) <= Math.min(PERFECT_MS, rule.good / 2) ? "perfect" : "good";
     near.state = "hit";
     band.hits += 1;
     band.combo += 1;
@@ -68,10 +67,10 @@ export function createNongak(level = 1, players = 1, random = Math.random) {
     if (band.over) return;
     band.time += ms;
     notes.forEach((note) => {
-      if (note.state !== "wait" || band.time - note.at <= GOOD_MS) return;
+      if (note.state !== "wait" || band.time - note.at <= rule.good) return;
       note.state = "miss";
       band.combo = 0;
-      band.joy = Math.max(0, band.joy - 0.06);
+      band.joy = Math.max(0, band.joy - rule.miss);
       band.events.push({ type: "miss", lane: note.lane });
     });
     if (band.joy === 0) band.over = true;
@@ -138,6 +137,12 @@ export async function createNongakGame({ figure, isStill, level, players, onEven
     },
     resize(next) { size = next; yard = null; },
     press(x, y) { strike(findPad(getLayout(), x, y)); },
+    demo() {
+      const lanes = [...new Set(band.notes.filter((note) => note.state === "wait" && note.at <= band.time + 10).map((note) => note.lane))];
+      lanes.forEach(strike);
+      const { pads } = getLayout();
+      return lanes.length ? lanes.map((lane) => [pads[lane].x + pads[lane].w / 2, pads[lane].y + pads[lane].h / 2]) : null;
+    },
     key(key) {
       const lane = keyToPad(key, band.lanes);
       strike(lane);

@@ -6,6 +6,15 @@
 
 # 변수 의미: contentId별 (국문, 영문, 일문, 중문 간체) 이름이다. 국문은 어떤 장소인지 알아보는 용도다.
 CURATED_PLACE_NAMES: dict[str, tuple[str, str, str, str]] = {
+    # 관광공사 목록에 없어 store_branches.py가 더하는 지점이다.
+    "branch-sungsimdang-dcc": ("성심당 DCC점", "Sungsimdang DCC", "聖心堂 DCC店", "圣心堂 DCC店"),
+    "branch-sungsimdang-lotte": ("성심당 롯데백화점 대전점", "Sungsimdang Lotte Department Store Daejeon", "聖心堂 ロッテ百貨店大田店", "圣心堂 乐天百货大田店"),
+    "branch-sungsimdang-station": ("성심당 대전역점", "Sungsimdang Daejeon Station", "聖心堂 大田駅店", "圣心堂 大田站店"),
+    "branch-sungsimdang-cake": ("성심당 케익부띠끄", "Sungsimdang Cake Boutique", "聖心堂 ケーキブティック", "圣心堂 蛋糕精品店"),
+    "branch-sungsimdang-siru": ("성심당 시루케익전문점", "Sungsimdang Siru Cake Shop", "聖心堂 シルケーキ専門店", "圣心堂 Siru蛋糕专卖店"),
+    "branch-sungsimdang-sandwich": ("성심당 샌드위치정거장", "Sungsimdang Sandwich Station", "聖心堂 サンドイッチ停留場", "圣心堂 三明治站"),
+    "branch-sungsimdang-yetmat": ("성심당 옛맛솜씨", "Sungsimdang Yetmatsomssi", "聖心堂 イェンマッソムシ", "圣心堂 传统点心店"),
+    "branch-sungsimdang-tuiso": ("성심당 튀소정거장", "Sungsimdang Tuiso Station", "聖心堂 ティソ停留場", "圣心堂 炸酥饼站"),
     "3420072": ("2027 선양 맨몸마라톤", "2027 Sunyang Shirtless Marathon", "2027 ソニャン 上半身裸マラソン", "2027 Sunyang赤膊马拉松"),
     "3455349": ("3.8민주의거기념관", "March 8 Democratic Movement Memorial Hall", "3・8民主義挙記念館", "3·8民主义举纪念馆"),
     "3074319": ("갈마공원", "Galma Park", "カルマ公園", "葛马公园"),

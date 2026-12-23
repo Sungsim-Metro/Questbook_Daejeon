@@ -3,8 +3,12 @@ import { drawNumber, drawScene, loadScene, rect } from "./art.js";
 
 export const COLUMNS = 10;
 export const ROWS = 17;
-// 난이도별 처음 내려오는 간격(ms)과 끝나는 줄 수입니다.
-const LEVELS = [{ pace: 850, goal: 15 }, { pace: 600, goal: 25 }, { pace: 400, goal: 40 }];
+// 난이도별 짐이 한 칸 내려오는 시간(ms), 목표 줄 수, 가장 빠를 때의 시간, 바닥에서 버티는 시간, 처음부터 쌓여 있는 줄 수입니다.
+const LEVELS = [
+  { pace: 850, goal: 12, fastest: 90, rest: 420, junk: 0 },
+  { pace: 600, goal: 25, fastest: 90, rest: 420, junk: 0 },
+  { pace: 260, goal: 40, fastest: 70, rest: 330, junk: 6 },
+];
 const LINE_POINTS = [0, 100, 250, 450, 700];
 
 // 짐 모양입니다. 숫자는 정사각형 상자 안에서 칠할 칸의 번호입니다.
@@ -86,7 +90,7 @@ export function createBlockYard(level = 1, random = Math.random) {
     spawn();
   }
 
-  yard.getPace = () => Math.max(90, rule.pace * 0.94 ** yard.lines);
+  yard.getPace = () => Math.max(rule.fastest, rule.pace * 0.94 ** yard.lines);
   yard.update = (ms) => {
     if (yard.over) return;
     fall += ms;
@@ -98,7 +102,7 @@ export function createBlockYard(level = 1, random = Math.random) {
     } else {
       // 바닥에 닿아도 잠깐은 옆으로 밀어 넣을 수 있습니다.
       rest += ms;
-      if (rest > 420) lock();
+      if (rest > rule.rest) lock();
     }
   };
   yard.move = (direction) => tryPiece({ x: yard.piece.x + direction });
@@ -125,6 +129,11 @@ export function createBlockYard(level = 1, random = Math.random) {
     lock();
   };
   yard.getCells = getCells;
+  // 상에서는 앞 열차가 남긴 짐이 구멍 하나씩만 비운 채 쌓여 있습니다.
+  for (let i = 0; i < rule.junk; i += 1) {
+    const hole = Math.floor(random() * COLUMNS);
+    yard.grid[ROWS - 1 - i] = Array.from({ length: COLUMNS }, (_, x) => (x === hole ? -1 : (i + x) % SHAPES.length));
+  }
   yard.next = draw();
   spawn();
   return yard;
@@ -166,7 +175,42 @@ export async function createBlocksGame({ time, isStill, level, onEvent }) {
     else yard.drop();
   }
 
+  /** 예시 화면이 짐을 놓을 자리를 고른다. 구멍과 높이가 가장 적은 곳이다. */
+  function choose() {
+    let best = null;
+    for (let turn = 0; turn < 4; turn += 1) {
+      for (let x = -2; x < COLUMNS; x += 1) {
+        const at = (y) => yard.getCells({ ...yard.piece, turn, x, y });
+        const isFree = (y) => at(y).every(([cx, cy]) => cx >= 0 && cx < COLUMNS && cy < ROWS && (cy < 0 || yard.grid[cy][cx] < 0));
+        let { y } = yard.piece;
+        if (!isFree(y)) continue;
+        while (isFree(y + 1)) y += 1;
+        const cells = at(y);
+        const holes = cells.filter(([cx, cy]) => cy + 1 < ROWS && yard.grid[cy + 1]?.[cx] < 0 && !cells.some(([ox, oy]) => ox === cx && oy === cy + 1)).length;
+        const cost = holes * 6 - cells.reduce((sum, [, cy]) => sum + cy, 0);
+        if (!best || cost < best.cost) best = { cost, turn, x };
+      }
+    }
+    return best;
+  }
+  let plan = null;
+  let planned = null;
+  let nextMove = 500;
+
   return {
+    demo() {
+      if (clock < nextMove) return null;
+      nextMove = clock + 260;
+      if (planned !== yard.lines * 1000 + yard.grid.flat().filter((cell) => cell >= 0).length) {
+        planned = yard.lines * 1000 + yard.grid.flat().filter((cell) => cell >= 0).length;
+        plan = choose();
+      }
+      const { cell, left, top } = getLayout();
+      const spot = [left + (yard.piece.x + 1.5) * cell, top + (yard.piece.y + 3) * cell];
+      const name = !plan ? "drop" : yard.piece.turn !== plan.turn ? "turn" : yard.piece.x === plan.x ? "drop" : yard.piece.x > plan.x ? "left" : "right";
+      act(name);
+      return spot;
+    },
     // 화면 아래에 놓는 버튼입니다. [이름, 글자나 icon 그림 이름, 읽어 줄 말, 누르고 있으면 되풀이]
     buttons: [["left", "◀", "왼쪽으로", true], ["right", "▶", "오른쪽으로", true], ["turn", "iconTurn", "돌리기"], ["down", "▼", "천천히 내리기", true], ["drop", "iconDrop", "바로 내려놓기"]],
     act,

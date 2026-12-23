@@ -1,6 +1,6 @@
-// "오늘" 탭의 날짜 줄, 다음 갈 곳 카드, 날짜 고르기 시트를 만듭니다. 상태와 저장은 app.js가 맡습니다.
+// "오늘" 탭의 날짜 줄, 일정 한 줄의 표시, 날짜 고르기 시트를 만듭니다. 상태와 저장은 app.js가 맡습니다.
 
-import { createFact, createSign } from "./pictures.js";
+import { createFact, createShortFact, createSign } from "./pictures.js";
 
 // 날짜 줄에 한 번에 보이는 날 수입니다. 어제부터 닷새 뒤까지입니다.
 const STRIP_DAY_COUNT = 7;
@@ -11,7 +11,7 @@ const PICK_DAY_COUNT = 14;
  * 입력: 태그 이름, CSS 클래스, 글.
  * 출력: DOM 요소.
  * 역할: 이 파일의 요소를 짧게 만든다.
- * 호출 예시: element("strong", "next-stop__name", "성심당")
+ * 호출 예시: element("strong", "today-row__name", "성심당")
  */
 function element(tagName, className = "", text = "") {
   const node = document.createElement(tagName);
@@ -111,35 +111,18 @@ export function createDayPicker({ note, todayKey, from = "", until = "", pickedD
 }
 
 /**
- * 입력: { 장소 이름, 주소(모르면 ""), 사진이나 그림, 도착 시각, 이동(모르면 null), 단추 목록, 번역 함수 }.
- * 출력: 다음 갈 곳 카드.
- * 역할: 다니는 중에 탭을 열면 어디로, 어떻게, 언제 가는지 맨 먼저 보이게 한다.
- * 호출 예시: box.append(createNextStop({ name, thumb, arrival: "13:50", leg, buttons, t: message }))
+ * 입력: { 다녀온 시각이나 도착 시각(모르면 ""), 도착 시각이 아니라 다녀온 시각인지, 머무는 시간 글(모르면 ""), 끼니 이름, 번역 함수 }.
+ * 출력: 이름 아래에 놓는 그림과 값 목록.
+ * 역할: 도착 시각과 머무는 시간을 그림과 숫자로만 보여 준다. 화면 읽기 프로그램에는 문장으로 알린다.
+ * 호출 예시: detail.replaceChildren(...createStopFacts({ time: "13:50", isVisited: false, stay: "40분", slot: "", t: message }))
  */
-export function createNextStop({ name, address = "", thumb, arrival, leg, buttons, t }) {
-  const facts = element("div", "next-stop__facts");
-  if (leg) {
-    facts.append(createFact(leg.mode === "walk" ? "walk" : "taxi",
-      t(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }), "move"));
-  }
-  if (arrival) {
-    facts.append(createFact("clock", t("{time} 도착", { time: arrival })));
-  }
-  const text = element("div", "next-stop__text");
-  text.append(element("span", "next-stop__label", "다음 갈 곳"), element("strong", "next-stop__name", name), facts);
-  if (address) {
-    const line = element("span", "next-stop__address", address);
-    // 주소는 간판과 지도에서 찾을 수 있게 국문 그대로 둡니다.
-    line.dataset.keepKorean = "true";
-    text.append(line);
-  }
-  const place = element("div", "next-stop__place");
-  place.append(thumb, text);
-  const actions = element("div", "next-stop__actions");
-  actions.append(...buttons);
-  const card = element("div", "next-stop");
-  card.append(place, actions);
-  return card;
+export function createStopFacts({ time, isVisited, stay, slot, t }) {
+  return [
+    slot && element("span", "today-row__slot", slot),
+    isVisited && createShortFact("stamp", time, time ? t("{time} 다녀왔어요", { time }) : t("다녀왔어요")),
+    !isVisited && time && createShortFact("clock", time, t("{time} 도착", { time })),
+    !isVisited && stay && createFact("stay", stay),
+  ].filter(Boolean);
 }
 
 /**
@@ -153,5 +136,19 @@ export function createSignButton(sign, label, onClick, className = "px-button px
   button.type = "button";
   button.append(createSign(sign), element("span", "", label));
   button.addEventListener("click", onClick);
+  return button;
+}
+
+/**
+ * 입력: 그림 이름, 읽어 줄 글, 눌렀을 때 할 일, CSS 클래스.
+ * 출력: 그림만 보이는 단추.
+ * 역할: 그림으로 뜻을 알 수 있는 일은 글자 없이 작게 둔다. 글은 화면 읽기 프로그램과 길게 눌렀을 때 쓴다.
+ * 호출 예시: line.append(createIconButton("map", "길찾기", onClick, "today-row__go"))
+ */
+export function createIconButton(sign, label, onClick, className) {
+  const button = createSignButton(sign, "", onClick, className);
+  button.querySelector("span").remove();
+  button.setAttribute("aria-label", label);
+  button.title = label;
   return button;
 }

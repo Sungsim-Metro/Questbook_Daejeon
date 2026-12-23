@@ -39,10 +39,13 @@
 .quest-card { position: relative; }
 :is(.map-card, .quest-card) > .save-button { position: absolute; }
 /* 이름과 소개만 단추를 비켜 가고, 가는 방법은 단추 아래에서 한 줄을 다 씁니다. */
-.map-card :is(.map-card__place, .map-card__quest) { padding-inline-end: 56px; }
+.map-card :is(.map-card__place, .map-card__quest) { padding-inline-end: 44px; }
+/* 하트만으로 저장임을 알 수 있어 카드에서는 글자를 뺍니다. 읽어 주는 이름은 그대로 있습니다. */
+:is(.map-card, .quest-card, .place-row) > .save-button { min-inline-size: 44px; min-block-size: 44px; }
+:is(.map-card, .quest-card, .place-row) > .save-button span { display: none; }
 .map-card > .save-button { inset: 6px 6px auto auto; }
 .quest-card > .save-button { inset: 50px 6px auto auto; }
-.quest-card__text > * { padding-inline-end: 62px; }
+.quest-card__text > * { padding-inline-end: 54px; }
 /* 보상은 저장 단추 바로 위에 고정합니다. 표시가 여러 줄이 되어도 단추 밑으로 밀려 들어가지 않습니다. */
 .quest-card__text .fact[data-tone="reward"] { position: absolute; inset: 12px 10px auto auto; }
 
@@ -62,22 +65,7 @@
 }
 .planned-mark .sign { inline-size: 16px; block-size: 16px; }
 
-/* 상세에서 하는 세 가지 일은 그림을 위에 두어 한 줄에 놓습니다. */
-.quest-sheet .place-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.place-actions > :is(.save-button, .px-button) {
-  display: grid;
-  gap: 4px;
-  justify-items: center;
-  align-content: center;
-  min-block-size: 68px;
-  padding: 6px 4px;
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-.place-actions > * .sign { inline-size: 28px; block-size: 28px; }
-.plan-button.is-planned { background: #def5e4; }
+.quest-sheet .plan-button.is-planned { background: #def5e4; }
 
 /* 시트에는 맨 아래에 주 버튼이 있지만 화면에는 없으므로, 카드와 하트를 가리지 않게 알림을 더 아래에 띄웁니다. */
 body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(var(--safe-bottom) + 16px); }
@@ -98,6 +86,16 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 
 /* ── 날짜 ── */
 
+/* 날짜와 보는 방법을 한 줄에 둡니다. */
+.today-bar { display: flex; gap: var(--u2); align-items: stretch; }
+.today-bar__date { display: flex; flex: 1; gap: 6px; align-items: center; min-inline-size: 0; min-block-size: 44px; padding: 0 10px; color: var(--px-ink); font: inherit; font-size: 16px; text-align: start; background: #fff; border: 2px solid var(--px-outline); cursor: pointer; }
+.today-bar__date .sign { flex: none; inline-size: 22px; block-size: 22px; }
+.today-bar__date strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-bar__date[aria-expanded="true"] { background: var(--px-gold); }
+.today-bar__date[aria-expanded="true"] .fold-arrow { rotate: 180deg; }
+.today-bar__date:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
+.today-date[hidden] { display: none; }
 .today-date { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; }
 .day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .day-button {
@@ -105,7 +103,7 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
   justify-items: center;
   align-content: center;
   min-inline-size: 0;
-  min-block-size: 64px;
+  min-block-size: 54px;
   padding: 4px 0;
   color: var(--px-ink);
   font: inherit;
@@ -115,7 +113,7 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
   cursor: pointer;
 }
 .day-button__week { font-size: 12px; font-weight: 600; white-space: nowrap; }
-.day-button strong { font-size: 18px; }
+.day-button strong { font-size: 16px; }
 .day-button.is-sunday { color: #b23a55; }
 .day-button.is-today { background: #ffe9ee; }
 .day-button[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); }
@@ -137,11 +135,10 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 
 /* ── 오늘 일정 ── */
 
-.today-plan { display: grid; gap: var(--u4); }
+.today-plan { display: grid; gap: 10px; }
 .today-plan[hidden] { display: none; }
-/* 글자 길이가 서로 달라, 똑같이 나누지 않고 글자만큼 자리를 줍니다. */
-.today-modes { grid-auto-columns: auto; }
-.today-modes .segment { gap: 6px; padding-inline: 6px; }
+.today-modes { flex: none; grid-auto-columns: auto; }
+.today-modes .segment { gap: 4px; min-inline-size: 44px; padding-inline: 8px; }
 .today-modes .segment[hidden] { display: none; }
 .today-modes__count { min-inline-size: 20px; padding: 0 5px; color: #fff; font-size: 13px; line-height: 20px; background: #c23a5e; }
 .today-modes__count[hidden] { display: none; }
@@ -152,27 +149,11 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
 .today-late .px-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; font-family: var(--font-body); font-size: 15px; }
 .today-late .sign { inline-size: 24px; block-size: 24px; }
 
-.next-stop { display: grid; gap: var(--u3); padding-block-start: var(--u3); border-block-start: 2px dashed #c9bbe8; }
-.next-stop__place { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--u3); align-items: center; }
-.next-stop__thumb { display: grid; place-items: center; inline-size: 84px; block-size: 84px; overflow: hidden; object-fit: contain; background: #f3eefe; image-rendering: pixelated; }
-.next-stop__thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; image-rendering: auto; }
-.next-stop__thumb.is-icon img { inline-size: 52px; block-size: 52px; object-fit: contain; image-rendering: pixelated; }
-.next-stop__text { display: grid; gap: 2px; min-inline-size: 0; }
-.next-stop__label { color: #a03050; font-size: 13px; font-weight: 700; }
-.next-stop__name { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
-.next-stop__address { color: var(--px-ink-sub); font-size: 13px; overflow-wrap: anywhere; }
-.next-stop__facts { display: flex; flex-wrap: wrap; gap: 2px 10px; }
-.next-stop__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--u2); }
-.next-stop__actions .px-button { display: inline-flex; flex: 1 1 auto; gap: 6px; align-items: center; justify-content: center; padding-inline: 6px; font-family: var(--font-body); font-size: 14px; line-height: 1.2; white-space: normal; }
-.next-stop__actions .px-button--primary { grid-column: 1 / -1; font-size: 16px; }
-.next-stop__actions .px-button:nth-child(even):last-child { grid-column: 1 / -1; }
-.next-stop__actions .sign { inline-size: 24px; block-size: 24px; }
-
 .today-row .planned-quest-row__handle { inline-size: 40px; block-size: 44px; }
 .today-tool .sign { inline-size: 24px; block-size: 24px; }
-.today-row__slot { justify-self: start; padding: 0 8px; font-size: 13px; font-weight: 700; background: #ffdfc4; }
+.today-row__slot { padding: 0 4px; color: var(--px-ink); font-size: 12px; font-weight: 700; background: #ffdfc4; }
 .today-start { margin-inline-start: auto; }
-.today-start select { min-block-size: 40px; padding: 0 8px; color: var(--px-ink); font: inherit; font-size: 15px; font-weight: 700; background: #fff; border: 2px solid var(--px-outline); border-radius: 0; }
+.today-start select { min-block-size: 36px; padding: 0 8px; color: var(--px-ink); font: inherit; font-size: 15px; font-weight: 700; background: #fff; border: 2px solid var(--px-outline); border-radius: 0; }
 
 /* 목록 끝에서 바로 이어 담습니다. */
 .today-append {
@@ -181,18 +162,18 @@ body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(va
   align-items: center;
   justify-content: center;
   inline-size: 100%;
-  min-block-size: 52px;
-  margin-block-start: var(--u3);
+  min-block-size: 44px;
+  margin-block-start: 10px;
   color: var(--px-ink);
   font: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   background: #fff;
-  border: 3px dashed #a78fd6;
+  border: 2px dashed #a78fd6;
   cursor: pointer;
 }
 .today-append[hidden] { display: none; }
-.today-append .sign { inline-size: 28px; block-size: 28px; }
+.today-append .sign { inline-size: 22px; block-size: 22px; }
 .today-append:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
 
 /* ── 장소 한 줄, 저장한 곳, 장소 넣기 시트 ── */
@@ -270,3 +251,11 @@ button.place-row__main { cursor: pointer; }
 .route-stops__stop.is-next > i { background: #c23a5e; }
 .route-stops__stop.is-visited { opacity: 0.65; }
 .route-stops__stop:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
+/* 저장한 수까지 놓이면 자리가 좁아, 날짜가 잘리지 않게 그림을 뺍니다. */
+@media (max-width: 380px) {
+  .today-bar__date .sign { display: none; }
+}
+@media (max-width: 340px) {
+  .today-bar__date { padding: 0 8px; font-size: 14px; }
+}

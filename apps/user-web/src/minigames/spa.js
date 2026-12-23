@@ -8,9 +8,9 @@ const HIT_MS = 420;
 const POINTS = { friend: 10, towel: 30, duck: 50, asleep: -20 };
 // 난이도별 나오는 간격·머무는 시간·한꺼번에 나오는 수·자는 친구의 비율입니다.
 const LEVELS = [
-  { gap: 1000, stay: 1700, crowd: 1, asleep: 0.08 },
-  { gap: 820, stay: 1250, crowd: 2, asleep: 0.14 },
-  { gap: 640, stay: 950, crowd: 3, asleep: 0.22 },
+  { gap: 1000, stay: 1700, crowd: 1, asleep: 0.08, goal: 20 },
+  { gap: 820, stay: 1250, crowd: 2, asleep: 0.14, goal: 40 },
+  { gap: 430, stay: 500, crowd: 4, asleep: 0.3, goal: 60, wake: 3 },
 ];
 
 /**
@@ -21,7 +21,7 @@ const LEVELS = [
  */
 export function createSpaRound(level = 1, random = Math.random, figures = 1) {
   const rule = LEVELS[level];
-  const round = { score: 0, combo: 0, bestCombo: 0, caught: 0, left: ROUND_MS, over: false, holes: Array(HOLES).fill(null) };
+  const round = { score: 0, combo: 0, bestCombo: 0, caught: 0, goal: rule.goal, isClear: false, left: ROUND_MS, over: false, holes: Array(HOLES).fill(null) };
   let untilNext = 300;
 
   function pickKind(progress) {
@@ -35,6 +35,7 @@ export function createSpaRound(level = 1, random = Math.random, figures = 1) {
     if (round.over) return;
     round.left = Math.max(0, round.left - ms);
     round.over = round.left === 0;
+    if (round.over) round.isClear = round.caught >= rule.goal;
     const progress = 1 - round.left / ROUND_MS;
     round.holes = round.holes.map((item) => {
       if (!item) return null;
@@ -72,6 +73,8 @@ export function createSpaRound(level = 1, random = Math.random, figures = 1) {
     if (item.kind === "asleep") {
       round.combo = 0;
       points = -Math.min(round.score, -points);
+      // 상에서는 잠든 친구를 깨우면 찍은 사진도 줄어듭니다.
+      round.caught = Math.max(0, round.caught - (rule.wake || 0));
     } else {
       round.combo += 1;
       round.caught += 1;
@@ -143,6 +146,13 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
         if (distance < nearest) [nearest, best] = [distance, i];
       }
       if (nearest < size.width / 6 + 24) strike(best);
+    },
+    demo() {
+      const index = round.holes.findIndex((item) => item && item.hitAt === null && item.kind !== "asleep" && item.age > (item.bare ? 420 : 460));
+      if (index < 0) return null;
+      strike(index);
+      const { x, y } = getHole(index);
+      return [x, y - 40];
     },
     key(key) {
       // 숫자판과 같은 자리의 탕을 누릅니다.
@@ -217,8 +227,8 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
         }
       });
     },
-    getHud: () => ({ score: round.score, time: round.left / ROUND_MS, seconds: Math.ceil(round.left / 1000), combo: round.combo }),
+    getHud: () => ({ score: round.score, time: round.left / ROUND_MS, seconds: Math.ceil(round.left / 1000), step: `${round.caught}/${round.goal}`, combo: round.combo }),
     isOver: () => round.over,
-    getResult: () => ({ score: round.score, line: "인증샷 {count}장 · 최고 {combo}연속", values: { count: round.caught, combo: round.bestCombo } }),
+    getResult: () => ({ score: round.score, isClear: round.isClear, line: "인증샷 {count}장 · 최고 {combo}연속", values: { count: round.caught, combo: round.bestCombo } }),
   };
 }

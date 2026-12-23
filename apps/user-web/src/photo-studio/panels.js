@@ -1,4 +1,5 @@
 // 편집 도구마다 보여 주는 단추·슬라이더·입력칸입니다. 상태는 studio.js 가 갖고, 여기서는 바꿔 달라고 알리기만 합니다.
+import { createIcon } from "./camera-icons.js";
 import { ADJUSTMENTS, applyLook, FILTERS, getDots, getLook, NO_ADJUST } from "./filters.js";
 import { drawFrameSample, FRAME_GROUPS, FRAMES, getFrame } from "./frames.js";
 import {
@@ -6,7 +7,7 @@ import {
 } from "./items.js";
 import { clamp, getBoothLayout, matchEmotion, reorderItem, SIZE_LIMITS } from "./document.js";
 
-const TOOLS = [
+export const TOOLS = [
   { id: "move", label: "옮기기" }, { id: "emotion", label: "표정" }, { id: "frame", label: "프레임" }, { id: "sticker", label: "스티커" },
   { id: "text", label: "글자" }, { id: "date", label: "날짜" }, { id: "filter", label: "필터" }, { id: "adjust", label: "보정" },
 ];
@@ -28,13 +29,22 @@ export function button(text, onClick, className = "studio-button") {
   return node;
 }
 
+/** 그림만 보이는 단추입니다. 이름은 화면 읽기와 길게 눌렀을 때 나옵니다. */
+export function iconButton(icon, label, onClick, className = "studio-button") {
+  const node = button("", onClick, className);
+  node.setAttribute("aria-label", label);
+  node.title = label;
+  node.append(createIcon(icon));
+  return node;
+}
+
 /** 아래쪽 도구 탭입니다. */
 export function createToolTabs(selected, onSelect) {
   const tabs = element("nav", "studio-row studio-tabs");
   tabs.dataset.scroll = "tabs";
   tabs.setAttribute("aria-label", "편집 도구");
   TOOLS.forEach(({ id, label }) => {
-    const tab = button(label, () => onSelect(id), "studio-tab");
+    const tab = iconButton(id, label, () => onSelect(id), "studio-tab");
     tab.dataset.key = `tool-${id}`;
     tab.setAttribute("aria-pressed", String(id === selected));
     tabs.append(tab);
@@ -55,7 +65,10 @@ function pickRow(name, options, selected, onPick, paint) {
     canvas.height = 128;
     canvas.setAttribute("aria-hidden", "true");
     paint(canvas.getContext("2d"), option, 128);
-    pick.append(canvas, element("span", "", option.label));
+    // 그림으로 알 수 있으므로 이름은 화면에 쓰지 않습니다. 고른 것의 이름은 액정 위쪽에 나옵니다.
+    pick.setAttribute("aria-label", option.label);
+    pick.title = option.label;
+    pick.append(canvas);
     row.append(pick);
   });
   return row;
@@ -98,7 +111,7 @@ function movePanel({ doc, item, cell, change, changeCell, patchSelected, addItem
   const box = element("div", "studio-panel");
   if (!item) {
     const view = doc.cells[cell];
-    const reset = button("처음대로", () => changeCell(cell, { zoom: 1, panX: 0, panY: 0 }));
+    const reset = iconButton("retake", "처음대로", () => changeCell(cell, { zoom: 1, panX: 0, panY: 0 }));
     reset.dataset.key = "photo-reset";
     const row = element("div", "studio-line");
     row.append(nudgePad((x, y) => changeCell(cell, { panX: clamp(view.panX + x * 0.1, -1, 1), panY: clamp(view.panY + y * 0.1, -1, 1) })), reset);
@@ -118,17 +131,17 @@ function movePanel({ doc, item, cell, change, changeCell, patchSelected, addItem
   const actions = element("div", "studio-row studio-line");
   actions.dataset.scroll = "actions";
   const add = (label, key, onClick) => {
-    const node = button(label, () => { onClick(); rebuild(); });
+    const node = iconButton(key, label, () => { onClick(); rebuild(); });
     node.dataset.key = key;
     actions.append(node);
   };
-  if (item.type === "character" || item.type === "sticker") add("좌우 반전", "flip", () => patchSelected({ flip: !item.flip }));
+  if (item.type === "character" || item.type === "sticker") add("좌우 반전", "mirror", () => patchSelected({ flip: !item.flip }));
   add("앞으로", "front", () => change(reorderItem(doc, item.id, 1)));
   add("뒤로", "back", () => change(reorderItem(doc, item.id, -1)));
   add("복제", "copy", () => {
     addItem({ ...item, x: clamp(item.x + 0.06, 0, 1), y: clamp(item.y + 0.04, 0, 1) });
   });
-  add("지우기", "delete", () => removeItem(item.id));
+  add("지우기", "trash", () => removeItem(item.id));
   const [least, most] = SIZE_LIMITS[item.type];
   let patch = {};
   const slide = (next) => { patch = next; patchSelected(next, false); };
@@ -213,7 +226,7 @@ function textPanel({ item, message, addItem, patchSelected, rebuild }) {
     input.addEventListener("change", () => { if (isTyping && input.value.trim()) patchSelected({ text: input.value }); });
     form.addEventListener("submit", (event) => { event.preventDefault(); input.blur(); });
   } else {
-    const submit = element("button", "studio-button", "넣기");
+    const submit = iconButton("add", "넣기", () => {});
     submit.type = "submit";
     form.append(submit);
     form.addEventListener("submit", (event) => {
@@ -288,7 +301,7 @@ function datePanel({ doc, item, change, addItem, patchSelected, rebuild }) {
   });
   row.append(input);
   if (selected) {
-    const time = button("시간도 표시", () => { patchSelected({ hasTime: !selected.hasTime }); rebuild(); }, "studio-chip");
+    const time = iconButton("timer", "시간도 표시", () => { patchSelected({ hasTime: !selected.hasTime }); rebuild(); }, "studio-chip");
     time.dataset.key = "date-time";
     time.setAttribute("aria-pressed", String(selected.hasTime));
     row.append(time);
@@ -344,7 +357,7 @@ function adjustPanel({ doc, change, rebuild }) {
       onChange: () => { change(next); rebuild(); },
     }));
   });
-  const reset = button("처음대로", () => { change({ ...doc, adjust: NO_ADJUST }); rebuild(); });
+  const reset = iconButton("retake", "처음대로", () => { change({ ...doc, adjust: NO_ADJUST }); rebuild(); });
   reset.dataset.key = "adjust-reset";
   box.append(reset);
   return box;

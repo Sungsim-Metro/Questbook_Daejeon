@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from questbook_api.application.course_planner import plan_course, travel_leg
+from questbook_api.application.course_planner import CourseConditions, _untangle, plan_course, travel_leg
 from questbook_api.application.day_rhythm import place_style
 from questbook_api.application.quest_generation import estimated_stay_minutes
 from questbook_api.application.weather_fit import hourly_situations
@@ -187,3 +187,17 @@ def test_traveler_answers_are_checked_and_kept(service: Any) -> None:  # noqa: F
 def test_unknown_traveler_answers_are_rejected(payload: Any) -> None:
     with pytest.raises(ValueError):
         parse_traveler(payload)
+
+
+def test_untangle_removes_a_back_and_forth_but_keeps_the_meal_time() -> None:
+    spots = [("가", 0.010), ("나", 0.050), ("다", 0.015), ("라", 0.055)]
+    items = [make_item(name, "nature", ORIGIN[0] + offset, ORIGIN[1], environment="mixed") for name, offset in spots]
+    conditions = CourseConditions(*ORIGIN, 480, 14, Traveler())
+    ordered = _untangle(items, conditions)
+    # 가까운 두 곳씩 묶여, 먼 길은 한 번만 간다.
+    assert {stop["place"]["title"] for stop in ordered[:2]} == {"가", "다"}
+    lunch = make_item("밥집", "market", ORIGIN[0] + 0.015, ORIGIN[1], environment="indoor")
+    lunch["place"]["placeKind"] = "food"
+    with_lunch = _untangle([lunch, *items], CourseConditions(*ORIGIN, 480, 12, Traveler()))
+    meal = next(stop for stop in with_lunch if stop["slot"] == "meal")
+    assert 12 + meal["arrivalMinutes"] / 60 < 14

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from functools import partial
 import math
 import re
 from threading import Lock
@@ -13,6 +14,7 @@ from questbook_api.application.course_planner import (
     FULL_TRAVEL_COST_MINUTES, NIGHTVIEW_START_HOUR, PACE_MAX_STOPS, plan_course,
 )
 from questbook_api.application.day_rhythm import place_style
+from questbook_api.application.event_hours_reader import EventHoursReader
 from questbook_api.application.quest_generation import (
     QUEST_TEMPLATES,
     build_template_quest,
@@ -22,8 +24,9 @@ from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
-from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
+from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on
+from questbook_api.domain.store_branches import missing_branches
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -274,6 +277,8 @@ class BaselineQuestbookService:
         self.tour_client = tour_client
         # 변수 의미: 대전관광 누리집 행사 조회 클라이언트다.
         self.daejeon_tour = daejeon_tour
+        # 변수 의미: 행사별 운영 시간 보관소다.
+        self.event_hours = EventHoursReader()
         # 변수 의미: 사용자별 직전 추천 캐시 키다.
         self._last_query_keys: dict[str, tuple[str, str]] = {}
         # 변수 의미: 직전 추천 키 접근을 보호하는 잠금이다.
@@ -355,6 +360,24 @@ class BaselineQuestbookService:
         variant_id = raw_variant_id.strip()
         return {"selectedGgumdoriId": self.repository.select_ggumdori(user_id, variant_id)}
 
+    def add_game_wins(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """
+        입력: 인증된 사용자 ID와 wins([{game, level}]) 요청 본문. 빈 목록이면 저장된 기록만 돌려준다.
+        출력: 지금까지의 게임 뱃지와 새로 만난 게임 꿈돌이.
+        역할: 등록된 게임과 난이도만 받는다. 승패는 기기가 판정하므로 경험치나 퀘스트 보상에는 쓰지 않는다.
+        호출 예시: result = service.add_game_wins("demo-user", {"wins": [{"game": "tashu", "level": 2}]})
+        """
+        wins = payload.get("wins")
+        if not isinstance(wins, list) or len(wins) > len(GAMES) * len(GAME_LEVELS):
+            raise ValueError("wins must be a list of game badges.")
+        pairs = []
+        for win in wins:
+            game, level = (win.get("game"), win.get("level")) if isinstance(win, dict) else (None, None)
+            if game not in GAMES or isinstance(level, bool) or level not in GAME_LEVELS:
+                raise ValueError("wins must contain a known game and a level from 0 to 2.")
+            pairs.append((game, int(level)))
+        return self.repository.add_game_wins(user_id, pairs)
+
     def _get_citywide_places(self, user_id: str, force_refresh: bool = False) -> tuple[Any, bool]:
         """
         입력: 사용자 ID와 강제 새로고침 여부.
@@ -386,6 +409,7 @@ class BaselineQuestbookService:
         출력: 지금 열리거나 곧 시작하는 대전 행사와 기준 날짜. recommendations는 지도에 놓을 수 있는
               한국관광공사 축제, cityEvents는 좌표가 없는 대전관광 누리집 행사다.
         역할: 끝난 행사를 빼고, 두 자료에 모두 있는 행사는 사진과 위치가 있는 한국관광공사 것만 남긴다.
+              안내 글에서 확인한 운영 시간이 있으면 eventHours로 함께 준다.
         호출 예시: response = service.get_events()
         """
         today = korea_today()
@@ -400,9 +424,21 @@ class BaselineQuestbookService:
         known_titles = {normalize_event_title(place.title) for place in places}
         return {
             "today": today,
-            "recommendations": [{"place": place.to_public_dict()} for place in places],
+            "recommendations": [
+                {"place": {
+                    **place.to_public_dict(),
+                    "eventHours": self.event_hours.get(
+                        place.content_id, partial(self.tour_client.fetch_event_hours_text, place.content_id),
+                    ),
+                }}
+                for place in places
+            ],
             "cityEvents": [
-                event.to_public_dict() for event in (city_events.result() if city_events else [])
+                {
+                    **event.to_public_dict(),
+                    "eventHours": self.event_hours.get(event.url, partial(self.daejeon_tour.fetch_detail_text, event.url)),
+                }
+                for event in (city_events.result() if city_events else [])
                 if event.end >= today and event.start <= last_start
                 and normalize_event_title(event.title) not in known_titles
             ],
@@ -415,16 +451,21 @@ class BaselineQuestbookService:
         출력: 퀘스트가 있는 대전 전체 장소 가운데 지도 핀에 필요한 필드와 원천 상태.
         역할: 지도를 옮겼을 때 추천 반경 밖의 장소도 그릴 수 있게 개수 제한 없이 돌려준다.
               추천 목록과 같은 전체 지역 캐시를 써서 지도를 옮길 때마다 외부 호출을 하지 않는다.
+              관광공사가 싣지 않은 대표 가게의 지점은 퀘스트가 없어도 함께 돌려준다.
         호출 예시: response = service.get_map_places("demo-user")
         """
         # 변수 의미: 선호 순서로 정렬되고 개수가 잘리지 않은 대전 전체 장소 응답이다.
         response = self.get_place_recommendations(user_id, limit=None)
+        listed_titles = [item["place"]["title"] for item in response["recommendations"]]
         return {
             "scope": response["scope"],
             "cache": response["cache"],
             "recommendations": [
                 {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS if key in item["place"]}}
-                for item in response["recommendations"]
+                for item in [
+                    *response["recommendations"],
+                    *({"place": branch.to_public_dict()} for branch in missing_branches(listed_titles)),
+                ]
             ],
             "attribution": response["attribution"],
         }
@@ -525,7 +566,7 @@ class BaselineQuestbookService:
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
-              반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
+              반경 밖 대전 전체에서도 고를지 여부, 쉼표로 이은 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
               이 장소의 퀘스트만 받을 contentId(비우면 전체), 추천 코스의 여행 테마 코드(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
@@ -536,7 +577,9 @@ class BaselineQuestbookService:
         """
         if mode not in {"nearby", "planning"}:
             raise ValueError("mode must be nearby or planning.")
-        if theme and theme not in THEME_CODES:
+        # 변수 의미: 함께 고른 도감 테마다. 비어 있으면 가리지 않는다.
+        themes = {code for code in theme.split(",") if code}
+        if not themes <= set(THEME_CODES):
             raise ValueError("theme is not supported.")
         if course_theme and course_theme not in THEME_PLACES:
             raise ValueError("course theme is not supported.")
@@ -613,9 +656,9 @@ class BaselineQuestbookService:
             and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
             and (is_fallback or any(
                 quest["category_code"] == place.category_code
-                and (not theme or theme == completion_theme(
+                and (not themes or completion_theme(
                     place.category_code, place.title, quest["title"], place.place_kind,
-                ))
+                ) in themes)
                 for quest in catalog_quests.get(place.content_id, [])
             ))
         ]

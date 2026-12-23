@@ -108,6 +108,9 @@ def test_theme_is_picked_from_the_whole_city_before_mixing(catalog_service: Any)
     catalog_service.repository.list_open_quest_instances = Mock(return_value=[])
     found = catalog_service.get_recommendations("alice", *ORIGIN, "all", 5000, include_city=True, theme="bread")
     assert [item["place"]["contentId"] for item in found["recommendations"]] == ["bakery"]
+    # 여러 테마를 함께 고르면 어느 하나에 맞는 곳을 모두 돌려준다.
+    both = catalog_service.get_recommendations("alice", *ORIGIN, "all", 5000, include_city=True, theme="bread,nature")
+    assert {"bakery", "park0"} <= {item["place"]["contentId"] for item in both["recommendations"]}
     with pytest.raises(ValueError):
         catalog_service.get_recommendations("alice", *ORIGIN, "all", 5000, include_city=True, theme="unknown")
 

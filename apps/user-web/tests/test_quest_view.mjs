@@ -33,7 +33,7 @@ test("가까운 구간부터 묶고 빈 구간은 만들지 않는다", () => {
 });
 
 test("필터는 모두 만족하는 퀘스트만 남기고 실내외가 섞인 곳은 양쪽에 보인다", () => {
-  const all = { category: "all", difficulty: "all", reach: "all", environment: "all" };
+  const all = { categories: [], difficulty: [], reach: [], environment: [] };
   const quests = [
     { id: "a", category: "nature", difficulty: "easy", environment: "outdoor", travel: { band: "walk" } },
     { id: "b", category: "market", difficulty: "easy", environment: "mixed", travel: { band: "far" } },
@@ -41,9 +41,12 @@ test("필터는 모두 만족하는 퀘스트만 남기고 실내외가 섞인 �
   ];
   const ids = (filter) => filterQuests(quests, { ...all, ...filter }).map(({ id }) => id).join("");
   assert.equal(ids({}), "abc");
-  assert.equal(ids({ environment: "indoor" }), "bc");
-  assert.equal(ids({ environment: "outdoor", reach: "far" }), "b");
-  assert.equal(ids({ category: "nature", difficulty: "hard" }), "");
+  assert.equal(ids({ environment: ["indoor"] }), "bc");
+  assert.equal(ids({ environment: ["outdoor"], reach: ["far"] }), "b");
+  assert.equal(ids({ categories: ["nature"], difficulty: ["hard"] }), "");
+  // 한 묶음에서 둘을 고르면 어느 하나에 맞는 곳을 모두 보여 줍니다.
+  assert.equal(ids({ categories: ["nature", "science"], reach: [] }), "ac");
+  assert.equal(ids({ reach: ["walk", "far"], difficulty: ["easy", "hard"] }), "ab");
 });
 
 test("시장·음식점·카페·빵집을 동네 가게로 보고, 상품권을 받는 전시관은 빼 준다", () => {

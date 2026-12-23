@@ -3,13 +3,12 @@ import { drawNumber, loadFriend, oval, rect } from "./art.js";
 import { QUIZ_BANK } from "./quiz-bank.js";
 import { paintQuizScene, QUIZ_THEMES } from "./quiz-scenes.js";
 
-// 난이도별로 내는 문제의 난이도, 보기 수, 한 문제의 시간(초)입니다.
+// 난이도별로 내는 문제의 난이도, 보기 수, 한 문제의 시간(초), 이기는 데 필요한 정답 수입니다.
 const LEVELS = [
-  { pool: [1, 2], choices: 3, seconds: 30 },
-  { pool: [1, 2, 3], choices: 4, seconds: 22 },
-  { pool: [2, 3], choices: 4, seconds: 15 },
+  { pool: [1, 2], choices: 3, seconds: 30, pass: 6 },
+  { pool: [1, 2, 3], choices: 4, seconds: 22, pass: 7 },
+  { pool: [3], choices: 4, seconds: 9, pass: 9 },
 ];
-const PASS = 7;
 
 /**
  * 입력: 난이도(0~2), 0~1 난수 함수.
@@ -34,7 +33,7 @@ export function createQuizRound(level = 1, random = Math.random) {
     return { theme, source, texts, order };
   });
   const total = rule.seconds * 1000;
-  const round = { questions, index: 0, total, left: total, picked: null, isRight: false, gain: 0, right: 0, streak: 0, hearts: 3, score: 0, over: false };
+  const round = { questions, index: 0, pass: rule.pass, total, left: total, picked: null, isRight: false, gain: 0, right: 0, streak: 0, hearts: 3, score: 0, over: false };
 
   /** 보기를 고른다. 이미 답했으면 null, 아니면 맞았는지를 돌려준다. 시간이 다 되면 -1 로 부른다. */
   round.choose = (slot) => {
@@ -77,7 +76,7 @@ const node = (tag, className, text = "") => {
 };
 
 /** 퀴즈 화면을 만든다. 글은 읽기 쉽게 캔버스가 아닌 화면 요소(view)로 놓는다. */
-export async function createQuizGame({ figure, isStill, level, onEvent, t, language }) {
+export async function createQuizGame({ figure, isStill, level, onEvent, t, language, isDemo }) {
   const friend = await loadFriend(figure, ["happy", "sad", "surprised"]);
   const round = createQuizRound(level);
   const view = node("div", "minigame-quiz");
@@ -136,7 +135,7 @@ export async function createQuizGame({ figure, isStill, level, onEvent, t, langu
       card.append(note, go);
     }
     view.replaceChildren(card);
-    if (isDone) view.querySelector(".primary-action").focus({ preventScroll: true });
+    if (isDone && !isDemo) view.querySelector(".primary-action").focus({ preventScroll: true });
     // 작은 화면에서도 답을 고르면 다음 버튼이, 새 문제에서는 문제가 보이게 합니다.
     if (view.parentElement) view.parentElement.scrollTop = isDone ? view.scrollHeight : 0;
   }
@@ -161,6 +160,11 @@ export async function createQuizGame({ figure, isStill, level, onEvent, t, langu
       view.style.setProperty("--quiz-top", `${Math.round(size.top + getStage() + 6)}px`);
     },
     press() {},
+    demo() {
+      if (round.picked === null && round.total - round.left > 1500) answer(round.questions[round.index].order.indexOf(0));
+      else if (round.picked !== null && sinceAnswer > 1800) next();
+      return null;
+    },
     key(key) {
       if (/^[1-4]$/.test(key)) {
         if (Number(key) <= round.questions[round.index].order.length) answer(Number(key) - 1);
@@ -196,6 +200,6 @@ export async function createQuizGame({ figure, isStill, level, onEvent, t, langu
     },
     getHud: () => ({ score: round.score, hearts: round.hearts, progress: round.left / round.total, step: `${round.index + 1}/${round.questions.length}` }),
     isOver: () => round.over,
-    getResult: () => ({ score: round.score, isClear: round.right >= PASS, line: "{total}문제 가운데 {count}문제를 맞혔어요", values: { count: round.right, total: round.questions.length } }),
+    getResult: () => ({ score: round.score, isClear: round.right >= round.pass, line: "{total}문제 가운데 {count}문제를 맞혔어요", values: { count: round.right, total: round.questions.length } }),
   };
 }

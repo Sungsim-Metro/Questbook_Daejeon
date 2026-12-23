@@ -15,9 +15,27 @@ const TAXI_BASE_WON = 4800;
 const TAXI_BASE_METERS = 1650;
 const TAXI_STEP_METERS = 125;
 const TAXI_STEP_WON = 100;
+// 중형택시 한 대에 타는 손님 수입니다.
+const TAXI_SEATS = 4;
 
 // 대전 시내버스 성인 교통카드 요금입니다. (2024-01-01 시행)
 export const BUS_FARE_WON = 1500;
+
+// 버스·지하철은 노선 자료가 없어 어림합니다. 정류장까지 앞뒤로 걷는 거리, 기다리는 시간, 정차를 포함한 속도입니다.
+export const TRANSIT_WALK_METERS = 400;
+const TRANSIT_WAIT_MINUTES = 8;
+const TRANSIT_METERS_PER_MINUTE = 300;
+// 공영자전거 타슈입니다. 빌리고 돌려주는 시간과, 시내에서 천천히 타는 속도입니다. 한 시간 안에 돌려주면 무료입니다.
+const BIKE_HANDLING_MINUTES = 4;
+const BIKE_METERS_PER_MINUTE = 200;
+
+// 이동 방법마다의 그림, 이름, 걸리는 시간을 적는 문장입니다. 화면 어디서나 같은 표를 씁니다.
+export const LEG_STYLES = {
+  walk: { sign: "walk", label: "걷기", text: "걸어서 약 {minutes}분" },
+  transit: { sign: "bus", label: "버스·지하철", text: "버스로 약 {minutes}분" },
+  taxi: { sign: "taxi", label: "택시", text: "택시로 약 {minutes}분" },
+  bike: { sign: "bike", label: "타슈", text: "자전거로 약 {minutes}분" },
+};
 
 /**
  * 입력: 두 좌표 { latitude, longitude }.
@@ -56,10 +74,38 @@ function getPoint(item) {
 }
 
 /**
+ * 입력: 출발과 도착 좌표, 이동 방법(비우면 가까운 곳은 걷기, 먼 곳은 택시), { 버스를 타는 사람 수, 1분에 걷는 거리 }.
+ * 출력: 이동 { key, from, to, path, mode, distanceMeters, walkMeters, cars, minutes, fareWon, isNaver }.
+ * 역할: 경로 계산과 일정 화면이 같은 시간과 요금을 쓰게 한다. 택시비는 네 명마다 차 한 대, 버스비는 사람마다 더한다.
+ * 호출 예시: estimateLeg(station, bakery, "transit", { people: 2 }).fareWon === 3000
+ */
+export function estimateLeg(from, to, mode = "", { people = 1, walkSpeed = WALK_METERS_PER_MINUTE } = {}) {
+  const distanceMeters = Math.round(straightMeters(from, to) * STREET_DETOUR_FACTOR);
+  const chosen = mode || (distanceMeters <= WALK_LIMIT_METERS ? "walk" : "taxi");
+  const cars = Math.ceil(people / TAXI_SEATS);
+  const { walkMeters = 0, minutes, fareWon = 0 } = {
+    walk: () => ({ walkMeters: distanceMeters, minutes: distanceMeters / walkSpeed }),
+    transit: () => ({
+      walkMeters: TRANSIT_WALK_METERS,
+      minutes: TRANSIT_WALK_METERS / walkSpeed + TRANSIT_WAIT_MINUTES + distanceMeters / TRANSIT_METERS_PER_MINUTE,
+      fareWon: BUS_FARE_WON * people,
+    }),
+    taxi: () => ({ minutes: distanceMeters / RIDE_METERS_PER_MINUTE, fareWon: estimateTaxiFare(distanceMeters) * cars }),
+    bike: () => ({ minutes: BIKE_HANDLING_MINUTES + distanceMeters / BIKE_METERS_PER_MINUTE }),
+  }[chosen]();
+  return {
+    key: [from.latitude, from.longitude, to.latitude, to.longitude].map((value) => value.toFixed(4)).join(),
+    from, to, path: [from, to], mode: chosen, distanceMeters, walkMeters, cars,
+    minutes: Math.max(1, Math.round(minutes)), fareWon, isNaver: false,
+  };
+}
+
+/**
  * 입력: 방문 순서대로 놓은 하루 계획 항목.
  * 출력: 항목마다 바로 앞 장소에서 오는 이동 하나. 첫 항목이나 위치를 모르는 구간은 null, 장소가 없는 식사·휴식은 undefined.
- *       이동은 { key, from, to, path, mode, distanceMeters, minutes, fareWon, isNaver }. path는 지도에 그릴 좌표다.
+ *       이동의 모양은 estimateLeg()와 같다. path는 지도에 그릴 좌표다.
  * 역할: 네이버 응답을 기다리지 않고도 바로 보여 줄 어림값을 만든다.
+ *       고른 이동 방법(item.routeLeg)은 앞 장소가 그대로일 때만 쓴다. 순서가 바뀌면 거리로 다시 정한다.
  * 호출 예시: const legs = buildLegs(items)
  */
 export function buildLegs(items) {
@@ -75,19 +121,8 @@ export function buildLegs(items) {
     if (!from || !to) {
       return null;
     }
-    const distanceMeters = Math.round(straightMeters(from, to) * STREET_DETOUR_FACTOR);
-    const isWalk = distanceMeters <= WALK_LIMIT_METERS;
-    return {
-      key: [from.latitude, from.longitude, to.latitude, to.longitude].map((value) => value.toFixed(4)).join(),
-      from,
-      to,
-      path: [from, to],
-      mode: isWalk ? "walk" : "taxi",
-      distanceMeters,
-      minutes: Math.max(1, Math.round(distanceMeters / (isWalk ? WALK_METERS_PER_MINUTE : RIDE_METERS_PER_MINUTE))),
-      fareWon: isWalk ? 0 : estimateTaxiFare(distanceMeters),
-      isNaver: false,
-    };
+    const chosen = item.routeLeg?.fromId === (previous.instanceId || "") && LEG_STYLES[item.routeLeg.mode] ? item.routeLeg : {};
+    return estimateLeg(from, to, chosen.mode, chosen);
   });
 }
 
@@ -108,14 +143,14 @@ export function applyNaverEstimate(leg, response) {
     path: road.length > 1 ? [leg.from, ...road, leg.to] : leg.path,
     distanceMeters: response.distanceMeters,
     minutes: response.minutes,
-    fareWon: response.fareWon || leg.fareWon,
+    fareWon: response.fareWon ? response.fareWon * leg.cars : leg.fareWon,
     isNaver: true,
   };
 }
 
 /**
  * 입력: buildLegs()가 돌려준 이동 목록.
- * 출력: 합계 { distanceMeters, minutes, fareWon, rideCount, unknownCount }. 아는 구간이 없으면 null.
+ * 출력: 합계 { distanceMeters, walkMeters, minutes, fareWon, rideCount, unknownCount }. 아는 구간이 없으면 null.
  * 역할: 하루 이동을 한눈에 보게 더하고, 위치를 몰라 빠진 구간 수도 알린다.
  * 호출 예시: const totals = sumLegs(legs)
  */
@@ -127,9 +162,10 @@ export function sumLegs(legs) {
   const add = (field) => known.reduce((total, leg) => total + leg[field], 0);
   return {
     distanceMeters: add("distanceMeters"),
+    walkMeters: add("walkMeters"),
     minutes: add("minutes"),
     fareWon: add("fareWon"),
-    rideCount: known.filter((leg) => leg.mode === "taxi").length,
+    rideCount: known.filter((leg) => leg.fareWon > 0).length,
     // 첫 장소에는 앞 구간이 없으므로 세지 않습니다.
     unknownCount: legs.slice(1).filter((leg) => leg === null).length,
   };
@@ -139,6 +175,7 @@ export function sumLegs(legs) {
  * 입력: 하루 계획 항목, 같은 순서의 이동 목록, 출발 시각 "HH:MM".
  * 출력: { arrivals, endTime }. arrivals는 아직 안 간 곳의 도착 시각이고 다녀온 곳은 "". 자정을 넘기면 시각은 "".
  * 역할: 지금(또는 아침에) 출발하면 언제 어디에 있을지 알려 준다. 모르는 이동은 0분으로 본다.
+ *       문 여는 시각(item.opensAt)보다 일찍 닿으면 그때까지 기다린다.
  * 호출 예시: getPlanTimes(items, legs, "10:00").arrivals[1] === "10:40"
  */
 export function getPlanTimes(items, legs, startTime) {
@@ -156,6 +193,8 @@ export function getPlanTimes(items, legs, startTime) {
     }
     clock += legs[index]?.minutes || 0;
     const arrival = format(clock);
+    const [openHour, openMinute] = (item.opensAt || "00:00").split(":").map(Number);
+    clock = Math.max(clock, openHour * 60 + openMinute);
     clock += Math.max(0, Number(item.estimatedMinutes) || 0);
     return arrival;
   });

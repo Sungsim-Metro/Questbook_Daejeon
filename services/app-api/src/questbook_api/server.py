@@ -25,16 +25,19 @@ from questbook_api.domain.course_themes import THEME_START_HOURS
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
+from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
+from questbook_api.integrations.kakao_local.client import KakaoPlaceClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
+from questbook_api.integrations.tashu.client import TashuClient
 from questbook_api.integrations.tourapi.crowding import CrowdingClient
 from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
@@ -96,8 +99,11 @@ class AppState:
     weather: WeatherClient | None = None
     # 변수 의미: 관광지 집중률(혼잡 예보) 조회 클라이언트다.
     crowding: CrowdingClient | None = None
+    # 변수 의미: 타슈 대여소와 자전거 수 조회 클라이언트다.
+    tashu: TashuClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
+    kakao_places: KakaoPlaceClient | None = None
     # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
     place_photos: PlacePhotoClient | None = None
     # 변수 의미: 장소별 유튜브 쇼츠 조회 서비스다.
@@ -639,7 +645,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         radius_meters,
                         force_refresh,
                         mode,
-                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마로만 채운다.
+                        # reach=city면 반경 밖 대전 전체에서도 고르고, theme이 있으면 그 테마(쉼표로 여럿)로만 채운다.
                         include_city=first_query_value(query, "reach") == "city",
                         theme=first_query_value(query, "theme"),
                         visit_date=parse_visit_date(first_query_value(query, "date")),
@@ -670,6 +676,11 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     )
                     self._send_json(HTTPStatus.OK, map_places_payload)
                     return
+                if path == "/api/places/stores":
+                    # 로그인한 사용자만 쓰게 해 가맹점 자료를 통째로 긁어 가기 어렵게 한다.
+                    self._required_user_id()
+                    self._send_json(HTTPStatus.OK, {"stores": search_stores(first_query_value(query, "query"))})
+                    return
                 if path == "/api/places/recommendations":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()
@@ -697,6 +708,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "reviews":
                     self._handle_place_reviews(query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "kakao":
+                    self._handle_place_kakao(query)
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "photos":
                     self._handle_place_photos(unquote(place_parts[2]), query)
@@ -753,6 +767,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if path == "/api/naver-map/taxi-estimate":
                     self._handle_taxi_estimate(query)
+                    return
+                if path == "/api/tashu/stations":
+                    self._handle_tashu_stations(query)
                     return
                 if path == "/api/weather":
                     self._handle_weather(query)
@@ -815,6 +832,12 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     # 변수 의미: 대표 꿈돌이 식별자를 담은 요청 본문이다.
                     payload = self._read_json_body()
                     self._send_json(HTTPStatus.OK, state.service.select_ggumdori(user_id, payload))
+                    return
+                if path_parts == ["api", "me", "game-wins"]:
+                    # 변수 의미: 토큰에서 검증한 사용자 ID다.
+                    user_id = self._required_user_id()
+                    state.service.bootstrap_user(user_id)
+                    self._send_json(HTTPStatus.OK, state.service.add_game_wins(user_id, self._read_json_body()))
                     return
                 if path_parts == ["api", "object-storage", "upload-url"]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
@@ -1583,6 +1606,23 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return
             self._send_json(HTTPStatus.OK, state.blog_reviews.fetch_reviews(first_query_value(query, "name")))
 
+        def _handle_place_kakao(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 국문 장소명(name)과 좌표(lat, lng)가 담긴 쿼리.
+            출력: 없음. 카카오맵 장소 페이지 주소 JSON을 직접 전송한다.
+            역할: 카카오 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/places/2788044/kakao?name=성심당 본점&lat=36.3277&lng=127.4273
+            """
+            self._required_user_id()
+            latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+            longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            if state.kakao_places is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "reason": "not_configured", "url": ""})
+                return
+            self._send_json(HTTPStatus.OK, state.kakao_places.find_page(
+                first_query_value(query, "name"), latitude, longitude,
+            ))
+
         def _handle_place_photos(self, content_id: str, query: dict[str, list[str]]) -> None:
             """
             입력: TourAPI contentId와 국문 장소명(name)이 담긴 쿼리.
@@ -1673,6 +1713,25 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             attach_ontong_places(course, state.repository)
             translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))
             self._send_json(HTTPStatus.OK, course)
+
+        def _handle_tashu_stations(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 기준 위도(lat)와 경도(lng)가 담긴 쿼리.
+            출력: 없음. 가까운 타슈 대여소와 자전거 수 JSON을 직접 전송한다.
+            역할: 원천 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/tashu/stations?lat=36.3504&lng=127.3845
+            """
+            self._required_user_id()
+            try:
+                latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+                longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            except ValueError as error:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                return
+            if state.tashu is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "source": "", "updatedAt": None, "stations": []})
+                return
+            self._send_json(HTTPStatus.OK, state.tashu.fetch_nearby(latitude, longitude))
 
         def _handle_weather(self, query: dict[str, list[str]]) -> None:
             """
@@ -1848,11 +1907,13 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        tashu=TashuClient(settings.tashu_api_token),
         place_photos=PlacePhotoClient(settings.tourapi_service_key),
         place_shorts=PlaceShortsService(repository, YouTubeShortsClient(settings.youtube_api_key)),
         blog_reviews=NaverBlogReviewClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),
+        kakao_places=KakaoPlaceClient(settings.kakao_rest_api_key, request_naver_json),
         taxi_estimate=TaxiEstimateClient(settings.naver_maps_key_id, settings.naver_maps_key, request_naver_json),
     )
 

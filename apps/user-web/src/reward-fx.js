@@ -29,6 +29,7 @@ const BADGE_CATEGORY_BY_VIEW_CATEGORY = {
   spa: "spa",
   hotspring: "spa",
   nightview: "nightview",
+  game: "game",
   default: "culture",
 };
 

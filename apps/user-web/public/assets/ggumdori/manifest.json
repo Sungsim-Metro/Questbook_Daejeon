@@ -586,6 +586,45 @@
       "thumbImageRef": "/assets/ggumdori/festival_lv3_128.png",
       "animationImageRef": "/assets/ggumdori/festival_lv3_128.gif",
       "detailImageRef": "/assets/ggumdori/festival_lv3_1024.png"
+    },
+    {
+      "assetId": "game_lv1_128",
+      "variantId": "ggumdori_game_1",
+      "name": "게임 꿈돌이 Lv.1",
+      "category": "game",
+      "tier": 1,
+      "requiredCount": 3,
+      "unlockCondition": "게임 뱃지 3개 모으기",
+      "stillImageRef": "/assets/ggumdori/game_lv1_128.png",
+      "thumbImageRef": "/assets/ggumdori/game_lv1_128.png",
+      "animationImageRef": "/assets/ggumdori/game_lv1_128.gif",
+      "detailImageRef": "/assets/ggumdori/game_lv1_1024.png"
+    },
+    {
+      "assetId": "game_lv2_128",
+      "variantId": "ggumdori_game_2",
+      "name": "게임 꿈돌이 Lv.2",
+      "category": "game",
+      "tier": 2,
+      "requiredCount": 9,
+      "unlockCondition": "게임 뱃지 9개 모으기",
+      "stillImageRef": "/assets/ggumdori/game_lv2_128.png",
+      "thumbImageRef": "/assets/ggumdori/game_lv2_128.png",
+      "animationImageRef": "/assets/ggumdori/game_lv2_128.gif",
+      "detailImageRef": "/assets/ggumdori/game_lv2_1024.png"
+    },
+    {
+      "assetId": "game_lv3_128",
+      "variantId": "ggumdori_game_3",
+      "name": "게임 꿈돌이 Lv.3",
+      "category": "game",
+      "tier": 3,
+      "requiredCount": 17,
+      "unlockCondition": "게임 뱃지 17개 모으기",
+      "stillImageRef": "/assets/ggumdori/game_lv3_128.png",
+      "thumbImageRef": "/assets/ggumdori/game_lv3_128.png",
+      "animationImageRef": "/assets/ggumdori/game_lv3_128.gif",
+      "detailImageRef": "/assets/ggumdori/game_lv3_1024.png"
     }
   ]
 }

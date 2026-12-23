@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261223-distinct-1";
+const RELEASE_VERSION = "20261223-round9-2";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -38,6 +38,7 @@ const STATIC_ASSETS = [
   "../src/quest-view.js",
   "../src/pictures.js",
   "../src/place-search.js",
+  "../src/place-finder.js",
   "../src/plan-share.js",
   "../src/naver-tools.js",
   "../src/today-route.js",
@@ -45,8 +46,14 @@ const STATIC_ASSETS = [
   "../src/today-plan.js",
   "../src/place-picker.js",
   "../src/event-popup.js",
+  "../src/tashu-stations.js",
+  `../src/tashu-stations.css?v=${RELEASE_VERSION}`,
   `../src/event-popup.css?v=${RELEASE_VERSION}`,
+  `../src/companion-talk.css?v=${RELEASE_VERSION}`,
   `../src/today-plan.css?v=${RELEASE_VERSION}`,
+  "../src/route-optimizer.js",
+  "../src/route-planner.js",
+  `../src/route-planner.css?v=${RELEASE_VERSION}`,
   "../src/route-map.js",
   "../src/travel-estimate.js",
   "../src/ontong.js",
@@ -56,6 +63,7 @@ const STATIC_ASSETS = [
   `../src/app-shell.css?v=${RELEASE_VERSION}`,
   `../src/pictures.css?v=${RELEASE_VERSION}`,
   "../src/place-detail.js",
+  "../src/place-guide.js",
   "../src/place-shorts.js",
   `../src/place-detail.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
@@ -83,13 +91,15 @@ const STATIC_ASSETS = [
   "../src/companion-actor.js",
   "../src/companion-lines.js",
   "../src/companion-friends.js",
+  "../src/companion-guide.js",
+  "../src/companion-talk.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,
-  ...["art", "bakery", "blocks", "cards", "daejeon-art", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "shell", "sound", "spa", "strings", "tashu"]
+  ...["art", "badges", "bakery", "blocks", "cards", "daejeon-art", "demo", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
-  ...["ar", "booth", "booth-art", "camera", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
+  ...["ar", "booth", "booth-art", "camera", "camera-icons", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
     .map((name) => `../src/photo-studio/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>

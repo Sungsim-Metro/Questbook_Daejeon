@@ -6,7 +6,7 @@ from threading import Barrier
 import pytest
 import data_services
 
-from questbook_api.domain.ggumdori_rewards import FREE_VARIANT_IDS, GGUMDORI_SEEDS, THEME_CODES, completion_theme
+from questbook_api.domain.ggumdori_rewards import FREE_VARIANT_IDS, GAMES, GGUMDORI_SEEDS, THEME_CODES, completion_theme
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.application.baseline_service import BaselineQuestbookService
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -101,10 +101,10 @@ def test_seed_upgrade_keeps_existing_ownership_and_selection(store):
     assert payload["selectedVariantId"] == "ggumdori_science_1"
     assert variants(store)[0]["unlockedAt"] == before
     assert variants(store)[0]["imageRef"].endswith("science_lv1_128.png")
-    assert len(payload["variants"]) == 45
+    assert len(payload["variants"]) == 48
     # 꿈씨패밀리는 단계가 없으므로 모으는 꿈돌이만 분류와 단계가 겹치지 않는지 본다.
     collectible = [v for v in payload["variants"] if v["themeCategory"] != "family"]
-    assert len({(v["themeCategory"], v["tier"]) for v in collectible}) == len(collectible) == 34
+    assert len({(v["themeCategory"], v["tier"]) for v in collectible}) == len(collectible) == 37
     assert all("nightview" not in v["id"] for v in payload["variants"])
 
 
@@ -126,7 +126,7 @@ def test_simultaneous_different_quest_completions_do_not_miss_next_level(store):
 
 def test_artwork_files_and_unique_variants():
     root = Path(__file__).resolve().parents[3] / "apps/user-web/public"
-    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 45
+    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 48
     assert all((root / row[5].lstrip("/")).is_file() for row in GGUMDORI_SEEDS)
 
 
@@ -208,7 +208,7 @@ def test_test_account_unlock_grants_everything_only_to_that_account(store):
     assert all(v["completedCount"] == 0 for v in variants(store))
     # 여러 번 불러도 오류 없이 같은 상태다.
     store.unlock_everything_for_testing("owner")
-    assert len(store.list_ggumdori("owner")["variants"]) == 45
+    assert len(store.list_ggumdori("owner")["variants"]) == 48
 
 
 def test_family_characters_are_selectable_without_any_completion(store):
@@ -228,3 +228,30 @@ def test_family_characters_are_selectable_without_any_completion(store):
 def test_family_characters_are_never_given_as_completion_rewards(store):
     result = store.complete_quest("owner", accepted(store, "reward"), {"decision": "approved"}, 0)
     assert [v["id"] for v in result["unlockedGgumdori"]] == ["ggumdori_science_1"]
+
+
+def test_game_badges_unlock_game_ggumdori_once_per_user(store):
+    service = BaselineQuestbookService.__new__(BaselineQuestbookService)
+    service.repository = store
+    wins = [{"game": game, "level": level} for level in (0, 1, 2) for game in GAMES[:7]]
+    assert service.add_game_wins("owner", {"wins": wins[:2]})["unlockedGgumdori"] == []
+    # 같은 뱃지는 다시 이겨도 늘지 않는다.
+    assert len(service.add_game_wins("owner", {"wins": wins[:2]})["wins"]) == 2
+    assert [v["tier"] for v in service.add_game_wins("owner", {"wins": wins[2:3]})["unlockedGgumdori"]] == [1]
+    assert [v["tier"] for v in service.add_game_wins("owner", {"wins": wins[:17]})["unlockedGgumdori"]] == [2, 3]
+    assert service.add_game_wins("owner", {"wins": []})["unlockedGgumdori"] == []
+    entries = variants(store, category="game")
+    assert [(v["requiredCount"], v["completedCount"], v["unlocked"]) for v in entries] == [(3, 17, True), (9, 17, True), (17, 17, True)]
+    store.select_ggumdori("owner", "ggumdori_game_3")
+    assert not any(v["unlocked"] for v in variants(store, "other", "game"))
+    with pytest.raises(ValueError):
+        store.select_ggumdori("other", "ggumdori_game_1")
+    # 게임 뱃지는 퀘스트 보상에 영향을 주지 않는다.
+    assert not any(v["unlocked"] for v in variants(store))
+
+
+@pytest.mark.parametrize("wins", [None, [{"game": "poker", "level": 0}], [{"game": "tashu", "level": 3}], [{"game": "tashu", "level": True}], ["tashu"]])
+def test_unknown_game_badges_are_rejected(wins):
+    service = BaselineQuestbookService.__new__(BaselineQuestbookService)
+    with pytest.raises(ValueError):
+        service.add_game_wins("owner", {"wins": wins})

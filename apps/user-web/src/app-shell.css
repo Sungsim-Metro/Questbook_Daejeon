@@ -228,37 +228,25 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   text-align: start;
 }
 
-.profile-panel__level,
-.profile-panel__xp {
+.profile-panel .sign { inline-size: 24px; block-size: 24px; }
+
+/* 레벨은 작게, 그 아래 막대로 다음 레벨까지 얼마나 남았는지 보여 줍니다. */
+.profile-panel__level {
+  display: grid;
+  gap: 2px;
   font-family: var(--font-display);
   font-size: 12px;
-  line-height: 14px;
+  line-height: 12px;
   white-space: nowrap;
 }
-
-.profile-panel__level {
-  padding: 1px 4px;
-  background: var(--px-gold);
-}
-
-.profile-panel__name {
-  min-inline-size: 0;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-panel__xp { color: var(--px-ink-sub); }
 
 .profile-panel .progress-bar {
-  flex: none;
-  inline-size: 40px;
-  block-size: 8px;
+  inline-size: 100%;
+  min-inline-size: 26px;
+  block-size: 6px;
   margin: 0;
   background: var(--px-panel-muted);
-  border: 2px solid var(--px-outline);
+  border: 1px solid var(--px-outline);
 }
 
 .profile-panel .progress-fill {
@@ -549,6 +537,7 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 .menu-row__text { display: grid; }
 .menu-row__text strong { font-size: 16px; }
 .menu-row__text span { color: var(--px-ink-sub); font-size: 14px; }
+.menu-row > .sign { inline-size: 28px; block-size: 28px; }
 
 /* ── 5. 홈: 지도가 첫 화면을 채웁니다 ── */
 
@@ -620,7 +609,8 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])):has(#plann
 
 .home-map .mode-toggle { flex: none; padding: 0; box-shadow: var(--px-lift); }
 .home-map .mode-toggle__button { min-block-size: 40px; min-inline-size: 44px; padding: 0 var(--u2); font-family: var(--font-body); font-size: 14px; font-weight: 600; }
-.home-map .mode-toggle__button[aria-pressed="true"] { font-weight: 700; }
+.home-map .mode-toggle__button { display: inline-grid; place-items: center; }
+.home-map .mode-toggle__button .sign { inline-size: 24px; block-size: 24px; }
 
 .home-place {
   display: inline-flex;
@@ -657,6 +647,9 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .home-map__top .category-tiles--row .category-tile { grid-auto-flow: column; align-content: center; align-items: center; inline-size: auto; min-block-size: 40px; padding: 0 10px 0 6px; }
 .home-map__top .category-tiles--row .category-icon { inline-size: 28px; block-size: 28px; }
 .home-map__top .category-tiles--row .category-tile__name { font-size: 14px; white-space: nowrap; }
+/* 고르지 않은 것은 그림만 두어 한 번에 더 많이 보이게 합니다. 고르면 이름이 나타나고, 읽어 주는 이름은 늘 있습니다. */
+.home-map__top .category-tiles--row .category-tile[aria-pressed="false"] { grid-template-columns: auto; min-inline-size: 44px; padding: 0 6px; }
+.home-map__top .category-tiles--row .category-tile[aria-pressed="false"] .category-tile__name { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .home-map__top .category-tiles--row .category-tile[aria-pressed="true"]::after { inset: -6px -5px auto auto; inline-size: 16px; block-size: 16px; }
 .home-map__top .category-tile { background: color-mix(in srgb, var(--cat-color, #cfc4ec) 22%, #fff); border-color: var(--px-outline); box-shadow: var(--px-lift); }
 .home-map__top .category-tile[aria-pressed="true"] { background: var(--cat-color, #cfc4ec); }
@@ -678,7 +671,7 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 }
 
 .map-tool[hidden] { display: none; }
-.map-tool--plan { display: inline-flex; gap: 6px; align-items: center; inline-size: auto; padding: 0 10px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.map-tool--plan { display: inline-flex; gap: 4px; align-items: center; justify-content: center; inline-size: auto; min-inline-size: 44px; padding: 0 8px; font-weight: 700; }
 .map-tool--plan .sign { inline-size: 24px; block-size: 24px; }
 .map-tool--plan b { display: grid; place-items: center; min-inline-size: 22px; block-size: 22px; color: #fff; background: #c23a5e; font-size: 13px; }
 .map-tool img { inline-size: 28px; block-size: 28px; image-rendering: pixelated; }
@@ -720,7 +713,7 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .map-card.is-selected { border-color: var(--px-outline); box-shadow: 0 3px 0 var(--px-outline); }
 
 /* 오늘 다음에 갈 곳입니다. 추천 카드와 헷갈리지 않게 바탕과 이름표를 다르게 합니다. */
-.map-card--next { display: grid; grid-template-columns: minmax(0, 1fr) 76px; flex-basis: min(340px, calc(100% - 44px)); background: #fff3d6; border-color: var(--px-outline); }
+.map-card--next { display: grid; grid-template-columns: minmax(0, 1fr) 48px; flex-basis: min(340px, calc(100% - 44px)); background: #fff3d6; border-color: var(--px-outline); }
 .map-card--next .map-card__body { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
 .map-card--next .map-card__photo { inline-size: 56px; }
 .map-card--next .map-card__facts > * { min-inline-size: 0; white-space: normal; }
@@ -729,22 +722,17 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .map-card__actions { display: grid; border-inline-start: 2px solid var(--px-outline); }
 .map-card__done {
   display: grid;
-  justify-items: center;
-  align-content: center;
+  place-items: center;
   min-block-size: 46px;
   padding: 2px;
   color: var(--px-ink);
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.15;
-  text-align: center;
   text-decoration: none;
   background: #fff;
   border: 0;
   cursor: pointer;
 }
 .map-card__route { background: #ffb3c7; border-block-end: 2px solid var(--px-outline); }
-.map-card__done .sign { inline-size: 22px; block-size: 22px; }
+.map-card__done .sign { inline-size: 26px; block-size: 26px; }
 .map-card__done:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -3px; }
 
 .map-card--more {
@@ -1006,7 +994,8 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 }
 
 .catalog-card:active { translate: 0 2px; box-shadow: none; }
-.catalog-card__art { background: color-mix(in srgb, var(--cat-color, #eee) 38%, #fff); border: 0; }
+/* 흰 칸이 덜 지워진 배경처럼 보이지 않게, 색이 정해지지 않은 캐릭터에도 옅은 보라를 깝니다. */
+.catalog-card__art { background: color-mix(in srgb, var(--cat-color, #cbbcf0) 38%, #fff); border: 0; }
 .catalog-card__art img { inline-size: 92%; block-size: 92%; }
 .catalog-card.is-locked .catalog-card__art { background: var(--px-panel-muted); }
 .catalog-card.is-locked .catalog-card__art img { filter: grayscale(1) brightness(0.72); opacity: 0.45; }
@@ -1070,33 +1059,84 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .quest-place .quest-card__meta { margin: 0; font-size: 14px; }
 .quest-place__name { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.35; word-break: keep-all; }
 
-.quest-place__address {
+/* 가끔 쓰는 일은 분류 이름표 옆에 작은 그림으로만 둡니다. 누르는 자리는 44px를 지킵니다. */
+.quest-place__top { display: flex; align-items: start; justify-content: space-between; gap: var(--u2); }
+.quest-place__top .quest-card__kind { flex-wrap: wrap; min-block-size: 44px; align-content: center; }
+.place-tools { display: flex; flex: none; margin-inline-end: -8px; }
+.place-tools > button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  place-items: center;
+  inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.place-tools > button .sign { inline-size: 28px; block-size: 28px; }
+.place-tools > button > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.place-tools > button:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -2px; }
+
+.quest-place__facts { display: flex; flex-wrap: wrap; gap: 4px var(--u4); }
+.quest-place__facts .fact { font-size: 16px; }
+.quest-place__hours { margin: 0; font-size: 15px; }
+.quest-place__address {
+  display: flex;
   align-items: center;
-  gap: var(--u3);
+  gap: 6px;
+  min-block-size: 44px;
+  margin-block: -6px;
+  padding: 0;
+  color: var(--px-ink-sub);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: start;
+  word-break: keep-all;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
-.quest-place__address .px-body { margin: 0; color: var(--px-ink-sub); font-size: 15px; line-height: 1.5; }
-.quest-place .menu-row { grid-template-columns: auto minmax(0, 1fr) auto; min-block-size: 48px; }
+/* 장소 이름이 본문에 크게 보이는 동안에는 머리말을 비우고 닫기만 사진 위에 띄웁니다. 내려 읽으면 이름이 머리말에 남습니다. */
+:is(#quest-sheet, #place-detail-sheet) .quest-sheet__panel { grid-template-rows: minmax(0, 1fr) auto; }
+:is(#quest-sheet, #place-detail-sheet) .quest-sheet__head {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+}
+:is(#quest-sheet, #place-detail-sheet) .quest-sheet__head.is-name-visible {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+:is(#quest-sheet, #place-detail-sheet) .quest-sheet__close { min-block-size: 44px; pointer-events: auto; }
+.quest-sheet__head.is-name-visible .quest-sheet__title-group { opacity: 0; }
+/* 초점을 옮긴 곳이 머리말에 가리지 않게 합니다. */
+:is(#quest-sheet, #place-detail-sheet) .quest-sheet__body { scroll-padding-block-start: 60px; }
 
 .quest-sheet .data-note { margin-block: 0 var(--u3); font-size: 14px; }
 
 .quest-task__title { display: block; margin-block-end: 4px; font-size: 17px; line-height: 1.45; word-break: keep-all; }
 
-.quest-task__guide {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px var(--u3);
-  margin: var(--u3) 0;
-  padding: var(--u3);
-  background: var(--page-ground);
-  font-size: 15px;
-  line-height: 1.5;
-}
+.quest-task__head { display: flex; align-items: center; justify-content: space-between; gap: var(--u2); }
+.quest-task__work { margin-block-start: var(--u3); padding: var(--u3); background: var(--page-ground); }
+.quest-task__how { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.quest-sheet .quest-task__work .data-note { margin: var(--u2) 0 0; }
 
-.quest-task__guide dt { color: var(--px-ink-sub); font-weight: 700; }
-.quest-task__guide dd { margin: 0; }
+/* 꼭 하지 않아도 되는 일과 보상은 한 줄로 접어 둡니다. */
+.quest-task :is(.quest-task__optional, .quest-task__reward) summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.quest-task summary::after { content: "+"; margin-inline-start: auto; font-size: 20px; }
+.quest-task details[open] > summary::after { content: "−"; }
 
 /* 사진 올리기 */
 .evidence-panel { display: grid; gap: 6px; margin-block-start: var(--u3); }
@@ -1119,32 +1159,6 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .evidence-upload-button:has(input:disabled) { color: var(--px-ink-sub); background: var(--px-panel-muted); cursor: progress; }
 .evidence-status { margin: 0; color: var(--px-ink-sub); font-size: 14px; }
 
-/* 오디오 가이드 */
-.place-detail__audio {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--u3);
-  margin-block-end: var(--u4);
-  color: var(--px-ink-sub);
-  font-size: 14px;
-}
-
-.place-detail__audio[hidden] { display: none; }
-
-.place-detail__audio-button {
-  flex: none;
-  min-block-size: 44px;
-  padding: 0 var(--u3);
-  color: var(--px-ink);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.place-detail__audio-label { overflow: hidden; min-inline-size: 0; text-overflow: ellipsis; white-space: nowrap; }
 .place-detail__status { margin: 0; color: var(--px-ink-sub); font-size: 13px; }
 .place-detail__status:empty { display: none; }
 
@@ -1156,20 +1170,22 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 
 body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel .progress-fill) { animation: none; }
 
-/* ── 장소 찾기 결과: 이름을 누르면 퀘스트, 오른쪽 버튼은 추천 기준 바꾸기 ── */
-.plan-results {
-  display: grid;
-  gap: var(--u2);
-  margin-block: var(--u3);
-}
-
-.plan-results:empty { margin-block: var(--u2) 0; }
-.plan-result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--u2); }
-#plan-sheet .account-field__controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-.plan-result .px-button { padding-inline: var(--u3); font-size: 14px; box-shadow: none; }
-.plan-results .quest-line { min-block-size: 52px; }
-.plan-results .quest-line__title { font-size: 16px; }
-.plan-results .quest-line__place { font-size: 14px; }
+/* ── 장소 검색 창: 기준 장소와 가고 싶은 곳. 구조는 place-finder.js가 만듭니다. ── */
+/* 적을 때마다 결과 수가 달라져도 검색 칸이 위아래로 움직이지 않게 높이를 고정합니다. */
+.place-finder { display: grid; align-content: start; gap: var(--u3); block-size: 66dvh; }
+.place-finder .segment { display: inline-flex; gap: 6px; align-items: center; justify-content: center; min-block-size: 44px; }
+.place-finder .segment .sign { inline-size: 22px; block-size: 22px; }
+.place-finder__results,
+.place-finder__idle { display: grid; gap: var(--u2); min-inline-size: 0; }
+.place-finder__results .section-title { margin: var(--u2) 0 0; }
+.place-finder__idle .data-note { margin: 0; }
+.place-finder__now,
+.place-finder__date { display: flex; gap: var(--u2); align-items: center; margin: 0; }
+.place-finder__now { font-size: 17px; }
+.place-finder__now .sign,
+.place-finder__date .sign { flex: none; inline-size: 26px; block-size: 26px; }
+/* 하트만으로 뜻이 통하는 자리라 글자는 화면 낭독기에만 남깁니다. */
+.place-finder .save-button span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* 외국어로 볼 때 간판과 맞춰 보도록 함께 적는 국문 이름입니다. */
 .quest-place__korean { margin: 0; color: var(--px-ink-sub); font-size: 16px; }
@@ -1213,10 +1229,12 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 .task-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: var(--u3) 0 0; padding: 0; list-style: none; }
 .task-steps__step { position: relative; display: grid; gap: 4px; justify-items: center; font-size: 14px; font-weight: 600; text-align: center; }
 .task-steps__step .sign { inline-size: 40px; block-size: 40px; }
-.task-steps__step + .task-steps__step::before { content: ""; position: absolute; inset: 18px calc(50% + 28px) auto calc(-50% + 28px); border-block-start: 4px dotted #a78fd6; }
-
-.place-actions .px-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; padding-inline: 6px; line-height: 1.3; white-space: normal; }
-.place-actions .sign { inline-size: 24px; block-size: 24px; }
+.task-steps__step + .task-steps__step::before { content: ""; position: absolute; inset: 24px calc(50% + 32px) auto calc(-50% + 32px); border-block-start: 4px dotted #a78fd6; }
+.task-steps__step .sign { box-sizing: content-box; padding: 6px; border: 2px solid transparent; }
+.task-steps__step:not(.is-current, .is-done) { color: var(--px-ink-sub); }
+/* 아직 하지 않은 순서는 흐리게 두어 끝난 일로 보이지 않게 합니다. */
+.task-steps__step:not(.is-current, .is-done) .sign { filter: grayscale(1); opacity: 0.55; }
+.task-steps__step.is-current .sign { background: #fff4cc; border-color: var(--px-outline); }
 
 .chip-button__signs { display: inline-flex; }
 .chip-button__signs .sign { inline-size: 24px; block-size: 24px; }
@@ -1239,11 +1257,6 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 /* ── 360px 안팎의 좁은 화면 ── */
 
 @media (max-width: 380px) {
-  /* 닉네임이 잘리지 않게 막대를 빼고 숫자만 둡니다. 마이페이지에서는 바로 아래에 닉네임이 크게 나옵니다. */
-  .profile-panel .progress-bar { display: none; }
-  #app-back-button:not([hidden]) ~ .profile-panel .profile-panel__name { display: none; }
-  .quests-toolbar__search .px-icon,
-  .quests-toolbar__filter .px-icon { display: none; }
   .quests-toolbar .px-select { max-inline-size: 118px; }
   .quest-card__body { grid-template-columns: 80px minmax(0, 1fr); gap: 10px; }
   .quest-card__photo { inline-size: 80px; }
@@ -1251,11 +1264,9 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
   .view-head .px-button { padding-inline: 10px; white-space: normal; }
 }
 
-/* 320px 화면에서는 경험치 숫자도 자리를 내주어 닉네임을 끝까지 보여 줍니다. 숫자는 마이페이지에서 봅니다. */
 @media (max-width: 340px) {
   .course .time-tile { font-size: 14px; white-space: nowrap; }
   .course .time-tile .sign { inline-size: 24px; block-size: 24px; }
-  #app-back-button[hidden] ~ .profile-panel .profile-panel__xp { display: none; }
 }
 
 /* 상세 아래 고정 칸: 일정에 넣기와 시작을 나란히 둡니다. */
@@ -1266,9 +1277,16 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 /* 눌러서 옮겨 간 곳이 맨 위 메뉴 손잡이에 가리지 않게 합니다. */
 html { scroll-padding-block-start: calc(var(--stage-top) + var(--u2)); }
 
-/* 아주 좁은 화면에서는 일정 단추의 그림을 빼서 지도 단추가 화면 밖으로 밀리지 않게 합니다. */
 @media (max-width: 340px) {
-  .map-tool--plan .sign { display: none; }
   .map-card--next .map-card__body { grid-template-columns: 40px minmax(0, 1fr); }
   .map-card--next .map-card__photo { inline-size: 40px; }
+  /* 사진을 줄이고 세 줄까지 두어 긴 이름도 끝까지 보이게 합니다. */
+  .map-card:not(.map-card--next) .map-card__body { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+  .map-card:not(.map-card--next) .map-card__photo { inline-size: 56px; }
+  .map-card__place { -webkit-line-clamp: 3; font-size: 15px; line-height: 1.25; }
 }
+
+/* 그림만 있는 단추입니다. 누르는 자리는 44px을 지킵니다. */
+.icon-button { display: inline-grid; place-items: center; min-inline-size: 48px; min-block-size: 44px; padding: 0; }
+.icon-button .sign { inline-size: 28px; block-size: 28px; }
+#quests-filter-label:empty { display: none; }

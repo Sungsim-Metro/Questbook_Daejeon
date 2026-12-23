@@ -1,4 +1,4 @@
-/* 장소 상세 안쪽: 사진 넘겨 보기, 혼잡도 한 줄, 네이버 후기, 소개 글, 이용 정보 */
+/* 장소 상세 안쪽: 사진 넘겨 보기, 소개 글과 음성 안내, 할 일, 영상, 후기, 근처 명소, 이용 정보, 혼잡도 */
 
 /* 사진. 시트 본문이 flex 열이라 눌리지 않게 flex-shrink를 끈다. */
 .place-photos {
@@ -8,7 +8,9 @@
   border: 2px solid var(--px-outline);
 }
 
-.place-photos:empty { display: none; }
+/* 사진이 없는 곳은 카테고리 색 바탕에 장소 그림을 둔다. */
+.place-photos.is-art { display: grid; place-items: center; block-size: 120px; background: var(--cat-color, var(--px-panel-muted)); }
+.place-photos.is-art img { inline-size: 80px; block-size: 80px; image-rendering: pixelated; }
 
 .place-photos__track {
   display: flex;
@@ -48,33 +50,41 @@
 
 .place-photos__credit {
   position: absolute;
-  inset: 0 0 auto auto;
+  inset: auto auto 0 0;
   padding: 2px var(--u2);
   font-size: 12px;
   color: #fff;
-  background: rgba(52, 42, 84, 0.7);
+  background: rgba(52, 42, 84, 0.75);
 }
 
-.place-photos__controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--u1);
-  background: var(--px-panel);
-  border-block-start: 2px solid var(--px-outline);
-}
-
+/* 넘기기 단추는 사진 위에 얹어 소개 글에 자리를 내준다. */
 .place-photos__controls button {
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  font-size: 20px;
-  color: inherit;
-  background: none;
+  position: absolute;
+  inset-block-start: calc(50% - 22px);
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  font-size: 26px;
+  color: #fff;
+  /* 누르는 자리는 44px, 보이는 바탕은 28px입니다. */
+  background: linear-gradient(rgba(52, 42, 84, 0.75), rgba(52, 42, 84, 0.75)) center / 28px 28px no-repeat;
   border: 0;
+  cursor: pointer;
 }
 
-.place-photos__controls .place-photos__play { font-size: 14px; }
-.place-photos__count { min-inline-size: 56px; font-size: 14px; text-align: center; }
+.place-photos__controls button:first-child { inset-inline-start: 0; }
+.place-photos__controls button { inset-inline-end: 0; }
+.place-photos__controls button:first-child { inset-inline-end: auto; }
+.place-photos__controls .place-photos__play { inset-block: auto 0; font-size: 14px; }
+
+.place-photos__count {
+  position: absolute;
+  inset: auto 44px 8px auto;
+  padding: 2px var(--u2);
+  font-size: 13px;
+  color: #fff;
+  background: rgba(52, 42, 84, 0.75);
+}
 
 /* 혼잡도. 접힌 한 줄에서 오늘 상태와 가장 한산한 날을 먼저 읽는다. */
 .crowd-panel { flex-shrink: 0; }
@@ -149,7 +159,60 @@
 
 .naver-reviews__snippet { font-size: 14px; line-height: 1.55; -webkit-line-clamp: 3; }
 .naver-reviews__meta { margin-block-start: auto; font-size: 12px; opacity: 0.75; }
-.naver-reviews__map { inline-size: 100%; margin-block-start: var(--u2); text-decoration: none; }
+
+/* 카카오맵 후기를 여는 단추 */
+.review-open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--u2);
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 0 var(--u3);
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 16px;
+  text-align: start;
+  background: #ffe95c;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+.review-open .sign { inline-size: 28px; block-size: 28px; }
+
+/* 앱 안에 띄운 카카오맵 페이지. 원본 화면을 가리거나 자르지 않게 머리말 아래를 모두 내준다. */
+.map-page {
+  inline-size: min(100%, var(--shell-max-width));
+  max-inline-size: none;
+  block-size: 100dvh;
+  max-block-size: none;
+  margin: 0 auto;
+  padding: 0;
+  background: #fff;
+  border: 0;
+}
+.map-page[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.map-page::backdrop { background: rgba(23, 19, 31, 0.85); }
+.map-page__head { display: flex; align-items: center; justify-content: space-between; gap: var(--u2); padding: 4px var(--u3); }
+.map-page__title { overflow: hidden; font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.map-page__close { flex: none; min-inline-size: 44px; min-block-size: 44px; box-shadow: none; }
+.map-page__frame { inline-size: 100%; block-size: 100%; border: 0; }
+
+/* 덜 중요한 바깥 링크와 펼치기. 단추 대신 밑줄 글로 둔다. */
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  color: var(--px-ink-sub);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
 
 /* 소개 글. 본문은 16px, 넉넉한 줄 간격에 단어 단위로 줄을 바꾼다. */
 .place-intro__lead,
@@ -163,7 +226,41 @@
 
 .place-intro__lead { font-size: 18px; font-weight: 700; line-height: 1.6; }
 .place-intro__text:last-child { margin-block-end: 0; }
-.place-intro__toggle { inline-size: 100%; }
+.place-intro__head { display: flex; align-items: center; justify-content: space-between; gap: var(--u2); margin-block-end: var(--u2); }
+.place-intro__head .section-title { margin: 0; }
+
+.voice-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 0 var(--u3) 0 var(--u2);
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  background: #e1f0ff;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+.voice-button.is-playing { background: #ffe3e3; }
+
+/* 이곳에서 할 일 */
+.place-todo__list { display: grid; gap: var(--u2); margin: var(--u2) 0 0; padding: 0; list-style: none; }
+.place-todo__item { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: var(--u3); font-size: 16px; line-height: 1.5; word-break: keep-all; }
+.place-todo__item :is(.sign, .category-icon) { inline-size: 32px; block-size: 32px; }
+.place-todo__tip { margin: var(--u3) 0 0; padding: var(--u2) var(--u3); font-size: 15px; line-height: 1.6; word-break: keep-all; background: #fff4cc; }
+
+/* 근처 명소 */
+.nearby { min-inline-size: 0; }
+.nearby__list { display: flex; gap: var(--u2); margin: var(--u2) 0 0; padding: 0 0 var(--u1); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; list-style: none; }
+.nearby__list > li { flex: 0 0 132px; scroll-snap-align: start; }
+.nearby__card { display: grid; gap: 4px; inline-size: 100%; padding: 0; color: inherit; font: inherit; text-align: start; background: none; border: 0; cursor: pointer; }
+.nearby__photo { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
+.nearby__photo img:not(.place-icon) { inline-size: 100%; block-size: 100%; object-fit: cover; image-rendering: auto; }
+.nearby__photo .place-icon { inline-size: 48px; block-size: 48px; }
+.nearby__name { display: -webkit-box; overflow: hidden; font-size: 15px; line-height: 1.35; word-break: keep-all; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 .place-info__list {
   display: grid;
@@ -248,10 +345,9 @@
 }
 
 .place-shorts__terms { display: flex; flex-wrap: wrap; gap: 0 var(--u3); margin: 0; font-size: 12px; }
-.place-shorts__terms a { color: inherit; text-decoration: underline; }
+.place-shorts__terms a { display: inline-flex; align-items: center; min-block-size: 44px; color: inherit; text-decoration: underline; }
 
-.place-shorts__links { display: grid; gap: var(--u2); margin-block-start: var(--u2); }
-.place-shorts__links a { text-decoration: none; }
+.place-shorts__links { display: flex; flex-wrap: wrap; gap: 0 var(--u4); }
 
 /* 재생 화면. 높이가 낮은 기기에서도 재생기와 단추가 한 화면에 들어오게 재생기 폭을 높이에 맞춘다. */
 .shorts-player {

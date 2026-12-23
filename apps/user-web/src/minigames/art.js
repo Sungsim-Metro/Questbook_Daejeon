@@ -208,10 +208,11 @@ const drawIcon = (rows) => {
 };
 const ICON_TURN = ["...####..#..", "..######.##.", ".##...#####.", "##.....####.", "##....#####.", "##..........", "##........##", ".##......##.", "..########..", "...######..."];
 const ICON_DROP = ["....##....", "....##....", "....##....", ".########.", "..######..", "...####...", "....##....", "..........", "##########", "##########"];
+const ICON_FRIENDS = ["..##....##..", ".####..####.", ".####..####.", "..##....##..", ".####..####.", "############", "############"];
 const ICON_SLIDE = ["..#......#..", ".##......##.", "############", "############", ".##......##.", "..#......#.."];
 
 const RECIPES = {
-  iconTurn: () => drawIcon(ICON_TURN), iconDrop: () => drawIcon(ICON_DROP), iconSlide: () => drawIcon(ICON_SLIDE),
+  iconTurn: () => drawIcon(ICON_TURN), iconDrop: () => drawIcon(ICON_DROP), iconSlide: () => drawIcon(ICON_SLIDE), iconFriends: () => drawIcon(ICON_FRIENDS),
   duck: drawDuck, towel: drawTowel, frame: drawFrame, heart: drawHeart, heartEmpty: () => drawHeart(false),
   cone: drawCone, barricade: drawBarricade, puddle: drawPuddle, rock: drawRock,
   cherry: () => drawTree("#f292b4", "#ffb3cb", "#ffd9e4"), tree: () => drawTree("#5fb884", "#82d19a", "#b4ebb0"),

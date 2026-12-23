@@ -1,10 +1,11 @@
-"""자연·문화 꿈돌이 6종을 다른 도감 꿈돌이와 같은 몸으로 그리는 스크립트입니다.
+"""자연·문화·게임 꿈돌이 9종을 다른 도감 꿈돌이와 같은 몸으로 그리는 스크립트입니다.
 
-두 테마만 몸 모양과 색이 다른 옛 그림을 쓰고 있어, 기본 꿈돌이의 바탕 그림 위에 소품만 새로 얹습니다.
+이 테마들은 기본 꿈돌이의 바탕 그림 위에 소품만 새로 얹습니다.
 옛 이름의 그림(<분류>-<단계>.png)도 같은 단계의 새 그림으로 덮어, 예전 주소를 쓰는 화면에서도 같은 모습이 나오게 합니다.
 
 실행:  python3 scripts/build_theme_outfits.py        (Pillow 필요, build_ggumdori_faces.py 를 먼저 실행)
 결과:  apps/user-web/public/assets/ggumdori/ 의 face/<테마>_lv<단계>.png, <테마>_lv<단계>_{128,1024}.{png,gif}, <옛 이름>-<단계>.png
+        apps/user-web/public/assets/badge/ 의 badge_game_{locked,lv1,lv2,lv3}_64.png
 """
 import math
 import shutil
@@ -172,7 +173,96 @@ def culture_3(image):
     hand(image, 89, 97)
 
 
+def controller(image, x, y, tone, size=1.0):
+    """두 손으로 쥐는 게임 패드입니다."""
+    part(image, union(
+        ellipse(x - 13 * size, y + 3 * size, 9 * size, 9 * size), ellipse(x + 13 * size, y + 3 * size, 9 * size, 9 * size),
+        polygon([(x - 14 * size, y - 6 * size), (x + 14 * size, y - 6 * size), (x + 14 * size, y + 6 * size), (x - 14 * size, y + 6 * size)]),
+    ), tone, (x - 12 * size, y - 2 * size, 5, 2), 2)
+    flat(image, polygon([(x - 16, y - 1), (x - 8, y - 1), (x - 8, y + 2), (x - 16, y + 2)]), tone["line"])
+    flat(image, polygon([(x - 13.5, y - 3.5), (x - 10.5, y - 3.5), (x - 10.5, y + 4.5), (x - 13.5, y + 4.5)]), tone["line"])
+    flat(image, ellipse(x + 9, y + 2, 2.2, 2.2), RED["base"])
+    flat(image, ellipse(x + 14.5, y - 1, 2.2, 2.2), RIVER)
+
+
+def headset(image, tone):
+    """머리띠와 귀덮개, 입 앞 마이크입니다."""
+    # 몸통의 윤곽을 벗어나지 않게 정수리를 따라 두릅니다.
+    band = minus(ellipse(64, 62, 34, 32.5), union(ellipse(64, 64, 31, 31), polygon([(0, 62), (128, 62), (128, 128), (0, 128)])))
+    part(image, band, tone, (54, 28, 9, 2), 1)
+    for side in (-1, 1):
+        part(image, ellipse(64 + side * 34, 63, 6.5, 10), tone, (64 + side * 34 - 2, 57, 2, 3), 2)
+        flat(image, ellipse(64 + side * 34, 63, 2.6, 5), STEM["base"])
+    line(image, [(33, 73), (37, 82), (47, 84)], tone["line"], 2.4)
+    part(image, ellipse(49, 84, 3, 2.4), tone, None, 1)
+
+
+def game_1(image):
+    controller(image, 64, 98, tones("#ffffff", "#e9e4fb", "#bdb2e6", "#5c5190", "#e9e4fb", "#e9e4fb"))
+    hand(image, 43, 100)
+    hand(image, 85, 100)
+
+
+def game_2(image):
+    headset(image, tones("#b3aefc", "#7d74e0", "#5a50b8", "#352d74", "#7d74e0", "#7d74e0"))
+    controller(image, 64, 98, tones("#8f97c4", "#5a6296", "#434a78", "#2a2e50", "#5a6296", "#5a6296"))
+    hand(image, 43, 100)
+    hand(image, 85, 100)
+
+
+def game_3(image):
+    gold = tones("#fffbd0", "#ffe27a", "#eebb4c", "#8d6828", "#ffe27a", "#ffe27a")
+    headset(image, gold)
+    # 옆에 세운 우승컵입니다.
+    part(image, polygon([(99, 106), (117, 106), (120, 113), (96, 113)]), tones("#9a86c8", "#6d5a9e", "#52427e", "#352a58", "#6d5a9e", "#6d5a9e"), None, 1)
+    part(image, polygon([(105, 96), (111, 96), (112, 106), (104, 106)]), gold, None, 1)
+    for side in (-1, 1):
+        part(image, minus(ellipse(108 + side * 11, 83, 6, 6), ellipse(108 + side * 11, 83, 3.4, 3.4)), gold, None, 1)
+    part(image, polygon([(96, 74), (120, 74), (119, 87), (112, 97), (104, 97), (97, 87)]), gold, (101, 81, 2, 5), 3)
+    flat(image, star_mask(108, 84, 5.5), RED["base"])
+    controller(image, 60, 99, gold)
+    hand(image, 39, 101)
+    hand(image, 81, 101)
+
+
+def star_mask(cx, cy, r):
+    points = []
+    for i in range(10):
+        radius, angle = r if i % 2 == 0 else r * 0.5, math.radians(36 * i - 90)
+        points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+    return polygon(points)
+
+
+# 게임 뱃지 가운데의 게임 패드입니다. 한 글자가 2px 점입니다.
+PAD_ROWS = (
+    "...####....####...", "..#LLLL####LLLL#..", ".#LLLLLLLLLLLLLL#.", ".#LL#LLLLLLLLRLL#.", "#LL###LLLLLLRLBLL#", "#LLL#LLLLLLLLBLLL#",
+    "#LLLLLLLLLLLLLLLL#", "#LLLLL######LLLLL#", "#LLLL#......#LLLL#", ".#LL#........#LL#.", "..##..........##..",
+)
+
+
+def build_game_badges():
+    """타슈 뱃지의 테두리를 그대로 쓰고 가운데 그림만 게임 패드로 바꿉니다."""
+    folder = OUT.parent / "badge"
+    for state in ("locked", "lv1", "lv2", "lv3"):
+        badge = Image.open(folder / f"badge_tashu_{state}_64.png").convert("RGBA")
+        is_locked = state == "locked"
+        back = badge.getpixel((32, 46))
+        for y in range(8, 44):
+            for x in range(10, 54):
+                if (x - 31.5) ** 2 + (y - 27) ** 2 < 20 ** 2:
+                    badge.putpixel((x, y), back)
+        mark = rgb("#a9a0c8") if is_locked else rgb("#3d2b6b")
+        ink = {"#": mark, "L": back if is_locked else rgb("#c9bdf5"), "R": mark if is_locked else rgb("#ef6f86"), "B": mark if is_locked else rgb("#4f8fe0")}
+        for row, dots in enumerate(PAD_ROWS):
+            for column, dot in enumerate(dots):
+                if dot != ".":
+                    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                        badge.putpixel((14 + column * 2 + dx, 16 + row * 2 + dy), ink[dot])
+        badge.save(folder / f"badge_game_{state}_64.png", optimize=True)
+
+
 OUTFITS = {
+    "game_lv1": game_1, "game_lv2": game_2, "game_lv3": game_3,
     "nature_lv1": nature_1, "nature_lv2": nature_2, "nature_lv3": nature_3,
     "culture_lv1": culture_1, "culture_lv2": culture_2, "culture_lv3": culture_3,
 }
@@ -191,6 +281,7 @@ def main():
     for old, theme in LEGACY.items():
         for tier in (1, 2, 3):
             shutil.copyfile(OUT / f"{theme}_lv{tier}_128.png", OUT / f"{old}-{tier}.png")
+    build_game_badges()
     print(len(OUTFITS), "outfits,", len(LEGACY) * 3, "legacy names")
 
 

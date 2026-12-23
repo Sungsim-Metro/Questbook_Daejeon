@@ -73,18 +73,18 @@ export function getMarketMerchants(quest) {
 }
 
 /**
- * 입력: 퀘스트 목록과 필터 값("" 전체, 결제 수단 key, MARKET_FILTER).
+ * 입력: 퀘스트 목록과 함께 고른 필터 값 목록(결제 수단 key, MARKET_FILTER). 비면 전체.
  * 출력: 보여 줄 퀘스트 목록.
  * 역할: 고른 수단을 쓸 수 있는 곳이나 시장만 남긴다.
- * 호출 예시: const visible = filterPayment(quests, "onnuri")
+ * 호출 예시: const visible = filterPayment(quests, ["onnuri"])
  */
-export function filterPayment(quests, filter) {
-  if (!filter) {
+export function filterPayment(quests, filters) {
+  if (filters.length === 0) {
     return quests;
   }
-  return quests.filter((quest) => (
+  return quests.filter((quest) => filters.some((filter) => (
     filter === MARKET_FILTER ? getMarketMerchants(quest) > 0 : Boolean(quest.paymentMethods?.includes(filter))
-  ));
+  )));
 }
 
 /**
@@ -217,6 +217,6 @@ export function withOntongPin(icon, quest) {
  */
 export function getPaymentFilters(quests, selected) {
   return [...PAYMENT_METHODS, { key: MARKET_FILTER, label: "전통시장·상점가" }]
-    .filter(({ key }) => key === selected || filterPayment(quests, key).length > 0)
+    .filter(({ key }) => selected.includes(key) || filterPayment(quests, [key]).length > 0)
     .map(({ key, label }) => ({ key, label }));
 }

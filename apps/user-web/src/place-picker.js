@@ -55,7 +55,7 @@ export function createAddButton({ name, isAdded, t, onClick }) {
 /**
  * 입력: {
  *   categories: [{ key, label }], hasSaved: 저장한 곳이 있는지,
- *   listPlaces({ group, query }): 보여 줄 장소와 안내 글 { places, note },
+ *   listPlaces({ groups, query }): groups는 함께 고른 종류이고 비면 전체, 보여 줄 장소와 안내 글 { places, note },
  *   countAdded(): 그날 담긴 장소 수, isAdded(place), onToggle(place), onWrite(글), onDone(),
  *   createThumb(place), describe(place), t: 문장 틀 번역 함수,
  * }.
@@ -66,7 +66,7 @@ export function createAddButton({ name, isAdded, t, onClick }) {
 export function createPlacePicker(options) {
   const { categories, hasSaved, listPlaces, countAdded, isAdded, onToggle, onWrite, onDone, createThumb, describe, t } = options;
   // 저장한 곳이 있으면 그것부터 보여 줍니다.
-  let group = hasSaved ? "saved" : "all";
+  let groups = hasSaved ? ["saved"] : [];
   let query = "";
 
   const body = element("div", "quest-sheet__body place-picker");
@@ -99,8 +99,10 @@ export function createPlacePicker(options) {
   };
 
   const renderResults = () => {
-    [...tiles.children].forEach((tile) => tile.setAttribute("aria-pressed", String(!query && tile.dataset.category === group)));
-    const { places, note } = listPlaces({ group, query });
+    [...tiles.children].forEach((tile) => tile.setAttribute("aria-pressed", String(
+      !query && (tile.dataset.category === "all" ? groups.length === 0 : groups.includes(tile.dataset.category)),
+    )));
+    const { places, note } = listPlaces({ groups, query });
     results.replaceChildren(...places.map((place) => {
       const createButton = () => createAddButton({
         name: place.placeName, isAdded: isAdded(place), t,
@@ -137,7 +139,9 @@ export function createPlacePicker(options) {
 
   const allTiles = [createSavedTile(), ...categories.map(({ key, label }) => createCategoryTile(key, label))];
   allTiles.forEach((tile) => tile.addEventListener("click", () => {
-    group = tile.dataset.category;
+    const { category } = tile.dataset;
+    // 여러 개를 함께 고르고, 고른 것을 다시 누르면 그것만 뺍니다.
+    groups = category === "all" ? [] : groups.includes(category) ? groups.filter((group) => group !== category) : [...groups, category];
     query = "";
     input.value = "";
     renderResults();

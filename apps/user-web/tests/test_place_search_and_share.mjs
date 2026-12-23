@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { buildPlanText, sharePlanText } from "../src/plan-share.js";
-import { searchPlaces } from "../src/place-search.js";
+import { dropKnownPlaces } from "../src/place-finder.js";
+import { searchPlaces, suggestPlaces } from "../src/place-search.js";
 import { getStopTimes } from "../src/tourist-tools.js";
 
 const place = (placeName, placeKind = "", placeNameKo = placeName) => ({ placeName, placeNameKo, placeKind });
@@ -26,6 +27,28 @@ test("백화점 매장보다 백화점을 먼저 보여 주고, 빈 검색어에
   assert.equal(names("신세계")[0], "대전신세계 Art&Science");
   assert.deepEqual(names("  "), []);
   assert.deepEqual(names("없는 곳"), []);
+});
+
+test("잘못 적은 이름, 한/영 전환을 잊은 이름, 한 낱말만 맞는 이름에 비슷한 장소를 권한다", () => {
+  const suggest = (query) => suggestPlaces(PLACES, query).map((item) => item.placeNameKo);
+  assert.equal(suggest("성신당")[0], "성심당");
+  assert.equal(suggest("tjdtlaekd")[0], "성심당");
+  assert.equal(suggest("게족산 황토길")[0], "계족산 황톳길");
+  assert.ok(suggest("성심당 시청점").includes("성심당"));
+  assert.deepEqual(suggest("피자헛"), []);
+  // 어디에나 붙는 "대전"만 맞아서는 권하지 않습니다.
+  assert.deepEqual(suggest("대전 피자헛"), []);
+});
+
+test("관광지 목록에 있는 곳은 가게 검색 결과에서 빼고 다른 지점은 남긴다", () => {
+  const spot = (placeName, roadAddress, placeLatitude = NaN, placeLongitude = NaN) => ({ placeName, placeNameKo: placeName, roadAddress, placeLatitude, placeLongitude });
+  const known = [spot("성심당", "대전광역시 중구 대종로480번길 15 (은행동)", 36.3277, 127.4272)];
+  const found = [
+    spot("성심당", "대전광역시 중구 대종로480번길 15"),
+    spot("성심당", "다르게 적은 주소", 36.3278, 127.4273),
+    spot("성심당", "대전광역시 유성구 엑스포로 107", 36.375, 127.3917),
+  ];
+  assert.deepEqual(dropKnownPlaces(known, found), [found[2]]);
 });
 
 test("코스의 도착 시각을 5분 단위로 적고 자정을 넘겨도 24시 안에서 적는다", () => {
