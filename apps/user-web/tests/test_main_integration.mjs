@@ -1,6 +1,6 @@
 // main UI와 기존 백엔드의 계획, 계정, 수첩, 보상 계약을 검증합니다.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import * as dayPlan from "../src/day-plan.js";
@@ -14,6 +14,7 @@ import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
+import * as pictures from "../src/pictures.js";
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
 const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8")
@@ -66,7 +67,7 @@ function createApp() {
     ...touristTools,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces, ...questView,
+    ...locationWalker, ...mapPlaces, ...questView, ...pictures,
     createRewardFx: () => createNode(),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },
@@ -471,10 +472,25 @@ test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 �
 test("지도 핀·목록 아이콘·뱃지 그림이 모두 파일로 있다", () => {
   const app = createApp();
   // 변수 의미: 앱이 만들 수 있는 모든 그림 이름입니다.
-  const names = app.run("[...Object.values(CATEGORY_ART_NAMES),...Object.values(PLACE_KINDS).map((kind)=>kind.art),'default'].join()").split(",");
+  const names = app.run("[...Object.entries(CATEGORY_ART).filter(([key])=>key!=='all').map(([,art])=>art),...Object.values(PLACE_KINDS).map((kind)=>kind.art),'default'].join()").split(",");
   names.forEach((name) => ["marker", "icon"].forEach((shape) => {
     assert.match(readFileSync(new URL(`../public/assets/markers/${shape}-${name}.svg`, import.meta.url), "utf8"), /^<svg/);
   }));
+  assert.equal(app.run("getPlaceArtName({category:'all'})"), "default");
+  // 고르기 단추와 안내 그림도 코드에 적힌 이름마다 파일이 있어야 빈칸이 되지 않습니다.
+  app.run("CATEGORY_ORDER").forEach((category) => {
+    assert.ok(existsSync(new URL(`../public/assets/markers/icon-${pictures.CATEGORY_ART[category]}.svg`, import.meta.url)), category);
+  });
+  const code = ["app.js", "today-route.js", "tourist-tools.js"]
+    .map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8")).join("");
+  const page = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const signs = [
+    ...[...code.matchAll(/create(?:Sign|Fact)\("([\w-]+)"/g)].map(([, name]) => name),
+    ...[...page.matchAll(/\/signs\/([\w-]+)\.svg/g)].map(([, name]) => name),
+    ...app.run("[...Object.values(REACH_SIGNS),...Object.keys(ENVIRONMENT_LABELS)].join()").split(","),
+  ];
+  assert.ok(signs.length > 20);
+  signs.forEach((name) => assert.ok(existsSync(new URL(`../public/assets/signs/${name}.svg`, import.meta.url)), name));
   app.run("state.ggumdori=[{id:'a',themeCategory:'food',tier:2,unlocked:false,badgeImageRef:'/assets/badge/badge_food_lv2_64.png'}]; state.badges=[]");
   assert.equal(app.run("buildServerCatalog().entries[0].badgeImageRef"), "/assets/badge/badge_food_locked_64.png");
 });

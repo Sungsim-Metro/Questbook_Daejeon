@@ -2,16 +2,16 @@
 //
 // 계획 저장과 통신은 app.js가 맡습니다. 연출은 보기만 바꾸므로, 멈추거나 건너뛰어도 내용은 모두 남습니다.
 import { createGgumdoriSprite } from "./ggumdori-sprite.js";
+import { createSign } from "./pictures.js";
 import { BUS_FARE_WON } from "./travel-estimate.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-// 점선 그림의 크기와 모양입니다. 위 장소의 도장에서 나와 오른쪽으로 돌아 아래 도장으로 들어갑니다.
-const LEG_WIDTH = 96;
-const LEG_HEIGHT = 76;
-const LEG_PATH = "M22 0C22 24 82 10 78 36S22 50 22 76";
-// 걷는 꿈돌이의 표시 크기와, 그림 위쪽에서 발까지의 거리입니다.
-const WALKER_SIZE = 52;
-const WALKER_FEET = 45;
+// 점선 그림의 크기와 모양입니다. 위 장소 그림의 아래에서 나와 다음 장소 그림의 위로 들어갑니다.
+const LEG_WIDTH = 44;
+const LEG_HEIGHT = 44;
+const LEG_PATH = "M22 0C22 10 32 12 30 22S22 34 22 44";
+// 그림 위쪽에서 걷는 꿈돌이의 발까지의 거리입니다. 크기는 pixel-theme.css의 .today-walker가 정합니다.
+const WALKER_FEET = 35;
 const WALK_MS = 950;
 // 글자 1px을 쓰는 시간과 한 줄의 최소·최대 시간입니다.
 const WRITE_MS_PER_PX = 4;
@@ -22,8 +22,9 @@ const FONT_WAIT_MS = 1200;
 // 줄이 화면에 보이는지 다시 확인하는 간격입니다.
 const SEEN_CHECK_MS = 200;
 
-// 손글씨 글꼴입니다. 셋 다 SIL Open Font License 1.1이고, 화면에 쓰인 글자 조각만 내려받습니다.
-const FONT_URL = "https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Yomogi&family=ZCOOL+KuaiLe&display=swap";
+// 손글씨 글꼴입니다. 작은 화면에서도 읽히게 획이 굵은 것만 씁니다.
+// 셋 다 SIL Open Font License 1.1이고, 화면에 쓰인 글자 조각만 내려받습니다.
+const FONT_URL = "https://fonts.googleapis.com/css2?family=Jua&family=Yusei+Magic&family=ZCOOL+KuaiLe&display=swap";
 
 let legCount = 0;
 
@@ -94,7 +95,7 @@ function createLegPath() {
  */
 export function fillLegText(box, { leg, index, isPast, formatDistance, locale, t }) {
   if (index === 0) {
-    box.replaceChildren(element("strong", "today-leg__move", "출발!"));
+    box.replaceChildren(createSign("flag"), element("strong", "today-leg__move", "출발!"));
     return;
   }
   if (!leg) {
@@ -107,18 +108,16 @@ export function fillLegText(box, { leg, index, isPast, formatDistance, locale, t
     box.replaceChildren(element("strong", "today-leg__move", t("약 {distance}", { distance })));
     return;
   }
+  // 무엇을 타는지는 그림과 색으로, 자세한 값은 옆에 작게 적습니다. 값의 출처는 합계 아래에서 한 번만 알립니다.
   const isWalk = leg.mode === "walk";
+  box.dataset.mode = leg.mode;
   box.replaceChildren(
+    createSign(isWalk ? "walk" : "taxi"),
     element("strong", "today-leg__move", t(isWalk ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })),
     element("span", "today-leg__detail", isWalk
       ? distance
       : `${distance} · ${t("약 {fare}원", { fare: leg.fareWon.toLocaleString(locale) })}`),
   );
-  if (!isWalk) {
-    const source = element("span", "today-leg__source", leg.isNaver ? "네이버 지도" : "어림값");
-    source.dataset.source = leg.isNaver ? "naver" : "estimate";
-    box.append(source);
-  }
 }
 
 /**
@@ -136,33 +135,33 @@ export function createLeg(options) {
 }
 
 /**
- * 입력: 합계를 넣을 요소, sumLegs() 결과(없으면 null), 이동 목록, 거리·숫자 표기, 문장 틀 번역 함수.
+ * 입력: 합계를 넣을 요소, sumLegs() 결과(없으면 null), 이동 목록, 끝나는 시각(모르면 ""), 거리·숫자 표기, 문장 틀 번역 함수.
  * 출력: 없음.
- * 역할: 하루 이동의 거리·시간·택시비와, 그 값이 어디서 왔는지를 보여 준다.
- * 호출 예시: renderTravelTotals(box, { totals, legs, formatDistance, locale, t: message })
+ * 역할: 하루가 언제 끝나고 얼마나 움직이는지를 그림이 붙은 칸으로 보여 준다. 계산 방법은 접어 둔다.
+ * 호출 예시: renderTravelTotals(box, { totals, legs, endTime: "17:10", formatDistance, locale, t: message })
  */
-export function renderTravelTotals(box, { totals, legs, formatDistance, locale, t }) {
+export function renderTravelTotals(box, { totals, legs, endTime, formatDistance, locale, t }) {
   box.hidden = !totals;
   if (!totals) {
     box.replaceChildren();
     return;
   }
   const list = element("dl", "today-travel__list");
-  // 제목이 "예상"이라고 밝히므로, 좁은 칸에서 줄이 바뀌지 않게 숫자만 씁니다.
   const hours = Math.floor(totals.minutes / 60);
   const minutes = totals.minutes % 60;
   [
-    ["이동 거리", formatDistance(totals.distanceMeters)],
-    ["이동 시간", t(hours > 0 ? "{hours}시간 {minutes}분" : "{minutes}분", { hours, minutes })],
-    ["택시비", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : "없음"],
-  ].forEach(([label, value]) => {
+    ["clock", "끝나는 시각", endTime],
+    ["walk", "이동 시간", t(hours > 0 ? "{hours}시간 {minutes}분" : "{minutes}분", { hours, minutes })],
+    ["course", "이동 거리", formatDistance(totals.distanceMeters)],
+    ["taxi", "택시비", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : "없음"],
+  ].filter(([, , value]) => value).forEach(([sign, label, value]) => {
     const cell = element("div", "today-travel__cell");
-    cell.append(element("dt", "", label), element("dd", "", value));
+    cell.append(createSign(sign), element("dd", "", value), element("dt", "", label));
     list.append(cell);
   });
 
   const rides = legs.filter((leg) => leg?.mode === "taxi");
-  const notes = [];
+  const notes = ["끝나는 시각은 머무는 시간과 이동 시간을 더한 어림값이에요."];
   if (rides.length > 0) {
     notes.push(t("버스를 타면 한 번에 {fare}원이에요. (성인 교통카드)", { fare: BUS_FARE_WON.toLocaleString(locale) }));
   }
@@ -180,7 +179,11 @@ export function renderTravelTotals(box, { totals, legs, formatDistance, locale, 
   // 문장마다 요소를 나눠야 화면 번역이 문장 단위로 사전을 찾습니다.
   const note = element("ul", "today-travel__notes");
   notes.forEach((text) => note.append(element("li", "", text)));
-  box.replaceChildren(element("h3", "section-title", "예상 이동"), list, note);
+  const details = element("details", "today-travel__how");
+  // 숫자가 바뀌어 다시 그려도 펼쳐 둔 설명은 그대로 둡니다.
+  details.open = Boolean(box.querySelector("details")?.open);
+  details.append(element("summary", "", "어떻게 계산했나요?"), note);
+  box.replaceChildren(list, details);
 }
 
 /**
@@ -336,7 +339,7 @@ export function createTodayRoute(page, isStill) {
   async function play(rows, current) {
     const names = rows.map((row) => row.querySelector(".today-row__main strong").textContent).join("");
     await Promise.race([
-      document.fonts.load("700 24px Gaegu", names).catch(() => {}),
+      document.fonts.load("400 20px Jua", names).catch(() => {}),
       new Promise((resolve) => { window.setTimeout(resolve, FONT_WAIT_MS); }),
     ]);
     for (const row of rows) {

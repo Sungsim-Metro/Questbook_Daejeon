@@ -1,7 +1,7 @@
 // 오늘 탭의 이동 거리·시간·비용 계산을 검사합니다. 실행: node --test apps/user-web/tests/test_travel_estimate.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyNaverEstimate, buildLegs, estimateTaxiFare, sumLegs } from "../src/travel-estimate.js";
+import { applyNaverEstimate, buildLegs, estimateTaxiFare, getPlanTimes, sumLegs } from "../src/travel-estimate.js";
 
 const station = { placeLatitude: 36.3324, placeLongitude: 127.4342 };
 const bakery = { placeLatitude: 36.3277, placeLongitude: 127.4273 };
@@ -50,4 +50,16 @@ test("네이버 도로 좌표를 두 장소 사이에 끼워 지도 경로로 �
   assert.deepEqual(taxi.path, [taxi.from, taxi.to]);
   const applied = applyNaverEstimate(taxi, { available: true, minutes: 21, distanceMeters: 8123, fareWon: 11200, path: [[127.42, 36.33], [127.39, 36.37]] });
   assert.deepEqual(applied.path, [taxi.from, { latitude: 36.33, longitude: 127.42 }, { latitude: 36.37, longitude: 127.39 }, taxi.to]);
+});
+
+test("도착 시각은 안 간 곳만 5분 단위로 이어 세고, 자정을 넘기면 비운다", () => {
+  const items = [
+    { ...station, visited: true, estimatedMinutes: 30 },
+    { ...bakery, visited: false, estimatedMinutes: 30 },
+    { ...own, visited: false, estimatedMinutes: 60 },
+  ];
+  const legs = [null, { minutes: 12 }, null];
+  assert.deepEqual(getPlanTimes(items, legs, "10:00"), { arrivals: ["", "10:15", "10:45"], endTime: "11:45" });
+  assert.deepEqual(getPlanTimes(items, legs, "23:10"), { arrivals: ["", "23:25", "23:55"], endTime: "" });
+  assert.equal(getPlanTimes([items[0]], [null], "10:00").endTime, "");
 });

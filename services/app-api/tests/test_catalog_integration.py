@@ -111,7 +111,7 @@ def test_daily_generation_connects_to_live_recommendations_without_new_quest_row
     # 변수 의미: 사용자 요청과 무관하게 사전 생성된 공용 퀘스트다.
     saved = repository.get_catalog_quests([PLACE.content_id])[PLACE.content_id][0]
     assert saved["created_for_user_id"] is None
-    assert saved["title"] == "첫 과학관 과학 탐험"
+    assert saved["title"] == "첫 과학관 전시 탐험"
     assert saved["reward_xp"] == 80
     # 변수 의미: 일일 생성 이후 새로 등장해 아직 저장 퀘스트가 없는 장소다.
     unknown = replace(PLACE, content_id="integration-new")
@@ -154,11 +154,11 @@ def test_next_day_sync_preserves_accepted_payload_and_completion_reward(
         )["status"] == "live"
     # 변수 의미: 실제 일일 생성으로 갱신된 공용 퀘스트다.
     shared = repository.get_catalog_quests([PLACE.content_id])[PLACE.content_id][0]
-    assert (shared["version"], shared["title"], shared["reward_xp"]) == (2, "새 과학관 과학 탐험", 120)
+    assert (shared["version"], shared["title"], shared["reward_xp"]) == (2, "새 과학관 전시 탐험", 120)
     # 변수 의미: 같은 사용자 인스턴스의 고정 사본을 사용한 재추천 퀘스트다.
     accepted = service.get_recommendations("owner", 36.3762, 127.3745, "all", 5000)["recommendations"][0]["quest"]
     assert accepted["instanceId"] == original["instanceId"]
-    assert (accepted["title"], accepted["rewardXp"]) == ("첫 과학관 과학 탐험", 80)
+    assert (accepted["title"], accepted["rewardXp"]) == ("첫 과학관 전시 탐험", 80)
     service.cache.entries.clear()
     # 변수 의미: 관광지 캐시가 없는 상태에서 수락 사본으로 인증한 완료 결과다.
     completion = service.complete_quest("owner", accepted["instanceId"], {
@@ -166,4 +166,4 @@ def test_next_day_sync_preserves_accepted_payload_and_completion_reward(
     })
     assert completion["ok"] is True
     assert completion["completion"]["earnedXp"] == 80
-    assert repository.list_notes("owner")[0]["questTitle"] == "첫 과학관 과학 탐험"
+    assert repository.list_notes("owner")[0]["questTitle"] == "첫 과학관 전시 탐험"
