@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from questbook_api.domain.place_environment import place_environment
+from questbook_api.domain.place_facts import visit_info
 
 
 # 변수 의미: 축제·행사를 뜻하는 TourAPI contentTypeId다.
@@ -85,6 +86,7 @@ class TourPlaceCandidate:
             "source": self.source,
             "contentTypeId": self.content_type_id,
             "imageUrl": self.image_url,
+            **({"visitInfo": info} if (info := visit_info(self.title)) else {}),
             **({"eventStart": self.event_start, "eventEnd": self.event_end} if self.event_start else {}),
         }
 

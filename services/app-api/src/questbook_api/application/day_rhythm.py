@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from questbook_api.domain.place_facts import is_open_during
 from questbook_api.domain.place_kind import HOTSPRING_KEYWORDS
 from questbook_api.domain.traveler import THEME_STYLES, Traveler
 
@@ -48,7 +49,7 @@ HARD_ACTIVITY_PENALTY = 40
 # 변수 의미: 이름에 있으면 오르막이나 계단이 많은 곳으로 보는 키워드다. 실제 편의 시설 자료가 아니라 이름 추정이다.
 STEEP_KEYWORDS = (
     "산성", "전망대", "등산", "둘레길", "누리길", "봉수대", "암벽", "클라이밍", "계곡", "폭포", "휴양림",
-    "계족산", "보문산", "식장산", "빈계산", "구봉산", "장태산", "만인산", "도솔산", "우산봉", "갑하산",
+    "계족산", "보문산", "대동하늘공원", "식장산", "빈계산", "구봉산", "장태산", "만인산", "도솔산", "우산봉", "갑하산",
 )
 
 
@@ -133,12 +134,14 @@ def rhythm_fit(
 ) -> tuple[int, str] | None:
     """
     입력: 새로 들를 곳(slot, style, arrivalMinutes 포함), 앞서 들른 곳, 도착 시각(11시 30분은 11.5), 여행자 조건.
-    출력: (더할 점수, 이 시간에 권하는 이유). 몸에 무리가 되는 순서면 None.
+    출력: (더할 점수, 이 시간에 권하는 이유). 몸에 무리가 되는 순서이거나 문을 닫는 시간이면 None.
     역할: 식사, 소화, 관광, 간식 순서를 지키고 시간대에 어울리는 활동을 반긴다.
           이유는 meal, snack, digest, morning, calm, active, relax, night 또는 빈 문자열이다.
     호출 예시: rhythm_fit(stop, stops, 14.75, Traveler())
     """
     slot, style = stop["slot"], stop["style"]
+    if not is_open_during(stop["place"].get("titleKo") or "", arrival_hour, arrival_hour + stop["stayMinutes"] / 60):
+        return None
     since_meal = minutes_since(stops, "meal", stop["arrivalMinutes"])
     since_snack = minutes_since(stops, "snack", stop["arrivalMinutes"])
     if slot == "meal":

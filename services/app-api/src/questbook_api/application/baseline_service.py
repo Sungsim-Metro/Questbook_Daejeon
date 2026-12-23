@@ -20,8 +20,10 @@ from questbook_api.application.quest_generation import (
 )
 from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
+from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import THEME_CODES, completion_theme
+from questbook_api.domain.place_facts import is_closed_on
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
 from questbook_api.infrastructure.repository import QuestbookRepository
@@ -67,7 +69,7 @@ MAX_PLACE_RECOMMENDATIONS = 30
 # 변수 의미: 지도 핀과 핀을 눌렀을 때 여는 상세 창에 필요한 장소 필드다. 수백 곳을 한 번에 보내므로 나머지는 뺀다.
 MAP_PLACE_FIELDS = (
     "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
-    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl",
+    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl", "visitInfo",
 )
 
 
@@ -421,7 +423,7 @@ class BaselineQuestbookService:
             "scope": response["scope"],
             "cache": response["cache"],
             "recommendations": [
-                {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS}}
+                {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS if key in item["place"]}}
                 for item in response["recommendations"]
             ],
             "attribution": response["attribution"],
@@ -516,11 +518,12 @@ class BaselineQuestbookService:
         theme: str = "",
         visit_date: str = "",
         place_id: str = "",
+        course_theme: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
               반경 밖 대전 전체에서도 고를지 여부, 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
-              이 장소의 퀘스트만 받을 contentId(비우면 전체).
+              이 장소의 퀘스트만 받을 contentId(비우면 전체), 추천 코스의 여행 테마 코드(비우면 전체).
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
               include_city면 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 진행 중인 퀘스트를 항상 넣는다.
@@ -532,6 +535,8 @@ class BaselineQuestbookService:
             raise ValueError("mode must be nearby or planning.")
         if theme and theme not in THEME_CODES:
             raise ValueError("theme is not supported.")
+        if course_theme and course_theme not in THEME_PLACES:
+            raise ValueError("course theme is not supported.")
         if not math.isfinite(latitude) or not -90 <= latitude <= 90:
             raise ValueError("latitude must be a finite value between -90 and 90.")
         if not math.isfinite(longitude) or not -180 <= longitude <= 180:
@@ -598,6 +603,7 @@ class BaselineQuestbookService:
             place for place in candidate_places
             if place.is_open_on(open_date)
             and (not place_id or place.content_id == place_id)
+            and (not course_theme or is_theme_place(course_theme, place.title, place.place_kind))
             and (normalized_category == "all" or place.category_code == normalized_category)
             and (include_city or mode != "planning" or place.distance_meters <= radius_meters)
             and (is_fallback or any(
@@ -686,10 +692,12 @@ class BaselineQuestbookService:
         visit_date: str = "",
         forecast: dict[str, Any] | None = None,
         excluded_place_ids: Collection[str] = (),
+        course_theme: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 출발 좌표, 반경, 남은 시간(분), 추천 모드, 날씨 상황, 출발 시(0~23, 한국 시각),
-              가는 날(YYYY-MM-DD, 비우면 오늘), 시간별 예보가 든 날씨 응답, 다른 날 이미 넣은 장소 ID.
+              가는 날(YYYY-MM-DD, 비우면 오늘), 시간별 예보가 든 날씨 응답, 다른 날 이미 넣은 장소 ID,
+              여행 테마 코드(비우면 취향대로).
         출력: 이동 순서로 정렬한 퀘스트와 이동·체류 시간 합계.
         역할: 추천 API와 같은 후보를 그대로 써서(같은 캐시 키) 추가 TourAPI 호출 없이 코스를 만든다.
               취향 조사에서 고른 스타일, 나이대, 배려할 점, 이동 방법, 여행 속도를 반영한다.
@@ -711,10 +719,17 @@ class BaselineQuestbookService:
         ]
         if budget_minutes > FULL_TRAVEL_COST_MINUTES:
             themes += ["food", "bread"]
-        # 변수 의미: 이미 끝낸 퀘스트와 다른 날 넣은 장소를 제외한 코스 후보다. 같은 장소는 계산할 때 한 번만 쓴다.
+        # 변수 의미: 고른 여행 테마에 속한 장소다. 대전 전체에서 찾는다.
+        themed = self.get_recommendations(
+            user_id, latitude, longitude, "all", radius_meters, False, mode,
+            include_city=True, visit_date=visit_date, course_theme=course_theme,
+        )["recommendations"] if course_theme else []
+        # 변수 의미: 코스를 도는 날이다. 쉬는 요일을 확인하는 기준이다.
+        course_date = visit_date or korea_today()
+        # 변수 의미: 이미 끝낸 퀘스트, 다른 날 넣은 장소, 그날 쉬는 곳을 제외한 코스 후보다. 같은 장소는 계산할 때 한 번만 쓴다.
         candidates = [
             item for recommendations in (
-                recommended["recommendations"],
+                themed, recommended["recommendations"],
                 *(self.get_recommendations(
                     user_id, latitude, longitude, "all", radius_meters, False, mode,
                     include_city=True, theme=theme, visit_date=visit_date,
@@ -722,16 +737,23 @@ class BaselineQuestbookService:
             )
             for item in recommendations
             if item["quest"]["status"] != "completed" and item["place"]["contentId"] not in excluded_place_ids
+            and not is_closed_on(item["place"]["titleKo"], course_date)
         ]
         # 변수 의미: 야경 퀘스트를 넣을지 판단할 한국 시각의 출발 시다.
         resolved_start_hour = (utc_now().hour + 9) % 24 if start_hour is None else start_hour
         # 변수 의미: 시간별 날씨 상황이다. 어르신이나 어린이가 있으면 더위와 추위를 더 조심한다.
         hourly = hourly_situations(forecast, is_careful=traveler.is_careful)
+        # 변수 의미: 후보 가운데 고른 테마에 속한 장소 ID다. 진행 중이라 함께 온 다른 장소는 빼고 센다.
+        themed_place_ids = {
+            item["place"]["contentId"] for item in candidates
+            if is_theme_place(course_theme, item["place"]["titleKo"], item["place"]["placeKind"])
+        } if course_theme else set()
         # 변수 의미: 계산한 코스다.
         course = plan_course(
             candidates, latitude, longitude, budget_minutes,
             situation=situation, start_hour=resolved_start_hour,
             preferred_categories=preference["categories"], pace=preference["pace"], traveler=traveler, hourly=hourly,
+            themed_place_ids=themed_place_ids,
         )
         # 변수 의미: 코스를 도는 동안의 날씨 상황이다. 궂은 시간이 있으면 그 상황을 알린다.
         during = [

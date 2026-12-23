@@ -24,6 +24,7 @@ import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import { createTravelHelpBody, describeVisitInfo, fillAmenities, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
@@ -891,6 +892,7 @@ const state = {
   returnToCourse: false,
   // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
   taxiCard: null,
+  isTravelHelpOpen: false,
   // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
   crowdForecasts: {},
   // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
@@ -2187,6 +2189,8 @@ function normalizeRecommendation(rawItem) {
     placeImageUrl: toSafeImageUrl(item.placeImageUrl || place.imageUrl),
     // 음식점과 쇼핑처럼 서버 카테고리 하나에 섞인 장소를 구분하는 세부 종류입니다.
     placeKind: String(place.placeKind || item.placeKind || ""),
+    // 대전관광 누리집에서 확인한 운영 시간과 전화번호입니다. 없으면 null 입니다.
+    visitInfo: place.visitInfo || null,
     category: normalizeCategory(
       quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
     ),
@@ -4461,7 +4465,12 @@ function renderPlaceDetailSheet() {
     createAudioGuideSlot(audioGuide),
   );
   if (status !== "loading") {
-    body.append(createPlaceAmenities(amenities));
+    const visit = describeVisitInfo(place.visitInfo, message, getLanguageMeta(state.uiLanguage).locale);
+    const filled = fillAmenities(amenities, visit);
+    body.append(createPlaceAmenities(filled));
+    if (filled.some(({ isFromTourSite }) => isFromTourSite)) {
+      body.append(createElement("p", "data-note", TOUR_SITE_SOURCE));
+    }
   }
   body.append(createQuestCrowdPanel(place), createPlaceReviewPanel(place), createShortsPanel(place));
 
@@ -9515,6 +9524,34 @@ function closeTaxiCard() {
 }
 
 /**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 관광안내소, 투어, 걷기 길을 모은 여행 도우미를 연다.
+ * 호출 예시: openTravelHelp()
+ */
+function openTravelHelp() {
+  state.isTravelHelpOpen = true;
+  openSheetPanel(
+    select("#travel-help-sheet"), "여행 도우미", "travel-help-title",
+    createTravelHelpBody({ t: message, formatDuration }), closeTravelHelp,
+  );
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 여행 도우미를 닫고 열었던 단추로 돌아간다.
+ * 호출 예시: closeTravelHelp()
+ */
+function closeTravelHelp() {
+  state.isTravelHelpOpen = false;
+  const sheet = select("#travel-help-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  select("#me-travel-help-open")?.focus({ preventScroll: true });
+}
+
+/**
  * 입력: 추천 항목.
  * 출력: 혼잡 예보 로드 Promise.
  * 역할: 상세를 연 장소의 예보만 한 번 받는다. 실패해도 상세 화면은 그대로 쓴다.
@@ -9571,17 +9608,20 @@ function createQuestCrowdPanel(
 }
 
 /**
- * 입력: 하루 안의 남은 시간(분), 가는 날, 다른 날 이미 넣은 정류장.
+ * 입력: 하루 안의 남은 시간(분), 가는 날, 다른 날 이미 넣은 정류장, 여행 테마 코드(없으면 "").
  * 출력: 하루 코스 { dateKey, course, stops, times } Promise.
  * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 하루 코스를 받는다. 다른 날 간 곳은 다시 넣지 않는다.
- * 호출 예시: const day = await fetchCourseDay(480, "2026-09-22", [])
+ * 호출 예시: const day = await fetchCourseDay(480, "2026-09-22", [], "night")
  */
-async function fetchCourseDay(minutes, dateKey, visitedStops) {
+async function fetchCourseDay(minutes, dateKey, visitedStops, theme) {
   const location = getRecommendationLocation();
   const query = new URLSearchParams({
     lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
     mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, date: dateKey,
   });
+  if (theme) {
+    query.set("theme", theme);
+  }
   if (visitedStops.length > 0) {
     query.set("exclude", visitedStops.map(({ quest }) => quest.placeContentId).join(","));
   }
@@ -9599,12 +9639,12 @@ async function fetchCourseDay(minutes, dateKey, visitedStops) {
 }
 
 /**
- * 입력: 머무는 시간(분), 코스를 담을 날짜.
+ * 입력: 머무는 시간(분), 코스를 담을 날짜, 여행 테마 코드(비우면 취향대로).
  * 출력: 코스 로드 Promise.
  * 역할: 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다. 하루를 넘으면 날마다 하나씩 받는다.
  * 호출 예시: openCourseSheet(180, "2026-09-22")
  */
-async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate()) {
+async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate(), theme = "") {
   if (!ensureSessionReady()) {
     return;
   }
@@ -9612,7 +9652,7 @@ async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQu
   // requestedDate는 고른 날이고, dateKey는 늦은 시간이라 내일로 넘어가면 달라지는 실제 출발일입니다.
   // days에는 날마다의 코스가 있고, course·stops·times·dateKey는 지금 보고 있는 날의 값입니다.
   const view = {
-    minutes, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [], days: [], day: 0,
+    minutes, theme, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [], days: [], day: 0,
   };
   state.courseSheet = view;
   renderCourseSheet();
@@ -9623,7 +9663,7 @@ async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQu
       // 앞날의 출발일이 내일로 밀렸으면 다음 날도 함께 밀립니다.
       const date = index === 0 ? dateKey : shiftDateKey(days[0].dateKey, index);
       // 앞날에 넣은 곳을 빼고 다음 날을 만들어야 해서 차례로 부릅니다.
-      days.push(await fetchCourseDay(Math.min(minutes, DAY_COURSE_MINUTES), date, days.flatMap((day) => day.stops)));
+      days.push(await fetchCourseDay(Math.min(minutes, DAY_COURSE_MINUTES), date, days.flatMap((day) => day.stops), theme));
       if (state.courseSheet !== view) {
         return;
       }
@@ -9682,9 +9722,11 @@ function renderCourseSheet() {
   openSheetPanel(sheet, "추천 코스", "course-sheet-title", createCourseBody({
     view: state.courseSheet,
     t: message,
+    locale: getLanguageMeta(state.uiLanguage).locale,
     formatDuration,
     saveLabel: getCourseSaveLabel(state.courseSheet),
-    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate),
+    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate, state.courseSheet.theme),
+    onTheme: (theme) => openCourseSheet(state.courseSheet.minutes, state.courseSheet.requestedDate, theme),
     onDay: (day) => {
       Object.assign(state.courseSheet, state.courseSheet.days[day], { day });
       renderCourseSheet();
@@ -9708,6 +9750,11 @@ function renderCourseSheet() {
       setActiveView("today");
     },
   }), closeCourseSheet);
+  // 옆으로 넘겨 고른 테마가 다시 그린 뒤에도 보이게 합니다.
+  const pickedTheme = sheet.querySelector(".course-theme[aria-pressed='true']");
+  if (pickedTheme) {
+    pickedTheme.parentElement.scrollLeft = pickedTheme.offsetLeft - pickedTheme.parentElement.offsetLeft - pickedTheme.offsetWidth;
+  }
 }
 
 /**
@@ -12824,6 +12871,10 @@ function closeTopOverlay() {
     closeTaxiCard();
     return true;
   }
+  if (state.isTravelHelpOpen) {
+    closeTravelHelp();
+    return true;
+  }
   if (state.isCharacterSheetOpen) {
     closeCharacterSheet();
     return true;
@@ -14461,6 +14512,11 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === "Escape" && state.isTravelHelpOpen) {
+      closeTravelHelp();
+      return;
+    }
+
     if (event.key === "Escape" && !select("#day-picker-sheet").hidden) {
       closeDayPicker();
       return;
@@ -14658,6 +14714,7 @@ function bindSettingEvents() {
 
   // 모험 기록은 마이페이지에서만 들어갑니다. (명세 §10 S13)
   select("#me-record-open")?.addEventListener("click", () => openRecordSheet());
+  select("#me-travel-help-open")?.addEventListener("click", openTravelHelp);
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:show-quests", (event) => {
     openQuestSegment("find");

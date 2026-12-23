@@ -37,6 +37,8 @@ BEAM_WIDTH = 60
 # 변수 의미: 처음 들르는 종류에 더하고, 같은 종류를 또 들를 때마다 빼는 점수다.
 NEW_KIND_BONUS = 15
 REPEATED_KIND_PENALTY = 12
+# 변수 의미: 고른 테마에 속한 장소에 더하는 점수다. 테마를 직접 골랐으므로 취향보다 크게 준다.
+THEME_PLACE_BONUS = 60
 # 변수 의미: 고른 관광 스타일을 코스에서 처음 만날 때 더하는 점수다. 여러 개를 고르면 고루 들르게 한다.
 NEW_STYLE_BONUS = 20
 # 변수 의미: 끼니를 챙길 때 더하는 점수와, 따로 남겨 두는 밥집과 간식 후보 수다.
@@ -47,6 +49,8 @@ MAX_SNACK_CANDIDATES = 4
 MAX_MEAL_TRAVEL_MINUTES = 25
 # 변수 의미: 이동 1분을 점수 1점으로 치는 남은 시간(분)이다. 시간이 넉넉할수록 멀리 가는 부담을 줄인다.
 FULL_TRAVEL_COST_MINUTES = 180
+# 변수 의미: 하루 코스에서도 이동 1분에 깎는 최소 점수다. 원도심과 둔산을 여러 번 오가는 코스를 막는다.
+MIN_TRAVEL_COST = 0.5
 # 변수 의미: 직선거리를 실제 길 거리로 바꾸는 보정 배수다.
 STREET_DETOUR_FACTOR = 1.3
 # 변수 의미: 걷지 않는 이동 방법마다의 1분 이동 거리(m)와, 타고 내리며 기다리거나 세워 두는 시간(분)이다.
@@ -127,10 +131,11 @@ def plan_course(
     pace: str = DEFAULT_PACE,
     traveler: Traveler = Traveler(),
     hourly: Mapping[int, str] | None = None,
+    themed_place_ids: Collection[str] = (),
 ) -> dict[str, Any]:
     """
     입력: 추천 항목(score, place, quest) 목록, 출발 좌표, 남은 시간(분), 날씨 상황, 출발 시, 취향 카테고리, 여행 속도,
-          여행자 조건, 시간별 날씨 상황.
+          여행자 조건, 시간별 날씨 상황, 고른 테마에 속한 장소 ID(테마를 고르지 않았으면 비운다).
     출력: 방문 순서대로 정렬한 stops와 총 이동·체류·휴식 시간. 넣을 곳이 없으면 stops가 빈 목록이다.
     역할: 시간 안에 드는 순서 중 추천 점수·취향·날씨 적합·종류 다양성·생활 리듬이 좋고 이동이 짧은 것을 고른다.
           거동이 불편한 일행이 있으면 들르는 곳도 한두 곳 줄인다.
@@ -152,6 +157,9 @@ def plan_course(
             return place_style(item["place"], item["quest"]) in traveler.styles
         return item["place"]["categoryCode"] in preferred_categories
 
+    def is_themed(item: dict[str, Any]) -> bool:
+        return item["place"]["contentId"] in themed_place_ids
+
     # 변수 의미: 코스를 도는 시간대의 날씨 상황이다. 후보를 고를 때는 이 시간대의 평균으로 본다.
     situations = [conditions.situation_at(start_hour + offset) for offset in range(math.ceil(budget_minutes / 60))]
 
@@ -161,7 +169,11 @@ def plan_course(
 
     # 변수 의미: 취향 가산점을 더한 (점수, 항목) 목록이다. 날씨 점수는 도착 시각이 정해질 때 더한다.
     scored = [
-        (item["score"] + (PREFERRED_CATEGORY_BONUS if is_preferred(item) else 0), item)
+        (
+            item["score"] + (PREFERRED_CATEGORY_BONUS if is_preferred(item) else 0)
+            + (THEME_PLACE_BONUS if is_themed(item) else 0),
+            item,
+        )
         for item in best_by_place.values()
     ]
     scored.sort(key=lambda pair: pair[0] + average_weather_bonus(pair[1]), reverse=True)
@@ -177,13 +189,15 @@ def plan_course(
     # 변수 의미: 코스에 되도록 넣을 취향 장소 수다. 취향을 고르지 않았으면 0이라 순위를 바꾸지 않는다.
     preferred_target = next(
         stops for minutes, stops in PREFERRED_STOPS_BY_BUDGET if budget_minutes >= minutes
-    ) if preferred_categories or traveler.styles else 0
+    ) if preferred_categories or traveler.styles or themed_place_ids else 0
+    # 변수 의미: 되도록 넣을 장소인지 보는 함수다. 테마를 골랐으면 테마 장소를, 아니면 취향에 맞는 곳을 센다.
+    is_wanted = is_themed if themed_place_ids else is_preferred
 
-    stops = _search_course(scored, conditions, max_stops, preferred_target, is_preferred)
+    stops = _search_course(scored, conditions, max_stops, preferred_target, is_wanted)
     is_relaxed = False
     if not stops and (traveler.max_travel_minutes or traveler.walks_only):
         stops = _search_course(
-            scored, replace(conditions, keeps_travel_limit=False), max_stops, preferred_target, is_preferred,
+            scored, replace(conditions, keeps_travel_limit=False), max_stops, preferred_target, is_wanted,
         )
         is_relaxed = bool(stops)
 
@@ -199,7 +213,7 @@ def plan_course(
         "walkMeters": sum(stop["distanceMeters"] for stop in stops if stop["travelMode"] == "walk"),
         "isTravelRelaxed": is_relaxed,
         "rewardXp": sum(int(stop["quest"]["rewardXp"]) for stop in stops),
-        "stops": [{**stop, "matchesPreference": is_preferred(stop)} for stop in stops],
+        "stops": [{**stop, "matchesPreference": is_preferred(stop), "matchesTheme": is_themed(stop)} for stop in stops],
     }
 
 
@@ -217,7 +231,7 @@ def _search_course(
     호출 예시: _search_course(scored, conditions, 4, 2, is_preferred)
     """
     # 변수 의미: 이동 1분이 깎는 점수다. 시간이 넉넉할수록 멀리 가는 부담을 줄인다.
-    travel_cost = min(1.0, FULL_TRAVEL_COST_MINUTES / conditions.budget_minutes) ** 2
+    travel_cost = max(MIN_TRAVEL_COST, min(1.0, FULL_TRAVEL_COST_MINUTES / conditions.budget_minutes) ** 2)
     # 변수 의미: 반나절 넘게 다니면 끼니를 줄이지 않는다.
     counts_meals = conditions.budget_minutes > FULL_TRAVEL_COST_MINUTES
     # 변수 의미: 취향 수를 셀 때 끼니를 빼는지 여부다. 먹기만 고르지 않았으면 다른 취향도 챙긴다.

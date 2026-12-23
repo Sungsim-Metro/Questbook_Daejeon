@@ -373,6 +373,13 @@ paths:
           description: 코스에서 뺄 장소 contentId를 쉼표로 이은 값. 여러 날 코스에서 앞날에 간 곳을 뺀다.
           schema:
             type: string
+        - name: theme
+          in: query
+          required: false
+          description: 여행 테마. 생략하면 저장한 취향대로 짠다. night는 다른 날을 미리 짤 때 오후 3시에 출발한다.
+          schema:
+            type: string
+            enum: [first, oldtown, family, art, green, flour, night, baseball]
       responses:
         "200":
           description: 방문 순서대로 정렬한 코스. 맞는 곳이 없으면 stops가 빈 배열이다.
@@ -412,7 +419,7 @@ paths:
                     maxItems: 9
                     items:
                       type: object
-                      required: [slot, style, reason, restBeforeMinutes, travelMode, travelMinutes, distanceMeters, arrivalMinutes, stayMinutes, place, quest]
+                      required: [slot, style, reason, matchesTheme, restBeforeMinutes, travelMode, travelMinutes, distanceMeters, arrivalMinutes, stayMinutes, place, quest]
                       properties:
                         travelMode:
                           type: string
@@ -428,6 +435,9 @@ paths:
                           type: string
                           enum: ["", meal, snack, digest, morning, calm, active, relax, night, shelter]
                           description: 이 시각에 이곳을 권하는 이유
+                        matchesTheme:
+                          type: boolean
+                          description: 고른 여행 테마에 속한 장소인지 여부. 테마를 고르지 않았으면 false다.
                         restBeforeMinutes:
                           type: integer
                           description: 이곳으로 떠나기 전에 쉬는 시간(분). arrivalMinutes에 들어 있다.
@@ -1036,6 +1046,28 @@ components:
           type: string
           enum: [food, cafe, bread, market, stay, sport, festival, culture, ""]
           description: categoryCode 하나에 섞인 업종을 구분하는 세부 종류다. 구분할 근거가 없으면 빈 문자열이다.
+        visitInfo:
+          type: object
+          description: 대전관광 누리집(대전광역시)에서 확인한 이용 정보. 확인한 것이 없는 장소에는 없다.
+          properties:
+            phone:
+              type: string
+            opens:
+              type: string
+              description: 여는 시각(HH:MM). 모르면 빈 문자열이다.
+            closes:
+              type: string
+              description: 닫는 시각(HH:MM). 모르면 빈 문자열이다.
+            closedWeekdays:
+              type: array
+              description: 매주 쉬는 요일. 0이 월요일이다.
+              items:
+                type: integer
+            guideHours:
+              type: array
+              description: 문화관광해설사가 있는 시작과 끝 시각. 없으면 빈 배열이다.
+              items:
+                type: string
         source:
           type: string
     RecommendationCache:

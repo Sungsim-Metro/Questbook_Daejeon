@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261223-events-2";
+const RELEASE_VERSION = "20261223-tour-guide-1";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -32,6 +32,8 @@ const STATIC_ASSETS = [
   "../src/day-plan.js",
   "../src/tourist-tools.js",
   "../src/taste-survey.js",
+  "../src/course-themes.js",
+  "../src/travel-help.js",
   `../src/taste-survey.css?v=${RELEASE_VERSION}`,
   "../src/quest-view.js",
   "../src/pictures.js",
