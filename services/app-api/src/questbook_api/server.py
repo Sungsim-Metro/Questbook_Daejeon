@@ -648,6 +648,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     translate_recommendation_texts(recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, recommendations_payload)
                     return
+                if path == "/api/events":
+                    self._required_user_id()
+                    # 변수 의미: 지금 열리거나 곧 시작하는 대전 축제·행사다.
+                    events_payload = state.service.get_events()
+                    attach_place_images(events_payload, state.repository)
+                    translate_recommendation_texts(
+                        events_payload, state.repository, first_query_value(query, "lang", "kor"),
+                    )
+                    self._send_json(HTTPStatus.OK, events_payload)
+                    return
                 if path == "/api/places/map":
                     # 변수 의미: 지도를 옮겼을 때 추천 반경 밖에도 그릴 대전 전체 장소다.
                     map_places_payload = state.service.get_map_places(self._required_user_id())

@@ -126,6 +126,19 @@ http
           ],
         });
       }
+      // 축제·행사 목업입니다. EVENTS=none 이면 알릴 행사가 없는 때를 흉내냅니다. 실제 행사가 아닙니다.
+      if (apiPath === "/api/events") {
+        const day = (offset) => new Date(Date.now() + (9 * 60 + offset * 24 * 60) * 60000).toISOString().slice(0, 10);
+        const event = (id, title, start, end, imageUrl = "") => ({ place: {
+          contentId: id, title, titleKo: title, address: "대전광역시 중구 중앙로 101", contentTypeId: "15", placeKind: "festival",
+          categoryCode: "festival", latitude: 36.3277, longitude: 127.4273, imageUrl, eventStart: day(start), eventEnd: day(end),
+        } });
+        return json(200, { today: day(0), recommendations: process.env.EVENTS === "none" ? [] : [
+          event("mock-event-1", "목업 야시장", -20, 8, "/assets/splash/start-screen.png"),
+          event("mock-event-2", "목업 빛 축제", 1, 1),
+          event("mock-event-3", "목업 불꽃 축제", 8, 9),
+        ] });
+      }
       // 반나절 코스 목업입니다. 실제 서버의 /api/courses 와 같은 모양입니다.
       if (apiPath === "/api/courses") {
         const stop = (id, title, address, walk, stay) => ({

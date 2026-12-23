@@ -1,0 +1,36 @@
+/* 대전 축제·행사 알림 시트와 홈의 여는 단추입니다. 구조는 event-popup.js가 만듭니다. */
+
+.event-list { display: grid; gap: var(--u2); align-content: start; }
+.event-list > .px-button { justify-content: center; text-align: center; }
+.event-row .place-row__main { grid-template-columns: 72px minmax(0, 1fr); align-items: start; }
+.event-row .place-row__thumb { inline-size: 72px; block-size: 72px; }
+.event-row__status {
+  justify-self: start;
+  padding: 1px 6px;
+  color: var(--px-ink);
+  font-size: 13px;
+  font-weight: 700;
+  background: #e6e0f7;
+}
+.event-row__status.is-open { background: #ffd9a8; }
+
+.event-open {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 6px 12px;
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: start;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--px-lift);
+  cursor: pointer;
+}
+.event-open img { inline-size: 32px; block-size: 32px; image-rendering: pixelated; }
+.event-open:active { translate: 0 2px; }
+.event-open:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }

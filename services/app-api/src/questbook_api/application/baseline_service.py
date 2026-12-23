@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import math
 import re
 from threading import Lock
@@ -67,6 +67,10 @@ MAP_PLACE_FIELDS = (
     "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
     "latitude", "longitude", "categoryCode", "placeKind", "imageUrl",
 )
+
+
+# 변수 의미: 며칠 안에 시작하는 행사까지 미리 알릴지다.
+EVENT_NOTICE_DAYS = 30
 
 
 def korea_today() -> str:
@@ -368,6 +372,28 @@ class BaselineQuestbookService:
         else:
             places, source_status = shared_entry.places, shared_entry.source_status
         return self.cache.set(user_id, cache_region_key, "all", places, source_status), False
+
+    def get_events(self) -> dict[str, Any]:
+        """
+        입력: 없음.
+        출력: 지금 열리거나 곧 시작하는 대전 축제·행사와 기준 날짜.
+        역할: 끝난 행사를 빼고, 곧 끝나는 진행 중 행사와 곧 시작하는 행사 순서로 돌려준다.
+        호출 예시: response = service.get_events()
+        """
+        today = korea_today()
+        last_start = (date.fromisoformat(today) + timedelta(days=EVENT_NOTICE_DAYS)).isoformat()
+        events = [
+            event for event in self.tour_client.fetch_festivals()
+            if event.event_end >= today and event.event_start <= last_start
+        ]
+        events.sort(key=lambda event: (
+            event.event_start > today, event.event_start if event.event_start > today else event.event_end, event.title,
+        ))
+        return {
+            "today": today,
+            "recommendations": [{"place": event.to_public_dict()} for event in events],
+            "attribution": "관광정보 제공: 한국관광공사(TourAPI)",
+        }
 
     def get_map_places(self, user_id: str) -> dict[str, Any]:
         """

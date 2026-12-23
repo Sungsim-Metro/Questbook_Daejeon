@@ -30,6 +30,7 @@ import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
 } from "./ontong.js";
+import { createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
 import { getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
@@ -712,7 +713,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, planSearch: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0, mapQuest: 0,
+    mapPlaces: 0, mapQuest: 0, events: 0,
   },
 
   badges: [...FALLBACK_BADGES],
@@ -916,6 +917,9 @@ const state = {
   naverMapMarkers: [],
   // 추천 반경 밖에도 그릴 대전 전체 장소입니다. key는 받아 온 세션과 언어, retryAt은 실패 후 다시 받을 시각입니다.
   mapPlaces: [],
+  // 지금 열리거나 곧 시작하는 대전 축제·행사입니다.
+  events: [],
+  isEventSheetOpen: false,
   mapPlacesKey: "",
   mapPlacesRetryAt: 0,
   naverPositionMarker: null,
@@ -1201,6 +1205,7 @@ function handleUiLanguageChange(nextLanguage) {
   // 언어 전환 같은 무관한 동작에서는 쓰지 않고 토큰 존재 여부만 직접 확인한다.
   if (state.accessToken) {
     loadRecommendations(false);
+    loadEvents();
   }
 
   // 열려 있는 관광지 상세 모달도 새 언어로 다시 불러옵니다.
@@ -1675,6 +1680,7 @@ function setConsentPanelVisible(isVisible) {
     // isSameView 판정(초기 activeView와 첫 setActiveView 호출 값이 같아 걸러짐)에
     // 걸리지 않는 유일한 지점이라, 첫 화면 소개는 여기서 직접 띄웁니다.
     maybeShowViewTutorial(state.activeView);
+    maybeShowEventPopup();
   }
 }
 
@@ -3304,6 +3310,7 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
     // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
     closeViewTutorial();
     maybeShowViewTutorial(viewId);
+    maybeShowEventPopup();
   }
 
   if (shouldUpdateHash) {
@@ -3504,6 +3511,7 @@ function closeViewTutorial() {
   dismissViewTutorial(activeViewTutorial.viewId);
   activeViewTutorial = null;
   renderViewTutorial();
+  maybeShowEventPopup();
 }
 
 /**
@@ -6111,6 +6119,90 @@ async function loadMapPlaces() {
       state.mapPlacesKey = "";
       state.mapPlacesRetryAt = Date.now() + 60_000;
     }
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 행사 로드 Promise.
+ * 역할: 대전 축제·행사를 받고, 아직 알리지 않은 소식이 있으면 팝업으로 알린다. 실패하면 조용히 넘어간다.
+ * 호출 예시: loadEvents()
+ */
+async function loadEvents() {
+  const sessionVersion = state.sessionVersion;
+  const requestId = ++state.requestVersions.events;
+  try {
+    const payload = await fetchJson(`/api/events?lang=${getLanguageMeta(state.uiLanguage).api}`);
+    if (!isCurrentRequest("events", requestId, sessionVersion)) {
+      return;
+    }
+    state.events = unwrapList(payload)
+      .map((item) => normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }))
+      .filter((event) => event.availableFrom && event.availableUntil);
+  } catch {
+    return;
+  }
+  maybeShowEventPopup();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 새 행사 소식이 있고 홈을 가리는 다른 안내가 없을 때만 팝업을 띄운다.
+ *       시작 화면, 취향 조사, 화면 안내가 먼저이고, 그것들이 닫힐 때 다시 불린다.
+ * 호출 예시: maybeShowEventPopup()
+ */
+function maybeShowEventPopup() {
+  if (!state.areViewsOpen || !state.accessToken || state.activeView !== "home"
+    || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey
+    || !readDismissedViewTutorials().home || select("#start-screen")?.hidden === false
+    || state.actionDialog || photoStudio.isOpen() || document.body.dataset.minigameOpen || isDrawerOpen()
+    || document.querySelector(".quest-sheet:not([hidden])")) {
+    return;
+  }
+  if (hasNewEvents(state.events, parseSeenEvents(readStorageValue(SEEN_EVENTS_KEY)), toKstDateKey(new Date()))) {
+    openEventSheet();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 대전 축제·행사 시트를 열고, 보여 준 소식은 다시 자동으로 뜨지 않게 기억한다.
+ * 호출 예시: openEventSheet()
+ */
+function openEventSheet() {
+  const todayKey = toKstDateKey(new Date());
+  // 앱을 켜 둔 채 날이 바뀌면 끝난 행사가 남을 수 있어 열 때 한 번 더 거릅니다.
+  const events = state.events.filter((event) => event.availableUntil >= todayKey);
+  state.eventSheetReturnFocus = document.activeElement;
+  state.isEventSheetOpen = true;
+  writeStorageValue(SEEN_EVENTS_KEY, JSON.stringify(events.map((event) => getEventKey(event, todayKey))));
+  openSheetPanel(select("#event-sheet"), "대전 축제·행사", "event-sheet-title", createEventBody({
+    events, todayKey, formatDay: formatContextDate, t: message,
+    createThumb: (event) => createQuestThumb(event, "place-row__thumb"),
+    createSave: createPlaceSaveButton,
+    onOpen: openPlaceDetailSheet,
+    onClose: closeEventSheet,
+  }), closeEventSheet);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 축제·행사 시트를 닫고 초점을 되돌린다.
+ * 호출 예시: closeEventSheet()
+ */
+function closeEventSheet() {
+  if (!state.isEventSheetOpen) {
+    return;
+  }
+  state.isEventSheetOpen = false;
+  const sheet = select("#event-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  if (state.eventSheetReturnFocus?.isConnected) {
+    state.eventSheetReturnFocus.focus({ preventScroll: true });
   }
 }
 
@@ -9658,6 +9750,7 @@ function continueFirstVisit() {
     return;
   }
   maybeShowViewTutorial(state.activeView);
+  maybeShowEventPopup();
 }
 
 /**
@@ -9953,6 +10046,7 @@ function togglePlaceSaved(place) {
 function openSavedPlaces() {
   closeQuestSheet();
   closePlaceDetailSheet();
+  closeEventSheet();
   state.todayMode = "saved";
   setActiveView("today");
   renderToday();
@@ -10015,6 +10109,7 @@ function countPlanItems(dateKey) {
 function openDayPlan(dateKey) {
   closeQuestSheet();
   closePlaceDetailSheet();
+  closeEventSheet();
   selectTodayDate(dateKey);
   state.todayMode = "list";
   setActiveView("today");
@@ -11881,6 +11976,7 @@ function dismissStartScreen() {
   window.setTimeout(() => {
     startScreen.hidden = true;
     startScreen.classList.remove("is-dismissing");
+    maybeShowEventPopup();
   }, 350);
 
   if (state.appSettings.musicEnabled) {
@@ -12767,6 +12863,15 @@ function closeTopOverlay() {
   }
   if (state.courseSheet) {
     closeCourseSheet();
+    return true;
+  }
+  if (state.isEventSheetOpen) {
+    // 행사에서 연 상세가 위에 있으면 상세만 닫습니다.
+    if (state.placeDetailSheet) {
+      closePlaceDetailSheet();
+    } else {
+      closeEventSheet();
+    }
     return true;
   }
   if (state.isFilterSheetOpen) {
@@ -14039,6 +14144,7 @@ async function loadInitialData(forceRefresh = false) {
     return;
   }
   continueFirstVisit();
+  loadEvents();
   await loadRecommendations(forceRefresh);
   if (!isCurrentSession()) {
     return;
@@ -14083,6 +14189,9 @@ function bindEvents() {
   if (backButton) {
     backButton.addEventListener("click", goToPreviousView);
   }
+
+  // 홈에서 대전 축제·행사를 다시 여는 단추입니다.
+  select("#event-open-button")?.addEventListener("click", openEventSheet);
 
   // TAP-TO-START 시작 화면입니다. 클릭이나 Enter/Space로 닫습니다.
   const startScreen = select("#start-screen");
@@ -14407,6 +14516,11 @@ function bindEvents() {
 
     if (event.key === "Escape" && state.placeDetailSheet) {
       closePlaceDetailSheet();
+      return;
+    }
+
+    if (event.key === "Escape" && state.isEventSheetOpen) {
+      closeEventSheet();
       return;
     }
 
