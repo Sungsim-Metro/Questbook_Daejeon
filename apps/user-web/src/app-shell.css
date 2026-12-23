@@ -816,9 +816,11 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 
 .quest-card__note { color: var(--px-ink-sub); font-size: 14px; }
 
+/* 번역된 이름이 길면 카드를 밀어내지 않고 단추 안에서 줄을 바꿉니다. */
+.quest-card .card-actions > .px-button { min-inline-size: 0; padding-inline: 6px; line-height: 1.3; white-space: normal; }
 .quest-card .card-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--u2);
   margin: 0;
   padding: 10px;
@@ -1142,4 +1144,11 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
   .quest-card__photo { inline-size: 80px; }
   .view-head__title { font-size: 20px; overflow-wrap: normal; }
   .view-head .px-button { padding-inline: 10px; white-space: normal; }
+}
+
+/* 320px 화면에서는 경험치 숫자도 자리를 내주어 닉네임을 끝까지 보여 줍니다. 숫자는 마이페이지에서 봅니다. */
+@media (max-width: 340px) {
+  .course .time-tile { font-size: 14px; white-space: nowrap; }
+  .course .time-tile .sign { inline-size: 24px; block-size: 24px; }
+  #app-back-button[hidden] ~ .profile-panel .profile-panel__xp { display: none; }
 }

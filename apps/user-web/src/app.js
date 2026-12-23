@@ -6364,6 +6364,7 @@ async function openMapPlace(place) {
       // 기다리는 사이 추천이 새로 왔을 수 있으므로 한 번 더 확인하고 담습니다.
       if (!findQuest()) {
         state.recommendations.push(...quests.filter((quest) => quest.placeContentId === place.placeContentId));
+        renderRecommendations();
       }
     } catch {
       if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
@@ -9633,7 +9634,12 @@ async function fetchCourseDay(minutes, dateKey, visitedStops, theme) {
   const stops = unwrapList(course.stops).map((stop) => ({ leg: stop, quest: normalizeRecommendation(stop) }));
   // 코스에서 상세를 열 수 있게, 현재 목록에 없는 퀘스트는 함께 담아 둡니다.
   const knownIds = new Set(state.recommendations.map((item) => item.instanceId));
-  state.recommendations.push(...stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId)));
+  const added = stops.map((stop) => stop.quest).filter((quest) => !knownIds.has(quest.instanceId));
+  if (added.length > 0) {
+    state.recommendations.push(...added);
+    // 목록을 다시 그려 필터 시트의 "{count}곳 보기"와 실제 카드 수를 맞춥니다.
+    renderRecommendations();
+  }
   return {
     dateKey: startDate, course, stops,
     times: getStopTimes(stops, startDate === today ? getKstTime() : `${course.startHour}:00`),

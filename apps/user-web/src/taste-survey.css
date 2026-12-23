@@ -146,6 +146,9 @@
 .course__stops, .course-stop { grid-template-columns: minmax(0, 1fr); }
 .course-stop__card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
 .course .time-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* 고르는 칸은 그림과 이름을 한 줄에 두어 낮춥니다. 낮은 화면에서도 만든 코스가 바로 보입니다. */
+.course .time-tile { grid-template-columns: auto auto; gap: 4px; align-items: center; justify-content: center; min-block-size: 44px; padding: 4px 2px; }
+.course .time-tile .sign { inline-size: 28px; block-size: 28px; }
 .course__days { display: flex; gap: var(--u2); }
 .course__day {
   flex: 1;
@@ -161,12 +164,12 @@
 /* 추천 코스의 여행 테마 단추와 장소 도움말입니다. */
 .course-themes { display: flex; flex: 0 0 auto; gap: var(--u2); min-inline-size: 0; padding-block-end: var(--u2); overflow-x: auto; overscroll-behavior-x: contain; }
 .course-theme {
-  display: grid;
-  flex: 0 0 104px;
-  gap: 4px;
-  align-content: start;
-  justify-items: center;
-  padding: var(--u2) 4px;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  min-block-size: 44px;
+  padding: 4px 10px 4px 6px;
   color: var(--px-ink);
   background: color-mix(in srgb, var(--cat-color, #cfc4ec) 20%, #fff);
   border: 2px solid color-mix(in srgb, var(--px-outline) 35%, transparent);
@@ -175,7 +178,7 @@
   cursor: pointer;
 }
 .course-theme[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); font-weight: 700; }
-.course-theme .category-icon { inline-size: 40px; block-size: 40px; }
+.course-theme .category-icon { inline-size: 28px; block-size: 28px; }
 .course-themes__copy { margin: 0; font-size: 15px; }
 .course-stop__tip { margin-block-start: 6px; padding-block-start: 6px; border-block-start: 2px dotted #cfc4ec; font-size: 14px; line-height: 1.5; }
 .course__guide { color: #2f5fa8; font-size: 14px; text-align: center; }

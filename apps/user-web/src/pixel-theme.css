@@ -103,8 +103,9 @@ body {
 .social-login-button,
 #consent-step .primary-action,
 #consent-step .social-login-button {
-  font-family: var(--font-display);
-  font-size: 12px;
+  /* 단추 글자는 어디서나 본문 서체입니다. 도트 서체는 12px 아니면 18px뿐이라 좁은 화면에서 너무 작아집니다. */
+  font-family: var(--font-body);
+  font-size: 14px;
   font-weight: 700;
   box-shadow: var(--px-shade), var(--px-shadow);
 }
@@ -112,12 +113,12 @@ body {
 .primary-action,
 #consent-step .primary-action {
   min-block-size: 52px;
-  font-size: 18px;
+  font-size: 17px;
 }
 
 .chip-button {
-  font-family: var(--font-display);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: 14px;
   box-shadow: var(--px-shade), var(--px-lift);
 }
 
@@ -477,7 +478,7 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
 
 @media (max-width: 380px) {
   .primary-action,
-  #consent-step .primary-action { font-size: 12px; }
+  #consent-step .primary-action { font-size: 15px; }
 }
 
 /* 파스텔 바탕에서는 흰 글자가 읽히지 않아 잉크색으로 맞춥니다. */
