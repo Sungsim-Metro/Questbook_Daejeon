@@ -28,6 +28,7 @@ import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
 } from "./quest-view.js";
 import { searchPlaces } from "./place-search.js";
+import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
 
 // API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
@@ -594,8 +595,15 @@ const OAUTH_NONCE_KEY = "questbook:user-web:oauth-nonce";
 // 새 서비스워커로 넘어가며 이미 새로고침을 걸었는지 표시합니다. (명세 §14.1)
 let swReloading = false;
 
-// 촬영 중인 카메라 스트림입니다. 시트를 닫을 때 반드시 정리합니다. (명세 §10 S11)
-let photoStream = null;
+// 꿈돌이와 사진 찍기 화면입니다. 촬영·편집 상태와 카메라는 이 안에서만 다룹니다. (명세 §10 S11)
+const photoStudio = createPhotoStudio({
+  root: select("#photo-sheet"),
+  getCharacter: getPhotoCharacter,
+  setImageSource: setGgumdoriImageSource,
+  openPicker: () => openGgumdoriPickerSheet("add"),
+  message,
+  isMotionReduced: () => state.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+});
 
 // 공통 축제에서 고른 행사 타깃을 기억하는 키입니다. (명세 §11.1)
 const FESTIVAL_SELECTION_KEY = "questbook:user-web:festival-selection";
@@ -738,17 +746,6 @@ const state = {
   recordMessage: "",
   recordReturnFocus: null,
   // S11 꿈돌이 2D 촬영 상태입니다. (명세 §10 S11)
-  photo: {
-    open: false,
-    ggumdoriId: "",
-    source: "idle",
-    scale: 40,
-    offsetX: 50,
-    resultDataUrl: "",
-    message: "",
-    pickedImageUrl: "",
-    returnFocus: null,
-  },
   // 공통 축제에서 고른 행사 타깃입니다. instanceId -> targetKey. (명세 §11.1)
   selectedFestivalTargets: readFestivalSelections(),
   // 실제 방문한 행사 회차 기록입니다. (명세 §11.1, §11.2)
@@ -1589,12 +1586,7 @@ function clearAccountActions() {
   state.questSheetId = "";
   state.planSheetOpen = false;
   state.weatherSheetOpen = false;
-  stopPhotoCamera();
-  if (state.photo.pickedImageUrl) {
-    URL.revokeObjectURL(state.photo.pickedImageUrl);
-  }
-  state.photo = createEmptyPhotoState();
-  renderPhotoSheet();
+  photoStudio.close();
   renderRecordSheet();
 }
 
@@ -7473,7 +7465,6 @@ function openCatalogSheet(ggumdoriId) {
   state.catalogSheetId = ggumdoriId;
   state.catalogMessage = "";
   renderCatalogSheet();
-  renderPhotoSheet();
   renderSettings();
   renderRecordSheet();
 }
@@ -7532,8 +7523,7 @@ function openGgumdoriPickerSheet(mode = "new") {
  * 호출 예시: getGgumdoriPickerRoom()
  */
 function getGgumdoriPickerRoom() {
-  const onStage = state.ggumdoriPickerMode === "add" ? state.photo.overlays.length : 0;
-  return Math.max(0, MAX_PHOTO_OVERLAYS - onStage);
+  return state.ggumdoriPickerMode === "add" ? photoStudio.getRoom() : MAX_PHOTO_CAST;
 }
 
 /**
@@ -7574,10 +7564,10 @@ function confirmGgumdoriPickerSelection() {
     return;
   }
   closeGgumdoriPickerSheet();
-  if (mode === "add" && state.photo.open) {
-    addPhotoOverlays(selection);
+  if (mode === "add" && photoStudio.isOpen()) {
+    void photoStudio.addCharacters(selection);
   } else {
-    openPhotoSheet(selection);
+    photoStudio.open(selection);
   }
 }
 
@@ -8055,7 +8045,7 @@ function renderCatalogSheet() {
       // 도감 상세를 닫고 촬영 화면으로 넘어갑니다.
       const targetId = entry.ggumdoriId;
       closeCatalogSheet();
-      openPhotoSheet(targetId);
+      photoStudio.open([targetId]);
     });
 
     footer.append(featureButton, photoButton);
@@ -10457,865 +10447,15 @@ function isAdditionalFestivalVisit(quest) {
   return hasEarnedCommonFestivalReward(quest);
 }
 
-/* ──────────────────────────────────────────────
-   꿈돌이 2D 촬영 (명세 §10 S11)
-   합성은 기기 안 Canvas 에서 하고, 인증 사진은 절대 자동으로 불러오지 않는다. (§15.2)
-   ────────────────────────────────────────────── */
-
-// 한 사진에 함께 올릴 수 있는 꿈돌이 최대 수입니다.
-const MAX_PHOTO_OVERLAYS = 5;
-
-/**
- * 입력: 꿈돌이 식별자 하나 또는 목록.
- * 출력: 없음.
- * 역할: 획득한 꿈돌이만 골라 촬영 화면을 연다. 여러 명이면 가로로 나란히 세운다. (명세 §10 S11)
- * 호출 예시: openPhotoSheet(["science-1", "bread-1"])
- */
-function openPhotoSheet(ggumdoriIds) {
-  // 촬영에 쓸 수 있는(획득한) 꿈돌이 식별자입니다. 순서를 지키고 최대 수까지만 씁니다.
-  const ids = (Array.isArray(ggumdoriIds) ? ggumdoriIds : [ggumdoriIds])
-    .filter((id) => state.catalog.entries.some((item) => item.ggumdoriId === id && item.state === "earned"))
-    .slice(0, MAX_PHOTO_OVERLAYS);
-
-  if (ids.length === 0) {
-    return;
-  }
-
-  // 무대에 올릴 꿈돌이들입니다. 처음에는 가로로 고르게 나눠 세웁니다.
-  const overlays = ids.map((id, index) => createPhotoOverlay(id, index, ids.length));
-  state.photo = {
-    ...createEmptyPhotoState(),
-    open: true,
-    overlays,
-    activeOverlayKey: overlays[overlays.length - 1].key,
-    returnFocus: document.activeElement,
-  };
-
-  renderPhotoSheet();
-  startPhotoCamera();
-}
-
-/**
- * 입력: 없음.
- * 출력: 초기 촬영 상태.
- * 역할: 촬영 상태를 한 곳에서 정의한다.
- * 호출 예시: state.photo = createEmptyPhotoState()
- */
-function createEmptyPhotoState() {
-  return {
-    open: false,
-    // idle | camera | file | denied
-    source: "idle",
-    // 무대에 올린 꿈돌이들입니다. 각자 크기·위치를 따로 가집니다(createPhotoOverlay 참고).
-    overlays: [],
-    // 손가락·슬라이더로 지금 조절하고 있는 꿈돌이의 key입니다.
-    activeOverlayKey: "",
-    // 셔터를 누른 뒤 만들어진 정지 PNG 입니다.
-    resultDataUrl: "",
-    message: "",
-    // 사용자가 고른 사진입니다. 카메라를 못 쓸 때 배경으로 씁니다.
-    pickedImageUrl: "",
-    returnFocus: null,
-  };
-}
-
-/**
- * 입력: 꿈돌이 식별자, 무대에서의 순서, 함께 세울 전체 수.
- * 출력: 무대에 올릴 꿈돌이 한 명의 상태.
- * 역할: 크기 배율과 좌우·상하 위치(0~100%)를 정한다. offsetY는 캐릭터 발(아래쪽 끝)이
- *       무대 높이의 몇 %에 오는지를 뜻한다. 여러 명이면 겹치지 않게 조금 작게, 나란히 세운다.
- * 호출 예시: createPhotoOverlay("science-1", 0, 2)
- */
-function createPhotoOverlay(ggumdoriId, index, total) {
-  return {
-    key: createClientId("overlay"),
-    ggumdoriId,
-    scale: total > 1 ? 32 : 40,
-    offsetX: total > 1 ? Math.round(20 + (60 * index) / (total - 1)) : 50,
-    offsetY: 96,
-  };
-}
-
-/**
- * 입력: 없음.
- * 출력: 지금 조절 중인 꿈돌이 상태 또는 null.
- * 역할: 선택이 비었거나 사라졌으면 맨 위(마지막) 꿈돌이를 조절 대상으로 본다.
- * 호출 예시: const overlay = getActivePhotoOverlay()
- */
-function getActivePhotoOverlay() {
-  const { overlays, activeOverlayKey } = state.photo;
-  return overlays.find((overlay) => overlay.key === activeOverlayKey) || overlays[overlays.length - 1] || null;
-}
-
-/**
- * 입력: 바꿀 값(scale/offsetX/offsetY 일부).
- * 출력: 없음.
- * 역할: 지금 조절 중인 꿈돌이 하나만 바꾸고 화면에 바로 반영한다.
- * 호출 예시: updateActivePhotoOverlay({ scale: 50 })
- */
-function updateActivePhotoOverlay(patch) {
-  const active = getActivePhotoOverlay();
-  if (!active) {
-    return;
-  }
-  state.photo = {
-    ...state.photo,
-    overlays: state.photo.overlays.map((overlay) => (overlay.key === active.key ? { ...overlay, ...patch } : overlay)),
-  };
-  syncPhotoControls();
-}
-
 /**
  * 입력: 꿈돌이 식별자.
- * 출력: 촬영 무대에 띄울 이미지 경로.
- * 역할: 도감 카드·홈과 똑같은 그림(움직이는 GIF, 기본 꿈돌이는 default-1)을 쓴다.
- *       도감 데이터의 원본 image_ref를 그대로 쓰면 기본 꿈돌이가 옛 그림(nature-1.png)으로
- *       나오는 등 사용자가 고른 꿈돌이와 다른 그림이 합성됐다.
- * 호출 예시: getPhotoOverlayImageRef("science-1")
+ * 출력: 촬영 화면이 쓰는 { name, ref }. 아직 얻지 못했으면 null.
+ * 역할: 획득한 꿈돌이만 사진에 세우고, 도감 카드와 같은 그림을 쓰게 한다. (명세 §10 S11)
+ * 호출 예시: getPhotoCharacter("ggumdori_science_1")
  */
-function getPhotoOverlayImageRef(ggumdoriId) {
-  const entry = state.catalog.entries.find((item) => item.ggumdoriId === ggumdoriId);
-  return getGgumdoriImageRef(entry, false, true);
-}
-
-/**
- * 입력: 추가할 꿈돌이 식별자 목록.
- * 출력: 없음.
- * 역할: 이미 찍고 있는 화면에 꿈돌이를 더 올린다. 새로 올린 꿈돌이는 가운데 근처에 조금씩
- *       비켜 세우고, 마지막으로 올린 꿈돌이를 바로 조절할 수 있게 한다.
- * 호출 예시: addPhotoOverlays(["bread-1"])
- */
-function addPhotoOverlays(ggumdoriIds) {
-  const room = MAX_PHOTO_OVERLAYS - state.photo.overlays.length;
-  const added = ggumdoriIds.slice(0, Math.max(0, room)).map((id, index) => ({
-    ...createPhotoOverlay(id, 0, 1),
-    scale: 32,
-    offsetX: Math.min(80, 40 + index * 10),
-  }));
-  if (added.length === 0) {
-    return;
-  }
-  state.photo = {
-    ...state.photo,
-    overlays: [...state.photo.overlays, ...added],
-    activeOverlayKey: added[added.length - 1].key,
-    message: "",
-  };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 뺄 꿈돌이의 key.
- * 출력: 없음.
- * 역할: 무대에서 꿈돌이 하나를 내린다. 마지막 한 명은 내릴 수 없다.
- * 호출 예시: removePhotoOverlay("overlay-abc")
- */
-function removePhotoOverlay(key) {
-  if (state.photo.overlays.length <= 1) {
-    return;
-  }
-  const overlays = state.photo.overlays.filter((overlay) => overlay.key !== key);
-  state.photo = {
-    ...state.photo,
-    overlays,
-    activeOverlayKey: state.photo.activeOverlayKey === key ? overlays[overlays.length - 1].key : state.photo.activeOverlayKey,
-  };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 없음.
- * 출력: 카메라 시작 Promise.
- * 역할: 실제 카메라를 켜고, 거부되면 권한 안내와 파일 선택 폴백을 제공한다. (명세 §10 S11)
- * 호출 예시: await startPhotoCamera()
- */
-async function startPhotoCamera() {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    state.photo = { ...state.photo, source: "denied", message: "이 브라우저에서는 카메라를 쓸 수 없어요. 사진을 골라 합성할 수 있어요." };
-    renderPhotoSheet();
-    return;
-  }
-
-  try {
-    // 후면 카메라를 우선 요청합니다.
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-
-    // 시트가 이미 닫혔으면 스트림을 바로 정리합니다.
-    if (!state.photo.open) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-
-    photoStream = stream;
-    state.photo = { ...state.photo, source: "camera", message: "" };
-    renderPhotoSheet();
-
-    // 미리보기 영상에 스트림을 연결합니다.
-    const video = select("#photo-video");
-    if (video) {
-      video.srcObject = stream;
-      await video.play().catch(() => {});
-    }
-  } catch (error) {
-    // 카메라 거부 시 권한 안내와 파일 선택 폴백입니다. (명세 §10 S11)
-    state.photo = {
-      ...state.photo,
-      source: "denied",
-      message: "카메라 권한이 없어요. 설정에서 권한을 허용하거나 사진을 골라 합성할 수 있어요.",
-    };
-    renderPhotoSheet();
-  }
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 카메라 스트림을 끈다. 시트를 닫거나 결과를 만든 뒤 호출한다.
- * 호출 예시: stopPhotoCamera()
- */
-function stopPhotoCamera() {
-  if (!photoStream) {
-    return;
-  }
-
-  photoStream.getTracks().forEach((track) => track.stop());
-  photoStream = null;
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 촬영 화면을 닫고 카메라와 임시 URL 을 정리한다.
- * 호출 예시: closePhotoSheet()
- */
-function closePhotoSheet() {
-  if (!state.photo.open) {
-    return;
-  }
-
-  stopPhotoCamera();
-
-  // 파일 선택으로 만든 임시 URL 을 해제합니다.
-  if (state.photo.pickedImageUrl) {
-    URL.revokeObjectURL(state.photo.pickedImageUrl);
-  }
-
-  // 시트를 열기 전 포커스가 있던 요소입니다.
-  const target = state.photo.returnFocus;
-
-  state.photo = createEmptyPhotoState();
-  renderPhotoSheet();
-
-  if (target instanceof HTMLElement && target.isConnected) {
-    target.focus({ preventScroll: true });
-  }
-}
-
-/**
- * 입력: 사용자가 고른 이미지 파일.
- * 출력: 없음.
- * 역할: 카메라 대신 사용자가 고른 사진을 배경으로 쓴다. (명세 §10 S11)
- * 호출 예시: usePickedPhoto(file)
- */
-function usePickedPhoto(file) {
-  if (!file) {
-    return;
-  }
-
-  stopPhotoCamera();
-
-  if (state.photo.pickedImageUrl) {
-    URL.revokeObjectURL(state.photo.pickedImageUrl);
-  }
-
-  state.photo = {
-    ...state.photo,
-    source: "file",
-    pickedImageUrl: URL.createObjectURL(file),
-    resultDataUrl: "",
-    message: "",
-  };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 없음.
- * 출력: 합성 Promise.
- * 역할: 셔터 순간의 배경과 꿈돌이를 Canvas 로 합쳐 정지 PNG 를 만든다. (명세 §10 S11)
- * 호출 예시: await capturePhoto()
- */
-async function capturePhoto() {
-  // 배경으로 쓸 요소입니다. 카메라면 video, 아니면 고른 사진입니다.
-  const video = select("#photo-video");
-  const picked = select("#photo-picked");
-  const source = state.photo.source === "camera" && video?.videoWidth ? video : picked;
-
-  if (!source) {
-    state.photo = { ...state.photo, message: "합성할 사진이 없어요. 카메라를 켜거나 사진을 골라주세요." };
-    renderPhotoSheet();
-    return;
-  }
-
-  // 배경의 원본 크기입니다.
-  const rawWidth = source.videoWidth || source.naturalWidth || 0;
-  const rawHeight = source.videoHeight || source.naturalHeight || 0;
-
-  if (!rawWidth || !rawHeight) {
-    state.photo = { ...state.photo, message: "사진을 아직 불러오는 중이에요." };
-    renderPhotoSheet();
-    return;
-  }
-
-  // 미리보기 무대는 배경을 object-fit: cover로 잘라 보여 주므로, 결과도 무대 비율로 똑같이
-  // 잘라야 꿈돌이 위치(무대 대비 %)가 미리보기와 일치합니다.
-  const stageRect = select(".photo-stage")?.getBoundingClientRect();
-  const stageAspect = stageRect?.width && stageRect?.height ? stageRect.width / stageRect.height : 3 / 4;
-  const cropWidth = rawWidth / rawHeight > stageAspect ? Math.round(rawHeight * stageAspect) : rawWidth;
-  const cropHeight = rawWidth / rawHeight > stageAspect ? rawHeight : Math.round(rawWidth / stageAspect);
-  const sourceWidth = cropWidth;
-  const sourceHeight = cropHeight;
-
-  // 합성 캔버스입니다. 기기 안에서만 처리합니다. (명세 §10 S11)
-  const canvas = document.createElement("canvas");
-  canvas.width = sourceWidth;
-  canvas.height = sourceHeight;
-  const context = canvas.getContext("2d");
-  context.drawImage(
-    source,
-    (rawWidth - cropWidth) / 2, (rawHeight - cropHeight) / 2, cropWidth, cropHeight,
-    0, 0, sourceWidth, sourceHeight,
-  );
-
-  // 픽셀아트 꿈돌이는 확대할 때 흐려지지 않게 보간을 끕니다(배경 사진은 이미 그렸음).
-  context.imageSmoothingEnabled = false;
-  // 미리보기와 같은 앞뒤 순서로 그립니다. 조절 중인 꿈돌이는 화면에서 맨 앞에 있으므로 마지막에 그립니다.
-  const active = getActivePhotoOverlay();
-  const drawOrder = [...state.photo.overlays.filter((overlay) => overlay !== active), ...(active ? [active] : [])];
-  for (const overlay of drawOrder) {
-    // 무대에 떠 있는 바로 그 그림 요소를 씁니다. 미리보기에서 본 그림(대체 이미지 포함)이
-    // 그대로 합성되고, 움직이는 GIF는 첫 장면이 그려집니다.
-    const art = document.querySelector(`.photo-overlay[data-overlay-key="${overlay.key}"]`);
-    if (!art?.complete || !art.naturalWidth) {
-      state.photo = { ...state.photo, message: "꿈돌이 그림을 아직 불러오는 중이에요. 잠시 뒤 다시 눌러주세요." };
-      renderPhotoSheet();
-      return;
-    }
-    // 캐릭터 높이는 사진 높이의 scale% 입니다.
-    const drawHeight = (sourceHeight * overlay.scale) / 100;
-    const drawWidth = (drawHeight * art.naturalWidth) / art.naturalHeight;
-    // 좌우 위치는 offsetX% 지점을 중심으로 둡니다.
-    const drawX = (sourceWidth * overlay.offsetX) / 100 - drawWidth / 2;
-    // 상하 위치는 offsetY% 지점에 발(아래쪽 끝)이 오게 둡니다.
-    const drawY = (sourceHeight * overlay.offsetY) / 100 - drawHeight;
-    context.drawImage(art, drawX, drawY, drawWidth, drawHeight);
-  }
-
-  stopPhotoCamera();
-  state.photo = { ...state.photo, resultDataUrl: canvas.toDataURL("image/png"), message: "" };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 결과 PNG 를 다시 찍을 수 있게 되돌린다. (명세 §10 S11)
- * 호출 예시: retakePhoto()
- */
-function retakePhoto() {
-  state.photo = { ...state.photo, resultDataUrl: "", message: "" };
-  renderPhotoSheet();
-
-  if (state.photo.source === "camera" || state.photo.source === "idle") {
-    startPhotoCamera();
-  }
-}
-
-/**
- * 입력: 없음.
- * 출력: 저장·공유용 파일 이름.
- * 역할: 한 명이면 그 꿈돌이 id를, 여러 명이면 인원수를 파일 이름에 넣는다.
- * 호출 예시: getPhotoFileName()
- */
-function getPhotoFileName() {
-  const { overlays } = state.photo;
-  if (overlays.length === 1) {
-    return `questbook-${overlays[0].ggumdoriId}.png`;
-  }
-  return overlays.length > 1 ? `questbook-ggumdori-${overlays.length}.png` : "questbook-ggumdori.png";
-}
-
-/**
- * 입력: 없음.
- * 출력: 저장 Promise.
- * 역할: 합성한 PNG 를 기기에 내려받는다. (명세 §10 S11)
- * 호출 예시: savePhoto()
- */
-function savePhoto() {
-  if (!state.photo.resultDataUrl) {
-    return;
-  }
-
-  // 내려받기용 임시 링크입니다.
-  const link = document.createElement("a");
-  link.href = state.photo.resultDataUrl;
-  link.download = getPhotoFileName();
-  document.body.append(link);
-  link.click();
-  link.remove();
-
-  state.photo = { ...state.photo, message: "PNG 로 저장했어요." };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 없음.
- * 출력: 공유 Promise.
- * 역할: 파일 공유를 지원하면 기기 공유창을 열고, 아니면 다운로드로 대신한다. (명세 §10 S11)
- * 호출 예시: await sharePhoto()
- */
-async function sharePhoto() {
-  if (!state.photo.resultDataUrl) {
-    return;
-  }
-
-  try {
-    // dataURL 을 공유 가능한 파일로 바꿉니다.
-    const blob = await (await fetch(state.photo.resultDataUrl)).blob();
-    const file = new File([blob], getPhotoFileName(), { type: "image/png" });
-
-    // 파일 공유를 지원하는 기기에서만 공유창을 엽니다. (명세 §10 S11)
-    if (navigator.canShare?.({ files: [file] }) && navigator.share) {
-      await navigator.share({ files: [file], title: "모험가의 수첩" });
-      state.photo = { ...state.photo, message: "공유했어요." };
-      renderPhotoSheet();
-      return;
-    }
-  } catch (error) {
-    // 사용자가 공유창을 닫은 경우도 여기로 옵니다. 다운로드로 넘기지 않고 조용히 끝냅니다.
-    if (error?.name === "AbortError") {
-      return;
-    }
-  }
-
-  // 공유를 지원하지 않으면 다운로드 폴백입니다. (명세 §10 S11)
-  savePhoto();
-  state.photo = { ...state.photo, message: "공유를 지원하지 않아 PNG 로 저장했어요." };
-  renderPhotoSheet();
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 촬영 화면을 그린다. 미리보기·조절·결과를 한 시트에 담는다. (명세 §10 S11)
- * 호출 예시: renderPhotoSheet()
- */
-function renderPhotoSheet() {
-  // 촬영 시트 컨테이너입니다.
-  const sheet = select("#photo-sheet");
-
-  if (!sheet) {
-    return;
-  }
-
-  if (!state.photo.open) {
-    sheet.hidden = true;
-    sheet.replaceChildren();
-    delete document.body.dataset.photoSheetOpen;
-    return;
-  }
-
-  // 무대에 올린 꿈돌이들과 지금 조절 중인 꿈돌이입니다.
-  const { overlays } = state.photo;
-  const active = getActivePhotoOverlay();
-  const firstEntry = state.catalog.entries.find((item) => item.ggumdoriId === overlays[0]?.ggumdoriId);
-
-  sheet.hidden = false;
-  document.body.dataset.photoSheetOpen = "true";
-  sheet.replaceChildren();
-
-  const scrim = createElement("div", "quest-sheet__scrim");
-  scrim.addEventListener("click", closePhotoSheet);
-
-  const panel = createElement("section", "quest-sheet__panel");
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-modal", "true");
-  panel.setAttribute("aria-labelledby", "photo-sheet-title");
-
-  // 상단 고정 머리말입니다.
-  const head = createElement("header", "quest-sheet__head px-dialog__bar");
-  const titleGroup = createElement("div", "quest-sheet__title-group");
-  // 변수 의미: 사진 찍기 대상 꿈돌이 이름입니다(고정된 이름 집합이라 UI_STRINGS_EN에도 등록돼 있음).
-  const photoGgumdoriName = firstEntry?.ggumdoriName || "꿈돌이";
-  const title = createElement(
-    "h2",
-    "px-label",
-    overlays.length > 1
-      ? message("{count}명과 사진 찍기", { count: overlays.length })
-      : message("{name}와 사진 찍기", { name: message(photoGgumdoriName) }),
-  );
-  title.id = "photo-sheet-title";
-  title.tabIndex = -1;
-  titleGroup.append(title);
-
-  const closeButton = createElement("button", "px-button px-button--ghost quest-sheet__close");
-  closeButton.type = "button";
-  closeButton.append(createElement("span", "px-sr-only", "촬영 닫기"));
-  const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
-  closeIcon.setAttribute("aria-hidden", "true");
-  closeButton.append(closeIcon);
-  closeButton.addEventListener("click", closePhotoSheet);
-
-  head.append(titleGroup, closeButton);
-
-  const body = createElement("div", "quest-sheet__body");
-
-  if (state.photo.resultDataUrl) {
-    // 결과 화면입니다.
-    const resultBox = createElement("div", "photo-stage");
-    const resultImage = document.createElement("img");
-    resultImage.className = "photo-result";
-    resultImage.src = state.photo.resultDataUrl;
-    resultImage.alt = "합성한 사진";
-    resultBox.append(resultImage);
-    body.append(resultBox);
-  } else {
-    // 미리보기 화면입니다. 배경 위에 꿈돌이를 얹어 보여 줍니다.
-    const stage = createElement("div", "photo-stage");
-
-    if (state.photo.source === "camera") {
-      const video = document.createElement("video");
-      video.id = "photo-video";
-      video.className = "photo-source";
-      video.autoplay = true;
-      video.playsInline = true;
-      video.muted = true;
-      // 꿈돌이를 더하거나 빼느라 시트를 다시 그려도 켜져 있는 카메라 영상을 그대로 잇습니다.
-      if (photoStream) {
-        video.srcObject = photoStream;
-        video.play().catch(() => {});
-      }
-      stage.append(video);
-    } else if (state.photo.pickedImageUrl) {
-      const picked = document.createElement("img");
-      picked.id = "photo-picked";
-      picked.className = "photo-source";
-      picked.src = state.photo.pickedImageUrl;
-      picked.alt = "고른 사진";
-      stage.append(picked);
-    } else {
-      stage.append(createElement("p", "photo-placeholder", "카메라를 켜거나 사진을 골라주세요."));
-    }
-
-    // 미리보기 위에 얹는 꿈돌이들입니다. 도감 카드와 같은 그림을 쓰고, 촬영 때는 이 요소를
-    // 그대로 캔버스에 그려 미리보기와 결과가 같게 합니다. (명세 §5.4)
-    overlays.forEach((overlay) => {
-      const image = document.createElement("img");
-      image.className = "photo-overlay";
-      image.dataset.overlayKey = overlay.key;
-      image.alt = "";
-      image.draggable = false;
-      setGgumdoriImageSource(image, getPhotoOverlayImageRef(overlay.ggumdoriId));
-      stage.append(image);
-    });
-    if (overlays.length > 0) {
-      // 손가락 하나로 옮기고 두 손가락으로 오므리고 벌려서 크기를 바꿉니다. (명세 §10 S11)
-      attachPhotoStageGestures(stage);
-    }
-
-    body.append(stage);
-
-    // 무대에 올린 꿈돌이 목록입니다. 눌러서 조절할 꿈돌이를 고르고, 빼거나 더할 수 있습니다.
-    body.append(createPhotoCastRow(overlays, active));
-
-    // 크기·좌우·상하 위치 조절입니다. 슬라이더는 터치 제스처가 어려운 경우(마우스,
-    // 스크린리더)를 위한 보조 수단으로 함께 둡니다. 지금 고른 꿈돌이에만 적용됩니다. (명세 §10 S11)
-    const controls = createElement("section", "px-panel");
-    controls.append(createElement("h3", "section-title", "캐릭터 조절"));
-    controls.append(createPhotoSlider("크기", "scale", 15, 90));
-    controls.append(createPhotoSlider("좌우 위치", "offsetX", 5, 95));
-    controls.append(createPhotoSlider("상하 위치", "offsetY", 15, 98));
-    body.append(controls);
-  }
-
-  // 안내 문구입니다.
-  if (state.photo.message) {
-    const notice = createElement("p", "data-note", state.photo.message);
-    notice.setAttribute("aria-live", "polite");
-    body.append(notice);
-  }
-
-  // 인증 사진을 자동으로 쓰지 않는다는 점을 밝힙니다. (명세 §15.2)
-  body.append(
-    createElement("p", "data-note", "인증 사진은 여기에 자동으로 불러오지 않아요. 합성은 기기 안에서만 처리합니다."),
-  );
-
-  // 하단 고정 버튼입니다.
-  const footer = createElement("div", "quest-sheet__cta photo-cta");
-
-  if (state.photo.resultDataUrl) {
-    const retakeButton = createElement("button", "px-button px-button--ghost", "다시 찍기");
-    retakeButton.type = "button";
-    retakeButton.addEventListener("click", retakePhoto);
-
-    const saveButton = createElement("button", "px-button px-button--ghost", "PNG로 저장");
-    saveButton.type = "button";
-    saveButton.addEventListener("click", savePhoto);
-
-    const shareButton = createElement("button", "px-button px-button--primary", "공유하기");
-    shareButton.type = "button";
-    shareButton.addEventListener("click", sharePhoto);
-
-    footer.append(retakeButton, saveButton, shareButton);
-  } else {
-    // 사진 고르기는 항상 제공합니다. 카메라를 거부해도 촬영을 이어갈 수 있습니다. (명세 §10 S11)
-    const pickLabel = createElement("label", "px-button px-button--ghost", "사진 고르기");
-    const pickInput = document.createElement("input");
-    pickInput.type = "file";
-    pickInput.accept = "image/*";
-    pickInput.className = "px-sr-only";
-    pickInput.addEventListener("change", (event) => usePickedPhoto(event.target.files?.[0]));
-    pickLabel.append(pickInput);
-
-    const shutterButton = createElement("button", "px-button px-button--primary", "촬영");
-    shutterButton.type = "button";
-    shutterButton.disabled = state.photo.source !== "camera" && !state.photo.pickedImageUrl;
-    shutterButton.addEventListener("click", capturePhoto);
-
-    footer.append(pickLabel, shutterButton);
-  }
-
-  panel.append(head, body, footer);
-  sheet.append(scrim, panel);
-  // 꿈돌이 위치·크기와 슬라이더 값을 지금 상태에 맞춥니다.
-  syncPhotoControls();
-  // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
-  trapFocus(panel);
-  panel.querySelector("#photo-sheet-title")?.focus({ preventScroll: true });
-}
-
-/**
- * 입력: 라벨, 상태 키, 최솟값, 최댓값.
- * 출력: 슬라이더 행 요소.
- * 역할: 지금 고른 꿈돌이의 크기와 위치를 같은 모양으로 조절한다. 값은 syncPhotoControls가 채운다. (명세 §10 S11)
- * 호출 예시: createPhotoSlider("크기", "scale", 15, 90)
- */
-function createPhotoSlider(label, key, min, max) {
-  // 슬라이더 한 줄입니다.
-  const row = createElement("div", "photo-slider");
-  const labelElement = createElement("label", "photo-slider__label", label);
-  labelElement.htmlFor = `photo-slider-${key}`;
-
-  const input = document.createElement("input");
-  input.type = "range";
-  input.id = `photo-slider-${key}`;
-  input.dataset.photoSlider = key;
-  input.min = String(min);
-  input.max = String(max);
-  input.addEventListener("input", (event) => {
-    // 미리보기만 즉시 갱신해 슬라이더 조작이 끊기지 않게 합니다.
-    updateActivePhotoOverlay({ [key]: Number(event.target.value) });
-  });
-
-  row.append(labelElement, input);
-  return row;
-}
-
-/**
- * 입력: 무대에 올린 꿈돌이 목록, 지금 조절 중인 꿈돌이.
- * 출력: 꿈돌이 목록 줄 요소.
- * 역할: 눌러서 조절할 꿈돌이를 고르고(무대에서 직접 눌러도 됨), ×로 빼고, +로 더한다.
- * 호출 예시: createPhotoCastRow(state.photo.overlays, getActivePhotoOverlay())
- */
-function createPhotoCastRow(overlays, active) {
-  const row = createElement("div", "photo-cast");
-  row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "사진에 올린 꿈돌이");
-
-  overlays.forEach((overlay) => {
-    const entry = state.catalog.entries.find((item) => item.ggumdoriId === overlay.ggumdoriId);
-    const name = entry?.ggumdoriName || "꿈돌이";
-    const chip = createElement("div", "photo-cast__chip");
-
-    // 조절 대상으로 고르는 버튼입니다. 고른 상태는 aria-pressed와 테두리로 함께 알립니다.
-    const pick = createElement("button", "photo-cast__pick");
-    pick.type = "button";
-    pick.dataset.castKey = overlay.key;
-    pick.setAttribute("aria-pressed", String(overlay.key === active?.key));
-    const thumb = document.createElement("img");
-    thumb.alt = "";
-    setGgumdoriImageSource(thumb, getPhotoOverlayImageRef(overlay.ggumdoriId));
-    pick.append(thumb, createElement("span", "photo-cast__name", name));
-    pick.addEventListener("click", () => {
-      state.photo = { ...state.photo, activeOverlayKey: overlay.key };
-      syncPhotoControls();
-    });
-    chip.append(pick);
-
-    // 두 명 이상일 때만 뺄 수 있습니다.
-    if (overlays.length > 1) {
-      const remove = createElement("button", "photo-cast__remove");
-      remove.type = "button";
-      remove.setAttribute("aria-label", `${name} 빼기`);
-      const removeIcon = createElement("span", "px-icon px-icon--sm", "close");
-      removeIcon.setAttribute("aria-hidden", "true");
-      remove.append(removeIcon);
-      remove.addEventListener("click", () => removePhotoOverlay(overlay.key));
-      chip.append(remove);
-    }
-    row.append(chip);
-  });
-
-  if (overlays.length < MAX_PHOTO_OVERLAYS) {
-    const add = createElement("button", "px-button px-button--ghost photo-cast__add");
-    add.type = "button";
-    const addIcon = createElement("span", "px-icon px-icon--sm", "add");
-    addIcon.setAttribute("aria-hidden", "true");
-    add.append(addIcon, createElement("span", "", "꿈돌이 추가"));
-    add.addEventListener("click", () => openGgumdoriPickerSheet("add"));
-    row.append(add);
-  }
-
-  return row;
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 꿈돌이들의 위치·크기, 조절 중 표시, 목록 줄 선택 상태, 슬라이더 값을 state.photo에 맞춘다.
- * 시트를 다시 그리지 않고 바꾸므로, 손가락으로 옮기는 도중에도 끊기지 않는다. (명세 §10 S11)
- * 호출 예시: syncPhotoControls()
- */
-function syncPhotoControls() {
-  const active = getActivePhotoOverlay();
-  // 두 명 이상일 때만 누가 조절 대상인지 표시합니다.
-  const showActive = state.photo.overlays.length > 1;
-  state.photo.overlays.forEach((overlay) => {
-    const image = document.querySelector(`.photo-overlay[data-overlay-key="${overlay.key}"]`);
-    if (image) {
-      image.style.height = `${overlay.scale}%`;
-      image.style.insetInlineStart = `${overlay.offsetX}%`;
-      image.style.insetBlockStart = `${overlay.offsetY}%`;
-      image.classList.toggle("is-active", overlay.key === active?.key);
-      image.classList.toggle("is-marked", showActive && overlay.key === active?.key);
-    }
-  });
-  document.querySelectorAll("[data-cast-key]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.castKey === active?.key));
-  });
-  if (active) {
-    document.querySelectorAll("[data-photo-slider]").forEach((input) => {
-      input.value = String(active[input.dataset.photoSlider]);
-    });
-  }
-}
-
-/**
- * 입력: 화면 좌표.
- * 출력: 그 자리에 보이는 꿈돌이 key 또는 "".
- * 역할: 무대를 누른 곳의 꿈돌이를 찾는다. 앞에 보이는 꿈돌이(조절 중인 꿈돌이, 그다음 나중에
- *       올린 순서)를 먼저 검사한다.
- * 호출 예시: findPhotoOverlayAt(120, 340)
- */
-function findPhotoOverlayAt(clientX, clientY) {
-  const active = getActivePhotoOverlay();
-  const candidates = [active, ...[...state.photo.overlays].reverse().filter((overlay) => overlay !== active)];
-  for (const overlay of candidates) {
-    const rect = overlay && document.querySelector(`.photo-overlay[data-overlay-key="${overlay.key}"]`)?.getBoundingClientRect();
-    if (rect && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-      return overlay.key;
-    }
-  }
-  return "";
-}
-
-/**
- * 입력: 사진 촬영 무대(.photo-stage) 요소.
- * 출력: 없음.
- * 역할: 꿈돌이를 누르면 그 꿈돌이가 조절 대상이 된다. 손가락 하나로는 옮기고, 두 손가락으로
- * 오므리고 벌리면 크기를 바꾼다. 빈 곳을 누르면 지금 고른 꿈돌이를 그대로 조절한다.
- * 세 손가락 이상은 무시한다. (명세 §10 S11)
- * 호출 예시: attachPhotoStageGestures(stage)
- */
-function attachPhotoStageGestures(stage) {
-  // 현재 무대를 누르고 있는 손가락(포인터)들의 마지막 위치입니다. pointerId → {x, y}.
-  const pointers = new Map();
-  // 핀치 시작 시점의 두 손가락 사이 거리와 그때의 캐릭터 크기입니다. 핀치 중 배율 계산의 기준입니다.
-  let pinchStartDistance = 0;
-  let pinchStartScale = getActivePhotoOverlay()?.scale || 40;
-
-  // 현재 누르고 있는 두 손가락 사이 거리입니다.
-  const measurePinchDistance = () => {
-    const points = [...pointers.values()];
-    return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-  };
-
-  // 값을 [min, max] 범위 안으로 눌러 담습니다.
-  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-
-  stage.addEventListener("pointerdown", (event) => {
-    // 세 손가락 이상은 무시합니다.
-    if (pointers.size >= 2) {
-      return;
-    }
-    // 첫 손가락이 꿈돌이 위에 닿았으면 그 꿈돌이를 조절 대상으로 바꿉니다.
-    if (pointers.size === 0) {
-      const touchedKey = findPhotoOverlayAt(event.clientX, event.clientY);
-      if (touchedKey && touchedKey !== state.photo.activeOverlayKey) {
-        state.photo = { ...state.photo, activeOverlayKey: touchedKey };
-        syncPhotoControls();
-      }
-    }
-    stage.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.size === 2) {
-      pinchStartDistance = measurePinchDistance();
-      pinchStartScale = getActivePhotoOverlay()?.scale || 40;
-    }
-  });
-
-  stage.addEventListener("pointermove", (event) => {
-    if (!pointers.has(event.pointerId)) {
-      return;
-    }
-
-    // 두 손가락이면 핀치로 크기만 바꿉니다.
-    if (pointers.size >= 2) {
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pinchStartDistance > 0) {
-        const distance = measurePinchDistance();
-        updateActivePhotoOverlay({
-          scale: Math.round(clamp((pinchStartScale * distance) / pinchStartDistance, 15, 90)),
-        });
-      }
-      return;
-    }
-
-    // 손가락 하나면 이전 위치와의 차이만큼 캐릭터를 옮깁니다(무대 크기 대비 %).
-    const active = getActivePhotoOverlay();
-    if (!active) {
-      return;
-    }
-    const rect = stage.getBoundingClientRect();
-    const previous = pointers.get(event.pointerId);
-    const deltaXPercent = ((event.clientX - previous.x) / rect.width) * 100;
-    const deltaYPercent = ((event.clientY - previous.y) / rect.height) * 100;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-    updateActivePhotoOverlay({
-      offsetX: clamp(active.offsetX + deltaXPercent, 5, 95),
-      offsetY: clamp(active.offsetY + deltaYPercent, 15, 98),
-    });
-  });
-
-  const releasePointer = (event) => {
-    pointers.delete(event.pointerId);
-    if (pointers.size < 2) {
-      pinchStartDistance = 0;
-    }
-  };
-
-  stage.addEventListener("pointerup", releasePointer);
-  stage.addEventListener("pointercancel", releasePointer);
+function getPhotoCharacter(ggumdoriId) {
+  const entry = state.catalog.entries.find((item) => item.ggumdoriId === ggumdoriId && item.state === "earned");
+  return entry ? { name: entry.ggumdoriName, ref: getGgumdoriImageRef(entry, false, true) } : null;
 }
 
 /* ──────────────────────────────────────────────
@@ -12310,8 +11450,8 @@ function closeTopOverlay() {
     closeGgumdoriPickerSheet();
     return true;
   }
-  if (state.photo.open) {
-    closePhotoSheet();
+  if (photoStudio.isOpen()) {
+    photoStudio.requestClose();
     return true;
   }
   if (state.recordSheetOpen) {
@@ -13909,8 +13049,8 @@ function bindEvents() {
       return;
     }
 
-    if (event.key === "Escape" && state.photo.open) {
-      closePhotoSheet();
+    if (event.key === "Escape" && photoStudio.isOpen()) {
+      photoStudio.requestClose();
       return;
     }
 
