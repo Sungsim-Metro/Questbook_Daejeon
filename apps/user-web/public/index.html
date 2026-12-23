@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="../src/today-plan.css?v=20261223-routes-1" />
   <link rel="stylesheet" href="../src/route-planner.css?v=20261223-routes-1" />
   <link rel="stylesheet" href="../src/event-popup.css?v=20261223-routes-1" />
+  <link rel="stylesheet" href="../src/tashu-stations.css?v=20261223-routes-1" />
   <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-routes-1" />
   <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-routes-1" />
 </head>
@@ -233,6 +234,9 @@
             <button class="map-tool" type="button" id="event-open-button" aria-label="대전 축제·행사">
               <img src="/assets/markers/icon-festival.svg" alt="" />
             </button>
+            <button class="map-tool" type="button" data-tashu-toggle aria-pressed="false" aria-label="타슈 대여소">
+              <img src="/assets/signs/bike.svg" alt="" />
+            </button>
             <button class="map-tool" type="button" id="refresh-button" aria-label="추천 새로고침">
               <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span>
             </button>
@@ -243,6 +247,8 @@
 
           <!-- 옆으로 넘기면 지도에서 그 장소를 짚어 줍니다. app.js가 채웁니다. -->
           <div class="home-cards" id="home-recommendation-list" tabindex="-1" role="group" aria-label="추천 퀘스트"></div>
+          <!-- 타슈 단추를 켜면 추천 카드 대신 가까운 대여소를 보여 줍니다. tashu-stations.js가 채웁니다. -->
+          <div class="tashu-panel" data-tashu-panel role="group" aria-label="타슈 대여소" hidden></div>
           <p class="data-note" id="home-data-note">관광정보 제공: 한국관광공사(TourAPI)</p>
         </div>
 

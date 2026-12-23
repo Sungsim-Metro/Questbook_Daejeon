@@ -1,0 +1,69 @@
+/* 홈 지도 위의 타슈 대여소입니다. 구조는 tashu-stations.js가 만듭니다. */
+:is(.tashu-pin, .tashu-card).is-many { --stock: #9fe0dc; }
+:is(.tashu-pin, .tashu-card).is-few { --stock: #ffe27a; }
+:is(.tashu-pin, .tashu-card):is(.is-none, .is-unknown) { --stock: #dcd8e6; }
+
+/* 폭과 높이는 tashu-stations.js의 PIN과 같아야 합니다. */
+.tashu-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  inline-size: 52px;
+  block-size: 34px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0 4px;
+  color: #2f2650;
+  background: var(--stock);
+  border: 2px solid #43356b;
+  border-radius: 0;
+  box-shadow: 0 0 0 2px #fff;
+  cursor: pointer;
+}
+.tashu-pin .sign { inline-size: 22px; block-size: 22px; }
+.tashu-pin b { font-size: 15px; line-height: 1; }
+.tashu-pin.is-selected { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #c23a5e; }
+
+.map-tool[data-tashu-toggle][aria-pressed="true"] { background: #9fe0dc; }
+
+/* 대여소를 보는 동안에는 추천 카드 자리를 씁니다. 추천 카드는 자리만 남겨 지도 단추가 움직이지 않게 합니다. */
+.home-map.is-tashu #home-recommendation-list { visibility: hidden; }
+.tashu-panel { position: absolute; inset: auto 0 calc(20px + var(--safe-bottom)); z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr); }
+.tashu-panel[hidden] { display: none; }
+.tashu-panel .home-cards__empty { margin: 0 var(--u3) var(--u3); }
+
+.tashu-note { display: flex; gap: 8px; justify-self: start; margin: 0 var(--u3); padding: 1px 6px; color: var(--px-ink); font-size: 12px; background: var(--px-panel); }
+.tashu-note a { color: inherit; }
+
+.tashu-cards {
+  display: flex;
+  gap: var(--u2);
+  padding: 6px var(--u3) var(--u3);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tashu-cards::-webkit-scrollbar { display: none; }
+
+.tashu-card { display: grid; grid-template-columns: minmax(0, 1fr) 60px; flex-basis: min(280px, calc(100% - 72px)); }
+.tashu-card__body {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: stretch;
+  min-block-size: 72px;
+  padding: 0;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tashu-card__count { display: grid; place-content: center; justify-items: center; background: var(--stock); }
+.tashu-card__count .sign { inline-size: 28px; block-size: 28px; }
+.tashu-card__count b { font-size: 20px; line-height: 1.1; }
+.tashu-card__text { display: grid; align-content: center; gap: 2px; min-inline-size: 0; padding-inline-end: 6px; }
+.tashu-card__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.3; }
+.tashu-card__route { background: #ffb3c7; border-inline-start: 2px solid var(--px-outline); }

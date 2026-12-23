@@ -46,6 +46,8 @@ const STATIC_ASSETS = [
   "../src/today-plan.js",
   "../src/place-picker.js",
   "../src/event-popup.js",
+  "../src/tashu-stations.js",
+  `../src/tashu-stations.css?v=${RELEASE_VERSION}`,
   `../src/event-popup.css?v=${RELEASE_VERSION}`,
   `../src/today-plan.css?v=${RELEASE_VERSION}`,
   "../src/route-optimizer.js",

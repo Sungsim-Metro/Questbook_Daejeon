@@ -213,6 +213,8 @@ class AppSettings:
     youtube_api_key: str = ""
     # 변수 의미: 카카오맵 장소 페이지를 찾는 카카오 REST API 키다. 비어 있으면 카카오맵 후기 단추가 숨는다.
     kakao_rest_api_key: str = ""
+    # 변수 의미: 타슈 Open API 인증키다. 비어 있으면 CityBikes 공개 자료로 대여소를 보여 준다.
+    tashu_api_token: str = ""
     # 변수 의미: 닉네임 단계에서 이 값을 입력하면 모든 꿈돌이·뱃지가 해금된 격리 테스트 계정으로
     # 전환한다. 비어 있으면 기능이 꺼진다. 저장소에 올라가지 않는 서버 .env에만 둔다.
     test_account_nickname: str = ""
@@ -307,5 +309,6 @@ class AppSettings:
             kma_apihub_auth_key=get_env("KMA_APIHUB_AUTH_KEY"),
             youtube_api_key=get_env("YOUTUBE_API_KEY"),
             kakao_rest_api_key=get_env("KAKAO_REST_API_KEY"),
+            tashu_api_token=get_env("TASHU_API_TOKEN"),
             test_account_nickname=get_env("QUESTBOOK_TEST_ACCOUNT_NICKNAME"),
         )

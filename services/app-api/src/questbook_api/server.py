@@ -37,6 +37,7 @@ from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
+from questbook_api.integrations.tashu.client import TashuClient
 from questbook_api.integrations.tourapi.crowding import CrowdingClient
 from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
@@ -98,6 +99,8 @@ class AppState:
     weather: WeatherClient | None = None
     # 변수 의미: 관광지 집중률(혼잡 예보) 조회 클라이언트다.
     crowding: CrowdingClient | None = None
+    # 변수 의미: 타슈 대여소와 자전거 수 조회 클라이언트다.
+    tashu: TashuClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
     kakao_places: KakaoPlaceClient | None = None
@@ -764,6 +767,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if path == "/api/naver-map/taxi-estimate":
                     self._handle_taxi_estimate(query)
+                    return
+                if path == "/api/tashu/stations":
+                    self._handle_tashu_stations(query)
                     return
                 if path == "/api/weather":
                     self._handle_weather(query)
@@ -1708,6 +1714,25 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))
             self._send_json(HTTPStatus.OK, course)
 
+        def _handle_tashu_stations(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 기준 위도(lat)와 경도(lng)가 담긴 쿼리.
+            출력: 없음. 가까운 타슈 대여소와 자전거 수 JSON을 직접 전송한다.
+            역할: 원천 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/tashu/stations?lat=36.3504&lng=127.3845
+            """
+            self._required_user_id()
+            try:
+                latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+                longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            except ValueError as error:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                return
+            if state.tashu is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "source": "", "updatedAt": None, "stations": []})
+                return
+            self._send_json(HTTPStatus.OK, state.tashu.fetch_nearby(latitude, longitude))
+
         def _handle_weather(self, query: dict[str, list[str]]) -> None:
             """
             입력: 위도·경도와(선택) 조회 날짜가 포함된 쿼리 딕셔너리.
@@ -1882,6 +1907,7 @@ def build_state(settings: AppSettings) -> AppState:
         translation=translation,
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
+        tashu=TashuClient(settings.tashu_api_token),
         place_photos=PlacePhotoClient(settings.tourapi_service_key),
         place_shorts=PlaceShortsService(repository, YouTubeShortsClient(settings.youtube_api_key)),
         blog_reviews=NaverBlogReviewClient(

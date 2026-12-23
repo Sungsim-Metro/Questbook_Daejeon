@@ -42,6 +42,7 @@ import {
   createEventBody, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
+import { createTashuStations } from "./tashu-stations.js";
 import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
 import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
@@ -1539,6 +1540,7 @@ function isUnauthorizedError(error) {
 function resetExpiredSession(message = "로그인이 풀렸어요. 동의하고 다시 시작해 주세요.") {
   state.accessToken = "";
   state.sessionVersion += 1;
+  tashuStations.hide();
   state.notes = [];
   state.notesSource = "api";
   state.notePhotos = {};
@@ -6167,6 +6169,7 @@ async function renderNaverMapView(canvas, places) {
     window.naver.maps.Event.addListener(state.naverMapInstance, "idle", () => {
       syncNaverPlaceMarkers(state.recommendations);
       loadMapPlaces();
+      tashuStations.refresh();
     });
   } else {
     // 추천 기준 위치가 실제로 바뀐 경우(GPS 갱신, 계획 위치 변경, 현위치/계획 모드 전환)에만
@@ -6188,6 +6191,7 @@ async function renderNaverMapView(canvas, places) {
   syncLocationWalker();
   syncNaverPlaceMarkers(places);
   loadMapPlaces();
+  tashuStations.refresh();
   renderRecommendationMeta();
 }
 
@@ -6245,6 +6249,20 @@ function syncNaverPositionMarker() {
     state.naverPlanningMarker?.setMap(null);
   }
 }
+
+// 홈 지도의 타슈 대여소와 자전거 수입니다. 지도 가운데 좌표로 둘레의 대여소를 받습니다.
+const tashuStations = createTashuStations({
+  getMap: () => (hasNaverMaps() ? state.naverMapInstance : null),
+  getRoot: () => select("#view-home .home-map"),
+  getOrigin: () => {
+    const { lat, lng } = state.walkPosition || getRecommendationLocation();
+    return { latitude: lat, longitude: lng };
+  },
+  load: ({ latitude, longitude }) => fetchJson(`/api/tashu/stations?lat=${latitude.toFixed(4)}&lng=${longitude.toFixed(4)}`),
+  t: message,
+  formatDistance,
+  getLocale: () => getLanguageMeta(state.uiLanguage).locale,
+});
 
 // 지도 위 캐릭터가 실제 위치를 따라 걷게 합니다. 좌표는 서버로 보내지 않습니다.
 const locationWalker = createLocationWalker({
@@ -6632,6 +6650,7 @@ function toMapPercent(value, minValue, maxValue, isReversed = false) {
  * 호출 예시: selectMapPlace("mock-science-001")
  */
 function selectMapPlace(instanceId) {
+  tashuStations.hidePanel();
   state.selectedMapInstanceId = instanceId;
   renderMapView();
 
@@ -13538,6 +13557,12 @@ function setCategories(categories) {
   }
 
   state.selectedCategories = categories.filter((category) => category !== "all" && CATEGORY_LABELS[category]);
+  // 타슈를 고르면 퀘스트가 없는 날에도 대여소를 볼 수 있게 합니다.
+  if (state.selectedCategories.includes("tashu")) {
+    tashuStations.show({ auto: true });
+  } else {
+    tashuStations.hideAuto();
+  }
   state.explorationMode === "planned"
     ? (state.plannedCategories = state.selectedCategories)
     : (state.currentCategories = state.selectedCategories);
@@ -14815,6 +14840,7 @@ function bindEvents() {
 
   // 홈에서 대전 축제·행사를 다시 여는 단추입니다.
   select("#event-open-button")?.addEventListener("click", () => openEventSheet());
+  select("[data-tashu-toggle]")?.addEventListener("click", tashuStations.toggle);
   select("#home-plan-button")?.addEventListener("click", () => openDayPlan(toKstDateKey(new Date())));
   // 카드가 길어지면 지도 단추도 그만큼 올라가서 서로 덮지 않습니다.
   const homeCards = select("#home-recommendation-list");

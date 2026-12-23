@@ -1487,4 +1487,14 @@ export const UI_STRINGS_EN = {
   "메타세쿼이아 숲길 걷기": "Walk through the metasequoia forest",
   "맨발로 황톳길 걷기": "Walk the red clay trail barefoot",
   "숲길에 늘어선 돌탑 찍기": "Photograph the stone towers along the trail",
+
+  // 타슈 대여소
+  "타슈 대여소": "Tashu bike stations",
+  "자전거 {count}대": "{count} bikes",
+  "자전거 수를 확인할 수 없어요": "Bike count unavailable",
+  "대여소를 불러오는 중이에요.": "Loading stations…",
+  "타슈 자료를 받지 못했어요. 잠시 뒤 다시 보여 드릴게요.": "Couldn’t get Tashu data. We’ll try again shortly.",
+  "{time} 기준": "As of {time}",
+  "타슈 Open API(대전교통공사)": "Tashu Open API (Daejeon Transportation Corp.)",
+  "CityBikes(타슈 누리집 자료)": "CityBikes (Tashu website data)",
 };
