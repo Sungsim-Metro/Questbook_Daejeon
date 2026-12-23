@@ -67,6 +67,19 @@ def badge_artwork(theme: str, tier: int) -> str:
     return f"/assets/badge/badge_{name}_lv{min(3, max(1, tier))}_64.png" if has_art else ""
 
 
+def exhibition_theme(place_name: str) -> str:
+    """관광공사 분류는 미술관과 역사 박물관도 과학관과 한 묶음이라, 이름으로 문화와 역사를 나눈다.
+    과학 단어가 있으면 과학이 먼저다. 어느 쪽도 아니면 과학으로 둔다."""
+    for theme, keywords in (
+        ("science", ("과학", "지질", "천문", "수학", "생태")),
+        ("culture", ("미술관", "문학", "예술", "헤레디움", "컨벤션", "전통나래")),
+        ("downtown", ("역사", "근현대", "선사", "민속", "박물관", "기념관", "테미오래")),
+    ):
+        if any(keyword in place_name for keyword in keywords):
+            return theme
+    return "science"
+
+
 def completion_theme(category: str, place_name: str, title: str = "", place_kind: str = "") -> str:
     """장소 종류를 알면 그 테마를 쓴다. 밥집이 시장·쇼핑으로 집계되지 않게 한다.
     이전 6분류 퀘스트는 저장된 장소·제목으로 세분화한다. 한 완료는 한 테마에만 집계한다."""
@@ -77,8 +90,10 @@ def completion_theme(category: str, place_name: str, title: str = "", place_kind
         "tashu": "mobility", "spa": "hotspring", "hot_spring": "hotspring",
         "noodle": "food", "baseball": "sport", "nightview": "culture",
     }.get(category, category)
+    if category == "science":
+        return exhibition_theme(place_name)
     # 이미 세분화된 분류는 이름 추정보다 우선한다.
-    if category in {"bread", "food", "sport", "festival", "hotspring", "culture", "mobility", "science"}:
+    if category in {"bread", "food", "sport", "festival", "hotspring", "culture", "mobility"}:
         return category
     text = f"{place_name} {title}".lower()
     for theme, keywords in (

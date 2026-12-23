@@ -143,7 +143,9 @@ def test_reward_category_matches_frozen_quest_and_retired_variant_cannot_be_sele
     ("market", "성심당", "bread"), ("market", "칼국수 식당", "food"),
     ("market", "중앙시장", "market"), ("nature", "유성온천 족욕장", "hotspring"),
     ("downtown", "한화생명 볼파크", "sport"), ("downtown", "지역 축제", "festival"),
-    ("science", "과학 축제", "science"), ("nightview", "엑스포다리", "culture"),
+    ("science", "과학 축제", "science"), ("science", "이응노 미술관", "culture"),
+    ("science", "대전근현대사전시관", "downtown"), ("science", "대전선사박물관", "downtown"),
+    ("science", "지질박물관", "science"), ("science", "국립중앙과학관", "science"), ("nightview", "엑스포다리", "culture"),
 ])
 def test_legacy_quest_has_one_reward_category(category, name, expected):
     assert completion_theme(category, name) == expected

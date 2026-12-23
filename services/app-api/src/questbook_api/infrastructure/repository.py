@@ -851,11 +851,11 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             )
             return variant_id
 
-    def update_preferences(self, user_id: str, categories: list[str]) -> dict[str, Any]:
+    def update_preferences(self, user_id: str, categories: list[str], pace: str | None = None) -> dict[str, Any]:
         """
-        입력: 사용자 ID와 서비스에서 검증한 관심 카테고리 목록.
+        입력: 사용자 ID와 서비스에서 검증한 관심 카테고리 목록, 여행 속도(없으면 기존 값 유지).
         출력: 저장한 사용자 선호도.
-        역할: 기존 거리와 속도 설정을 유지하며 명시적 관심사 저장 시각을 기록한다.
+        역할: 기존 거리 설정을 유지하며 명시적 관심사 저장 시각을 기록한다.
         호출 예시: preference = repository.update_preferences("demo-user", ["nature"])
         """
         with self._lock, self._connection.transaction():
@@ -865,10 +865,10 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             self._connection.execute(
                 """
                 UPDATE preferences
-                SET categories_json = %s, categories_set_at = %s, updated_at = %s
+                SET categories_json = %s, pace = COALESCE(%s, pace), categories_set_at = %s, updated_at = %s
                 WHERE user_id = %s
                 """,
-                (Jsonb(categories), current_time, current_time, user_id),
+                (Jsonb(categories), pace, current_time, current_time, user_id),
             )
             return self.get_user(user_id)["preference"]
 

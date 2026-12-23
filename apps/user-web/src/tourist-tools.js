@@ -2,6 +2,8 @@
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
 // 숫자가 끼워지는 문장은 app.js의 message()를 t로 받아 화면 언어에 맞춥니다.
 
+import { createCategoryIcon, createFact, createSign } from "./pictures.js";
+
 // 실내 장소를 먼저 권하는 날씨입니다. 서버 application/weather_fit.py와 같은 값입니다.
 const INDOOR_FIRST_NOTES = {
   rain: "비 예보가 있어 실내 퀘스트를 먼저 보여드려요.",
@@ -14,9 +16,11 @@ const INDOOR_FIRST_NOTES = {
 const CROWD_LABELS = { quiet: "한산", normal: "보통", busy: "붐빔" };
 
 // 추천 코스에서 고를 수 있는 남은 시간(분)입니다. 1시간은 기차를 기다리는 사람이 씁니다.
-const COURSE_MINUTES = [60, 120, 240, 480];
+export const COURSE_MINUTES = [60, 120, 240, 480];
 export const DEFAULT_COURSE_MINUTES = 240;
-const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
+export const COURSE_LABELS = { 60: "1시간", 120: "2시간", 240: "반나절", 480: "하루" };
+// 시간만큼 색칠한 시계 그림입니다. 홈의 시간 단추와 같습니다.
+const COURSE_SIGNS = { 60: "hours-1", 120: "hours-2", 240: "hours-half", 480: "hours-day" };
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -178,12 +182,12 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   const body = element("div", "quest-sheet__body course");
   body.append(element("p", "px-body", "시간이 얼마나 있나요?"));
 
-  const choices = element("div", "chip-row");
+  const choices = element("div", "time-tiles");
   choices.setAttribute("role", "group");
   choices.setAttribute("aria-label", "남은 시간");
   COURSE_MINUTES.forEach((minutes) => {
-    const chip = button("chip-button", COURSE_LABELS[minutes], () => onMinutes(minutes));
-    chip.classList.toggle("is-active", minutes === view.minutes);
+    const chip = button("time-tile", "", () => onMinutes(minutes));
+    chip.append(createSign(COURSE_SIGNS[minutes]), element("span", "", COURSE_LABELS[minutes]));
     chip.setAttribute("aria-pressed", String(minutes === view.minutes));
     choices.append(chip);
   });
@@ -206,9 +210,13 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   }
 
   const { course } = view;
-  body.append(element("p", "course__summary", t("{count}곳 · 모두 {total} · +{xp} XP", {
-    count: view.stops.length, total: formatDuration(course.totalMinutes), xp: course.rewardXp,
-  })));
+  const summary = element("div", "fact-tiles course__summary");
+  summary.append(
+    createFact("pin", t("{count}곳", { count: view.stops.length }), "move"),
+    createFact("clock", formatDuration(course.totalMinutes), "time"),
+    createFact("xp", `+${course.rewardXp} XP`, "reward"),
+  );
+  body.append(summary);
   if (course.startsTomorrow) {
     body.append(element("p", "data-note", "지금 출발하기에는 늦어서, 내일 아침 10시에 출발하는 코스로 만들었어요."));
   }
@@ -221,13 +229,19 @@ export function createCourseBody({ view, t, formatDuration, saveLabel, onMinutes
   view.stops.forEach(({ quest, leg }, index) => {
     const travel = leg.travelMode === "walk" ? "걸어서 {minutes}분" : "버스·택시로 {minutes}분";
     const card = button("course-stop__card", "", () => onOpenQuest(quest.instanceId));
+    card.dataset.category = quest.category;
     card.append(
+      createCategoryIcon(quest.category),
       element("strong", "course-stop__place", quest.placeName),
       element("span", "course-stop__quest", quest.questTitle),
       element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
     );
+    if (leg.matchesPreference) {
+      card.append(element("span", "course-stop__taste", "♥ 내 취향"));
+    }
     const row = element("li", "course-stop");
-    const legLine = element("span", "course-stop__leg", t(travel, { minutes: leg.travelMinutes }));
+    const legLine = element("span", "course-stop__leg");
+    legLine.append(createFact(leg.travelMode === "walk" ? "walk" : "bus", t(travel, { minutes: leg.travelMinutes }), "move"));
     legLine.append(element("strong", "course-stop__time", t("{time} 도착", { time: view.times[index] })));
     row.append(legLine, card);
     list.append(row);

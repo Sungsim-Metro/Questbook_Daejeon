@@ -9,7 +9,7 @@ from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 # 변수 의미: baseline 카테고리별 템플릿 기반 퀘스트 생성 정책이다.
 QUEST_TEMPLATES: dict[str, QuestTemplate] = {
     "nature": QuestTemplate("nature", "방문형", "gps", 50, "{place_name} 자연 관찰 체크인", "{place_name} 주변에서 오늘의 자연 단서를 기록하고 초록 탐험가 XP를 획득합니다."),
-    "science": QuestTemplate("science", "테마형", "checklist", 80, "{place_name} 과학 탐험", "{place_name}에서 전시 키워드 하나를 수첩에 남기고 과학 탐험가 XP를 획득합니다."),
+    "science": QuestTemplate("science", "테마형", "checklist", 80, "{place_name} 전시 탐험", "{place_name}에서 전시 키워드 하나를 수첩에 남기고 XP를 획득합니다."),
     "downtown": QuestTemplate("downtown", "이동형", "gps_distance", 40, "{place_name} 원도심 걷기", "{place_name} 주변을 걸으며 원도심 산책 기록을 완성합니다."),
     "market": QuestTemplate("market", "소비형", "receipt_or_sign_photo", 60, "{place_name} 로컬 상권 방문", "{place_name} 방문 사진 또는 영수증 인증으로 지역 상권 XP를 획득합니다."),
     "mobility": QuestTemplate("mobility", "이동형", "gps_distance", 70, "{place_name} 이동 루트", "{place_name}을 출발점으로 가까운 관광지를 연결하는 이동형 퀘스트입니다."),
@@ -21,7 +21,7 @@ QUEST_TEMPLATES: dict[str, QuestTemplate] = {
 # 참고), 매 요청마다 Google Translate를 부르지 않고도 퀘스트 제목/설명 전체를 영문화할 수 있다.
 QUEST_TEMPLATE_TEXT_EN: dict[str, tuple[str, str]] = {
     "nature": ("Nature Check-in at {place_name}", "Record today's nature clue around {place_name} and earn Green Explorer XP."),
-    "science": ("Science Expedition at {place_name}", "Note one exhibit keyword at {place_name} in your notebook and earn Science Explorer XP."),
+    "science": ("Exhibit Expedition at {place_name}", "Note one exhibit keyword at {place_name} in your notebook and earn XP."),
     "downtown": ("Old Downtown Walk at {place_name}", "Walk around {place_name} and complete your old-downtown stroll record."),
     "market": ("Visit the Local Market at {place_name}", "Verify your visit to {place_name} with a photo or receipt to earn Market Explorer XP."),
     "mobility": ("Mobility Route from {place_name}", "A mobility quest connecting nearby attractions, starting from {place_name}."),
@@ -31,7 +31,7 @@ QUEST_TEMPLATE_TEXT_EN: dict[str, tuple[str, str]] = {
 # 변수 의미: 같은 6개 템플릿의 일문 버전이다.
 QUEST_TEMPLATE_TEXT_JA: dict[str, tuple[str, str]] = {
     "nature": ("{place_name}で自然観察チェックイン", "{place_name}の周辺で今日見つけた自然を記録して、みどりの探検家XPを獲得しましょう。"),
-    "science": ("{place_name}で科学探検", "{place_name}の展示からキーワードをひとつ手帳に残して、科学探検家XPを獲得しましょう。"),
+    "science": ("{place_name}で展示探検", "{place_name}の展示からキーワードをひとつ手帳に残して、XPを獲得しましょう。"),
     "downtown": ("{place_name}で旧市街さんぽ", "{place_name}の周辺を歩いて、旧市街さんぽの記録を完成させましょう。"),
     "market": ("{place_name}で地元のお店めぐり", "{place_name}を訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。"),
     "mobility": ("{place_name}から移動ルート", "{place_name}を出発点に、近くの観光スポットをつなぐ移動クエストです。"),
@@ -41,7 +41,7 @@ QUEST_TEMPLATE_TEXT_JA: dict[str, tuple[str, str]] = {
 # 변수 의미: 같은 6개 템플릿의 중문 간체 버전이다.
 QUEST_TEMPLATE_TEXT_ZH: dict[str, tuple[str, str]] = {
     "nature": ("{place_name} 自然观察打卡", "在{place_name}周边记录今天发现的自然线索，获得绿色探险家XP。"),
-    "science": ("{place_name} 科学探险", "在{place_name}把一个展览关键词记入手册，获得科学探险家XP。"),
+    "science": ("{place_name} 展览探险", "在{place_name}把一个展览关键词记入手册，获得XP。"),
     "downtown": ("{place_name} 老城区漫步", "在{place_name}周边走一走，完成老城区漫步记录。"),
     "market": ("{place_name} 本地商圈打卡", "用到访{place_name}的照片或小票完成认证，获得本地商圈XP。"),
     "mobility": ("{place_name} 出行路线", "以{place_name}为起点，串联附近景点的出行任务。"),

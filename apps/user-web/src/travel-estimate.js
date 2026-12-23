@@ -128,3 +128,30 @@ export function sumLegs(legs) {
     unknownCount: legs.length - 1 - known.length,
   };
 }
+
+/**
+ * 입력: 하루 계획 항목, 같은 순서의 이동 목록, 출발 시각 "HH:MM".
+ * 출력: { arrivals, endTime }. arrivals는 아직 안 간 곳의 도착 시각이고 다녀온 곳은 "". 자정을 넘기면 시각은 "".
+ * 역할: 지금(또는 아침에) 출발하면 언제 어디에 있을지 알려 준다. 모르는 이동은 0분으로 본다.
+ * 호출 예시: getPlanTimes(items, legs, "10:00").arrivals[1] === "10:40"
+ */
+export function getPlanTimes(items, legs, startTime) {
+  const [hour, minute] = startTime.split(":").map(Number);
+  // 5분 단위로 올려 적습니다. 어림값을 분 단위로 적으면 정확해 보여서 오해를 줍니다.
+  const format = (total) => {
+    const rounded = Math.ceil(total / 5) * 5;
+    return rounded < 24 * 60
+      ? `${String(Math.floor(rounded / 60)).padStart(2, "0")}:${String(rounded % 60).padStart(2, "0")}` : "";
+  };
+  let clock = hour * 60 + minute;
+  const arrivals = items.map((item, index) => {
+    if (item.visited) {
+      return "";
+    }
+    clock += legs[index]?.minutes || 0;
+    const arrival = format(clock);
+    clock += Math.max(0, Number(item.estimatedMinutes) || 0);
+    return arrival;
+  });
+  return { arrivals, endTime: items.some((item) => !item.visited) ? format(clock) : "" };
+}
