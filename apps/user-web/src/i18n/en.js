@@ -258,6 +258,7 @@ export const UI_STRINGS_EN = {
   "오늘 일정": "Today's plan",
   "일정 짜기": "Make a plan",
   "다음: {place}": "Next: {place}",
+  "길찾기": "Directions",
   "관광정보 제공: 한국관광공사(TourAPI)": "Data: Korea Tourism Organization (TourAPI)",
 
 

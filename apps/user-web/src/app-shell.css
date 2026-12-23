@@ -720,34 +720,32 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .map-card.is-selected { border-color: var(--px-outline); box-shadow: 0 3px 0 var(--px-outline); }
 
 /* 오늘 다음에 갈 곳입니다. 추천 카드와 헷갈리지 않게 바탕과 이름표를 다르게 합니다. */
-.map-card--next { flex-basis: min(340px, calc(100% - 44px)); background: #fff3d6; border-color: var(--px-outline); }
-.map-card--next .map-card__body { grid-template-columns: 72px minmax(0, 1fr); gap: 10px; }
-.map-card--next .map-card__photo { inline-size: 72px; }
-.map-card--next .map-card__facts { padding-inline-end: 72px; }
+.map-card--next { display: grid; grid-template-columns: minmax(0, 1fr) 76px; flex-basis: min(340px, calc(100% - 44px)); background: #fff3d6; border-color: var(--px-outline); }
+.map-card--next .map-card__body { grid-template-columns: 56px minmax(0, 1fr); gap: 8px; }
+.map-card--next .map-card__photo { inline-size: 56px; }
 .map-card--next .map-card__facts > * { min-inline-size: 0; white-space: normal; }
 .map-card__next { justify-self: start; padding: 1px 6px; color: #fff; background: #c23a5e; font-size: 13px; font-weight: 700; white-space: nowrap; }
 .map-card__facts { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.map-card__actions { display: grid; border-inline-start: 2px solid var(--px-outline); }
 .map-card__done {
-  position: absolute;
-  inset: auto 6px 6px auto;
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 0;
-  inline-size: 70px;
   min-block-size: 46px;
   padding: 2px;
   color: var(--px-ink);
   font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
+  text-align: center;
+  text-decoration: none;
   background: #fff;
-  border: 2px solid var(--px-outline);
+  border: 0;
   cursor: pointer;
 }
-.map-card__done .sign { inline-size: 24px; block-size: 24px; }
-/* 일본어는 글자가 두 줄이 되어 장소 이름을 덮으므로 그림을 뺍니다. */
-:lang(ja) .map-card__done .sign { display: none; }
+.map-card__route { background: #ffb3c7; border-block-end: 2px solid var(--px-outline); }
+.map-card__done .sign { inline-size: 22px; block-size: 22px; }
+.map-card__done:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -3px; }
 
 .map-card--more {
   flex-basis: 128px;
@@ -1271,6 +1269,6 @@ html { scroll-padding-block-start: calc(var(--stage-top) + var(--u2)); }
 /* 아주 좁은 화면에서는 일정 단추의 그림을 빼서 지도 단추가 화면 밖으로 밀리지 않게 합니다. */
 @media (max-width: 340px) {
   .map-tool--plan .sign { display: none; }
-  .map-card--next .map-card__body { grid-template-columns: 48px minmax(0, 1fr); }
-  .map-card--next .map-card__photo { inline-size: 48px; }
+  .map-card--next .map-card__body { grid-template-columns: 40px minmax(0, 1fr); }
+  .map-card--next .map-card__photo { inline-size: 40px; }
 }

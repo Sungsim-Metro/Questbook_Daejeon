@@ -23,7 +23,7 @@ import { createTasteSurvey, getSavedStyles, getStyleCategories } from "./taste-s
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
-import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import { createNaverReviewPanel, createTaxiEstimate, directionsUrl, externalLink } from "./naver-tools.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
@@ -3809,8 +3809,31 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
     toggleTodayVisit(item, todayKey, todayKey);
     updateSystemStatus(true, message("{place} 다녀왔어요", { place: place.placeName }), { label: "되돌리기", onClick: () => saveDayPlans(previous) });
   }, "map-card__done");
-  card.append(body, done);
+  const actions = createElement("div", "map-card__actions");
+  const route = createDirectionsLink(place, "map-card__done map-card__route");
+  actions.append(...(route ? [route] : []), done);
+  card.append(body, actions);
   return card;
+}
+
+/**
+ * 입력: 장소 또는 일정 항목, CSS 클래스.
+ * 출력: 길찾기 링크. 좌표가 없으면 null.
+ * 역할: 다음 갈 곳까지 가는 길을 카카오맵에서 바로 열게 한다. 행사는 행사장 이름으로 연다.
+ * 호출 예시: const link = createDirectionsLink(place, "px-button px-button--ghost")
+ */
+function createDirectionsLink(place, className) {
+  const url = directionsUrl({
+    name: getVenueName(place.venue) || place.placeNameKo || place.placeName,
+    latitude: place.placeLatitude,
+    longitude: place.placeLongitude,
+  });
+  if (!url) {
+    return null;
+  }
+  const link = externalLink(url, className);
+  link.append(createSign("map"), createElement("span", "", "길찾기"));
+  return link;
 }
 
 /**
@@ -4747,7 +4770,7 @@ function createQuestPlacePanel(quest) {
     }));
   }
 
-  // 외부 길찾기는 제공하지 않습니다. (명세 §1.4, §19)
+  // 길찾기는 다음 갈 곳에서만 엽니다. (명세 §1.4, §19)
   return panel;
 }
 
@@ -11136,6 +11159,7 @@ function renderTodayNext(items, dateKey) {
   const place = getLivePlace(item);
   const buttons = [createSignButton("stamp", "다녀왔어요", () => toggleTodayVisit(item, dateKey, todayKey), "px-button px-button--primary")];
   if (Number.isFinite(item.placeLatitude)) {
+    buttons.push(createDirectionsLink(item, "px-button px-button--ghost"));
     buttons.push(createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard({ ...item, placeName: place.placeName })));
   }
   if (item.placeContentId || state.recommendations.includes(place)) {
