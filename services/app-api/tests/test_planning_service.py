@@ -114,15 +114,17 @@ def service() -> BaselineQuestbookService:
         }})
         return deepcopy(users[user_id])
 
-    def save_categories(user_id: str, categories: list[str]) -> dict[str, Any]:
+    def save_categories(user_id: str, categories: list[str], pace: str | None = None) -> dict[str, Any]:
         """
-        입력: 사용자 ID와 검증된 관심사 코드.
+        입력: 사용자 ID와 검증된 관심사 코드, 여행 속도.
         출력: 저장된 선호도.
         역할: 서비스의 실제 검증 뒤 저장 요청만 반영한다.
         호출 예시: preference = save_categories("alice", ["nature"])
         """
         get_user(user_id)
         users[user_id]["preference"].update(categories=list(categories), isConfigured=True)
+        if pace is not None:
+            users[user_id]["preference"]["pace"] = pace
         return deepcopy(users[user_id]["preference"])
 
     # 변수 의미: DB 경계만 대체하는 저장소 대역이다.
@@ -162,7 +164,7 @@ def test_preferences_save_empty_and_separate_users(service: BaselineQuestbookSer
     {}, {"categories": None}, {"categories": "nature"}, {"categories": ["all"]},
     {"categories": ["default"]}, {"categories": ["hotspring"]}, {"categories": [42]},
     {"categories": ["nature", "nature"]}, {"categories": ["nature"] * 7},
-    {"categories": [["nature"]]},
+    {"categories": [["nature"]]}, {"categories": [], "pace": "빠르게"}, {"categories": [], "pace": ["보통"]},
 ])
 def test_preferences_reject_invalid_selection(service: BaselineQuestbookService, payload: dict[str, Any]) -> None:
     """

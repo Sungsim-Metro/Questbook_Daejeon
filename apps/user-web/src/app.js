@@ -12,6 +12,7 @@ import {
   createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, DEFAULT_COURSE_MINUTES,
   getStopTimes, isIndoorFirst,
 } from "./tourist-tools.js";
+import { createTasteSurvey } from "./taste-survey.js";
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, sumLegs } from "./travel-estimate.js";
@@ -28,7 +29,7 @@ import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
 } from "./quest-view.js";
 import {
-  CATEGORY_ART, createCategoryIcon, createCategoryTag, createCategoryTile, createFact, createSign,
+  CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSign,
 } from "./pictures.js";
 import { searchPlaces } from "./place-search.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
@@ -859,6 +860,8 @@ const state = {
   todayOpenId: null,
   // 반나절 코스 시트입니다. null이면 닫힘입니다.
   courseSheet: null,
+  // 취향 조사 화면의 상태입니다. 닫혀 있으면 null입니다.
+  tasteSurvey: null,
   // 코스에서 연 퀘스트 상세를 닫으면 코스로 돌아갈지 여부입니다.
   returnToCourse: false,
   // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
@@ -1599,6 +1602,7 @@ function clearAccountActions() {
   state.ggumdoriPickerReturnFocus = null;
   state.isCharacterSheetOpen = false;
   state.characterSheetReturnFocus = null;
+  closeTasteSurvey();
   state.questSheetId = "";
   state.planSheetOpen = false;
   state.weatherSheetOpen = false;
@@ -1784,6 +1788,7 @@ async function handleDemoLogin() {
     if (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME) {
       setConsentPanelVisible(false);
       renderAll();
+      continueFirstVisit();
       return;
     }
     // 계정 방식을 고른 뒤 모든 사용자가 닉네임을 설정합니다. (명세 §9.4)
@@ -2371,6 +2376,7 @@ function normalizePreference(payload) {
 
   return {
     categories,
+    pace: String(preference.pace || ""),
     categoriesSetAt: String(preference.categoriesSetAt || preference.categories_set_at || ""),
     isConfigured: Boolean(preference.isConfigured ?? preference.is_configured ?? categories.length > 0),
   };
@@ -3320,6 +3326,10 @@ function maybeShowViewTutorial(viewId) {
     return;
   }
   if (readDismissedViewTutorials()[viewId]) {
+    return;
+  }
+  // 취향 조사를 먼저 묻습니다. 조사가 필요한지 아직 모르는 동안에도 기다립니다.
+  if (state.tasteSurvey || needsTasteSurvey() || ["idle", "loading"].includes(state.userLoadState)) {
     return;
   }
 
@@ -8307,6 +8317,7 @@ async function confirmNickname() {
   setConsentPanelVisible(false);
   setConsentMessage("");
   renderAll();
+  continueFirstVisit();
 }
 
 /**
@@ -8433,7 +8444,10 @@ function renderInterestSettings() {
   const attractionsButton = createElement("button", "px-button px-button--ghost", "대전 전체 관광지");
   attractionsButton.type = "button";
   attractionsButton.addEventListener("click", loadAttractions);
-  actions.append(saveButton, attractionsButton);
+  const surveyButton = createElement("button", "px-button px-button--ghost", "그림으로 다시 고르기");
+  surveyButton.type = "button";
+  surveyButton.addEventListener("click", openTasteSurvey);
+  actions.append(saveButton, surveyButton, attractionsButton);
   section.append(actions);
 
   if (state.interestMessage) {
@@ -9355,6 +9369,195 @@ function closeCourseSheet() {
   state.courseSheet = null;
   state.returnToCourse = false;
   renderCourseSheet();
+  // 취향 조사 뒤 바로 코스가 열려 미뤄 둔 화면 안내를 이어서 보여 줍니다.
+  maybeShowViewTutorial(state.activeView);
+}
+
+/* ──────────────────────────────────────────────
+   취향 조사: 처음 시작할 때 한 번 묻고, 답으로 추천 코스를 엽니다
+   ────────────────────────────────────────────── */
+
+/**
+ * 입력: 없음.
+ * 출력: 취향을 아직 묻지 않은 계정인지 여부.
+ * 역할: 서버에 저장된 설정 여부로 판단해 다른 기기에서 로그인해도 다시 묻지 않는다.
+ * 호출 예시: if (needsTasteSurvey()) openTasteSurvey()
+ */
+function needsTasteSurvey() {
+  return state.userLoadState === "ready" && !state.preference.isConfigured;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 로그인이나 닉네임 설정이 끝나 화면이 열리면 취향 조사를, 이미 답했으면 화면 안내를 띄운다.
+ * 호출 예시: continueFirstVisit()
+ */
+function continueFirstVisit() {
+  if (!state.areViewsOpen || !state.accessToken || state.tasteSurvey) {
+    return;
+  }
+  if (needsTasteSurvey()) {
+    openTasteSurvey();
+    return;
+  }
+  maybeShowViewTutorial(state.activeView);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 저장된 답을 미리 골라 둔 채 첫 질문을 연다. 마이페이지에서 다시 고를 때도 쓴다.
+ * 호출 예시: openTasteSurvey()
+ */
+function openTasteSurvey() {
+  state.tasteSurvey = {
+    step: 0,
+    isFirst: !state.preference.isConfigured,
+    categories: [...state.preference.categories],
+    // 처음에는 서버 기본값을 고른 것처럼 보이지 않게 비워 둡니다.
+    pace: state.preference.isConfigured ? state.preference.pace : "",
+    isSaving: false,
+    error: "",
+  };
+  renderTasteSurvey();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 취향 조사 화면을 현재 질문대로 그린다.
+ * 호출 예시: renderTasteSurvey()
+ */
+function renderTasteSurvey() {
+  const layer = select("#taste-survey");
+  const survey = state.tasteSurvey;
+  if (!layer) {
+    return;
+  }
+  layer.hidden = !survey;
+  if (!survey) {
+    layer.replaceChildren();
+    return;
+  }
+  const panel = createTasteSurvey({
+    survey,
+    t: message,
+    onToggle: (code) => {
+      const isPicked = !survey.categories.includes(code);
+      survey.categories = isPicked
+        ? [...survey.categories, code]
+        : survey.categories.filter((category) => category !== code);
+      return isPicked;
+    },
+    onPace: (pace) => {
+      survey.pace = pace;
+      moveTasteSurvey(2);
+    },
+    onMinutes: (minutes) => saveTasteSurvey({ categories: survey.categories, pace: survey.pace }, minutes),
+    onStep: moveTasteSurvey,
+    onSkip: skipTasteSurvey,
+  });
+  layer.replaceChildren(panel);
+  layer.scrollTop = 0;
+  trapFocus(panel);
+  // 시작 화면이 위에 떠 있으면 그 화면의 초점을 빼앗지 않습니다.
+  if (select("#start-screen")?.hidden !== false) {
+    panel.querySelector("#taste-survey-title").focus({ preventScroll: true });
+  }
+}
+
+/**
+ * 입력: 옮겨 갈 질문 번호(0부터).
+ * 출력: 없음.
+ * 역할: 고른 답을 둔 채 앞뒤 질문으로 옮긴다.
+ * 호출 예시: moveTasteSurvey(1)
+ */
+function moveTasteSurvey(step) {
+  state.tasteSurvey.step = step;
+  state.tasteSurvey.error = "";
+  renderTasteSurvey();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 저장하지 않고 취향 조사 화면을 닫는다.
+ * 호출 예시: closeTasteSurvey()
+ */
+function closeTasteSurvey() {
+  state.tasteSurvey = null;
+  renderTasteSurvey();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 저장 Promise.
+ * 역할: 처음이면 답하지 않기로 한 것도 저장해 다시 묻지 않고, 다시 고르던 중이면 기존 답을 그대로 둔다.
+ * 호출 예시: skipTasteSurvey()
+ */
+async function skipTasteSurvey() {
+  if (!state.tasteSurvey.isFirst) {
+    closeTasteSurvey();
+    return;
+  }
+  const isCurrentSession = captureSession();
+  closeTasteSurvey();
+  state.preference.isConfigured = true;
+  maybeShowViewTutorial(state.activeView);
+  try {
+    const payload = await fetchJson("/api/me/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ categories: [] }),
+    });
+    if (isCurrentSession()) {
+      state.preference = normalizePreference(payload);
+    }
+  } catch (error) {
+    // 저장하지 못하면 다음에 앱을 열 때 한 번 더 묻습니다.
+  }
+}
+
+/**
+ * 입력: 고른 카테고리와 여행 속도, 남은 시간(분).
+ * 출력: 저장과 코스 열기 Promise.
+ * 역할: 답을 계정에 저장한 뒤 그 취향으로 만든 코스를 열고, 홈 추천도 새 취향으로 다시 받는다.
+ * 호출 예시: await saveTasteSurvey({ categories: ["nature"], pace: "보통" }, 240)
+ */
+async function saveTasteSurvey(answers, minutes) {
+  const survey = state.tasteSurvey;
+  const isCurrentSession = captureSession();
+  survey.isSaving = true;
+  survey.error = "";
+  renderTasteSurvey();
+  try {
+    const payload = await fetchJson("/api/me/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(answers),
+    });
+    if (!isCurrentSession() || state.tasteSurvey !== survey) {
+      return;
+    }
+    state.requestVersions.preference += 1;
+    state.preference = normalizePreference(payload);
+    state.interestDraft = [...state.preference.categories];
+  } catch (error) {
+    if (isCurrentSession() && state.tasteSurvey === survey) {
+      survey.isSaving = false;
+      survey.error = "답을 저장하지 못했어요. 다시 눌러 주세요.";
+      renderTasteSurvey();
+    }
+    return;
+  }
+  closeTasteSurvey();
+  renderAccountPanel();
+  openCourseSheet(minutes);
+  await loadRecommendations();
+  if (isCurrentSession()) {
+    renderAll();
+  }
 }
 
 /**
@@ -12511,6 +12714,14 @@ function closeTopOverlay() {
     closePlanSheet();
     return true;
   }
+  if (state.tasteSurvey) {
+    if (state.tasteSurvey.step > 0 && !state.tasteSurvey.isSaving) {
+      moveTasteSurvey(state.tasteSurvey.step - 1);
+    } else if (!state.tasteSurvey.isSaving) {
+      closeTasteSurvey();
+    }
+    return true;
+  }
   if (state.weatherSheetOpen) {
     closeWeatherSheet();
     return true;
@@ -13796,6 +14007,7 @@ async function loadInitialData(forceRefresh = false) {
   if (!isCurrentSession()) {
     return;
   }
+  continueFirstVisit();
   await loadRecommendations(forceRefresh);
   if (!isCurrentSession()) {
     return;

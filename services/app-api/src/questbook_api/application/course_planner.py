@@ -1,6 +1,7 @@
 # 남은 시간 안에 이어서 돌 수 있는 퀘스트 코스를 계산한다. 외부 호출과 저장이 없는 순수 계산이다.
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Any
 
 from questbook_api.application.weather_fit import weather_fit
@@ -9,6 +10,18 @@ from questbook_api.integrations.tourapi.client import haversine_meters
 
 # 변수 의미: (남은 시간(분), 코스에 넣는 최대 장소 수) 목록이다. 앞에서부터 처음 맞는 줄을 쓴다.
 MAX_STOPS_BY_BUDGET = ((360, 7), (240, 4), (0, 3))
+# 변수 의미: 취향 조사에서 고르는 여행 속도다. 속도마다 최대 장소 수를 줄이거나 늘린다.
+DEFAULT_PACE = "보통"
+PACE_MAX_STOPS = {
+    "여유롭게": ((360, 4), (240, 3), (0, 2)),
+    DEFAULT_PACE: MAX_STOPS_BY_BUDGET,
+    "알차게": ((360, 9), (240, 6), (0, 4)),
+}
+# 변수 의미: 고른 취향에 맞는 곳에 더하는 점수다. 추천 점수의 취향 가산점만으로는 대표 명소에 밀려서 더 준다.
+PREFERRED_CATEGORY_BONUS = 25
+# 변수 의미: (남은 시간(분), 취향에 맞는 곳을 되도록 넣는 수) 목록이다. 과학관처럼 오래 머무는 곳이
+# 짧게 들르는 곳 여러 개에 밀려 코스에서 빠지지 않게 한다.
+PREFERRED_STOPS_BY_BUDGET = ((360, 3), (240, 2), (0, 1))
 # 변수 의미: 하루 나들이로 보는 남은 시간(분)이다.
 DAY_COURSE_MINUTES = 360
 # 변수 의미: 궂은 날에 야외를 아예 빼려면 있어야 하는 실내 후보 수다.
@@ -70,20 +83,27 @@ def plan_course(
     *,
     situation: str = "unknown",
     start_hour: int = 12,
+    preferred_categories: Collection[str] = (),
+    pace: str = DEFAULT_PACE,
 ) -> dict[str, Any]:
     """
-    입력: 추천 항목(score, place, quest) 목록, 출발 좌표, 남은 시간(분), 날씨 상황, 출발 시.
+    입력: 추천 항목(score, place, quest) 목록, 출발 좌표, 남은 시간(분), 날씨 상황, 출발 시, 취향 카테고리, 여행 속도.
     출력: 방문 순서대로 정렬한 stops와 총 이동·체류 시간. 넣을 곳이 없으면 stops가 빈 목록이다.
-    역할: 시간 안에 드는 순서 중 추천 점수·날씨 적합·종류 다양성이 높고 이동이 짧으며 끼니를 챙기는 것을 고른다.
+    역할: 시간 안에 드는 순서 중 추천 점수·취향·날씨 적합·종류 다양성이 높고 이동이 짧으며 끼니를 챙기는 것을 고른다.
+          여행 속도에 따라 들르는 곳의 수를 정한다.
     호출 예시: course = plan_course(items, 36.3275, 127.4273, 180, situation="rain")
     """
     # 변수 의미: 장소별 최고 점수 항목이다. 같은 장소에 두 번 들르지 않게 한다.
     best_by_place: dict[str, dict[str, Any]] = {}
     for item in sorted(candidates, key=lambda candidate: candidate["score"], reverse=True):
         best_by_place.setdefault(item["place"]["contentId"], item)
-    # 변수 의미: 날씨 가산점을 더한 (점수, 항목) 목록이다.
+    # 변수 의미: 날씨와 취향 가산점을 더한 (점수, 항목) 목록이다.
     scored = [
-        (item["score"] + weather_fit(situation, item["place"]["environment"])["bonus"], item)
+        (
+            item["score"] + weather_fit(situation, item["place"]["environment"])["bonus"]
+            + (PREFERRED_CATEGORY_BONUS if item["place"]["categoryCode"] in preferred_categories else 0),
+            item,
+        )
         for item in best_by_place.values()
     ]
     scored.sort(key=lambda pair: pair[0], reverse=True)
@@ -94,7 +114,15 @@ def plan_course(
     scored = _pick_candidates(scored, budget_minutes)
     # 변수 의미: 이동 1분이 깎는 점수다. 시간이 넉넉할수록 멀리 가는 부담을 줄인다.
     travel_cost = min(1.0, FULL_TRAVEL_COST_MINUTES / budget_minutes) ** 2
-    max_stops = next(stops for minutes, stops in MAX_STOPS_BY_BUDGET if budget_minutes >= minutes)
+    max_stops = next(stops for minutes, stops in PACE_MAX_STOPS.get(pace, MAX_STOPS_BY_BUDGET) if budget_minutes >= minutes)
+
+    # 변수 의미: 코스에 되도록 넣을 취향 장소 수다. 취향을 고르지 않았으면 0이라 순위를 바꾸지 않는다.
+    preferred_target = next(
+        stops for minutes, stops in PREFERRED_STOPS_BY_BUDGET if budget_minutes >= minutes
+    ) if preferred_categories else 0
+
+    def count_preferred(stops: list[dict[str, Any]]) -> int:
+        return min(preferred_target, sum(stop["place"]["categoryCode"] in preferred_categories for stop in stops))
 
     # 변수 의미: 지금까지 만든 (가치, 방문 목록) 가운데 좋은 것들이다. 한 곳씩 이어 붙이며 넓힌다.
     beam: list[tuple[float, list[dict[str, Any]]]] = [(0.0, [])]
@@ -110,13 +138,17 @@ def plan_course(
             break
         extended.sort(key=lambda candidate: candidate[0], reverse=True)
         beam = extended[:BEAM_WIDTH]
-        # 한 곳이라도 더 도는 코스를 고르되, 반나절 넘게 다니면 끼니를 줄여 가며 늘리지는 않는다.
-        if budget_minutes > FULL_TRAVEL_COST_MINUTES:
-            longest_stops = max((stops for _value, stops in beam), key=_count_meals)
-            if _count_meals(longest_stops) >= _count_meals(best_stops):
-                best_stops = longest_stops
-        else:
-            best_stops = beam[0][1]
+        # 한 곳이라도 더 도는 코스를 고르되, 취향에 맞는 곳을 줄여 가며 늘리지는 않는다.
+        # 반나절 넘게 다니면 끼니도 줄이지 않는다.
+        counts_meals = budget_minutes > FULL_TRAVEL_COST_MINUTES
+        longest_stops = max(
+            (stops for _value, stops in beam),
+            key=lambda stops: (_count_meals(stops) if counts_meals else 0, count_preferred(stops)),
+        )
+        if count_preferred(longest_stops) >= count_preferred(best_stops) and (
+            not counts_meals or _count_meals(longest_stops) >= _count_meals(best_stops)
+        ):
+            best_stops = longest_stops
 
     travel_minutes = sum(stop["travelMinutes"] for stop in best_stops)
     stay_minutes = sum(stop["stayMinutes"] for stop in best_stops)
@@ -127,7 +159,11 @@ def plan_course(
         "stayMinutes": stay_minutes,
         "rewardXp": sum(int(stop["quest"]["rewardXp"]) for stop in best_stops),
         "stops": [
-            {**stop, "weatherFit": weather_fit(situation, stop["place"]["environment"])}
+            {
+                **stop,
+                "weatherFit": weather_fit(situation, stop["place"]["environment"]),
+                "matchesPreference": stop["place"]["categoryCode"] in preferred_categories,
+            }
             for stop in best_stops
         ],
     }

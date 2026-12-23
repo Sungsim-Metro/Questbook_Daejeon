@@ -31,6 +31,8 @@ const STATIC_ASSETS = [
   "../src/reward-fx.js",
   "../src/day-plan.js",
   "../src/tourist-tools.js",
+  "../src/taste-survey.js",
+  `../src/taste-survey.css?v=${RELEASE_VERSION}`,
   "../src/quest-view.js",
   "../src/pictures.js",
   "../src/place-search.js",

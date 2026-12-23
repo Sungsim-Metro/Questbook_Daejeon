@@ -3,6 +3,30 @@
 import { GAME_STRINGS_EN } from "../minigames/strings.js";
 
 export const UI_STRINGS_EN = {
+  // 취향 조사
+  "무엇을 좋아하세요?": "What do you like?",
+  "어떻게 다닐까요?": "What’s your pace?",
+  "여러 개 골라도 돼요": "Pick as many as you like",
+  "하나만 골라 주세요": "Pick one",
+  "고르면 바로 코스를 만들어요": "Pick one and we’ll build your route",
+  "빵·맛집·시장": "Bread, food & markets",
+  "전망·야경": "Views & night lights",
+  "타슈·레저": "Bikes & sports",
+  "여유롭게": "Relaxed",
+  "적당히": "Balanced",
+  "알차게": "Packed",
+  "적게 돌고 오래 머물러요": "Fewer stops, longer stays",
+  "쉬엄쉬엄 둘러봐요": "An easy mix of stops",
+  "되도록 많이 돌아요": "As many stops as we can fit",
+  "이전 질문": "Previous question",
+  "질문 {count}개 중 {step}번째": "Question {step} of {count}",
+  "건너뛰기": "Skip",
+  "다음": "Next",
+  "취향에 맞는 길을 찾는 중이에요.": "Finding a route you’ll like…",
+  "답을 저장하지 못했어요. 다시 눌러 주세요.": "Couldn’t save your answers. Please tap again.",
+  "♥ 내 취향": "♥ Your taste",
+  "그림으로 다시 고르기": "Choose again with pictures",
+
   // 공용
   "확인 중": "Checking",
   "닫기": "Close",
