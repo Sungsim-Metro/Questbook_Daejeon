@@ -4,7 +4,7 @@ export const FAMILY_FIGURES = {
   family_kkumsuni: {"skin": {"base": "#ffbfcd", "shade": "#f39cb1", "line": "#9c4f6a", "blush": "#f9738f"}},
   family_geumdori: {"skin": {"base": "#ffe25c", "shade": "#f7c235", "line": "#96682a", "blush": "#ffa648"}},
   family_eunsuni: {"skin": {"base": "#f3f3f8", "shade": "#d2d5e4", "line": "#74779a", "blush": "#ffb4c9"}},
-  family_kkumbichi: {"eyes": [[54, 62], [74, 62]], "cheeks": [[43, 67], [84, 67]], "skin": {"base": "#fff07d", "shade": "#f3d64c", "line": "#9a7a2e", "blush": "#f7b565"}},
+  family_kkumbichi: {"eyes": [[54, 62], [74, 62]], "mouth": [64, 65], "cheeks": [[43, 67], [84, 67]], "skin": {"base": "#fff07d", "shade": "#f3d64c", "line": "#9a7a2e", "blush": "#f7b565"}},
   family_kkumgyeol: {"eyes": [[50, 65], [78, 65]], "mouth": [64, 74], "cheeks": [[38, 71], [89, 71]], "skin": {"base": "#bfb8e8", "shade": "#9c92d2", "line": "#5c5190", "blush": "#dba4dc"}},
   family_kkumnuri: {"cheeks": [[44, 66], [83, 66]], "eyes": [[57, 60], [70, 60]], "mouth": [64, 70], "skin": {"base": "#cfe657", "shade": "#a5c63c", "line": "#5f7a26", "blush": "#aaa034"}},
   family_twins: {"eyes": [[55, 49], [73, 49], [55, 87], [73, 87]], "cheeks": [[45, 55], [84, 55], [45, 93], [84, 93]], "neck": 72, "soles": [[46, 14], [68, 14]], "skin": {"base": "#fbc154", "shade": "#e89d38", "line": "#935a22", "blush": "#ffe08e"}},

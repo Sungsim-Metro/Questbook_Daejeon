@@ -1,18 +1,18 @@
 // 타슈 라이딩의 규칙과 그림입니다. 규칙(createTashuRide)은 화면 없이도 실행됩니다.
-import { drawNumber, drawScene, getSprite, loadRider, loadScene, oval, rect } from "./art.js";
+import { drawNumber, drawScene, getSprite, loadRider, loadScene, makeCanvas, oval, rect } from "./art.js";
 
 const FAR = 90;
 const LANES = [0, 1, 2];
 const MAX_HEARTS = 3;
 const SAFE_MS = 1500;
-// 대전 서쪽 끝 수통골에서 동쪽 대전역까지, 전체 길이에 대한 비율로 놓은 정거장입니다.
+// 대전 서쪽 끝 수통골에서 동쪽 대전역까지, 전체 길이에 대한 비율로 놓은 정거장입니다. isWide 는 길 위로 걸쳐 서는 그림입니다.
 export const STOPS = [
-  { rate: 0.17, name: "유성온천" },
-  { rate: 0.34, name: "유림공원" },
-  { rate: 0.5, name: "한밭수목원" },
-  { rate: 0.66, name: "엑스포다리" },
-  { rate: 0.83, name: "중앙시장" },
-  { rate: 1, name: "대전역" },
+  { rate: 0.17, name: "유성온천", art: "spaPark" },
+  { rate: 0.34, name: "유림공원", art: "yurim" },
+  { rate: 0.5, name: "한밭수목원", art: "arboretum" },
+  { rate: 0.66, name: "엑스포다리", art: "expoBridge", isWide: true },
+  { rate: 0.83, name: "중앙시장", art: "market" },
+  { rate: 1, name: "대전역", art: "daejeonStation", isWide: true },
 ];
 // 난이도별 길이(m)·처음 속도·최고 속도·두 줄이 막힐 비율입니다.
 const LEVELS = [
@@ -120,14 +120,29 @@ export function createTashuRide(level = 1, random = Math.random) {
   return ride;
 }
 
+/** 아치의 현판에 관문 이름을 적은 그림입니다. */
+function paintGate(name) {
+  const gate = getSprite("gate");
+  const canvas = makeCanvas(gate.width, gate.height);
+  const context = canvas.getContext("2d");
+  context.drawImage(gate, 0, 0);
+  context.fillStyle = "#ffffff";
+  context.font = '700 24px "Galmuri11", "Pretendard Variable", sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(name, gate.width / 2, 42, 196);
+  return canvas;
+}
+
 // 멀수록 작아지는 정도입니다. 숫자가 클수록 멀리까지 크게 보입니다.
 const LENS = 9;
 const toScale = (ahead) => LENS / (ahead + LENS);
 
 /** 타슈 라이딩 화면을 만든다. 공통 틀(index.js)이 update·draw·press·key 를 부른다. */
-export async function createTashuGame({ figure, time, isStill, level, onEvent }) {
+export async function createTashuGame({ figure, time, isStill, level, t, onEvent }) {
   const [rider, scene] = await Promise.all([loadRider(figure), loadScene(time)]);
   const ride = createTashuRide(level);
+  const gates = STOPS.map((stop) => paintGate(t(stop.name)));
   const effects = [];
   let size = { width: 390, height: 800, top: 64 };
   let clock = 0;
@@ -143,7 +158,7 @@ export async function createTashuGame({ figure, time, isStill, level, onEvent })
   };
 
   function place(context, name, lane, ahead, lift = 0, zoom = 1) {
-    const sprite = getSprite(name);
+    const sprite = typeof name === "string" ? getSprite(name) : name;
     const { x, y, scale } = toScreen(lane, ahead);
     const w = Math.max(1, Math.round(sprite.width * scale * zoom));
     const h = Math.max(1, Math.round(sprite.height * scale * zoom));
@@ -225,8 +240,18 @@ export async function createTashuGame({ figure, time, isStill, level, onEvent })
         }
       }
       const gate = STOPS[ride.stop]?.rate * ride.goal - ride.distance;
-      if (gate < FAR) things.push({ ahead: gate, name: "gate", lane: 1, zoom: (getLaneWidth() * 3.5) / 400 });
+      // 관문마다 이름을 적은 아치와 그곳의 대표 관광지가 함께 다가옵니다.
+      if (gate < FAR) {
+        const stop = STOPS[ride.stop];
+        const wide = (getLaneWidth() * 3.5) / 400;
+        things.push({ ahead: gate, name: gates[ride.stop], lane: 1, zoom: wide });
+        if (stop.isWide) things.push({ ahead: gate + 3, name: stop.art, lane: 1, zoom: wide * 1.25 });
+        else things.push({ ahead: gate + 2, name: stop.art, lane: 4.2, zoom: wide * 1.8 });
+      }
       ride.items.forEach((item) => things.push({ ahead: item.at - ride.distance, name: item.art || item.kind, lane: item.lane, floats: item.kind === "bread" || item.kind === "heart", isItem: true }));
+      // 길가 명소를 가리는 바로 앞의 나무와 가로등은 비켜 둡니다.
+      const spot = things.find((thing) => thing.lane === 4.2)?.ahead;
+      if (spot) things.splice(0, things.length, ...things.filter(({ lane, ahead }) => lane !== 3.35 || ahead > spot || ahead < spot - 34));
       things.sort((a, b) => b.ahead - a.ahead);
 
       const paint = (thing) => {

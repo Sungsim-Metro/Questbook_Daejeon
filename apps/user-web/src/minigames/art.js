@@ -2,6 +2,8 @@
 // 도트 한 칸은 꿈돌이와 같은 CSS 1px 입니다.
 import { FAMILY_FIGURES } from "../family-figures.js";
 import { createGgumdoriSprite, getFaceRef } from "../ggumdori-sprite.js";
+import { DRUM_ART } from "./drums.js";
+import { LANDMARK_ART } from "./landmarks.js";
 import { FOOD_ART, PLACE_ART } from "./daejeon-art.js";
 import { drawSprite, makeCanvas, oval, rect } from "./pixel.js";
 
@@ -116,7 +118,7 @@ const drawLamp = () => drawSprite(40, 132, (c) => {
   rect(c, "#ffffff", 14, 6, 5, 4);
 });
 
-/** 구간을 지날 때 통과하는 아치입니다. 엑스포다리의 붉고 푸른 두 아치를 닮았습니다. */
+/** 구간을 지날 때 통과하는 아치입니다. 현판의 이름은 tashu.js 가 적습니다. 엑스포다리의 붉고 푸른 두 아치를 닮았습니다. */
 const drawGate = () => drawSprite(400, 190, (c) => {
   for (let i = 0; i <= 200; i += 1) {
     const angle = (i / 200) * Math.PI;
@@ -128,7 +130,6 @@ const drawGate = () => drawSprite(400, 190, (c) => {
   }
   rect(c, "#7f6bc4", 96, 22, 208, 34);
   rect(c, "#a592e0", 96, 22, 208, 4);
-  for (let i = 0; i < 9; i += 1) rect(c, i % 2 ? "#ffe08a" : "#ffb7cb", 108 + i * 22, 34, 12, 12);
 });
 
 /** 유성온천의 돌 족욕탕입니다. back 은 물, front 는 앞쪽 돌입니다. */
@@ -215,7 +216,7 @@ const RECIPES = {
   cone: drawCone, barricade: drawBarricade, puddle: drawPuddle, rock: drawRock,
   cherry: () => drawTree("#f292b4", "#ffb3cb", "#ffd9e4"), tree: () => drawTree("#5fb884", "#82d19a", "#b4ebb0"),
   lamp: drawLamp, gate: drawGate, bathBack: () => drawBath("back"), bathFront: () => drawBath("front"), bathMask: drawHoleMask,
-  ...FOOD_ART, ...PLACE_ART,
+  ...FOOD_ART, ...PLACE_ART, ...LANDMARK_ART, ...DRUM_ART,
 };
 const cache = new Map();
 

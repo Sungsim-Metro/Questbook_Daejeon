@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261223-photo-2";
+const RELEASE_VERSION = "20261223-round5-4";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -39,6 +39,10 @@ const STATIC_ASSETS = [
   "../src/plan-share.js",
   "../src/naver-tools.js",
   "../src/today-route.js",
+  "../src/saved-places.js",
+  "../src/today-plan.js",
+  "../src/place-picker.js",
+  `../src/today-plan.css?v=${RELEASE_VERSION}`,
   "../src/route-map.js",
   "../src/travel-estimate.js",
   "../src/ontong.js",
@@ -48,6 +52,7 @@ const STATIC_ASSETS = [
   `../src/app-shell.css?v=${RELEASE_VERSION}`,
   `../src/pictures.css?v=${RELEASE_VERSION}`,
   "../src/place-detail.js",
+  "../src/place-shorts.js",
   `../src/place-detail.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",
@@ -70,13 +75,16 @@ const STATIC_ASSETS = [
   "../src/family-figures.js",
   "../src/location-walker.js",
   "../src/map-companion.js",
+  "../src/companion-actor.js",
+  "../src/companion-lines.js",
+  "../src/companion-friends.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
   `../src/minigames/index.js?v=${RELEASE_VERSION}`,
-  ...["art", "bakery", "blocks", "cards", "daejeon-art", "flight", "memory", "merge", "pixel", "shell", "sound", "spa", "strings", "tashu"]
+  ...["art", "bakery", "blocks", "cards", "daejeon-art", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "shell", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
-  ...["ar", "camera", "document", "filters", "frames", "gestures", "items", "panels", "render", "studio"]
+  ...["ar", "booth", "booth-art", "camera", "document", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]
     .map((name) => `../src/photo-studio/${name}.js`),
   "./assets/ggumdori/face/default-1.png",
   ...["day", "sunset", "night"].flatMap((time) =>

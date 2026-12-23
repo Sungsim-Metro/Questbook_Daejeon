@@ -120,9 +120,36 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
   inset-inline: 104px auto;
   max-inline-size: 148px;
   translate: none;
+  text-wrap: balance;
 }
 
+/* 일본어는 띄어쓰기가 없어, 낱말 가운데가 아니라 문절에서 줄을 바꿉니다. */
+.companion__bubble:lang(ja) { word-break: auto-phrase; }
+
 .companion__bubble[data-side="left"] { inset-inline: auto 104px; }
+
+/* 옆 친구를 가려도 누가 말하는지 보이게, 말하는 쪽으로 도트 꼬리를 냅니다. */
+.companion__bubble::before {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(50% - 5px);
+  inset-inline: -10px auto;
+  inline-size: 10px;
+  block-size: 10px;
+  background:
+    linear-gradient(var(--px-panel), var(--px-panel)) 100% 50% / 6px 6px no-repeat,
+    linear-gradient(var(--px-panel), var(--px-panel)) 50% 50% / 6px 2px no-repeat,
+    var(--px-outline);
+  clip-path: polygon(0 4px, 4px 4px, 4px 2px, 6px 2px, 6px 0, 100% 0, 100% 100%, 6px 100%, 6px 8px, 4px 8px, 4px 6px, 0 6px);
+}
+.companion__bubble[data-side="left"]::before { inset-inline: auto -10px; scale: -1 1; }
+
+/* 여럿이 서면 말하는 캐릭터가 맨 앞에 옵니다. 바깥의 정보 단추보다 앞서지는 않습니다. */
+.companion-stage { isolation: isolate; }
+.companion { z-index: 1; }
+.companion--friend { z-index: 0; }
+.companion.is-talking { z-index: 2; }
+.companion.is-held { z-index: 3; }
 
 .stage-hud {
   position: absolute;
@@ -625,7 +652,7 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 :is(.map-card__photo, .quest-card__photo) img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; image-rendering: auto; }
 :is(.map-card__photo, .quest-card__photo).is-icon img { inline-size: 40px; block-size: 40px; object-fit: contain; image-rendering: pixelated; }
 
-.map-card__text { display: grid; gap: 2px; min-inline-size: 0; padding-inline-end: 52px; }
+.map-card__text { display: grid; gap: 2px; min-inline-size: 0; padding-inline-end: 56px; }
 
 .map-card__place,
 .map-card__quest {
@@ -637,26 +664,9 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 .map-card__place { font-size: 16px; line-height: 1.35; }
 .map-card__quest { color: var(--px-ink-sub); font-size: 14px; }
 
-.map-card__plan {
-  position: absolute;
-  inset: auto 6px 6px auto;
-  display: grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  color: var(--px-ink);
-  background: var(--page-ground);
-  border: 2px solid var(--px-outline);
-  cursor: pointer;
-}
-
-.map-card__plan.is-active { background: var(--px-gold); }
-
 .home-course { display: grid; gap: var(--u2); padding: 0; }
 .home-course .section-title { margin: 0; }
 .home-course .chip-row { display: grid; grid-template-columns: repeat(4, 1fr); }
-
-.today-date > .px-button { font-size: 24px; line-height: 1; }
 
 /* ── 6. 퀘스트 ── */
 
@@ -913,7 +923,6 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 .quest-place__address .px-body { margin: 0; color: var(--px-ink-sub); font-size: 15px; line-height: 1.5; }
 .quest-place .menu-row { grid-template-columns: auto minmax(0, 1fr) auto; min-block-size: 48px; }
-.quest-place .place-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .quest-sheet .data-note { margin-block: 0 var(--u3); font-size: 14px; }
 

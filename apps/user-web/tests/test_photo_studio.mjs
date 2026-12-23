@@ -3,9 +3,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { EYE_HEIGHT, findFloor, getCameraAxes, getTurn, project, standAt } from "../src/photo-studio/ar.js";
 import {
-  createDocument, createHistory, getAspect, getCellRects, getCrop, matchEmotion, placeInCell, reorderItem, snap,
+  BOOTH_LAYOUTS, createDocument, createHistory, getAspect, getCellAspect, getCellRects, getCrop, matchEmotion, placeInCell, reorderItem, snap,
 } from "../src/photo-studio/document.js";
+import { PHOTO_EMOTIONS } from "../src/ggumdori-sprite.js";
+import { UI_STRINGS_EN } from "../src/i18n/en.js";
+import { UI_STRINGS_JA } from "../src/i18n/ja.js";
+import { UI_STRINGS_ZH } from "../src/i18n/zh.js";
+import { BOOTH_REFS, BOOTH_THEMES } from "../src/photo-studio/booth.js";
+import { WINDOW_SHAPES } from "../src/photo-studio/booth-art.js";
 import { applyLook, FILTERS, getLook, NO_ADJUST } from "../src/photo-studio/filters.js";
+import { SCENES, SHAPES, WINDOWS } from "../src/photo-studio/frame-art.js";
+import { FRAME_GROUPS, FRAMES } from "../src/photo-studio/frames.js";
+import { formatSeconds, getClipSize, getClipType } from "../src/photo-studio/recorder.js";
 
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message}: ${actual} ≠ ${expected}`);
 const makeDoc = (layout, items = []) => createDocument({ layout, ratio: "3:4", items, date: "2026-12-23T09:30" });
@@ -46,17 +55,62 @@ test("AR 꿈돌이는 멀수록 작고, 카메라 뒤에 있으면 그리지 않
   assert.equal(standAt([0, -2, -EYE_HEIGHT], 0.9, axes, 0.75), null);
 });
 
-test("네 컷은 겹치지 않고 전체 안에 들어가며, 각 칸은 3:4 이다", () => {
-  const doc = makeDoc("four");
-  const cells = getCellRects(doc);
-  assert.equal(cells.length, 4);
-  cells.forEach((cell) => {
-    near((cell.w * getAspect(doc)) / cell.h, 0.75, "칸 비율");
-    assert.ok(cell.x > 0 && cell.y > 0 && cell.x + cell.w < 1 && cell.y + cell.h < 0.95);
+test("포토부스 컷은 겹치지 않고 제목과 아래 글자리를 비우며, 촬영 비율은 컷 모양과 같다", () => {
+  const counts = { grid4: 4, strip4: 4, grid6: 6, wide3: 3 };
+  BOOTH_LAYOUTS.forEach((layout) => {
+    const doc = makeDoc(layout.id);
+    const cells = getCellRects(doc);
+    assert.equal(cells.length, counts[layout.id]);
+    assert.equal(doc.cells.length, cells.length);
+    cells.forEach((cell, i) => {
+      near((cell.w * getAspect(doc)) / cell.h, getCellAspect(doc), "컷 비율");
+      assert.ok(cell.x > 0 && cell.x + cell.w < 1);
+      assert.ok(cell.y * layout.height >= layout.head - 0.001 && (1 - cell.y - cell.h) * layout.height >= layout.foot - 0.001);
+      cells.slice(i + 1).forEach((other) => {
+        assert.ok(cell.x + cell.w < other.x || other.x + other.w < cell.x || cell.y + cell.h < other.y || other.y + other.h < cell.y, "겹침");
+      });
+    });
+    const last = cells[cells.length - 1];
+    near(placeInCell({ x: 0.5, y: 0.5, size: 0.4 }, last).x, last.x + last.w / 2, "칸 가운데");
   });
-  assert.ok(cells[0].x + cells[0].w < cells[1].x && cells[0].y + cells[0].h < cells[2].y);
-  const placed = placeInCell({ x: 0.5, y: 0.5, size: 0.4 }, cells[3]);
-  near(placed.x, cells[3].x + cells[3].w / 2, "칸 가운데");
+  near(getCellAspect({ layout: "single", ratio: "9:16" }), 9 / 16, "한 장");
+});
+
+test("포토부스 주제는 가장 많은 컷까지 채우고, 있는 캐릭터·표정·창 모양만 쓴다", () => {
+  const most = Math.max(...BOOTH_LAYOUTS.map(({ columns, rows }) => columns * rows));
+  const emotions = PHOTO_EMOTIONS.map(({ id }) => id);
+  BOOTH_THEMES.forEach((theme) => {
+    assert.ok(theme.cells.length >= most, theme.id);
+    [theme.single, ...theme.cells].forEach((cell) => {
+      if (cell.face) assert.ok(cell.face === "hero" || BOOTH_REFS.includes(cell.face), theme.id);
+      else assert.ok(WINDOW_SHAPES[cell.shape], `${theme.id} ${cell.shape}`);
+      cell.cast.forEach(([who, emotion, how]) => {
+        assert.ok(who === "hero" || BOOTH_REFS.includes(who), `${theme.id} ${who}`);
+        assert.ok(emotions.includes(emotion), `${theme.id} ${emotion}`);
+        assert.ok(["stand", "peek"].includes(how), `${theme.id} ${how}`);
+      });
+    });
+  });
+});
+
+test("컷 창은 어느 틀에서나 가운데가 뚫려 있고 칸 밖으로 나가지 않는다", () => {
+  BOOTH_LAYOUTS.forEach((layout) => {
+    const [cell] = getCellRects({ layout: layout.id });
+    const [a, b] = [(cell.w * layout.width) / 2, (cell.h * layout.height) / 2];
+    Object.entries(WINDOW_SHAPES).forEach(([name, make]) => {
+      const isIn = make(a, b);
+      let open = 0;
+      for (let y = -b - 6; y <= b + 6; y += 2) {
+        for (let x = -a - 6; x <= a + 6; x += 2) {
+          if (!isIn(x, y)) continue;
+          open += 4;
+          assert.ok(Math.abs(x) <= a + 0.5 && Math.abs(y) <= b + 0.5, `${name} 밖`);
+        }
+      }
+      assert.ok(isIn(0, 0), `${name} 가운데`);
+      assert.ok(open > a * b * 4 * 0.6, `${name} 창이 너무 좁음`);
+    });
+  });
 });
 
 test("사진을 끝까지 옮기거나 확대해도 원본 밖을 자르지 않는다", () => {
@@ -106,4 +160,39 @@ test("원본은 사진을 건드리지 않고, 흑백은 색을 없애며, 세�
   applyLook(pixels, 2, 1, { ...getLook("mono"), grain: 0 });
   assert.ok(Math.max(...pixels.slice(0, 3)) - Math.min(...pixels.slice(0, 3)) <= 1);
   assert.equal(pixels[3], 255);
+});
+
+test("프레임은 이름이 겹치지 않고 모두 고를 수 있는 갈래에 들어 있다", () => {
+  const groups = FRAME_GROUPS.map(({ id }) => id);
+  const [none, ...framed] = FRAMES;
+  assert.equal(none.id, "none");
+  assert.equal(new Set(FRAMES.map(({ id }) => id)).size, FRAMES.length);
+  assert.equal(new Set(FRAMES.map(({ label }) => label)).size, FRAMES.length);
+  framed.forEach((frame) => {
+    assert.ok(groups.includes(frame.group), `${frame.id} 갈래`);
+    if (frame.booth) return;
+    assert.equal(frame.colors.length, 3, `${frame.id} 색`);
+    if (frame.scene) assert.ok(SCENES[frame.scene], `${frame.id} 풍경`);
+    if (frame.shape) assert.ok(SHAPES[frame.shape], `${frame.id} 모양`);
+    if (frame.window) assert.ok(WINDOWS[frame.window], `${frame.id} 틀`);
+  });
+});
+
+test("새 프레임과 동영상 문구는 세 언어로 모두 번역되어 있다", () => {
+  const labels = [...FRAMES, ...FRAME_GROUPS, ...BOOTH_LAYOUTS].map(({ label }) => label).concat("포토부스", "동영상", "소리 켬", "소리 끔", "동영상 찍기", "찍은 동영상");
+  [UI_STRINGS_EN, UI_STRINGS_JA, UI_STRINGS_ZH].forEach((strings) => labels.forEach((label) => assert.ok(strings[label], label)));
+});
+
+test("동영상 크기는 비율을 지키며 짝수이고, 시간은 분:초로 적는다", () => {
+  [3 / 4, 1, 9 / 16].forEach((aspect) => {
+    const { width, height } = getClipSize(aspect);
+    assert.equal(width % 2 + height % 2, 0);
+    assert.ok(Math.abs(width / height - aspect) < 0.002);
+  });
+  assert.equal(formatSeconds(7.9), "0:07");
+  assert.equal(formatSeconds(65), "1:05");
+});
+
+test("동영상을 녹화할 수 없는 환경에서는 빈 형식을 돌려준다", () => {
+  assert.equal(getClipType(), "");
 });

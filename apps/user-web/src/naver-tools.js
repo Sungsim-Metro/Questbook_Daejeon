@@ -8,7 +8,7 @@
  * 역할: 블로그 글이 마크업으로 해석되지 않게 textContent로만 넣는다.
  * 호출 예시: element("p", "data-note", "안내")
  */
-function element(tagName, className = "", text = "") {
+export function element(tagName, className = "", text = "") {
   const node = document.createElement(tagName);
   node.className = className;
   node.textContent = text;
@@ -21,7 +21,7 @@ function element(tagName, className = "", text = "") {
  * 역할: 외부 페이지가 이 앱 창을 조작하지 못하게 한다.
  * 호출 예시: externalLink("https://map.naver.com", "px-button", "열기")
  */
-function externalLink(url, className, text = "") {
+export function externalLink(url, className, text = "") {
   const link = element("a", className, text);
   link.href = url;
   link.target = "_blank";

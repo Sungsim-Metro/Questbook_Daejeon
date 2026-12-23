@@ -7,12 +7,17 @@ import * as dayPlan from "../src/day-plan.js";
 import * as i18n from "../src/i18n/index.js";
 import * as naverTools from "../src/naver-tools.js";
 import * as placeDetail from "../src/place-detail.js";
+import * as placeShorts from "../src/place-shorts.js";
 import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
+import * as savedPlaces from "../src/saved-places.js";
+import * as todayPlan from "../src/today-plan.js";
+import * as placePicker from "../src/place-picker.js";
 import * as travelEstimate from "../src/travel-estimate.js";
 import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as locationWalker from "../src/location-walker.js";
+import * as companionFriends from "../src/companion-friends.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
 import * as pictures from "../src/pictures.js";
@@ -66,9 +71,9 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
-    ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces, ...questView, ...pictures,
+    ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),
@@ -530,11 +535,43 @@ test("취향 조사를 마치면 답을 저장한 뒤에 고른 시간의 코스
 test("답을 저장하지 못하면 고른 답을 둔 채 알리고, 코스를 열지 않는다", async () => {
   const app = createApp();
   app.context.fetch = async () => { throw new Error("offline"); };
-  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.categories = ['nature'];");
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); state.tasteSurvey.styles = ['nature'];");
   await app.run("saveTasteSurvey({ categories: ['nature'], pace: '보통' }, 240)");
-  assert.equal(app.run("state.tasteSurvey.categories[0]"), "nature");
+  assert.equal(app.run("state.tasteSurvey.styles[0]"), "nature");
   assert.notEqual(app.run("state.tasteSurvey.error"), "");
   assert.equal(app.run("state.courseSheet"), null);
+});
+
+test("고른 스타일을 6개 관심사로 바꾸고, 이동과 배려 답을 함께 저장한다", () => {
+  const app = createApp();
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); Object.assign(state.tasteSurvey, { styles: ['food', 'cafe', 'spa'], transport: 'car', maxTravelMinutes: 30, ageGroup: 'senior', needs: ['knee'] });");
+  assert.deepEqual(JSON.parse(app.run("JSON.stringify(getTasteAnswers(state.tasteSurvey))")), {
+    categories: ["market", "mobility"],
+    traveler: { styles: ["food", "cafe", "spa"], transport: "car", maxTravelMinutes: 30, ageGroup: "senior", needs: ["knee"] },
+  });
+  // 자세한 스타일을 묻기 전에 답한 계정은 관심사에 속한 스타일을 모두 골라 둡니다.
+  app.run("state.preference = { categories: ['science'], pace: '보통', isConfigured: true, traveler: {} }; openTasteSurvey();");
+  assert.equal(app.run("state.tasteSurvey.styles.join()"), "science");
+});
+
+test("1박 이상이면 날마다 코스를 받고, 앞날에 간 곳을 다음 날에서 뺀다", async () => {
+  const calls = [];
+  const app = createApp();
+  app.context.fetch = async (url) => {
+    calls.push(new URL(url, "http://local").searchParams);
+    const id = `place-${calls.length}`;
+    return { ok: true, json: async () => ({
+      startHour: 10, startsTomorrow: false,
+      stops: [{ slot: "meal", arrivalMinutes: 120, stayMinutes: 60, place: { contentId: id, title: id, latitude: 36.3, longitude: 127.4 }, quest: { id, instanceId: id, title: id } }],
+    }) };
+  };
+  app.run("renderCourseSheet = () => {}; ensureSessionReady = () => true;");
+  await app.run("openCourseSheet(1440, '2099-12-31')");
+  assert.deepEqual(calls.map((query) => query.get("date")), ["2099-12-31", "2100-01-01", "2100-01-02"]);
+  assert.deepEqual(calls.map((query) => query.get("minutes")), ["480", "480", "480"]);
+  assert.deepEqual(calls.map((query) => query.get("exclude")), [null, "place-1", "place-1,place-2"]);
+  assert.equal(app.run("state.courseSheet.status"), "ready");
+  assert.equal(app.run("state.courseSheet.times[0]"), "12:00");
 });
 
 test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", async () => {
@@ -545,4 +582,15 @@ test("다시 고르다가 닫으면 저장된 취향을 지우지 않는다", as
   await app.run("skipTasteSurvey()");
   assert.equal(requests, 0);
   assert.equal(app.run("state.preference.categories[0]"), "nature");
+});
+
+test("코스를 담으면 쉬는 시간은 그다음 장소 앞에 들어가고, 다시 담아도 늘지 않는다", () => {
+  const app = createApp();
+  const run = (plans) => JSON.parse(app.run(`JSON.stringify(createCoursePlanItems({ dateKey: "2099-12-31", stops: [
+    { quest: { instanceId: "a", placeName: "가", category: "noodle" }, leg: { slot: "meal", stayMinutes: 50, restBeforeMinutes: 0 } },
+    { quest: { instanceId: "b", placeName: "나", category: "nature" }, leg: { slot: "", stayMinutes: 40, restBeforeMinutes: 15 } },
+  ] }, ${JSON.stringify(plans)}))`));
+  const items = run({});
+  assert.deepEqual(items.map((item) => [item.placeName, item.slot, item.estimatedMinutes]), [["가", "meal", 50], ["", "rest", 15], ["나", "", 40]]);
+  assert.deepEqual(run({ "2099-12-31": { items, note: "" } }), []);
 });

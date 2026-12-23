@@ -4,6 +4,10 @@ const DEFAULTS = { masterVolume: 60, effectEnabled: true, effectVolume: 70, vibr
 
 // [주파수, 시작(초), 길이(초), 파형] 목록입니다.
 const TUNES = {
+  janggu: [[340, 0, 0.07, "triangle"], [210, 0.01, 0.06, "square"]],
+  buk: [[120, 0, 0.16, "sine"], [90, 0.02, 0.2, "triangle"]],
+  kkwaeng: [[1240, 0, 0.1, "square"], [1810, 0, 0.07, "square"]],
+  jing: [[196, 0, 0.7, "triangle"], [294, 0, 0.5, "sine"], [415, 0.02, 0.3, "sine"]],
   count: [[520, 0, 0.08, "square"]],
   go: [[780, 0, 0.18, "square"]],
   hit: [[300, 0, 0.05, "square"], [180, 0.04, 0.08, "square"]],
@@ -18,7 +22,7 @@ const TUNES = {
   stop: [[590, 0, 0.09, "square"], [740, 0.09, 0.09, "square"], [880, 0.18, 0.16, "square"]],
   end: [[520, 0, 0.12, "square"], [660, 0.12, 0.12, "square"], [780, 0.24, 0.12, "square"], [1040, 0.36, 0.26, "square"]],
 };
-const BUZZ = { hit: 14, shot: 14, crack: 8, gold: 24, hurt: [40, 40, 60], bread: 8, end: 40 };
+const BUZZ = { janggu: 8, buk: 14, kkwaeng: 8, jing: 18, hit: 14, shot: 14, crack: 8, gold: 24, hurt: [40, 40, 60], bread: 8, end: 40 };
 
 function readSettings() {
   try {

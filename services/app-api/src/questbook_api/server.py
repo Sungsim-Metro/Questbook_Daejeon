@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 
 from questbook_api.application.baseline_service import BaselineQuestbookService
 from questbook_api.application.course_planner import DAY_COURSE_MINUTES
+from questbook_api.application.place_shorts import PlaceShortsService
 from questbook_api.application.quest_generation import LOCALIZED_QUEST_TEMPLATE_TEXTS, build_localized_quest_text
 from questbook_api.application.weather_fit import weather_situation
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
@@ -36,6 +37,7 @@ from questbook_api.integrations.tourapi.crowding import CrowdingClient
 from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
 from questbook_api.integrations.weather.client import KST, WeatherClient
+from questbook_api.integrations.youtube.client import YouTubeShortsClient
 from questbook_api.settings import AppSettings
 
 
@@ -96,6 +98,8 @@ class AppState:
     blog_reviews: NaverBlogReviewClient | None = None
     # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
     place_photos: PlacePhotoClient | None = None
+    # 변수 의미: 장소별 유튜브 쇼츠 조회 서비스다.
+    place_shorts: PlaceShortsService | None = None
     # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
     taxi_estimate: TaxiEstimateClient | None = None
 
@@ -684,6 +688,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     return
                 if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "photos":
                     self._handle_place_photos(unquote(place_parts[2]), query)
+                    return
+                if len(place_parts) == 4 and place_parts[:2] == ["api", "places"] and place_parts[3] == "shorts":
+                    self._handle_place_shorts(unquote(place_parts[2]))
                     return
                 if path == "/api/courses":
                     self._handle_half_day_course(query)
@@ -1577,6 +1584,19 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             )
             self._send_json(HTTPStatus.OK, {"photos": photos})
 
+        def _handle_place_shorts(self, content_id: str) -> None:
+            """
+            입력: TourAPI contentId.
+            출력: 없음. 장소 쇼츠 목록 JSON을 직접 전송한다.
+            역할: 하루 100회인 검색 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
+            호출 예시: GET /api/places/126508/shorts
+            """
+            self._required_user_id()
+            if state.place_shorts is None:
+                self._send_json(HTTPStatus.OK, {"available": False, "items": []})
+                return
+            self._send_json(HTTPStatus.OK, state.place_shorts.fetch_shorts(content_id))
+
         def _handle_taxi_estimate(self, query: dict[str, list[str]]) -> None:
             """
             입력: 출발(startLat, startLng)과 도착(goalLat, goalLng) 좌표가 담긴 쿼리.
@@ -1600,7 +1620,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
             """
-            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date)이 담긴 쿼리.
+            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date), 뺄 장소(exclude)가 담긴 쿼리.
             출력: 없음. 반나절 코스 JSON을 직접 전송한다.
             역할: 가는 날의 날씨를 반영한 코스를 만들고 사진과 언어별 이름을 붙인다.
             호출 예시: GET /api/courses?lat=36.3275&lng=127.4273&minutes=180&lang=jpn&date=2026-09-22
@@ -1621,15 +1641,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if starts_tomorrow:
                 visit_date = now.date() + timedelta(days=1)
             start_hour = None if starts_today and not starts_tomorrow else PLANNED_COURSE_START_HOUR
-            # 변수 의미: 가는 날 예보로 판단한 날씨 상황이다. 예보가 없으면 순위를 바꾸지 않는다.
-            situation = (
-                weather_situation(state.weather.fetch_forecast(latitude, longitude, visit_date)[0])
-                if state.weather is not None else "unknown"
+            # 변수 의미: 가는 날의 예보다. 예보가 없으면 순위를 바꾸지 않는다.
+            forecast = (
+                state.weather.fetch_forecast(latitude, longitude, visit_date)[0] if state.weather is not None else None
             )
+            # 변수 의미: 여러 날 코스에서 다른 날 이미 넣은 장소 ID다. 쉼표로 잇는다.
+            excluded_place_ids = frozenset(filter(None, first_query_value(query, "exclude").split(",")))
             course = state.service.get_half_day_course(
                 user_id, latitude, longitude, radius_meters, budget_minutes,
-                first_query_value(query, "mode", "nearby"), situation, start_hour,
-                visit_date.isoformat() if visit_date else "",
+                first_query_value(query, "mode", "nearby"), weather_situation(forecast), start_hour,
+                visit_date.isoformat() if visit_date else "", forecast, excluded_place_ids,
             )
             course["startsTomorrow"] = starts_tomorrow
             attach_place_images(course, state.repository)
@@ -1812,6 +1833,7 @@ def build_state(settings: AppSettings) -> AppState:
         weather=weather,
         crowding=CrowdingClient(settings.tourapi_service_key),
         place_photos=PlacePhotoClient(settings.tourapi_service_key),
+        place_shorts=PlaceShortsService(repository, YouTubeShortsClient(settings.youtube_api_key)),
         blog_reviews=NaverBlogReviewClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),

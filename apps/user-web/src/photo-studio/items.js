@@ -67,6 +67,13 @@ export function loadCharacter(ref, setImageSource) {
 /** 표정을 바꿀 수 있는 꿈돌이인지 알려준다. */
 export const canChangeEmotion = (ref) => Boolean(pictures.get(ref)?.face);
 
+/** 표정을 그릴 수 있는 캐릭터의 바탕 그림과 눈·목 자리입니다. 아직 받지 못했거나 옛 그림이면 null 입니다. */
+export const getFace = (ref) => pictures.get(ref)?.face || null;
+
+/** 캐릭터를 도트 한 칸이 1px 이 되게 그린다. 포토부스 프레임에 쓴다. */
+export const drawPose = (context, ref, emotion, left, top, flip = false) =>
+  drawCharacter(context, { ref, emotion, flip }, left, top, DOT_SIZE);
+
 const getStillTime = (emotion) => PHOTO_EMOTIONS.find((item) => item.id === emotion)?.at || 0;
 
 /** 표정 고르기 단추처럼 작은 칸에 꿈돌이 하나를 그린다. time 이 없으면 사진에 쓰는 순간을 그린다. */

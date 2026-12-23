@@ -183,6 +183,17 @@ http
           })),
         });
       }
+      // 유튜브 쇼츠 목업입니다. SHORTS=none 이면 키가 없는 서버를 흉내냅니다. 영상 ID는 실제가 아닙니다.
+      if (/^\/api\/places\/[^/]+\/shorts$/.test(apiPath)) {
+        const items = process.env.SHORTS === "none" ? [] : ["오픈런으로 먹어본 튀김소보로", "대전 하루 코스에 꼭 넣는 곳", "아침 8시 풍경"].map((title, index) => ({
+          videoId: `mock-video-${index}`,
+          title: `목업 영상 ${index + 1}: ${title}`,
+          channelTitle: `목업 채널 ${index + 1}`,
+          thumbnailUrl: "/assets/splash/start-screen.png",
+          seconds: 38 + index * 20,
+        }));
+        return json(200, { available: items.length > 0, items });
+      }
       // 택시 예상 목업입니다.
       // TAXI=none 이면 Directions 5를 켜지 않은 서버를 흉내내 어림값이 나오는지 봅니다.
       if (apiPath === "/api/naver-map/taxi-estimate" && process.env.TAXI === "none")

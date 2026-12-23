@@ -33,6 +33,8 @@ docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB
 docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < database/migrations/003_user_preferences.sql
 ```
 
+`008_traveler_profile.sql`은 취향 조사에서 고른 스타일, 나이대, 배려할 점, 이동 조건을 담는 `preferences.traveler_json`을 추가한다. 기존 행은 빈 객체로 두어 이전과 같은 추천을 받는다. 앱 시작 때도 같은 열을 만들므로 따로 실행하지 않아도 된다.
+
 앱 API 시작 시에도 내장 스키마가 같은 컬럼을 멱등 추가한다. 현재 루트 Compose의 app/web은 이미지에 소스를 포함하므로 코드 반영에는 `docker compose up -d --build app web`이 필요하다. `uv` 개발 실행은 프로세스를 다시 시작한다.
 ## main UI 통합의 마이그레이션 범위
 

@@ -6,18 +6,22 @@
 //                questbook:close-game               뒤로가기로 닫기
 //   보내는 이벤트 questbook:show-quests { category } 관련 퀘스트 보기
 //
-// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, isStill, level, onEvent } 를 받습니다.
+// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, isStill, level, players, language, t, onEvent } 를 받습니다.
 //   필수  update(ms) · resize({ width, height, top }) · draw(context) · getHud() · isOver() · getResult() · key(key)
 //   조작  press(x, y), press + swipe(-1|1), pointer("down|move|up|cancel", x, y) 가운데 하나
-//   선택  buttons 목록과 act(이름): 화면 아래에 조작 버튼을 놓습니다.
+//   선택  buttons 목록과 act(이름): 화면 아래에 조작 버튼을 놓습니다. view(화면 요소): 글이 많은 게임이 캔버스 위에 겹칩니다.
+//   여럿이 함께 하는 게임은 GAMES 에 players(고를 수 있는 사람 수)를 적습니다. press 는 손가락마다 따로 불립니다.
 import { formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES } from "../i18n/index.js";
 import { getSprite, loadFriend, makeCanvas } from "./art.js";
 import { createBakeryGame } from "./bakery.js";
 import { createBlocksGame } from "./blocks.js";
 import { paintCard } from "./cards.js";
 import { createFlightGame } from "./flight.js";
+import { createJumpGame } from "./jump.js";
 import { createMemoryGame } from "./memory.js";
 import { createMergeGame } from "./merge.js";
+import { createNongakGame } from "./nongak.js";
+import { createQuizGame } from "./quiz.js";
 import { createShellGame } from "./shell.js";
 import { createSound } from "./sound.js";
 import { createSpaGame } from "./spa.js";
@@ -25,20 +29,51 @@ import { createTashuGame } from "./tashu.js";
 
 const BEST_KEY = "questbook:user-web:minigame-best";
 const LEVEL_KEY = "questbook:user-web:minigame-level";
+const PLAYERS_KEY = "questbook:user-web:minigame-players";
 const LEVELS = ["하", "중", "상"];
 const DEFAULT_FIGURE = "/assets/ggumdori/default-1.gif";
 
 // line 은 목록의 한 줄 이야기, story 는 시작 화면의 이야기(지어낸 것), fact 는 결과 화면에 나오는 실제 대전 이야기입니다.
 const GAMES = {
+  quiz: {
+    title: "대전 척척박사 퀴즈", line: "역사부터 전설까지, 대전을 얼마나 알까요?", create: createQuizGame, category: "culture",
+    story: "꿈돌이가 척척박사 모자를 걸고 퀴즈를 열었어요. 역사, 문화, 시사, 꿈돌이, 엑스포, 과학, 유래, 전통, 관광지, 전설 열 가지 주제를 여행해 보세요.",
+    guide: [
+      ["dome", "주제마다 한 문제씩, 모두 열 문제가 나와요."],
+      ["tower", "빨리 맞히고 이어서 맞히면 점수가 커져요."],
+      ["heart", "세 번 틀리면 끝나요. 답을 고르면 풀이가 나와요."],
+    ],
+    fact: "문제는 백과사전과 대전시 누리집, 신문 기사에서 확인했어요. 풀이 아래에서 출처를 볼 수 있어요.",
+  },
+  jump: {
+    title: "단체 줄넘기", line: "폰 하나로 때를 맞춰 함께 뛰어요", create: createJumpGame, category: "festival", players: [1, 2, 3, 4],
+    story: "엑스포다리 앞 광장에서 꿈씨패밀리 줄넘기 잔치가 열렸어요. 폰을 가운데 두고 둘러앉아, 하나 둘 셋에 다 같이 뛰어 보세요!",
+    guide: [
+      ["friend", "저마다 자기 색 발판을 맡아 누르면 뛰어요."],
+      ["iconDrop", "줄이 발밑에 오기 바로 전에 누르세요."],
+      ["heart", "한 명이라도 세 번 걸리면 끝나요. 딱 맞춰 뛰면 5점 더!"],
+    ],
+    fact: "1993년 대전엑스포는 93일 동안 열렸고, 1,400만 명이 넘게 다녀갔어요.",
+  },
+  nongak: {
+    title: "웃다리농악 합주", line: "악기를 나눠 맡아 함께 장단을 맞춰요", create: createNongakGame, category: "heritage", players: [1, 2, 3, 4],
+    story: "고택 마당에 잔치가 벌어졌어요. 장구, 북, 꽹과리, 징을 나눠 맡고 내려오는 장단에 맞춰 신나게 두드려 주세요.",
+    guide: [
+      ["janggu", "악기가 줄에 닿는 순간 아래 발판을 누르세요."],
+      ["friend", "노란 줄로 이어진 장단은 다 함께 쳐요."],
+      ["heart", "놓치면 위쪽의 흥 막대가 줄어요. 비면 끝나요."],
+    ],
+    fact: "웃다리농악은 충청과 경기 지역의 농악이에요. 1989년 대전시 무형유산이 되었고, 칠채가락과 무동놀이로 이름났어요.",
+  },
   tashu: {
     title: "타슈 타고 대전역까지", line: "꿈돌이가 흘린 빵을 주워 대전을 가로질러요", create: createTashuGame, category: "tashu",
     story: "꿈돌이가 구멍 난 빵 봉투를 메고 대전역으로 떠났어요! 서쪽 끝 수통골에서 타슈를 타고, 길에 떨어진 빵을 주워 대전역까지 가져다주세요.",
     guide: [
       ["cone", "화면 왼쪽·오른쪽을 누르거나 밀어서 길을 바꾸세요."],
-      ["bread", "튀김소보로를 주워요. 딸기시루는 귀해서 50점이에요."],
+      ["bread", "빵을 주우며 관문마다 서 있는 대전 명소를 지나요."],
       ["heart", "장애물에 세 번 부딪히면 여정이 끝나요."],
     ],
-    fact: "타슈는 대전시가 운영하는 공영자전거예요. ‘타세요’를 뜻하는 충청도 말에서 이름을 따왔어요.",
+    fact: "타슈는 2009년에 시작한 대전의 공영자전거예요. 2026년에는 한 해 이용이 800만 건을 넘었어요.",
   },
   spa: {
     title: "유성온천 인증샷", line: "족욕탕에서 쏙 나온 친구를 찰칵 찍어요", create: createSpaGame, category: "spa",
@@ -115,8 +150,8 @@ const GAMES = {
 let figure = DEFAULT_FIGURE;
 let session = null;
 
-const t = (template, values) => formatMessage(template, values || {}, SUPPORTED_UI_LANGUAGES
-  .find((language) => getLanguageMeta(language).html === document.documentElement.lang) || "kor");
+const getLanguage = () => SUPPORTED_UI_LANGUAGES.find((language) => getLanguageMeta(language).html === document.documentElement.lang) || "kor";
+const t = (template, values) => formatMessage(template, values || {}, getLanguage());
 
 function element(tagName, className = "", text = "") {
   const node = document.createElement(tagName);
@@ -188,6 +223,13 @@ const formatBest = (game, level) => {
   return best ? t("최고 {score}점", { score: best.toLocaleString() }) : t("아직 기록이 없어요");
 };
 
+/** 지난번에 고른 사람 수이다. 여럿이 하는 게임이 아니면 1이다. */
+function readPlayers(game) {
+  const options = GAMES[game].players || [1];
+  const saved = readRecord(PLAYERS_KEY)[game];
+  return options.includes(saved) ? saved : options[Math.min(1, options.length - 1)];
+}
+
 /** 목록에는 기록이 있는 가장 높은 난이도의 최고 점수를 적는다. */
 function formatCardBest(game) {
   const level = [2, 1, 0].find((item) => getBest(game, item));
@@ -206,6 +248,7 @@ function renderEntry() {
     card.dataset.game = game;
     const view = element("span", "minigame-card__view");
     paintCard(game, figure).then((canvas) => view.append(picture(canvas, ""))).catch(() => {});
+    if (info.players) view.append(element("span", "minigame-card__badge", t("함께하기")));
     card.append(view, element("strong", "minigame-card__title", t(info.title)), element("span", "minigame-card__line", t(info.line)),
       element("span", "minigame-card__best", formatCardBest(game)));
     row.append(card);
@@ -237,6 +280,7 @@ function startSession(game, info, opener) {
   let hudText = "";
   let combo = 0;
   let level = readLevel(game);
+  let players = readPlayers(game);
   let loading = 0;
   let repeat = 0;
 
@@ -263,7 +307,9 @@ function startSession(game, info, opener) {
   // 화면을 밀기 어려운 게임은 아래에 조작 버튼을 둡니다. (게임의 buttons)
   const pad = element("div", "minigame__pad");
   pad.hidden = true;
-  root.append(canvas, hud, toast, pad, panel);
+  const stage = element("div", "minigame__stage");
+  stage.hidden = true;
+  root.append(canvas, stage, hud, toast, pad, panel);
 
   function resize() {
     const width = root.clientWidth;
@@ -329,6 +375,7 @@ function startSession(game, info, opener) {
 
   function showPanel(...children) {
     pad.hidden = true;
+    stage.hidden = true;
     panel.replaceChildren(...children);
     panel.scrollTop = 0;
     panel.hidden = false;
@@ -341,6 +388,22 @@ function startSession(game, info, opener) {
     else if (sprite === "asleep") loadFriend(figure, ["sleepy"]).then(({ sleepy }) => box.append(picture(sleepy, ""))).catch(() => {});
     else box.append(picture(getSprite(sprite), ""));
     return box;
+  }
+
+  /** 사람 수 고르기입니다. 폰 하나를 함께 누르는 게임에만 나옵니다. */
+  function playerPicker(onChange) {
+    const group = element("div", "minigame__levels minigame__levels--players");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t("함께할 사람 수"));
+    const options = info.players.map((count) => button("minigame__level", t("{count}명", { count }), () => {
+      players = count;
+      saveRecord(PLAYERS_KEY, game, players);
+      options.forEach((option, i) => option.setAttribute("aria-pressed", String(info.players[i] === players)));
+      onChange();
+    }));
+    options.forEach((option, i) => option.setAttribute("aria-pressed", String(info.players[i] === players)));
+    group.append(element("span", "minigame__levels-label", t("사람 수")), ...options);
+    return group;
   }
 
   /** 난이도 고르기입니다. 고르면 뒤의 게임 화면과 최고 기록이 함께 바뀝니다. */
@@ -369,6 +432,7 @@ function startSession(game, info, opener) {
     });
     const best = element("p", "minigame__best", formatBest(game, level));
     const actions = element("div", "minigame__actions");
+    if (info.players) actions.append(playerPicker(() => load().catch(showFailure)));
     actions.append(levelPicker(() => {
       best.textContent = formatBest(game, level);
       load().catch(showFailure);
@@ -379,6 +443,12 @@ function startSession(game, info, opener) {
   function showFailure() {
     if (phase === "closed") return;
     showPanel(element("p", "px-body", t("게임을 불러오지 못했어요. 다시 시도해 주세요.")), button("primary-action", t("그만하기"), close));
+  }
+
+  /** 글이 많은 게임(퀴즈)의 화면 요소를 캔버스 위에 겹칩니다. 놀이 중에만 보입니다. */
+  function showView() {
+    stage.replaceChildren(...(play?.view ? [play.view] : []));
+    stage.hidden = !play?.view || (phase !== "play" && phase !== "over");
   }
 
   function release() {
@@ -413,13 +483,14 @@ function startSession(game, info, opener) {
     play = null;
     loading += 1;
     const turn = loading;
-    const next = await info.create({ figure, time: body.dataset.time || "day", isStill, level, onEvent });
+    const next = await info.create({ figure, time: body.dataset.time || "day", isStill, level, players, language: getLanguageMeta(getLanguage()).html.slice(0, 2), t, onEvent });
     // 난이도를 빠르게 바꾸면 마지막에 고른 것만 씁니다.
     if (phase === "closed" || turn !== loading) return;
     play = next;
     hudText = "";
     combo = 0;
     renderPad();
+    showView();
     resize();
     renderHud();
   }
@@ -435,6 +506,7 @@ function startSession(game, info, opener) {
         sound.play("go");
         toast.hidden = true;
         phase = "play";
+        showView();
         last = performance.now();
         request = window.requestAnimationFrame(tick);
         return;

@@ -62,6 +62,8 @@ const MARK_ART = {
   bang: [".kkk.", "krrrk", "krrrk", "krrrk", ".krk.", ".kkk.", "krrrk", ".kkk."],
   zzz: ["kkkkkkk", "kvvvvvk", "kkkkvvk", "..kvvk.", ".kvvk..", "kvvkkkk", "kvvvvvk", "kkkkkkk"],
   tear: ["..k..", ".kck.", "kcbbk", "kbbbk", ".kkk."],
+  question: [".kkkkk.", "kyyyyyk", "kykkkyk", ".k.kyyk", "..kyyk.", "..kyk..", "...k...", "..kyk..", "...k..."],
+  bulb: ["..kkk..", ".kyyyk.", "kywyyyk", "kwyyyyk", "kyyyyyk", ".kyyyk.", "..kkk..", "..kbk..", "..kkk.."],
   huff: ["..kk.kk..", "..krkrk..", "kkkrkrkkk", "krrrkrrrk", "kkkk.kkkk", "krrrkrrrk", "kkkrkrkkk", "..krkrk..", "..kk.kk.."],
 };
 
@@ -73,6 +75,8 @@ const cycle = (t, period) => (t % period) / period;
  *   squash 머리 눌림 · lift 높이 · lean 기울기 · step 발 들기(-1 왼발, 1 오른발) — 모두 도트 수
  *   blush 볼을 더 붉게 · paws 두 손으로 볼 감싸기 · brows 처진 눈썹("angry" 면 치켜올린 눈썹)
  *   eye 를 [왼쪽, 오른쪽]으로 적으면 두 눈을 다르게 그림
+ *   hands 든 손의 자리 [왼손, 오른손] — [몸 가운데에서 바깥으로 나간 거리, 높이], 들지 않은 손은 null
+ *   turn 좌우 폭(1 정면, 0 옆, -1 뒤집힘) — 빙글 도는 동작 · tall 키 늘림(1 그대로)
  */
 const EMOTIONS = {
   idle: (t) => ({ eye: "open", squash: wave(t, 1700) > 0 ? 1 : 0 }),
@@ -128,6 +132,58 @@ const EMOTIONS = {
     eye: "open", mouth: "frown", brows: "angry", blush: true, squash: wave(t, 500) > 0 ? 2 : 0,
     marks: [["huff", 108, 32 + wave(t, 500) * 2]],
   }),
+  wave: (t) => ({
+    eye: cycle(t, 1100) < 0.6 ? "open" : "happy", mouth: "laugh", blush: true, lean: -2, squash: wave(t, 700) > 0 ? 1 : 0,
+    hands: [null, [39 + wave(t, 420) * 4, 64 - Math.abs(wave(t, 420)) * 2]],
+  }),
+  cheer: (t) => {
+    const hop = Math.abs(wave(t, 800));
+    return {
+      eye: "happy", mouth: "laugh", blush: true, lift: hop * 10, squash: hop < 0.2 ? 3 : 0, hands: [[38, 62 - hop * 4], [38, 62 - hop * 4]],
+      marks: [["spark", 12, 40 + hop * 6], ["spark", 116, 40 + hop * 6]],
+    };
+  },
+  // 좌우로 몸을 흔들며 손을 번갈아 듭니다.
+  dance: (t) => {
+    const swing = wave(t, 960);
+    const up = [38, 62];
+    return {
+      eye: "happy", mouth: "laugh", blush: true, lean: swing * 8, lift: Math.abs(wave(t, 480)) * 4, step: swing > 0.3 ? -1 : swing < -0.3 ? 1 : 0,
+      hands: swing > 0 ? [null, up] : [up, null], marks: [["note", swing > 0 ? 13 : 115, 58 - cycle(t, 480) * 18]],
+    };
+  },
+  // 허리를 빠르게 흔들며 낮아졌다 높아집니다.
+  twist: (t) => ({
+    eye: "sparkle", mouth: "cat", blush: true, lean: wave(t, 420) * 5, step: wave(t, 420) > 0 ? 1 : -1, squash: 2 + wave(t, 1680) * 3,
+    marks: [["note", 13, 60 - cycle(t, 840) * 22], ["note", 115, 60 - cycle(t + 420, 840) * 22]],
+  }),
+  spin: (t) => ({
+    eye: "happy", mouth: "laugh", blush: true, turn: Math.cos((t / 720) * Math.PI * 2), lift: 3 + Math.abs(wave(t, 720)) * 4,
+    marks: [["spark", 16 + cycle(t, 720) * 96, 34], ["spark", 112 - cycle(t, 720) * 96, 92]],
+  }),
+  sing: (t) => ({
+    eye: "happy", mouth: cycle(t, 600) < 0.5 ? "laugh" : "o", blush: true, lean: wave(t, 1800) * 4, squash: cycle(t, 600) < 0.5 ? 0 : 1,
+    marks: [["note", 13 + wave(t, 1200) * 3, 66 - cycle(t, 1800) * 44], ["note", 115 + wave(t, 1200) * 3, 66 - cycle(t + 900, 1800) * 44]],
+  }),
+  // 갸웃거리다가 답이 떠오릅니다.
+  think: (t) => (t < 1900
+    ? { eye: "open", lean: 4 + wave(t, 1900) * 2, marks: [["question", 112, 34 + wave(t, 900) * 2]] }
+    : { eye: "sparkle", mouth: "laugh", blush: true, lift: t < 2200 ? Math.sin(((t - 1900) / 300) * Math.PI) * 7 : 0, marks: [["bulb", 112, 30]] }),
+  stretch: (t) => (t < 1500
+    ? { eye: "closed", mouth: "o", tall: 1 + Math.sin((t / 1500) * Math.PI) * 0.1, hands: [[36, 62], [36, 62]] }
+    : { eye: "happy", mouth: "smile", blush: true, squash: t < 1650 ? 3 : 0 }),
+  // 눈을 감고 살짝 떠오릅니다.
+  float: (t) => ({
+    eye: "closed", mouth: "smile", blush: true, lift: Math.min(1, t / 500) * (8 + wave(t, 1800) * 3),
+    marks: [["spark", 14, 54 + wave(t, 1800) * 10], ["spark", 114, 54 - wave(t, 1800) * 10]],
+  }),
+  // 물기를 털듯 온몸을 부르르 텁니다.
+  shake: (t) => (t < 1000
+    ? { eye: "closed", mouth: "cat", lean: Math.floor(cycle(t, 170) * 2) ? 5 : -5, marks: [["tear", 20, 60 - cycle(t, 340) * 20], ["tear", 108, 60 - cycle(t, 340) * 20]] }
+    : { eye: "happy", mouth: "laugh", blush: true, squash: wave(t, 300) > 0 ? 1 : 0 }),
+  giggle: (t) => ({
+    eye: "happy", mouth: "cat", blush: true, paws: true, squash: Math.floor(cycle(t, 260) * 2) ? 2 : 0, lean: wave(t, 1300) * 2,
+  }),
 };
 
 /**
@@ -138,6 +194,10 @@ export const PHOTO_EMOTIONS = [
   { id: "happy", label: "신나요", at: 250 },
   { id: "love", label: "설레요", at: 420 },
   { id: "excited", label: "흥겨워요", at: 210 },
+  { id: "dance", label: "춤춰요", at: 240 },
+  { id: "cheer", label: "만세", at: 200 },
+  { id: "spin", label: "빙글빙글", at: 0 },
+  { id: "wave", label: "인사해요", at: 105 },
   { id: "wink", label: "찡긋", at: 200 },
   { id: "cool", label: "멋져요", at: 100 },
   { id: "surprised", label: "놀랐어요", at: 160 },
@@ -147,7 +207,11 @@ export const PHOTO_EMOTIONS = [
 ];
 
 // 반응으로 재생하는 감정과 한 번 재생할 길이(ms)입니다.
-export const REACTIONS = { happy: 2000, love: 2800, surprised: 1500, excited: 2400, sad: 2600, sleepy: 5200 };
+export const REACTIONS = {
+  happy: 2000, love: 2800, surprised: 1500, excited: 2400, sad: 2600, sleepy: 5200,
+  wink: 2200, cool: 2600, angry: 2200, wave: 2300, cheer: 2400, dance: 3840, twist: 3360, spin: 2160, sing: 3600, think: 3400,
+  stretch: 2300, float: 3800, shake: 1700, giggle: 2100,
+};
 
 /**
  * 입력: 꿈돌이 이미지 경로.
@@ -222,6 +286,33 @@ function drawPaws(context, skin) {
   drawArt(context, PAW_ART.map((row) => [...row].reverse().join("")), 82, 76, 1, colors);
 }
 
+// 든 팔을 그립니다. 원래 팔을 지우고 몸 뒤로 새 팔을 뻗으므로 머리나 볼을 가리지 않습니다.
+function drawHands(context, hands, skin) {
+  hands.forEach((hand, index) => {
+    if (!hand) return;
+    const side = index ? 1 : -1;
+    context.clearRect(index ? 78 : 34, 83, 17, 18);
+    context.fillStyle = skin.line;
+    context.fillRect(index ? 78 : 50, 83, 1, 17);
+    const from = [64 + side * 17, 88];
+    const to = [64 + side * hand[0], hand[1]];
+    context.save();
+    context.globalCompositeOperation = "destination-over";
+    [[skin.base, 4], [skin.line, 5]].forEach(([color, radius]) => {
+      context.fillStyle = color;
+      for (let i = 0; i <= 12; i += 1) {
+        const x = Math.round(from[0] + ((to[0] - from[0]) * i) / 12);
+        const y = Math.round(from[1] + ((to[1] - from[1]) * i) / 12);
+        for (let dy = -radius; dy <= radius; dy += 1) {
+          const half = Math.round(Math.sqrt(radius * radius - dy * dy));
+          context.fillRect(x - half, y + dy, half * 2 + 1, 1);
+        }
+      }
+    });
+    context.restore();
+  });
+}
+
 function drawArt(context, rows, centerX, centerY, scale = 1, colors = COLORS) {
   const left = Math.round(centerX - (rows[0].length * scale) / 2);
   const top = Math.round(centerY - (rows.length * scale) / 2);
@@ -263,6 +354,7 @@ function paintPose(context, paint, face, pose, eye, facing, gaze) {
   if (pose.mouth && face.hasMouth) drawArt(paint, MOUTH_ART[pose.mouth], ...mouth);
 
   if (pose.paws && face.hasArms) drawPaws(paint, skin);
+  if (pose.hands && face.hasArms) drawHands(paint, pose.hands, skin);
 
   if (pose.step) {
     // 한쪽 발을 두 칸 듭니다.
@@ -285,11 +377,13 @@ function paintPose(context, paint, face, pose, eye, facing, gaze) {
       }
     }
   };
+  // 도는 중에도 옆모습이 선 하나로 사라지지 않게 조금 남깁니다.
+  const width = Math.sign(pose.turn || 1) * Math.max(0.16, Math.abs(pose.turn)) * facing;
   context.save();
-  if (facing < 0) {
-    context.translate(SIZE, 0);
-    context.scale(-1, 1);
-  }
+  context.imageSmoothingEnabled = false;
+  context.translate(SIZE / 2, FEET);
+  context.scale(width, pose.tall);
+  context.translate(-SIZE / 2, -FEET);
   // 눌린 머리가 몸 위를 덮도록 몸을 먼저 그립니다.
   drawRows(neck, SIZE, 0);
   drawRows(0, neck, squash);
@@ -297,7 +391,7 @@ function paintPose(context, paint, face, pose, eye, facing, gaze) {
   pose.marks.forEach(([name, x, y]) => drawArt(context, MARK_ART[name], x, y, 2));
 }
 
-const REST_POSE = { squash: 0, lift: 0, lean: 0, step: 0, mouth: "", marks: [] };
+const REST_POSE = { squash: 0, lift: 0, lean: 0, step: 0, turn: 1, tall: 1, mouth: "", marks: [] };
 
 /**
  * 입력: 꿈돌이 이미지 경로.
@@ -310,7 +404,7 @@ export function loadGgumdoriFace(ref) {
   return faceRef ? loadFace(faceRef).catch(() => null) : Promise.resolve(null);
 }
 
-/** 꿈돌이 둘레에 띄우는 기호(heart·spark·note·bang·zzz·tear·huff) 하나를 그린다. */
+/** 꿈돌이 둘레에 띄우는 기호(heart·spark·note·bang·zzz·tear·question·bulb·huff) 하나를 그린다. */
 export function drawMark(context, name, x, y, scale) {
   drawArt(context, MARK_ART[name], x, y, scale);
 }
@@ -374,7 +468,7 @@ export function createGgumdoriSprite(canvas) {
     }
     const time = isStill ? 0 : now - startedAt;
     const pose = { ...REST_POSE, ...EMOTIONS[reaction || base](time) };
-    if (isStill) Object.assign(pose, { squash: 0, lift: 0, lean: 0, step: 0 });
+    if (isStill) Object.assign(pose, { squash: 0, lift: 0, lean: 0, step: 0, turn: 1, tall: 1 });
 
     let { eye } = pose;
     if (eye === "open" && !isStill) {

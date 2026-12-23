@@ -57,14 +57,20 @@ function getPoint(item) {
 
 /**
  * 입력: 방문 순서대로 놓은 하루 계획 항목.
- * 출력: 항목마다 바로 앞 장소에서 오는 이동 하나. 첫 항목이나 위치를 모르는 구간은 null.
+ * 출력: 항목마다 바로 앞 장소에서 오는 이동 하나. 첫 항목이나 위치를 모르는 구간은 null, 장소가 없는 식사·휴식은 undefined.
  *       이동은 { key, from, to, path, mode, distanceMeters, minutes, fareWon, isNaver }. path는 지도에 그릴 좌표다.
  * 역할: 네이버 응답을 기다리지 않고도 바로 보여 줄 어림값을 만든다.
  * 호출 예시: const legs = buildLegs(items)
  */
 export function buildLegs(items) {
+  // 장소가 없는 식사나 휴식은 머문 자리에서 하는 일로 보고, 그 앞 장소에서 이동을 이어 갑니다.
+  const isBreak = (item) => Boolean(item.slot) && !getPoint(item);
   return items.map((item, index) => {
-    const from = index > 0 ? getPoint(items[index - 1]) : null;
+    if (isBreak(item)) {
+      return undefined;
+    }
+    const previous = items.slice(0, index).filter((other) => !isBreak(other)).at(-1);
+    const from = previous ? getPoint(previous) : null;
     const to = getPoint(item);
     if (!from || !to) {
       return null;
@@ -125,7 +131,7 @@ export function sumLegs(legs) {
     fareWon: add("fareWon"),
     rideCount: known.filter((leg) => leg.mode === "taxi").length,
     // 첫 장소에는 앞 구간이 없으므로 세지 않습니다.
-    unknownCount: legs.length - 1 - known.length,
+    unknownCount: legs.slice(1).filter((leg) => leg === null).length,
   };
 }
 

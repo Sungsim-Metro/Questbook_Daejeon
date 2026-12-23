@@ -27,7 +27,11 @@
 
 /* 전통시장은 이름표를 늘 달고, 색과 굵은 글자로 다른 장소와 구분합니다. */
 :is(.map-marker, .naver-marker).is-market :is(.map-marker-label, .naver-marker-label) {
-  max-width: 132px;
   background: #ffb7cb;
   font-weight: 700;
+}
+
+/* 명소와 시장은 이름을 덜 잘라 보여 줍니다. */
+:is(.map-marker, .naver-marker):is(.is-market, .is-landmark) :is(.map-marker-label, .naver-marker-label) {
+  max-width: 132px;
 }

@@ -3,15 +3,21 @@
 // 하루에 목록 하나를 두고, 다녀오지 않은 곳은 계획, 다녀온 곳은 기록으로 봅니다.
 // 서버에는 보내지 않고 이 기기에만 저장합니다.
 
+import { straightMeters } from "./travel-estimate.js";
+
 // 브라우저에 저장할 하루 계획 전체의 키입니다.
 export const DAY_PLAN_KEY = "questbook:user-web:day-plans";
 
 // 메모 한 칸에 적을 수 있는 글자 수입니다.
 export const MEMO_MAX_LENGTH = 200;
 
+// 머무는 시간을 모르는 곳에 쓰는 시간(분)입니다. 서버의 quest_generation.py와 같은 값입니다.
+const STAY_MINUTES = { nature: 60, science: 90, market: 30, bread: 30, noodle: 60 };
+const DEFAULT_STAY_MINUTES = 40;
+
 /**
  * 입력: 저장된 JSON 문자열 또는 null.
- * 출력: 날짜별 { items, note } 객체.
+ * 출력: 날짜별 { items, note, start } 객체.
  * 역할: 저장 값이 없거나 깨졌어도 빈 수첩으로 시작한다.
  * 호출 예시: const plans = parseDayPlans(localStorage.getItem(DAY_PLAN_KEY))
  */
@@ -24,7 +30,11 @@ export function parseDayPlans(raw) {
     return Object.fromEntries(
       Object.entries(parsed)
         .filter(([dateKey, day]) => /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Array.isArray(day?.items))
-        .map(([dateKey, day]) => [dateKey, { items: day.items.filter((item) => item?.instanceId), note: String(day.note || "") }]),
+        .map(([dateKey, day]) => [dateKey, {
+          items: day.items.filter((item) => item?.instanceId),
+          note: String(day.note || ""),
+          start: /^\d{2}:\d{2}$/.test(day.start) ? day.start : "",
+        }]),
     );
   } catch (error) {
     return {};
@@ -33,12 +43,12 @@ export function parseDayPlans(raw) {
 
 /**
  * 입력: 날짜별 계획, "YYYY-MM-DD" 날짜.
- * 출력: 그날의 { items, note }.
+ * 출력: 그날의 { items, note, start }. start는 직접 고른 출발 시각이고 고르지 않았으면 "".
  * 역할: 아직 적은 것이 없는 날도 같은 모양으로 읽게 한다.
  * 호출 예시: const { items } = getDayPlan(plans, "2026-12-22")
  */
 export function getDayPlan(plans, dateKey) {
-  return plans[dateKey] || { items: [], note: "" };
+  return plans[dateKey] || { items: [], note: "", start: "" };
 }
 
 /**
@@ -50,6 +60,7 @@ export function getDayPlan(plans, dateKey) {
 export function updateDayPlan(plans, dateKey, changes) {
   const day = { ...getDayPlan(plans, dateKey), ...changes };
   const next = { ...plans, [dateKey]: day };
+  // 출발 시각만 남은 날은 적은 것이 없는 날입니다.
   if (day.items.length === 0 && !day.note) {
     delete next[dateKey];
   }
@@ -65,16 +76,21 @@ export function updateDayPlan(plans, dateKey, changes) {
 export function toPlanItem(quest) {
   return {
     instanceId: quest.instanceId,
+    // 같은 장소라도 지도 핀과 퀘스트는 instanceId가 다릅니다. 이 번호로 같은 곳인지 봅니다.
+    placeContentId: quest.placeContentId || "",
     placeName: quest.placeName,
     placeNameKo: quest.placeNameKo || quest.placeName,
     roadAddress: quest.roadAddress || "",
+    placeImageUrl: quest.placeImageUrl || "",
     questTitle: quest.questTitle,
     rewardXp: quest.rewardXp,
     category: quest.category,
     placeKind: quest.placeKind || "",
     placeLatitude: quest.placeLatitude,
     placeLongitude: quest.placeLongitude,
-    estimatedMinutes: quest.estimatedMinutes || 0,
+    estimatedMinutes: quest.estimatedMinutes || STAY_MINUTES[quest.category] || DEFAULT_STAY_MINUTES,
+    // 코스에서 맡은 자리입니다. "meal" | "snack" | "rest", 관광이면 "".
+    slot: quest.slot || "",
     visited: false,
     // 오늘 다녀왔다고 표시한 시각("14:20")입니다. 지난 날짜를 나중에 적으면 비어 있습니다.
     visitedAt: "",
@@ -97,6 +113,37 @@ export function createOwnPlanItem(text, instanceId) {
 }
 
 /**
+ * 입력: 쉬는 자리 종류("meal" | "snack" | "rest"), 걸리는 시간(분), 고유 식별자.
+ * 출력: 장소가 정해지지 않은 식사·간식·휴식 항목.
+ * 역할: 가게를 고르지 않아도 하루에 먹고 쉬는 시간을 남긴다. 이동은 앞뒤 장소를 바로 잇는다.
+ * 호출 예시: const lunch = createBreakItem("meal", 60, "break-1")
+ */
+export function createBreakItem(slot, minutes, instanceId) {
+  return { ...createOwnPlanItem("", instanceId), slot, estimatedMinutes: minutes };
+}
+
+/**
+ * 입력: 퀘스트, 지도 장소, 계획 항목 가운데 둘.
+ * 출력: 같은 장소이면 true.
+ * 역할: 지도에서 담은 곳과 퀘스트로 담은 곳을 하나로 본다.
+ * 호출 예시: isSamePlace(planItem, quest)
+ */
+export function isSamePlace(left, right) {
+  return left.instanceId === right.instanceId
+    || Boolean(left.placeContentId) && left.placeContentId === right.placeContentId;
+}
+
+/**
+ * 입력: 날짜별 계획, 장소.
+ * 출력: 그 장소가 들어 있는 날짜 목록. 이른 날부터 놓는다.
+ * 역할: 장소를 볼 때 이미 어느 날 가기로 했는지 알려 준다.
+ * 호출 예시: findPlanDates(plans, quest)[0] === "2026-12-24"
+ */
+export function findPlanDates(plans, place) {
+  return Object.keys(plans).filter((dateKey) => plans[dateKey].items.some((item) => isSamePlace(item, place))).sort();
+}
+
+/**
  * 입력: 날짜별 계획, 날짜, 더할 항목 목록.
  * 출력: 새 날짜별 계획.
  * 역할: 이미 담은 곳은 두 번 담지 않고 뒤에 이어 붙인다.
@@ -104,9 +151,8 @@ export function createOwnPlanItem(text, instanceId) {
  */
 export function addPlanItems(plans, dateKey, newItems) {
   const { items } = getDayPlan(plans, dateKey);
-  const knownIds = new Set(items.map((item) => item.instanceId));
   return updateDayPlan(plans, dateKey, {
-    items: [...items, ...newItems.filter((item) => !knownIds.has(item.instanceId))],
+    items: [...items, ...newItems.filter((item) => !items.some((known) => isSamePlace(known, item)))],
   });
 }
 
@@ -145,4 +191,49 @@ export function reorderPlanItems(plans, dateKey, orderedIds) {
   const itemsById = new Map(items.map((item) => [item.instanceId, item]));
   const reordered = orderedIds.map((id) => itemsById.get(id)).filter(Boolean);
   return reordered.length === items.length ? updateDayPlan(plans, dateKey, { items: reordered }) : plans;
+}
+
+/**
+ * 입력: 날짜별 계획, 지금 날짜, 옮길 항목 식별자 목록, 옮길 날짜.
+ * 출력: 새 날짜별 계획.
+ * 역할: 못 간 곳을 다른 날로 미룬다. 그날에 이미 있는 곳은 두 번 넣지 않는다.
+ * 호출 예시: plans = movePlanItems(plans, yesterday, ["a", "b"], today)
+ */
+export function movePlanItems(plans, fromKey, instanceIds, toKey) {
+  const moving = getDayPlan(plans, fromKey).items.filter((item) => instanceIds.includes(item.instanceId));
+  const left = instanceIds.reduce((next, id) => removePlanItem(next, fromKey, id), plans);
+  return addPlanItems(left, toKey, moving);
+}
+
+/**
+ * 입력: 하루 계획 항목, 출발하는 곳의 좌표 { latitude, longitude }(모르면 null).
+ * 출력: 가까운 곳부터 이은 새 순서의 항목.
+ * 역할: 왔다 갔다 하지 않게 순서를 정리한다. 다녀온 곳은 앞에 그대로 두고,
+ *       위치를 모르는 곳(직접 적은 곳, 쉬는 시간)은 원래 바로 앞에 있던 곳을 따라간다.
+ * 호출 예시: const items = sortByNearest(day.items, station)
+ */
+export function sortByNearest(items, startPoint) {
+  const getPoint = (item) => ({ latitude: item.placeLatitude, longitude: item.placeLongitude });
+  const done = items.filter((item) => item.visited);
+  // 위치를 아는 곳 하나와 그 뒤에 딸린 위치 없는 곳을 한 묶음으로 옮깁니다.
+  const head = [];
+  const groups = [];
+  items.filter((item) => !item.visited).forEach((item) => {
+    if (Number.isFinite(item.placeLatitude)) {
+      groups.push([item]);
+    } else {
+      (groups.at(-1) || head).push(item);
+    }
+  });
+  const lastDone = done.filter((item) => Number.isFinite(item.placeLatitude)).at(-1);
+  // 출발하는 곳을 모르면 처음 담은 곳에서 시작합니다.
+  let point = lastDone ? getPoint(lastDone) : startPoint || (groups[0] && getPoint(groups[0][0]));
+  const sorted = [];
+  while (groups.length > 0) {
+    const distances = groups.map(([item]) => straightMeters(point, getPoint(item)));
+    const [group] = groups.splice(distances.indexOf(Math.min(...distances)), 1);
+    point = getPoint(group[0]);
+    sorted.push(...group);
+  }
+  return [...done, ...head, ...sorted];
 }

@@ -383,3 +383,101 @@ body[data-minigame-open] { overflow: hidden; }
 .minigame__fact p { margin: 4px 0 0; font-family: var(--font-body); font-size: 14px; line-height: 1.55; word-break: keep-all; }
 .minigame__more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--u2); }
 .minigame__more .secondary-action { inline-size: 100%; min-inline-size: 0; padding-inline: 6px; }
+
+/* ── 함께 하는 게임 ── */
+
+.minigame-card__view { position: relative; }
+
+.minigame-card__badge {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-end: 4px;
+  padding: 2px 5px;
+  color: var(--px-ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 14px;
+  background: #ffe08a;
+  border: 2px solid var(--px-outline);
+}
+
+.minigame__levels--players { grid-template-columns: auto repeat(4, minmax(0, 1fr)); }
+
+/* ── 대전 퀴즈 ── */
+
+.minigame__stage {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.minigame__stage[hidden] { display: none; }
+.minigame-quiz { padding: var(--quiz-top, 260px) 12px 16px; }
+
+.minigame-quiz__card {
+  display: grid;
+  gap: 10px;
+  max-inline-size: 440px;
+  margin-inline: auto;
+  padding: 0 12px 14px;
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--px-shadow);
+}
+
+.minigame-quiz__card > * { margin: 0; }
+
+.minigame-quiz__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-inline: -12px;
+  padding: 6px 12px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  background: var(--quiz-color, #ffe08a);
+  border-block-end: 2px solid var(--px-outline);
+}
+
+.minigame-quiz__head strong { font-size: 18px; line-height: 22px; }
+
+.minigame-quiz__question {
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.minigame-quiz__choices { display: grid; gap: 8px; }
+
+.minigame-quiz__choice {
+  min-block-size: 46px;
+  padding: 6px 12px;
+  color: var(--px-ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+  box-shadow: 0 3px 0 var(--px-outline);
+  cursor: pointer;
+}
+
+.minigame-quiz__choice:active { translate: 0 3px; box-shadow: none; }
+.minigame-quiz__choice:disabled { color: var(--px-ink); opacity: 1; box-shadow: none; cursor: default; }
+.minigame-quiz__choice[data-state="right"] { background: #c8f2d2; }
+.minigame-quiz__choice[data-state="wrong"] { background: #ffd5dd; text-decoration: line-through; }
+.minigame-quiz__note { font-family: var(--font-body); font-size: 15px; line-height: 1.5; word-break: keep-all; }
+.minigame-quiz__note strong { font-family: var(--font-display); font-size: 18px; }
+.minigame-quiz__note p { margin: 2px 0 4px; }
+.minigame-quiz__note small { color: var(--px-ink-sub); font-size: 13px; }

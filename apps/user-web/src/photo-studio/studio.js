@@ -2,26 +2,32 @@
 //
 //   camera.js 카메라와 앨범 · ar.js 방향 센서 · gestures.js 손가락
 //   document.js 편집 상태와 되돌리기 · render.js 그리기 · filters.js / frames.js / items.js 재료
-//   panels.js 편집 도구의 단추와 슬라이더
+//   recorder.js 동영상 녹화 · panels.js 편집 도구의 단추와 슬라이더
 import { PHOTO_EMOTIONS } from "../ggumdori-sprite.js";
 import { EYE_HEIGHT, findFloor, getTurn, standAt, watchOrientation } from "./ar.js";
 import { closeCamera, grabFrame, openCamera, readPhoto } from "./camera.js";
 import {
-  clamp, createDocument, createHistory, createId, getAspect, getCellRects, MAX_ITEMS, patchItem, placeInCell, RATIOS,
+  BOOTH_LAYOUTS, clamp, createDocument, createHistory, createId, getAspect, getBoothLayout, getCellAspect, getCellRects, MAX_ITEMS, patchItem, placeInCell, RATIOS,
   SIZE_LIMITS, snap,
 } from "./document.js";
 import { watchGestures } from "./gestures.js";
 import { canChangeEmotion, drawItem, getBox, loadCharacter, loadFonts, toDateValue } from "./items.js";
-import { button, createPanel, createToolTabs, element, emotionRow } from "./panels.js";
+import { BOOTH_REFS, clearBoothSheets } from "./booth.js";
+import { createFrameLayer, getFrame, paintLayer } from "./frames.js";
+import { button, createFramePicker, createPanel, createToolTabs, element, emotionRow } from "./panels.js";
+import { formatSeconds, getClipSize, getClipType, MAX_CLIP_SECONDS, openMicrophone, startClip } from "./recorder.js";
 import { createRenderer, exportPhoto } from "./render.js";
 
 /** 한 사진에 함께 세울 수 있는 꿈돌이 수입니다. */
 export const MAX_PHOTO_CAST = 5;
 
 const TIMERS = [0, 3, 5, 10];
-// 네 컷은 컷마다 포즈를 바꿀 시간이 필요해 타이머를 꺼 두어도 이만큼 셉니다.
-const FOUR_CUT_SECONDS = 3;
-const FOUR_CUT_EMOTIONS = ["happy", "wink", "surprised", "love"];
+const SHOOT_MODES = [{ id: "single", label: "사진" }, { id: "booth", label: "포토부스" }, { id: "video", label: "동영상" }];
+// 짧은 동영상은 폰 화면을 꽉 채우는 세로가 기본입니다.
+const VIDEO_RATIO = "9:16";
+// 포토부스는 컷마다 포즈를 바꿀 시간이 필요해 타이머를 꺼 두어도 이만큼 셉니다.
+const CUT_SECONDS = 3;
+const CUT_EMOTIONS = ["happy", "wink", "surprised", "love", "cheer", "cool"];
 // AR 에 세우는 꿈돌이의 키(m)와 처음 세우는 거리(m)입니다.
 const AR_HEIGHT = 0.9;
 const AR_DISTANCE = 2.4;
@@ -61,7 +67,26 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       stream: null,
       facing: "environment",
       ratio: "3:4",
+      // 사진과 동영상은 비율을 따로 기억합니다. 지금 쓰지 않는 쪽의 비율입니다.
+      otherRatio: VIDEO_RATIO,
       layout: "single",
+      // 포토부스에서 마지막으로 고른 틀과, 지금 찍을 컷의 순서입니다.
+      boothLayout: BOOTH_LAYOUTS[0].id,
+      cut: 0,
+      isVideo: false,
+      hasSound: true,
+      mic: null,
+      // 녹화 중이면 { clip, canvas, startedAt } 입니다.
+      recording: null,
+      // 찍은 동영상 { blob, url, takenAt, isSaved } 입니다.
+      clip: null,
+      // 한 장과 포토부스는 프레임을 따로 기억합니다. otherFrame 은 지금 쓰지 않는 쪽의 프레임입니다.
+      frame: "none",
+      otherFrame: "booth-family",
+      frameGroup: "booth",
+      // 촬영 화면에서 표정 대신 프레임을 고르는 중인지입니다.
+      isFraming: false,
+      getFrameLayer: createFrameLayer(),
       timer: 0,
       hasGrid: false,
       // 켜져 있으면 { stop, axes, spots: Map(id → { point, height }) } 입니다.
@@ -88,8 +113,10 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     document.body.dataset.photoSheetOpen = "true";
     root.hidden = false;
     const current = session;
-    void Promise.all([loadFonts(), ...current.cast.map((item) => loadCharacter(item.ref, setImageSource))]).then(() => {
-      if (session === current) build();
+    void Promise.all([loadFonts(), ...current.cast.map((item) => item.ref).concat(BOOTH_REFS).map((ref) => loadCharacter(ref, setImageSource))]).then(() => {
+      if (session !== current) return;
+      clearBoothSheets();
+      build();
     });
     build();
     root.querySelector("#photo-sheet-title")?.focus({ preventScroll: true });
@@ -104,6 +131,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     session.observer?.disconnect();
     stopCamera();
     stopAr();
+    dropClip();
     session = null;
     root.hidden = true;
     root.replaceChildren();
@@ -113,7 +141,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
   // 저장하지 않은 편집이 있으면 한 번 묻고 떠납니다.
   function leave(next) {
-    if (session.mode === "edit" && session.history.current !== session.savedDoc && !session.leaving) {
+    const isUnsaved = session.mode === "edit" ? session.history.current !== session.savedDoc : session.mode === "clip" && !session.clip.isSaved;
+    if (isUnsaved && !session.leaving) {
       session.leaving = next;
       build();
       root.querySelector("[data-studio-stay]")?.focus();
@@ -122,7 +151,12 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     next();
   }
 
-  const requestClose = () => { if (session) leave(close); };
+  const requestClose = () => {
+    if (!session) return;
+    // 녹화 중에 닫으려 하면 찍은 데까지 먼저 보여 줍니다.
+    if (session.recording) void stopRecording();
+    else leave(close);
+  };
 
   function standInRow(ids) {
     return ids.map((id, index) => createCharacter(id, {
@@ -146,14 +180,18 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   const getSelected = () => getItems().find((item) => item.id === session.selectedId) || null;
   const getStageAspect = () => {
     if (session.mode === "edit") return getAspect(getDoc());
-    return session.layout === "four" ? 3 / 4 : RATIOS.find((item) => item.id === session.ratio).value;
+    return getCellAspect(session);
   };
+  const isBooth = () => session.layout !== "single";
+  // 포토부스 프레임으로 찍는 중이면 고른 꿈돌이는 무대가 아니라 프레임 속에 서 있습니다.
+  const isInFrame = () => session.mode === "camera" && isBooth() && Boolean(getFrame(session.frame).booth);
+  const getHeroes = () => (isBooth() ? session.cast.map((item) => item.ref) : []);
   const countCast = () => (session ? getItems().filter((item) => item.type === "character").length : 0);
-  // 네 컷에는 같은 꿈돌이가 컷마다 들어 있으므로 편집할 때의 제한은 전체 개수로만 둡니다.
+  // 포토부스 사진에는 같은 꿈돌이가 컷마다 들어 있으므로 편집할 때의 제한은 전체 개수로만 둡니다.
   const getRoom = () => {
     if (!session) return MAX_PHOTO_CAST;
-    const isFour = session.mode === "edit" && getDoc().layout === "four";
-    return Math.max(0, isFour ? Math.min(MAX_PHOTO_CAST, MAX_ITEMS - getItems().length) : MAX_PHOTO_CAST - countCast());
+    const isMany = session.mode === "edit" && getBoothLayout(getDoc().layout);
+    return Math.max(0, isMany ? Math.min(MAX_PHOTO_CAST, MAX_ITEMS - getItems().length) : MAX_PHOTO_CAST - countCast());
   };
 
   function setStatus(text) {
@@ -354,6 +392,123 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     }
   }
 
+  // ── 동영상 ──
+
+  function dropClip() {
+    if (!session) return;
+    if (session.recording) void session.recording.clip.stop().catch(() => {});
+    session.recording = null;
+    if (session.clip) URL.revokeObjectURL(session.clip.url);
+    session.clip = null;
+    closeCamera(session.mic);
+    session.mic = null;
+  }
+
+  async function record() {
+    if (session.recording) {
+      void stopRecording();
+      return;
+    }
+    if (session.countdown) {
+      session.isCancelled = true;
+      return;
+    }
+    const current = session;
+    const video = root.querySelector(".studio-video");
+    if (!video?.videoWidth) {
+      setStatus("카메라를 켜는 중이에요. 잠시 뒤 다시 눌러 주세요.");
+      return;
+    }
+    // 준비하는 동안 다시 누르면 취소되도록 세는 중으로 표시합니다.
+    session.isCancelled = false;
+    session.countdown = { left: 0, cut: 0 };
+    syncCountdown();
+    if (session.hasSound && !session.mic) {
+      const mic = await openMicrophone();
+      if (session !== current) {
+        closeCamera(mic);
+        return;
+      }
+      session.mic = mic;
+      session.hasSound = Boolean(mic);
+      // 아이폰은 마이크를 켜는 순간 카메라 화면을 멈출 때가 있습니다.
+      void video.play().catch(() => {});
+    }
+    const isReady = !session.isCancelled && await countDown(session.timer, 0);
+    if (session !== current) return;
+    session.countdown = null;
+    if (!isReady || !session.stream) {
+      buildControls();
+      return;
+    }
+    const canvas = element("canvas", "studio-live");
+    Object.assign(canvas, getClipSize(getStageAspect()));
+    video.after(canvas);
+    try {
+      drawLive(canvas, video);
+      session.recording = { clip: startClip(canvas, session.hasSound ? session.mic : null), canvas, startedAt: performance.now() };
+    } catch {
+      canvas.remove();
+      setStatus("동영상을 찍지 못했어요. 다시 눌러 주세요.");
+    }
+    if (session.recording) setStatus(session.hasSound ? "" : "소리 없이 찍고 있어요.");
+    buildControls();
+    syncRecording();
+  }
+
+  async function stopRecording() {
+    const current = session;
+    const { recording } = session;
+    if (!recording) return;
+    session.recording = null;
+    try {
+      const blob = await recording.clip.stop();
+      if (session !== current) return;
+      stopCamera();
+      stopAr();
+      dropClip();
+      Object.assign(session, { mode: "clip", status: "", clip: { blob, url: URL.createObjectURL(blob), takenAt: new Date(), isSaved: false } });
+      build();
+    } catch {
+      if (session !== current) return;
+      recording.canvas.remove();
+      buildControls();
+      syncRecording();
+      setStatus("동영상을 찍지 못했어요. 다시 눌러 주세요.");
+    }
+  }
+
+  // 카메라, 프레임, 꿈돌이를 한 장에 모아 그립니다. 이 캔버스가 그대로 동영상이 됩니다.
+  function drawLive(canvas, video) {
+    const context = canvas.getContext("2d");
+    const { width, height } = canvas;
+    const sw = Math.min(video.videoWidth, (video.videoHeight * width) / height);
+    const sh = (sw * height) / width;
+    context.save();
+    if (session.facing === "user") {
+      context.translate(width, 0);
+      context.scale(-1, 1);
+    }
+    context.imageSmoothingEnabled = true;
+    context.drawImage(video, (video.videoWidth - sw) / 2, (video.videoHeight - sh) / 2, sw, sh, 0, 0, width, height);
+    context.restore();
+    drawCast(context);
+  }
+
+  function syncRecording() {
+    const badge = root.querySelector(".studio-record-time");
+    if (!badge) return;
+    const { recording } = session;
+    badge.hidden = !recording;
+    root.querySelector(".studio-controls").classList.toggle("is-recording", Boolean(recording));
+    if (recording) badge.textContent = `${formatSeconds((performance.now() - recording.startedAt) / 1000)} / ${formatSeconds(MAX_CLIP_SECONDS)}`;
+  }
+
+  // 화면을 끄거나 다른 앱으로 가면 그리기가 멈추므로, 거기까지를 동영상으로 남깁니다.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && session?.recording) void stopRecording();
+  });
+
   // ── 촬영 ──
 
   async function countDown(seconds, cut) {
@@ -372,7 +527,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       return;
     }
     const current = session;
-    const isFour = session.layout === "four";
+    const total = getCellRects(session).length;
+    const isMany = total > 1;
     const video = root.querySelector(".studio-video");
     if (!video?.videoWidth) {
       setStatus("카메라를 켜는 중이에요. 잠시 뒤 다시 눌러 주세요.");
@@ -382,24 +538,25 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const originalCast = session.cast;
     const shots = [];
     const groups = [];
-    for (let cut = 0; cut < (isFour ? 4 : 1); cut += 1) {
-      if (isFour) {
-        session.cast = session.cast.map((item) => (item.isEmotionPicked ? item : { ...item, emotion: FOUR_CUT_EMOTIONS[cut] }));
+    for (let cut = 0; cut < total; cut += 1) {
+      session.cut = cut;
+      if (isMany) {
+        session.cast = session.cast.map((item) => (item.isEmotionPicked ? item : { ...item, emotion: CUT_EMOTIONS[cut] }));
       }
-      const seconds = isFour ? Math.max(FOUR_CUT_SECONDS, session.timer) : session.timer;
-      const isReady = await countDown(seconds, isFour ? cut + 1 : 0);
+      const seconds = isMany ? Math.max(CUT_SECONDS, session.timer) : session.timer;
+      const isReady = await countDown(seconds, isMany ? cut + 1 : 0);
       if (session !== current) return;
       const shot = isReady && session.stream ? grabFrame(video, getStageAspect(), session.facing === "user") : null;
       if (!shot) {
-        session.countdown = null;
-        session.cast = originalCast;
+        Object.assign(session, { countdown: null, cast: originalCast, cut: 0 });
         syncCountdown();
         return;
       }
       shots.push(shot);
-      groups.push(session.cast.filter((item) => item.depth !== -1));
+      groups.push(isInFrame() ? [] : session.cast.filter((item) => item.depth !== -1));
       flash();
     }
+    session.cut = 0;
     session.countdown = null;
     startEdit(shots, groups, new Date());
   }
@@ -412,14 +569,14 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   async function usePhotos(files) {
     if (files.length === 0) return;
     const current = session;
-    const isFour = session.layout === "four";
+    const total = getCellRects(session).length;
     try {
-      const picked = await Promise.all(files.slice(0, isFour ? 4 : 1).map(readPhoto));
+      const picked = await Promise.all(files.slice(0, total).map(readPhoto));
       if (session !== current) return;
-      // 네 컷에 네 장보다 적게 고르면 고른 사진을 차례로 되풀이합니다.
-      const shots = isFour ? [0, 1, 2, 3].map((i) => picked[i % picked.length]) : picked;
-      const groups = shots.map((_, cut) => session.cast.map((item) =>
-        (isFour && !item.isEmotionPicked ? { ...item, emotion: FOUR_CUT_EMOTIONS[cut] } : item)));
+      // 컷보다 적게 고르면 고른 사진을 차례로 되풀이합니다.
+      const shots = Array.from({ length: total }, (_, i) => picked[i % picked.length]);
+      const groups = shots.map((_, cut) => (isInFrame() ? [] : session.cast.map((item) =>
+        (total > 1 && !item.isEmotionPicked ? { ...item, emotion: CUT_EMOTIONS[cut] } : item))));
       startEdit(shots, groups, new Date(files[0].lastModified || Date.now()));
     } catch {
       if (session === current) setStatus("이 사진은 열 수 없어요. 다른 사진을 골라 주세요.");
@@ -430,7 +587,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
   function startEdit(shots, groups, takenAt) {
     const { layout, ratio } = session;
-    const doc = createDocument({ layout, ratio, items: [], date: toDateValue(takenAt) });
+    const doc = { ...createDocument({ layout, ratio, items: [], date: toDateValue(takenAt) }), frame: session.frame, heroes: getHeroes() };
     const cells = getCellRects(doc);
     doc.items = groups.flatMap((group, i) => group.map(({ depth, ...item }) => ({
       ...placeInCell(item, cells[i]), id: createId(),
@@ -445,12 +602,50 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   }
 
   function retake() {
+    dropClip();
     Object.assign(session, { mode: "camera", shots: [], history: null, draft: null, status: "", leaving: null });
     session.cast = standInRow(session.cast.map((item) => item.ggumdoriId))
       .map((item, i) => ({ ...item, emotion: session.cast[i].isEmotionPicked ? session.cast[i].emotion : "idle", isEmotionPicked: session.cast[i].isEmotionPicked }));
     session.selectedId = session.cast[0].id;
     build();
     void startCamera();
+  }
+
+  // 파일을 공유하거나 저장하고, 알려 줄 말을 돌려줍니다. 공유창을 그냥 닫은 것은 실패가 아니며 빈 글입니다.
+  async function deliver(file, isSharing, texts) {
+    if (isSharing && navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: message("모험가의 수첩") });
+      } catch (error) {
+        if (error?.name === "AbortError") return "";
+        throw error;
+      }
+      return "공유했어요.";
+    }
+    const url = URL.createObjectURL(file);
+    const link = element("a");
+    link.href = url;
+    link.download = file.name;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return isSharing ? texts.fallback : texts.saved;
+  }
+
+  async function finishClip(isSharing) {
+    const current = session;
+    const { clip } = session;
+    const extension = clip.blob.type === "video/mp4" ? "mp4" : "webm";
+    const file = new File([clip.blob], `questbook-${toDateValue(clip.takenAt).replace(/\D/g, "")}.${extension}`, { type: clip.blob.type });
+    try {
+      const done = await deliver(file, isSharing, {
+        saved: "동영상을 저장했어요.", fallback: "이 브라우저는 바로 공유할 수 없어 동영상을 저장했어요.",
+      });
+      if (session !== current) return;
+      if (done) clip.isSaved = true;
+      setStatus(done);
+    } catch {
+      if (session === current) setStatus("동영상을 내보내지 못했어요. 다시 눌러 주세요.");
+    }
   }
 
   async function finish(isSharing) {
@@ -461,25 +656,14 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       const blob = await exportPhoto(doc, session.shots, getAspect(doc));
       if (session !== current) return;
       const file = new File([blob], `questbook-${doc.date.replace(/\D/g, "")}.png`, { type: "image/png" });
-      if (isSharing && navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: message("모험가의 수첩") });
-        if (session !== current) return;
-        session.savedDoc = doc;
-        setStatus("공유했어요.");
-        return;
-      }
-      const url = URL.createObjectURL(file);
-      const link = element("a");
-      link.href = url;
-      link.download = file.name;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      session.savedDoc = doc;
-      setStatus(isSharing ? "이 브라우저는 바로 공유할 수 없어 사진을 저장했어요." : "사진을 저장했어요.");
-    } catch (error) {
+      const done = await deliver(file, isSharing, {
+        saved: "사진을 저장했어요.", fallback: "이 브라우저는 바로 공유할 수 없어 사진을 저장했어요.",
+      });
       if (session !== current) return;
-      // 공유창을 그냥 닫은 것은 실패가 아닙니다.
-      setStatus(error?.name === "AbortError" ? "" : "사진을 만들지 못했어요. 다시 눌러 주세요.");
+      if (done) session.savedDoc = doc;
+      setStatus(done);
+    } catch {
+      if (session === current) setStatus("사진을 만들지 못했어요. 다시 눌러 주세요.");
     }
   }
 
@@ -493,7 +677,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const width = Math.min(area.clientWidth, area.clientHeight * aspect);
     stage.style.inlineSize = `${Math.floor(width)}px`;
     stage.style.blockSize = `${Math.floor(width / aspect)}px`;
-    const canvas = stage.querySelector("canvas");
+    const canvas = stage.querySelector("canvas:not(.studio-live)");
+    if (!canvas) return;
     // 저장본은 따로 크게 그리므로 미리보기는 화면 점 수의 두 배까지만 씁니다.
     const density = Math.min(2, window.devicePixelRatio || 1);
     canvas.width = Math.round(Math.floor(width) * density);
@@ -510,9 +695,9 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     drawSelection(context);
   }
 
-  // 네 컷에서 확대하고 옮길 컷이 어느 것인지 보여 줍니다.
+  // 포토부스 사진에서 확대하고 옮길 컷이 어느 것인지 보여 줍니다.
   function drawActiveCell(context) {
-    if (getDoc().layout !== "four" || session.tool !== "move" || getSelected()) return;
+    if (!getBoothLayout(getDoc().layout) || session.tool !== "move" || getSelected()) return;
     const { width, height } = context.canvas;
     const cell = getCellRects(getDoc())[session.cell || 0];
     context.strokeStyle = "#ff7fa3";
@@ -522,7 +707,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
   function drawSelection(context) {
     const item = getSelected();
-    if (!item || session.ar || session.countdown) return;
+    if (!item || session.ar || session.countdown || isInFrame()) return;
     const { width, height } = context.canvas;
     const unit = width / root.querySelector(".studio-stage").clientWidth;
     const box = getBox(item);
@@ -584,16 +769,38 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   function tick() {
     if (!session) return;
     session.frameRequest = window.requestAnimationFrame(tick);
-    const canvas = root.querySelector(".studio-stage canvas");
+    const canvas = root.querySelector(".studio-stage canvas:not(.studio-live)");
     if (session.mode !== "camera" || !canvas?.width) return;
     if (session.ar) followWorld();
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, canvas.width, canvas.height);
+    if (session.recording) {
+      // 녹화 중에는 동영상에 담기는 그림을 그대로 보여 줍니다.
+      const { canvas: live, startedAt } = session.recording;
+      drawLive(live, root.querySelector(".studio-video"));
+      syncRecording();
+      if (performance.now() - startedAt >= MAX_CLIP_SECONDS * 1000) void stopRecording();
+      return;
+    }
+    drawCast(context);
+    drawSelection(context);
+  }
+
+  // 포토부스 프레임은 지금 찍는 컷만 크게 보여 주어, 캐릭터 옆에 맞춰 설 수 있게 합니다.
+  // 다른 프레임은 여러 컷을 다 찍은 뒤에 두르므로 포토부스에서는 촬영 중에 보여 주지 않습니다.
+  function drawCast(context) {
+    const { width, height } = context.canvas;
+    const frame = getFrame(session.frame);
+    const size = [width, height, frame, [{ x: 0, y: 0, w: width, h: height }], { layout: session.layout, heroes: getHeroes() }];
+    if (isInFrame()) {
+      paintLayer(context, session.getFrameLayer(...size), getCellRects(session)[session.cut]);
+      return;
+    }
+    if (!isBooth() && (frame.booth || frame.colors)) paintLayer(context, session.getFrameLayer(...size));
     const time = isMotionReduced() ? undefined : performance.now();
     session.cast.forEach((item) => {
-      if (item.depth !== -1) drawItem(context, item, canvas.width, canvas.height, time);
+      if (item.depth !== -1) drawItem(context, item, width, height, time);
     });
-    drawSelection(context);
   }
 
   // ── 손가락 ──
@@ -608,7 +815,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
   function findHandle(point) {
     const item = getSelected();
-    if (!item || session.ar) return "";
+    if (!item || session.ar || session.recording || isInFrame()) return "";
     const local = toLocal(point, item);
     const box = getBox(item);
     const reach = 22 / point.width;
@@ -616,6 +823,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   }
 
   function findItem(point) {
+    if (isInFrame()) return undefined;
     // 작은 글자와 스티커도 손가락으로 집을 수 있게 둘레를 조금 넓힙니다.
     const slack = 8 / point.width;
     return [...getItems()].reverse().find((item) => {
@@ -743,6 +951,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   function build() {
     if (!session) return;
     const isEdit = session.mode === "edit";
+    const isClip = session.mode === "clip";
     const panel = element("section", "studio");
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-modal", "true");
@@ -755,7 +964,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const closeIcon = element("span", "px-icon", "close");
     closeIcon.setAttribute("aria-hidden", "true");
     closeButton.append(closeIcon);
-    const title = element("h2", "studio-title", isEdit ? "사진 꾸미기" : "꿈돌이와 사진 찍기");
+    const title = element("h2", "studio-title", isEdit ? "사진 꾸미기" : isClip ? "찍은 동영상" : "꿈돌이와 사진 찍기");
     title.id = "photo-sheet-title";
     title.tabIndex = -1;
     head.append(closeButton, title);
@@ -769,7 +978,16 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
     const area = element("div", "studio-area");
     const stage = element("div", "studio-stage");
-    if (!isEdit && session.stream) {
+    if (isClip) {
+      const player = element("video", "studio-clip");
+      player.src = session.clip.url;
+      player.controls = true;
+      player.loop = true;
+      player.playsInline = true;
+      player.setAttribute("aria-label", "찍은 동영상");
+      stage.append(player);
+    }
+    if (session.mode === "camera" && session.stream) {
       const video = element("video", "studio-video");
       video.autoplay = true;
       video.playsInline = true;
@@ -779,11 +997,14 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       stage.append(video);
       void video.play().catch(() => {});
     }
-    const canvas = element("canvas");
-    canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", isEdit ? "편집 중인 사진" : "촬영 미리보기");
-    stage.append(canvas);
-    if (!isEdit) {
+    if (!isClip) {
+      const canvas = element("canvas");
+      canvas.setAttribute("role", "img");
+      canvas.setAttribute("aria-label", isEdit ? "편집 중인 사진" : "촬영 미리보기");
+      stage.append(canvas);
+      attachGestures(stage);
+    }
+    if (session.mode === "camera") {
       if (session.camera !== "on") {
         stage.append(element("p", "studio-notice", session.camera === "loading"
           ? "카메라를 켜는 중이에요…"
@@ -795,9 +1016,10 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       count.setAttribute("aria-live", "assertive");
       const turn = element("p", "studio-turn");
       turn.hidden = true;
-      stage.append(count, turn);
+      const time = element("p", "studio-record-time");
+      time.hidden = true;
+      stage.append(count, turn, time);
     }
-    attachGestures(stage);
     area.append(stage);
 
     const status = element("p", "studio-status", session.status);
@@ -815,10 +1037,11 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   function createCloseQuestion() {
     const box = element("div", "studio-ask");
     const card = element("div", "studio-ask__card");
-    const stay = button("계속 꾸미기", () => { session.leaving = null; build(); }, "px-button px-button--primary");
+    const isClip = session.mode === "clip";
+    const stay = button(isClip ? "동영상으로 돌아가기" : "계속 꾸미기", () => { session.leaving = null; build(); }, "px-button px-button--primary");
     stay.dataset.studioStay = "";
     card.append(
-      element("p", "", "아직 저장하지 않은 사진이에요. 이대로 나가면 사라져요."),
+      element("p", "", isClip ? "아직 저장하지 않은 동영상이에요. 이대로 나가면 사라져요." : "아직 저장하지 않은 사진이에요. 이대로 나가면 사라져요."),
       stay,
       button("저장하지 않고 나가기", session.leaving, "px-button px-button--ghost"),
     );
@@ -840,7 +1063,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     // 가로로 넘겨 보던 목록은 다시 그려도 보던 자리를 지킵니다.
     const scrolls = [...box.querySelectorAll("[data-scroll]")].map((row) => [row.dataset.scroll, row.scrollLeft]);
     const focused = document.activeElement?.closest?.(".studio-controls") ? document.activeElement.dataset.key : "";
-    box.replaceChildren(...(session.mode === "edit" ? createEditControls() : createCameraControls()));
+    const createControls = { edit: createEditControls, clip: createClipControls, camera: createCameraControls }[session.mode];
+    box.replaceChildren(...createControls());
     scrolls.forEach(([name, left]) => {
       const row = box.querySelector(`[data-scroll="${name}"]`);
       if (row) row.scrollLeft = left;
@@ -848,6 +1072,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     if (focused) box.querySelector(`[data-key="${focused}"]`)?.focus({ preventScroll: true });
     syncEditControls();
     syncCountdown();
+    syncRecording();
   }
 
   function pickEmotion(emotion) {
@@ -866,11 +1091,15 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       return item;
     };
     const set = (patch) => { Object.assign(session, { status: "", ...patch }); build(); };
-    options.append(
-      chip("AR", Boolean(session.ar), toggleAr, "ar"),
-      chip("네 컷", session.layout === "four", () => set({ layout: session.layout === "four" ? "single" : "four" }), "four"),
-    );
-    if (session.layout === "single") {
+    const ar = chip("AR", Boolean(session.ar), toggleAr, "ar");
+    ar.disabled = session.camera !== "on" || session.facing === "user" || isInFrame();
+    if (isBooth()) {
+      BOOTH_LAYOUTS.forEach(({ id, label }) => options.append(chip(label, id === session.layout, () => set({ layout: id, boothLayout: id }), `layout-${id}`)));
+    } else {
+      options.append(ar);
+    }
+    options.append(chip("프레임", session.isFraming, () => { session.isFraming = !session.isFraming; buildControls(); }, "frame"));
+    if (!isBooth()) {
       const next = RATIOS[(RATIOS.findIndex((item) => item.id === session.ratio) + 1) % RATIOS.length].id;
       options.append(chip(message("비율 {ratio}", { ratio: session.ratio }), null, () => set({ ratio: next }), "ratio"));
     }
@@ -879,24 +1108,97 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       chip(session.timer ? message("타이머 {seconds}초", { seconds: session.timer }) : "타이머 끔", null, () => set({ timer: nextTimer }), "timer"),
       chip("격자", session.hasGrid, () => set({ hasGrid: !session.hasGrid }), "grid"),
     );
-    options.querySelector('[data-key="ar"]').disabled = session.camera !== "on" || session.facing === "user";
+    if (session.isVideo) options.append(chip(session.hasSound ? "소리 켬" : "소리 끔", session.hasSound, () => set({ hasSound: !session.hasSound }), "sound"));
+    if (isBooth()) options.append(ar);
+
+    const modes = element("div", "studio-modes");
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", "촬영 방식");
+    const mode = session.isVideo ? "video" : isBooth() ? "booth" : "single";
+    SHOOT_MODES.forEach(({ id, label }) => {
+      const item = button(label, () => changeShootMode(id), "studio-mode");
+      item.dataset.key = `mode-${id}`;
+      item.setAttribute("aria-pressed", String(id === mode));
+      modes.append(item);
+    });
 
     const main = element("div", "studio-shutter-row");
     const pick = element("label", "studio-side", "사진 고르기");
     const input = element("input", "px-sr-only");
     input.type = "file";
     input.accept = "image/*";
-    input.multiple = session.layout === "four";
+    input.multiple = isBooth();
     input.addEventListener("change", () => usePhotos([...input.files]));
     pick.append(input);
-    const shutter = button("", shoot, "studio-shutter");
+    // 동영상에는 앨범에서 고를 것이 없지만, 셔터가 늘 가운데에 있도록 자리는 남깁니다.
+    if (session.isVideo) pick.style.visibility = "hidden";
+    const shutter = button("", session.isVideo ? record : shoot, "studio-shutter");
+    shutter.classList.toggle("studio-shutter--video", session.isVideo);
     shutter.dataset.key = "shutter";
-    shutter.setAttribute("aria-label", session.countdown ? "촬영 멈추기" : "촬영");
     shutter.disabled = session.camera !== "on";
     const flip = button("앞뒤 전환", flipCamera, "studio-side");
     flip.disabled = session.camera !== "on";
     main.append(pick, shutter, flip);
-    return [options, createCastRow(), createEmotions(), main];
+    const choices = session.isFraming ? [createFramePicker({
+      selected: session.frame, group: session.frameGroup, layout: session.layout, heroes: getHeroes(), onGroup: changeFrameGroup, onPick: pickFrame,
+    })] : [createCastRow(), isInFrame() ? element("p", "studio-hint", "여기서 고른 꿈돌이가 프레임 곳곳에 나와요.") : createEmotions()];
+    return [options, ...choices, modes, main];
+  }
+
+  function changeShootMode(id) {
+    const isVideo = id === "video";
+    if (isVideo && !getClipType()) {
+      setStatus("이 브라우저에서는 동영상을 찍을 수 없어요. 브라우저를 최신으로 바꿔 보세요.");
+      return;
+    }
+    if (isVideo !== session.isVideo) [session.ratio, session.otherRatio] = [session.otherRatio, session.ratio];
+    if (!isVideo) {
+      closeCamera(session.mic);
+      session.mic = null;
+    }
+    const wasBooth = isBooth();
+    Object.assign(session, { isVideo, layout: id === "booth" ? session.boothLayout : "single", status: "" });
+    if (wasBooth !== isBooth()) {
+      [session.frame, session.otherFrame] = [session.otherFrame, session.frame];
+      session.isFraming = isBooth();
+      session.frameGroup = getFrame(session.frame).group || "booth";
+    }
+    guideBooth();
+    build();
+  }
+
+  // 포토부스 프레임에서는 꿈돌이가 프레임 안에 서므로 바닥에 세우는 AR 을 끕니다.
+  function guideBooth() {
+    if (!isInFrame()) return;
+    stopAr();
+    session.status = "캐릭터 옆에 서 보세요. 컷마다 3초를 세고 찍어요.";
+  }
+
+  function changeFrameGroup(group) {
+    session.frameGroup = group;
+    buildControls();
+  }
+
+  // 촬영 전에 고른 프레임입니다. 한 장과 동영상에서는 표정도 프레임을 따라갑니다.
+  function pickFrame({ id, emotion }) {
+    session.frame = id;
+    if (emotion && !isBooth()) {
+      session.cast = session.cast.map((item) => (item.isEmotionPicked ? item : { ...item, emotion }));
+    }
+    setStatus(isBooth() && id !== "none" ? "이 프레임은 다 찍은 뒤 사진에 둘러요." : "");
+    guideBooth();
+    setStatus(session.status);
+    buildControls();
+  }
+
+  function createClipControls() {
+    const actions = element("div", "studio-actions");
+    actions.append(
+      button("다시 찍기", () => leave(retake), "px-button px-button--ghost"),
+      button("공유", () => finishClip(true), "px-button px-button--ghost"),
+      button("저장", () => finishClip(false), "px-button px-button--primary"),
+    );
+    return [actions];
   }
 
   function createCastRow() {
@@ -927,7 +1229,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const panel = createPanel(session.tool, {
       doc: getDoc(), item: getSelected(), cell: session.cell || 0, message,
       change, changeCell, patchSelected, addItem, removeItem, rebuild: buildControls,
-      castRow: createCastRow, emotions: createEmotions,
+      castRow: createCastRow, emotions: createEmotions, frameGroup: session.frameGroup, changeFrameGroup,
     });
     const tabs = createToolTabs(session.tool, (tool) => { session.tool = tool; drawEdit(); buildControls(); });
     const actions = element("div", "studio-actions");
@@ -966,10 +1268,11 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const { countdown } = session;
     count.hidden = !countdown;
     root.querySelector(".studio-controls").classList.toggle("is-counting", Boolean(countdown));
-    root.querySelector(".studio-shutter")?.setAttribute("aria-label", countdown ? "촬영 멈추기" : "촬영");
+    const label = session.isVideo ? "동영상 찍기" : "촬영";
+    root.querySelector(".studio-shutter")?.setAttribute("aria-label", countdown || session.recording ? "촬영 멈추기" : label);
     if (!countdown) return;
-    count.replaceChildren(element("strong", "", String(countdown.left)));
-    if (countdown.cut) count.append(element("span", "", `${countdown.cut} / 4`));
+    count.replaceChildren(element("strong", "", countdown.left ? String(countdown.left) : ""));
+    if (countdown.cut) count.append(element("span", "", `${countdown.cut} / ${getCellRects(session).length}`));
   }
 
   return { open, close, requestClose, isOpen: () => Boolean(session), addCharacters, getRoom };
