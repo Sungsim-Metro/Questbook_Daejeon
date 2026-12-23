@@ -37,7 +37,7 @@ export function createCategoryIcon(category) {
 }
 
 /**
- * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, hours-*).
+ * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*).
  * 출력: 테두리 없는 안내 그림.
  * 역할: 가는 방법, 시간, 할 일을 읽기 전에 알아보게 한다.
  * 호출 예시: button.prepend(createSign("taxi"))
@@ -78,6 +78,18 @@ export function createCategoryTile(category, label) {
   text.className = "category-tile__name";
   text.textContent = label;
   tile.append(createCategoryIcon(category), text);
+  return tile;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 카테고리 줄에 함께 놓는 "저장한 곳" 단추.
+ * 역할: 카테고리를 고르듯이 가고 싶은 곳만 골라 보게 한다.
+ * 호출 예시: row.prepend(createSavedTile())
+ */
+export function createSavedTile() {
+  const tile = createCategoryTile("saved", "저장한 곳");
+  tile.querySelector(".category-icon").replaceWith(createImage("/assets/signs/heart.svg", "category-icon"));
   return tile;
 }
 

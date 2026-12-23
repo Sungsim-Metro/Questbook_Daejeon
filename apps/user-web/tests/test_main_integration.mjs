@@ -9,6 +9,9 @@ import * as naverTools from "../src/naver-tools.js";
 import * as placeDetail from "../src/place-detail.js";
 import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
+import * as savedPlaces from "../src/saved-places.js";
+import * as todayPlan from "../src/today-plan.js";
+import * as placePicker from "../src/place-picker.js";
 import * as travelEstimate from "../src/travel-estimate.js";
 import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
@@ -68,7 +71,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...locationWalker, ...mapPlaces, ...questView, ...pictures,
+    ...locationWalker, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),

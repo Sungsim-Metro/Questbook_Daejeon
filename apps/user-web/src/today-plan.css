@@ -1,0 +1,238 @@
+/* 가고 싶은 곳 저장, 일정에 넣기, "오늘" 탭의 날짜 줄과 다음 갈 곳 카드입니다.
+   구조는 saved-places.js, place-picker.js, today-plan.js가 만듭니다. */
+
+[data-category="saved"] { --cat-color: #ffb3c0; }
+
+/* ── 저장, 넣기 단추 ── */
+
+.save-button,
+.add-button {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  justify-items: center;
+  align-content: center;
+  min-inline-size: 50px;
+  min-block-size: 50px;
+  padding: 4px;
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+.save-button .sign,
+.add-button .sign { inline-size: 24px; block-size: 24px; }
+.save-button[aria-pressed="true"] { background: #ffe1e6; }
+.add-button { min-inline-size: 58px; background: var(--px-gold); box-shadow: var(--px-lift); }
+.add-button[aria-pressed="true"] { background: #def5e4; box-shadow: none; }
+.save-button:active,
+.add-button:active { translate: 0 2px; }
+.save-button:focus-visible,
+.add-button:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
+/* 카드에서는 카드를 누르는 자리와 겹치지 않게 오른쪽 아래에 둡니다. */
+.quest-card { position: relative; }
+:is(.map-card, .quest-card) > .save-button { position: absolute; }
+.map-card .map-card__text { padding-inline-end: 66px; }
+.map-card > .save-button { inset: 21px 6px auto auto; }
+.quest-card > .save-button { inset: 50px 6px auto auto; }
+.quest-card__text > :not(.quest-card__kind) { padding-inline-end: 62px; }
+
+/* 이미 일정에 있는 곳을 사진 위에 표시합니다. */
+.planned-mark {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 6px 2px 4px;
+  color: var(--px-ink);
+  font-size: 12px;
+  font-weight: 700;
+  background: #def5e4;
+  pointer-events: none;
+}
+.planned-mark .sign { inline-size: 16px; block-size: 16px; }
+
+/* 상세에서 하는 세 가지 일은 그림을 위에 두어 한 줄에 놓습니다. */
+.quest-sheet .place-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.place-actions > :is(.save-button, .px-button) {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  align-content: center;
+  min-block-size: 68px;
+  padding: 6px 4px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.place-actions > * .sign { inline-size: 28px; block-size: 28px; }
+.plan-button.is-planned { background: #def5e4; }
+
+/* 시트에는 맨 아래에 주 버튼이 있지만 화면에는 없으므로, 카드와 하트를 가리지 않게 알림을 더 아래에 띄웁니다. */
+body:not(:has(.quest-sheet:not([hidden]))) .app-toast { inset-block-end: calc(var(--safe-bottom) + 16px); }
+
+/* 알림 안의 단추입니다. 알림은 뒤를 누를 수 있게 비워 두므로 단추만 다시 누르게 합니다. */
+.app-toast__action {
+  min-block-size: 40px;
+  margin-inline-start: var(--u3);
+  padding: 4px 12px;
+  color: var(--px-ink);
+  font: inherit;
+  font-weight: 700;
+  background: var(--px-gold);
+  border: 0;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* ── 날짜 ── */
+
+.today-date { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 6px; }
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.day-button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-inline-size: 0;
+  min-block-size: 64px;
+  padding: 4px 0;
+  color: var(--px-ink);
+  font: inherit;
+  line-height: 1.25;
+  background: #fff;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.day-button__week { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.day-button strong { font-size: 18px; }
+.day-button.is-sunday { color: #b23a55; }
+.day-button.is-today { background: #ffe9ee; }
+.day-button[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); }
+.day-button:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+.day-button__dots { display: flex; gap: 3px; block-size: 6px; }
+.day-button__dots i { inline-size: 6px; block-size: 6px; background: #4fa974; }
+
+/* 달력은 단추가 좁아도 줄 전체 폭으로 펼칩니다. */
+.today-date .date-field { position: static; block-size: 100%; }
+.today-date .date-field__toggle { inline-size: 100%; min-width: 0; block-size: 100%; padding: 0; }
+.today-date .date-field__toggle .sign { inline-size: 24px; block-size: 24px; margin: auto; }
+.today-date .date-field__popover { inset-inline: 0; }
+
+.day-picker { display: grid; gap: var(--u4); }
+.day-picker__note { margin: 0; font-size: 17px; font-weight: 700; }
+.day-picker__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 4px; }
+.day-picker .day-button { background: #f3eefe; }
+.day-picker .day-button[aria-pressed="true"] { background: #def5e4; }
+
+/* ── 오늘 일정 ── */
+
+.today-plan { display: grid; gap: var(--u4); }
+.today-plan[hidden] { display: none; }
+/* 글자 길이가 서로 달라, 똑같이 나누지 않고 글자만큼 자리를 줍니다. */
+.today-modes { grid-auto-columns: auto; }
+.today-modes .segment { gap: 6px; padding-inline: 6px; }
+.today-modes .segment[hidden] { display: none; }
+.today-modes__count { min-inline-size: 20px; padding: 0 5px; color: #fff; font-size: 13px; line-height: 20px; background: #d9566a; }
+.today-modes__count[hidden] { display: none; }
+
+.today-late { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u2); padding: var(--u3); background: #fff4cc; border: 2px solid var(--px-outline); }
+.today-late[hidden] { display: none; }
+.today-late p { grid-column: 1 / -1; margin: 0; font-size: 15px; line-height: 1.45; }
+.today-late .px-button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; font-family: var(--font-body); font-size: 15px; }
+.today-late .sign { inline-size: 24px; block-size: 24px; }
+
+.next-stop { display: grid; gap: var(--u3); padding-block-start: var(--u3); border-block-start: 2px dashed #c9bbe8; }
+.next-stop__place { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--u3); align-items: center; }
+.next-stop__thumb { display: grid; place-items: center; inline-size: 84px; block-size: 84px; overflow: hidden; object-fit: contain; background: #f3eefe; image-rendering: pixelated; }
+.next-stop__thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; image-rendering: auto; }
+.next-stop__thumb.is-icon img { inline-size: 52px; block-size: 52px; object-fit: contain; image-rendering: pixelated; }
+.next-stop__text { display: grid; gap: 2px; min-inline-size: 0; }
+.next-stop__label { color: #a03050; font-size: 13px; font-weight: 700; }
+.next-stop__name { font-size: 20px; line-height: 1.3; overflow-wrap: anywhere; }
+.next-stop__facts { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.next-stop__actions { display: flex; flex-wrap: wrap; gap: var(--u2); }
+.next-stop__actions .px-button { display: inline-flex; flex: 1 1 auto; gap: 6px; align-items: center; justify-content: center; padding-inline: 10px; font-family: var(--font-body); font-size: 14px; }
+.next-stop__actions .px-button--primary { flex-basis: 100%; font-size: 16px; }
+.next-stop__actions .sign { inline-size: 24px; block-size: 24px; }
+
+.today-row .planned-quest-row__handle { inline-size: 40px; block-size: 44px; }
+.today-tool .sign { inline-size: 24px; block-size: 24px; }
+.today-row__slot { justify-self: start; padding: 0 8px; font-size: 13px; font-weight: 700; background: #ffdfc4; }
+.today-start { margin-inline-start: auto; }
+.today-start select { min-block-size: 40px; padding: 0 8px; color: var(--px-ink); font: inherit; font-size: 15px; font-weight: 700; background: #fff; border: 2px solid var(--px-outline); border-radius: 0; }
+
+/* 목록 끝에서 바로 이어 담습니다. */
+.today-append {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 52px;
+  margin-block-start: var(--u3);
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  background: #fff;
+  border: 3px dashed #a78fd6;
+  cursor: pointer;
+}
+.today-append[hidden] { display: none; }
+.today-append .sign { inline-size: 28px; block-size: 28px; }
+.today-append:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
+/* ── 장소 한 줄, 저장한 곳, 장소 넣기 시트 ── */
+
+.place-row { display: flex; gap: 6px; align-items: center; padding: 6px; background: #fff; border: 2px solid var(--card-line, #c9bbe8); }
+.place-row__main { display: grid; flex: 1 1 0; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; align-items: center; min-inline-size: 0; padding: 0; color: var(--px-ink); font: inherit; text-align: start; background: none; border: 0; }
+button.place-row__main { cursor: pointer; }
+.place-row__thumb { display: grid; place-items: center; inline-size: 56px; block-size: 56px; overflow: hidden; background: #f3eefe; }
+.place-row__thumb img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.place-row__thumb.is-icon img { inline-size: 40px; block-size: 40px; object-fit: contain; image-rendering: pixelated; }
+.place-row__text { display: grid; gap: 2px; min-inline-size: 0; }
+.place-row__text strong { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.place-row__detail { color: var(--px-ink-sub); font-size: 13px; line-height: 1.35; }
+
+.saved-pane { display: grid; gap: var(--u3); }
+.saved-pane[hidden] { display: none; }
+.saved-pane .category-tiles { padding: 8px 6px 4px 0; }
+.saved-pane__head { display: flex; gap: var(--u2); align-items: center; justify-content: space-between; }
+.saved-pane__head p { margin: 0; color: var(--px-ink-sub); font-size: 14px; line-height: 1.4; }
+.saved-pane .px-button { display: inline-flex; flex: none; gap: 6px; align-items: center; justify-content: center; font-family: var(--font-body); font-size: 14px; }
+.saved-pane .px-button .sign { inline-size: 24px; block-size: 24px; }
+.saved-pane__list { display: grid; gap: var(--u2); }
+.saved-pane__empty { display: grid; gap: var(--u3); justify-items: center; padding: var(--u5) var(--u4); text-align: center; background: #fff; border: 3px dashed #c9bbe8; }
+.saved-pane__empty > .sign { inline-size: 64px; block-size: 64px; }
+.saved-pane__empty strong { font-size: 18px; }
+.saved-pane__empty p { margin: 0; color: var(--px-ink-sub); font-size: 15px; line-height: 1.5; }
+.saved-pane__empty .px-button { inline-size: 100%; }
+
+.place-picker { display: flex; flex-direction: column; gap: var(--u3); }
+.place-picker > * { flex: none; }
+.place-picker__search { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--u2); align-items: center; padding-inline-start: var(--u3); background: #fff; border: 2px solid var(--px-outline); }
+.place-picker__search input,
+.place-picker__search input:focus { box-shadow: none; }
+.place-picker__search input { min-block-size: 46px; padding: 0 var(--u2); color: var(--px-ink); font: inherit; font-size: 16px; background: none; border: 0; }
+.place-picker__search:focus-within { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+.place-picker__search input:focus-visible { outline: none; }
+.place-picker .category-tiles { padding: 8px 6px 4px 0; }
+.place-picker__results { display: grid; gap: var(--u2); }
+.place-picker__write { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--u3); align-items: center; padding: var(--u3); color: var(--px-ink); font: inherit; text-align: start; background: #fffdf6; border: 2px dashed #a78fd6; cursor: pointer; }
+.place-picker__write .sign { inline-size: 36px; block-size: 36px; }
+.place-picker__write span { display: grid; gap: 2px; overflow-wrap: anywhere; }
+/* 목록이 길어도 언제든 끝낼 수 있게 아래에 붙여 둡니다. */
+.place-picker__done { position: sticky; inset-block-end: 0; z-index: 1; min-block-size: 52px; font-size: 16px; }
+
+@media (max-width: 370px) {
+  .saved-pane .place-row__main { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
+  .saved-pane .place-row__thumb { inline-size: 44px; block-size: 44px; }
+}

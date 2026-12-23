@@ -36,6 +36,7 @@
   <link rel="stylesheet" href="../src/place-detail.css?v=20261223-photo-2" />
   <link rel="stylesheet" href="../src/app-shell.css?v=20261223-photo-2" />
   <link rel="stylesheet" href="../src/pictures.css?v=20261223-photo-2" />
+  <link rel="stylesheet" href="../src/today-plan.css?v=20261223-photo-2" />
   <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-photo-2" />
   <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-photo-2" />
 </head>
@@ -252,27 +253,27 @@
       <section class="view-panel" id="view-today" data-view-panel="today" aria-labelledby="today-title" hidden>
         <h2 class="px-sr-only" id="today-title">오늘의 계획</h2>
 
-        <div class="today-date" role="group" aria-label="날짜 고르기">
-          <button class="px-button px-button--ghost" type="button" data-today-move="-1" aria-label="전날">‹</button>
+        <!-- 어제부터 닷새 뒤까지 한 줄로 고릅니다. 더 먼 날은 달력에서 고릅니다. today-plan.js가 채웁니다. -->
+        <div class="today-date">
+          <div class="day-strip" id="today-days" role="group" aria-label="날짜 고르기"></div>
           <div id="today-date-slot"></div>
-          <button class="px-button px-button--ghost" type="button" data-today-move="1" aria-label="다음 날">›</button>
         </div>
 
-        <!-- 하루를 한눈에: 갈 곳의 그림, 다녀온 표시, 이동 합계. app.js와 today-route.js가 채웁니다. -->
-        <section class="px-panel today-glance" id="today-glance" aria-label="하루 요약" hidden>
-          <p class="today-glance__title" id="today-summary" aria-live="polite"></p>
-          <div class="today-track" id="today-track" aria-hidden="true"></div>
-          <div class="today-travel" id="today-travel" hidden></div>
-        </section>
-
-        <div class="segments today-modes" id="today-modes" role="group" aria-label="보는 방법" hidden>
+        <div class="segments today-modes" id="today-modes" role="group" aria-label="보는 방법">
           <button class="segment" type="button" data-today-mode="list" aria-pressed="true">
-            <img class="sign" src="/assets/signs/note.svg" alt="" /><span>순서</span>
+            <img class="sign" src="/assets/signs/note.svg" alt="" /><span>일정</span>
           </button>
           <button class="segment" type="button" data-today-mode="map" aria-pressed="false">
             <img class="sign" src="/assets/signs/map.svg" alt="" /><span>지도</span>
           </button>
+          <button class="segment" type="button" data-today-mode="saved" aria-pressed="false">
+            <img class="sign" src="/assets/signs/heart.svg" alt="" /><span>저장한 곳</span>
+            <span class="today-modes__count" id="today-saved-count" hidden></span>
+          </button>
         </div>
+
+        <!-- 날짜와 상관없이 하트로 저장해 둔 곳입니다. app.js가 채웁니다. -->
+        <section class="saved-pane" id="today-saved-pane" aria-label="저장한 곳" hidden></section>
 
         <!-- 지도 위에서 꿈돌이가 순서대로 이동합니다. route-map.js가 그립니다. -->
         <div id="today-map-pane" hidden>
@@ -285,51 +286,65 @@
           </section>
         </div>
 
-        <!-- 노트 한 장입니다. 동선 연출은 today-route.js, 줄 내용은 app.js가 그립니다. -->
-        <div class="today-page" id="today-page">
-          <div class="today-tools" id="today-tools">
-            <button class="today-tool" type="button" id="today-replay">
-              <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span><span>동선 다시 보기</span>
+        <div class="today-plan" id="today-plan">
+          <!-- 어제 못 간 곳이 있으면 오늘로 옮길지 묻습니다. -->
+          <div class="today-late" id="today-late" hidden></div>
+
+          <!-- 다니는 중에 가장 먼저 볼 것: 몇 곳 남았고 다음은 어디인지. -->
+          <section class="px-panel today-glance" id="today-glance" aria-label="하루 요약" hidden>
+            <p class="today-glance__title" id="today-summary" aria-live="polite"></p>
+            <div class="today-track" id="today-track" aria-hidden="true"></div>
+            <div id="today-next"></div>
+          </section>
+
+          <!-- 노트 한 장입니다. 동선 연출은 today-route.js, 줄 내용은 app.js가 그립니다. -->
+          <div class="today-page" id="today-page">
+            <div class="today-tools" id="today-tools">
+              <button class="today-tool" type="button" id="today-replay">
+                <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span><span>동선 다시 보기</span>
+              </button>
+              <button class="today-tool" type="button" id="today-sort" hidden>
+                <img class="sign" src="/assets/signs/course.svg" alt="" /><span>가까운 순으로 정리</span>
+              </button>
+              <button class="today-tool" type="button" id="today-edit" aria-pressed="false">
+                <span class="px-icon px-icon--sm" aria-hidden="true">tune</span><span id="today-edit-label">순서 바꾸기·빼기</span>
+              </button>
+            </div>
+            <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
+            <button class="today-append" type="button" id="today-append">
+              <img class="sign" src="/assets/signs/pin.svg" alt="" /><span id="today-append-label">장소 추가</span>
             </button>
-            <button class="today-tool" type="button" id="today-edit" aria-pressed="false">
-              <span class="px-icon px-icon--sm" aria-hidden="true">tune</span><span id="today-edit-label">순서 바꾸기·빼기</span>
+            <span class="today-walker" aria-hidden="true" hidden><canvas></canvas><img alt="" hidden /></span>
+            <span class="today-pencil" aria-hidden="true" hidden></span>
+          </div>
+
+          <!-- 하루 이동 합계입니다. today-route.js가 채웁니다. -->
+          <div class="today-travel" id="today-travel" hidden></div>
+
+          <!-- 비어 있을 때는 큰 카드로, 계획이 있으면 작은 버튼으로 보입니다. -->
+          <div class="today-fill" id="today-fill">
+            <button class="fill-card" type="button" id="today-course-button" data-course-minutes="240">
+              <img class="sign" src="/assets/signs/course.svg" alt="" />
+              <strong>추천 코스로 채우기</strong>
+              <span class="fill-card__hint">시간만 고르면 순서를 짜 드려요</span>
+            </button>
+            <button class="fill-card" type="button" id="today-pick">
+              <img class="sign" src="/assets/signs/pin.svg" alt="" />
+              <strong>직접 골라 담기</strong>
+              <span class="fill-card__hint">저장한 곳, 종류, 이름으로 찾아요</span>
+            </button>
+            <button class="fill-card" type="button" id="today-share" hidden>
+              <img class="sign" src="/assets/signs/send.svg" alt="" />
+              <strong>일행에게 보내기</strong>
             </button>
           </div>
-          <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
-          <span class="today-walker" aria-hidden="true" hidden><canvas></canvas><img alt="" hidden /></span>
-          <span class="today-pencil" aria-hidden="true" hidden></span>
-        </div>
-
-        <!-- 비어 있을 때는 큰 카드로, 계획이 있으면 작은 버튼으로 보입니다. -->
-        <div class="today-fill" id="today-fill">
-          <button class="fill-card" type="button" id="today-course-button" data-course-minutes="240">
-            <img class="sign" src="/assets/signs/course.svg" alt="" />
-            <strong>추천 코스로 채우기</strong>
-            <span class="fill-card__hint">시간만 고르면 순서를 짜 드려요</span>
-          </button>
-          <button class="fill-card" type="button" id="today-search" data-open-place-search>
-            <img class="sign" src="/assets/signs/pin.svg" alt="" />
-            <strong>장소 찾아 담기</strong>
-            <span class="fill-card__hint">이름이나 종류로 찾아요</span>
-          </button>
-          <button class="fill-card" type="button" id="today-share" hidden>
-            <img class="sign" src="/assets/signs/send.svg" alt="" />
-            <strong>일행에게 보내기</strong>
-          </button>
-        </div>
-
-        <form class="today-add" id="today-add-form">
-          <img class="sign" src="/assets/signs/pencil.svg" alt="" />
-          <label class="px-sr-only" for="today-add-input">갈 곳이나 다녀온 곳 직접 적기</label>
-          <input type="text" id="today-add-input" maxlength="40" placeholder="갈 곳이나 다녀온 곳 적기" autocomplete="off" />
-          <button class="px-button px-button--primary" type="submit">적기</button>
-        </form>
 
         <section class="px-panel today-note">
           <label class="section-title" for="today-note">하루 한 줄</label>
           <textarea id="today-note" rows="2" placeholder="오늘 대전은 어땠나요?"></textarea>
-          <p class="data-note">계획과 기록은 이 기기에만 저장돼요.</p>
+          <p class="data-note">저장한 곳, 계획, 기록은 이 기기에만 남아요.</p>
         </section>
+        </div>
       </section>
 
       <!-- ── S04·S05 퀘스트: 찾기, 진행 중, 완료 (명세 §10 S04·S05) ── -->
@@ -521,10 +536,16 @@
 <div class="taste-survey" id="taste-survey" hidden></div>
 <div class="quest-sheet" id="taxi-sheet" hidden></div>
 <div class="quest-sheet" id="filter-sheet" hidden></div>
+
+<!-- ── 하루 계획에 장소 넣기 ── -->
+<div class="quest-sheet" id="place-picker-sheet" hidden></div>
 <div id="view-tutorial-layer" hidden></div>
 
 <!-- ── 관광지 상세 모달 (지도 마커 클릭 시) ── -->
 <div class="quest-sheet" id="place-detail-sheet" hidden></div>
+
+<!-- 상세 시트에서도 열리므로 그 뒤에 두어 위에 겹치게 합니다. -->
+<div class="quest-sheet" id="day-picker-sheet" hidden></div>
 
 <!-- ── 미니 게임 화면. minigames/index.js가 열 때 채운다. ── -->
 <div class="minigame-layer" id="minigame-layer" hidden></div>

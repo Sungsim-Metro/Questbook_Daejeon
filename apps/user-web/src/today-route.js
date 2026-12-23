@@ -89,12 +89,16 @@ function createLegPath() {
 }
 
 /**
- * 입력: 이동 글을 담을 요소, 이동(모르면 null), 순서, 지난 날인지, 거리·숫자 표기, 문장 틀 번역 함수.
+ * 입력: 이동 글을 담을 요소, 이동(모르면 null), 순서, 장소가 없는 식사·휴식인지, 지난 날인지, 거리·숫자 표기, 문장 틀 번역 함수.
  * 출력: 없음.
  * 역할: 네이버 응답이 뒤늦게 와도 줄 전체를 다시 그리지 않고 글만 바꾼다.
  * 호출 예시: fillLegText(box, { leg, index: 1, isPast: false, formatDistance, locale: "ko-KR", t: message })
  */
-export function fillLegText(box, { leg, index, isPast, formatDistance, locale, t }) {
+export function fillLegText(box, { leg, index, isBreak, isPast, formatDistance, locale, t }) {
+  if (index > 0 && isBreak) {
+    box.replaceChildren(element("span", "today-leg__detail", "근처에서"));
+    return;
+  }
   if (index === 0) {
     box.replaceChildren(createSign("flag"), element("strong", "today-leg__move", "출발!"));
     return;
