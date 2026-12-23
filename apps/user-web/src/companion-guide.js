@@ -397,6 +397,14 @@ function describePlace(context, place, text) {
   };
 }
 
+// 다음 갈 곳까지 가는 시간입니다. 일정에서 고른 이동 방법(travel-estimate.js의 LEG_STYLES)마다 하나씩 둡니다.
+const NEXT_LINES = {
+  walk: ["다음은 {place}예요. 걸어서 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min on foot.", "次は{place}。歩いて約{minutes}分です。", "下一站是{place}，步行约{minutes}分钟。"],
+  taxi: ["다음은 {place}예요. 택시로 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min by taxi.", "次は{place}。タクシーで約{minutes}分です。", "下一站是{place}，打车约{minutes}分钟。"],
+  transit: ["다음은 {place}예요. 버스로 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min by bus.", "次は{place}。バスで約{minutes}分です。", "下一站是{place}，乘公交约{minutes}分钟。"],
+  bike: ["다음은 {place}예요. 자전거로 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min by bike.", "次は{place}。自転車で約{minutes}分です。", "下一站是{place}，骑车约{minutes}分钟。"],
+};
+
 // 주제마다의 답입니다. 앱 자료에 없는 것은 없다고 말하고 물어볼 곳을 알려 줍니다.
 const ANSWERS = {
   recommend: (context, want, seen) => recommend(context, want, seen),
@@ -405,9 +413,7 @@ const ANSWERS = {
     ? {
       emotion: "cheer",
       line: context.next.minutes
-        ? context.next.mode === "walk"
-          ? ["다음은 {place}예요. 걸어서 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min on foot.", "次は{place}。歩いて約{minutes}分です。", "下一站是{place}，步行约{minutes}分钟。"]
-          : ["다음은 {place}예요. 택시로 {minutes}분쯤 걸려요.", "Next is {place}, about {minutes} min by taxi.", "次は{place}。タクシーで約{minutes}分です。", "下一站是{place}，打车约{minutes}分钟。"]
+        ? NEXT_LINES[context.next.mode] || NEXT_LINES.taxi
         : ["다음은 {place}예요.", "Next is {place}.", "次は{place}です。", "下一站是{place}。"],
       values: { place: context.next.name, minutes: context.next.minutes },
       actions: [{ type: "directions", place: context.next.place }, { type: "view", view: "today" }],

@@ -47,7 +47,7 @@
 }
 .tashu-cards::-webkit-scrollbar { display: none; }
 
-.tashu-card { display: grid; grid-template-columns: minmax(0, 1fr) 60px; flex-basis: min(280px, calc(100% - 72px)); }
+.tashu-card { display: grid; grid-template-columns: minmax(0, 1fr) 48px; flex-basis: min(280px, calc(100% - 72px)); }
 .tashu-card__body {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);

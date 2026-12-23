@@ -252,7 +252,10 @@ button.place-row__main { cursor: pointer; }
 .route-stops__stop.is-visited { opacity: 0.65; }
 .route-stops__stop:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
 
-@media (max-width: 340px) {
+/* 저장한 수까지 놓이면 자리가 좁아, 날짜가 잘리지 않게 그림을 뺍니다. */
+@media (max-width: 380px) {
   .today-bar__date .sign { display: none; }
+}
+@media (max-width: 340px) {
   .today-bar__date { padding: 0 8px; font-size: 14px; }
 }

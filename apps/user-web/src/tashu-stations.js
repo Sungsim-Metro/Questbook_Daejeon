@@ -175,7 +175,7 @@ export function createTashuStations({ getMap, getOrigin, getRoot, load, t, forma
     if (url) {
       const route = externalLink(url, "map-card__done tashu-card__route");
       route.setAttribute("aria-label", `${station.name} ${t("길찾기")}`);
-      route.append(createSign("map"), element("span", "", t("길찾기")));
+      route.append(createSign("map"));
       card.append(route);
     }
     return card;

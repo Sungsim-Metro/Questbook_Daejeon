@@ -32,7 +32,6 @@ import {
   splitDescription,
 } from "./place-detail.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
-import { getPlaceTip } from "./course-themes.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
