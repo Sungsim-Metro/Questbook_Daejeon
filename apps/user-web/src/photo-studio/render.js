@@ -1,8 +1,11 @@
 // 편집 상태를 캔버스 한 장으로 그립니다. 화면에 보이는 미리보기와 저장본이 모두 이 파일을 거칩니다.
-import { getCellRects, getCrop } from "./document.js";
+import { getBoothLayout, getCellRects, getCrop } from "./document.js";
 import { applyLook, getDots, getLook } from "./filters.js";
-import { createFrameLayer, drawFramePaper, getFrame } from "./frames.js";
+import { createFrameLayer, drawFramePaper, getFrame, paintLayer } from "./frames.js";
+import { SINGLE_WIDTH } from "./booth.js";
 import { drawItem, formatDate } from "./items.js";
+
+const EXPORT_SCALE = 3;
 
 function makeCanvas(width, height) {
   const canvas = document.createElement("canvas");
@@ -29,6 +32,26 @@ function drawPhoto(shot, cell, view, doc) {
   return small;
 }
 
+// 여러 컷 사진의 아래 여백에는 포토부스처럼 이름과 날짜를 남깁니다.
+function drawCredit(context, doc, frame, booth) {
+  const { width, height } = context.canvas;
+  const dot = height / booth.height;
+  const middle = height - (booth.foot * dot) / 2;
+  const date = formatDate(doc.date, "line", false);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = frame.booth ? frame.booth.line : frame.isDark ? "#fff6df" : "#3f3358";
+  if (frame.booth) {
+    context.font = `700 ${dot * 11}px "Galmuri11", sans-serif`;
+    context.fillText(`QUESTBOOK DAEJEON  ${date}`, width / 2, middle + dot * 6);
+    return;
+  }
+  context.font = `700 ${dot * 17}px "Galmuri11", sans-serif`;
+  context.fillText("QUESTBOOK DAEJEON", width / 2, middle - dot * 8);
+  context.font = `400 ${dot * 11}px "Galmuri11", sans-serif`;
+  context.fillText(date, width / 2, middle + dot * 9);
+}
+
 /**
  * 입력: 없음.
  * 출력: render(context, doc, shots) 함수.
@@ -45,9 +68,9 @@ export function createRenderer() {
       x: Math.round(cell.x * width), y: Math.round(cell.y * height), w: Math.round(cell.w * width), h: Math.round(cell.h * height), full: width,
     }));
     const frame = getFrame(doc.frame);
-    const isFour = doc.layout === "four";
+    const booth = getBoothLayout(doc.layout);
     context.clearRect(0, 0, width, height);
-    if (isFour) drawFramePaper(context, width, height, frame);
+    if (booth && !frame.booth) drawFramePaper(context, width, height, frame);
 
     cells.forEach((cell, i) => {
       const keys = [shots[i], doc.cells[i], doc.filter, doc.strength, doc.adjust, cell.w, cell.h];
@@ -57,20 +80,9 @@ export function createRenderer() {
       context.imageSmoothingEnabled = cached[i].picture.width === cell.w;
       context.drawImage(cached[i].picture, cell.x, cell.y, cell.w, cell.h);
     });
-    context.drawImage(getLayer(width, height, frame, cells), 0, 0);
+    if (frame.booth || frame.colors) paintLayer(context, getLayer(width, height, frame, cells, doc));
 
-    if (isFour) {
-      // 네 컷 사진 아래 여백에는 포토부스처럼 이름과 날짜를 남깁니다.
-      const last = cells[cells.length - 1];
-      const middle = (last.y + last.h + height) / 2;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.fillStyle = frame.isDark ? "#fff6df" : "#3f3358";
-      context.font = `700 ${width * 0.042}px "Galmuri11", sans-serif`;
-      context.fillText("QUESTBOOK DAEJEON", width / 2, middle - width * 0.026);
-      context.font = `400 ${width * 0.026}px "Galmuri11", sans-serif`;
-      context.fillText(formatDate(doc.date, "line", false), width / 2, middle + width * 0.018);
-    }
+    if (booth) drawCredit(context, doc, frame, booth);
     doc.items.forEach((item) => drawItem(context, item, width, height));
   };
 }
@@ -82,7 +94,10 @@ export function createRenderer() {
  * 호출 예시: const blob = await exportPhoto(doc, shots, getAspect(doc))
  */
 export function exportPhoto(doc, shots, aspect) {
-  const width = doc.layout === "four" ? 1600 : Math.min(1920, Math.max(1080, shots[0].width));
+  // 포토부스 프레임의 도트가 고르게 커지도록 도트 칸 수의 정수 배로 저장합니다.
+  const booth = getBoothLayout(doc.layout);
+  const single = Math.min(1920, Math.max(1080, shots[0].width));
+  const width = booth ? booth.width * EXPORT_SCALE : getFrame(doc.frame).booth ? Math.round(single / SINGLE_WIDTH) * SINGLE_WIDTH : single;
   const canvas = makeCanvas(width, width / aspect);
   createRenderer()(canvas.getContext("2d"), doc, shots);
   return new Promise((resolve, reject) => {

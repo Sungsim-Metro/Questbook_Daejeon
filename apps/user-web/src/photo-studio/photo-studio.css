@@ -223,6 +223,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-pick[aria-pressed="true"] { font-weight: 700; }
 .studio-pick[aria-pressed="true"] canvas { background: var(--px-gold); box-shadow: 0 0 0 3px var(--px-gold); }
 
+.studio-picks--booth .studio-pick { inline-size: 92px; }
+.studio-picks--booth .studio-pick canvas { inline-size: 88px; block-size: 88px; image-rendering: auto; }
+
 .studio-shutter-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 2px 12px 6px; }
 .studio-side {
   display: grid;
@@ -284,6 +287,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   .studio-panel { gap: 2px; block-size: 152px; }
   .studio-slider { min-block-size: 28px; }
   .studio-pick canvas { inline-size: 50px; block-size: 50px; }
+  .studio-picks--booth .studio-pick { inline-size: 72px; }
+  .studio-picks--booth .studio-pick canvas { inline-size: 66px; block-size: 66px; }
   .studio-shutter { inline-size: 58px; block-size: 58px; }
   .studio-controls { gap: 4px; padding-block: 4px; }
 }

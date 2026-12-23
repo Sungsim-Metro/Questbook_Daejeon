@@ -11,8 +11,18 @@ export const RATIOS = [
   { id: "9:16", value: 9 / 16 },
 ];
 
-// 네 컷 사진의 여백입니다. 너비를 1로 둔 길이입니다.
-const FOUR = { margin: 0.045, gap: 0.028, footer: 0.15, cell: 3 / 4 };
+/**
+ * 여러 컷을 한 장에 담는 포토부스 틀입니다. 길이는 모두 도트 칸 수이고, 저장할 때 정수 배로 키웁니다.
+ * head 는 제목이, foot 은 이름과 날짜가 들어가는 자리입니다.
+ */
+export const BOOTH_LAYOUTS = [
+  { id: "grid4", label: "네모 네 컷", columns: 2, rows: 2, width: 480, height: 720, head: 54, foot: 42, side: 18, gap: 16 },
+  { id: "strip4", label: "세로 네 컷", columns: 1, rows: 4, width: 360, height: 1080, head: 54, foot: 42, side: 20, gap: 16 },
+  { id: "grid6", label: "여섯 컷", columns: 2, rows: 3, width: 480, height: 720, head: 54, foot: 42, side: 16, gap: 15 },
+  { id: "wide3", label: "가로 세 컷", columns: 3, rows: 1, width: 930, height: 360, head: 54, foot: 36, side: 18, gap: 18 },
+];
+/** 여러 컷이면 그 틀을, 한 장이면 undefined 를 돌려준다. */
+export const getBoothLayout = (id) => BOOTH_LAYOUTS.find((layout) => layout.id === id);
 
 export const SIZE_LIMITS = {
   character: [0.1, 1.3], sticker: [0.05, 0.9], text: [0.025, 0.2], date: [0.025, 0.2],
@@ -32,7 +42,9 @@ export function createDocument({ layout, ratio, items, date }) {
     ratio,
     items,
     date,
-    cells: Array.from({ length: layout === "four" ? 4 : 1 }, () => ({ zoom: 1, panX: 0, panY: 0 })),
+    // 여러 컷 프레임에 함께 나오는 꿈돌이 그림들입니다.
+    heroes: [],
+    cells: getCellRects({ layout }).map(() => ({ zoom: 1, panX: 0, panY: 0 })),
     frame: "none",
     filter: "none",
     strength: 100,
@@ -42,28 +54,34 @@ export function createDocument({ layout, ratio, items, date }) {
 
 /** 완성된 사진의 가로/세로 비율입니다. */
 export function getAspect({ layout, ratio }) {
-  if (layout !== "four") return RATIOS.find((item) => item.id === ratio)?.value || 3 / 4;
-  const cellWidth = (1 - FOUR.margin * 2 - FOUR.gap) / 2;
-  return 1 / (FOUR.margin + (cellWidth / FOUR.cell) * 2 + FOUR.gap + FOUR.footer);
+  const booth = getBoothLayout(layout);
+  return booth ? booth.width / booth.height : RATIOS.find((item) => item.id === ratio)?.value || 3 / 4;
 }
 
 /** 사진이 들어갈 칸들을 전체에 대한 비율 { x, y, w, h } 로 돌려준다. */
-export function getCellRects(doc) {
-  if (doc.layout !== "four") return [{ x: 0, y: 0, w: 1, h: 1 }];
-  const aspect = getAspect(doc);
-  const w = (1 - FOUR.margin * 2 - FOUR.gap) / 2;
-  const h = (w / FOUR.cell) * aspect;
-  return [0, 1, 2, 3].map((index) => ({
-    x: FOUR.margin + (index % 2) * (w + FOUR.gap),
-    y: (FOUR.margin + Math.floor(index / 2) * (w / FOUR.cell + FOUR.gap)) * aspect,
-    w,
-    h,
+export function getCellRects({ layout }) {
+  const booth = getBoothLayout(layout);
+  if (!booth) return [{ x: 0, y: 0, w: 1, h: 1 }];
+  const { columns, rows, width, height, head, foot, side, gap } = booth;
+  const w = Math.floor((width - side * 2 - gap * (columns - 1)) / columns);
+  const h = Math.floor((height - head - foot - gap * (rows - 1)) / rows);
+  return Array.from({ length: columns * rows }, (_, index) => ({
+    x: (side + (index % columns) * (w + gap)) / width,
+    y: (head + Math.floor(index / columns) * (h + gap)) / height,
+    w: w / width,
+    h: h / height,
   }));
+}
+
+/** 컷 하나의 가로/세로 비율입니다. 촬영 화면을 이 모양으로 보여 줍니다. */
+export function getCellAspect({ layout, ratio }) {
+  const [cell] = getCellRects({ layout });
+  return (cell.w / cell.h) * getAspect({ layout, ratio });
 }
 
 /**
  * 입력: 한 컷 화면에 놓인 꿈돌이, 그 컷이 들어갈 칸.
- * 출력: 네 컷 전체를 기준으로 옮긴 꿈돌이.
+ * 출력: 여러 컷 전체를 기준으로 옮긴 꿈돌이.
  * 역할: 촬영할 때 본 자리 그대로 칸 안에 세운다.
  * 호출 예시: placeInCell(item, getCellRects(doc)[2])
  */

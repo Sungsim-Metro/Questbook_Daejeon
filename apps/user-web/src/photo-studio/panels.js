@@ -1,10 +1,10 @@
 // 편집 도구마다 보여 주는 단추·슬라이더·입력칸입니다. 상태는 studio.js 가 갖고, 여기서는 바꿔 달라고 알리기만 합니다.
 import { ADJUSTMENTS, applyLook, FILTERS, getDots, getLook, NO_ADJUST } from "./filters.js";
-import { drawFrame, FRAME_GROUPS, FRAMES } from "./frames.js";
+import { drawFrameSample, FRAME_GROUPS, FRAMES, getFrame } from "./frames.js";
 import {
   DATE_STYLES, drawCharacter, drawItem, drawSticker, STICKERS, TEXT_COLORS, TEXT_STYLES,
 } from "./items.js";
-import { clamp, matchEmotion, reorderItem, SIZE_LIMITS } from "./document.js";
+import { clamp, getBoothLayout, matchEmotion, reorderItem, SIZE_LIMITS } from "./document.js";
 
 const TOOLS = [
   { id: "move", label: "옮기기" }, { id: "emotion", label: "표정" }, { id: "frame", label: "프레임" }, { id: "sticker", label: "스티커" },
@@ -143,12 +143,12 @@ function movePanel({ doc, item, cell, change, changeCell, patchSelected, addItem
 }
 
 /**
- * 입력: { selected 고른 프레임, group 보고 있는 갈래, onGroup, onPick }.
+ * 입력: { selected 고른 프레임, group 보고 있는 갈래, layout 컷 틀, heroes 프레임에 나올 꿈돌이들, onGroup, onPick }.
  * 출력: 갈래 단추 줄과 프레임 그림 줄.
  * 역할: 촬영 화면과 편집 화면에서 같은 모양으로 프레임을 고르게 한다. 어느 갈래에서나 "없음"이 맨 앞에 있다.
- * 호출 예시: createFramePicker({ selected: "love", group: "mood", onGroup, onPick })
+ * 호출 예시: createFramePicker({ selected: "love", group: "mood", layout: "single", heroes: [], onGroup, onPick })
  */
-export function createFramePicker({ selected, group, onGroup, onPick }) {
+export function createFramePicker({ selected, group, layout, heroes, onGroup, onPick }) {
   const box = element("div", "studio-frames");
   const groups = element("div", "studio-row");
   groups.dataset.scroll = "frame-groups";
@@ -161,30 +161,34 @@ export function createFramePicker({ selected, group, onGroup, onPick }) {
     groups.append(chip);
   });
   const frames = FRAMES.filter((frame) => !frame.group || frame.group === group);
-  box.append(groups, pickRow(`frames-${group}`, frames, selected, onPick, (context, frame, size) => {
-    context.fillStyle = "#cfe3f2";
-    context.fillRect(0, 0, size, size);
-    drawFrame(context, size, size, frame, [{ x: 0, y: 0, w: size, h: size }]);
-  }));
+  const row = pickRow(`frames-${group}`, frames, selected, onPick, (context, frame, size) => drawFrameSample(context, size, frame, { layout, heroes }));
+  // 포토부스 프레임은 캐릭터가 보이도록 크게 보여 줍니다.
+  row.classList.toggle("studio-picks--booth", group === "booth");
+  box.append(groups, row);
   return box;
 }
 
 function framePanel({ doc, change, rebuild, frameGroup, changeFrameGroup }) {
-  // 네 컷은 컷마다 다른 표정이 재미이므로 프레임이 표정을 하나로 맞추지 않습니다.
-  const isFour = doc.layout === "four";
+  // 여러 컷은 컷마다 다른 표정이 재미이므로 프레임이 표정을 하나로 맞추지 않습니다.
+  const isMany = Boolean(getBoothLayout(doc.layout));
   const box = element("div", "studio-panel");
   box.append(
     createFramePicker({
       selected: doc.frame,
       group: frameGroup,
+      layout: doc.layout,
+      heroes: doc.heroes,
       onGroup: changeFrameGroup,
       onPick({ id, emotion }) {
-        const framed = { ...doc, frame: id };
-        change(emotion && !isFour ? matchEmotion(framed, emotion) : framed);
+        // 포토부스 프레임에는 고른 꿈돌이가 이미 서 있으므로, 사진 위에 겹쳐 세운 같은 꿈돌이는 거둡니다.
+        const isStanding = isMany && getFrame(id).booth && !getFrame(doc.frame).booth;
+        const items = isStanding ? doc.items.filter((item) => !doc.heroes.includes(item.ref)) : doc.items;
+        const framed = { ...doc, frame: id, items };
+        change(emotion && !isMany ? matchEmotion(framed, emotion) : framed);
         rebuild();
       },
     }),
-    isFour || frameGroup !== "mood" ? "" : element("p", "studio-hint", "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요."),
+    isMany || frameGroup !== "mood" ? "" : element("p", "studio-hint", "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요."),
   );
   return box;
 }
@@ -276,7 +280,7 @@ function datePanel({ doc, item, change, addItem, patchSelected, rebuild }) {
   input.addEventListener("change", () => {
     if (!input.value) return;
     const next = input.value.slice(0, 16);
-    // 네 컷 아래에 찍히는 날짜도 같은 값을 씁니다.
+    // 포토부스 사진 아래에 찍히는 날짜도 같은 값을 씁니다.
     change({
       ...doc, date: next, items: doc.items.map((other) => (other.id === selected?.id ? { ...other, value: next } : other)),
     });

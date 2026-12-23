@@ -1,21 +1,24 @@
 // 사진 프레임입니다. 그림 파일 없이 도트로 그려 어떤 비율과 크기에도 맞습니다.
 // 모든 프레임은 너비를 200칸으로 나눈 도트(dot) 단위로 그립니다.
 import { getSprite } from "../minigames/art.js";
+import { BOOTH_THEMES, getBoothSheet } from "./booth.js";
 import { paintMark, SCENES, SHAPES, WINDOWS } from "./frame-art.js";
 
 export const FRAME_GROUPS = [
-  { id: "mood", label: "감정" }, { id: "daejeon", label: "대전" }, { id: "season", label: "계절" }, { id: "fun", label: "모양" }, { id: "basic", label: "기본" },
+  { id: "booth", label: "꿈씨 포토부스" }, { id: "mood", label: "감정" }, { id: "daejeon", label: "대전" }, { id: "season", label: "계절" }, { id: "fun", label: "모양" }, { id: "basic", label: "기본" },
 ];
 
 /**
  * emotion 이 있는 프레임을 고르면 꿈돌이 표정도 함께 바뀝니다.
  * colors 는 [바탕, 무늬, 안쪽 선], marks 는 둘레에 놓는 기호, sprites 는 모서리에 놓는 대전 그림입니다.
- * footer 는 네 컷의 아래 여백 양옆에 놓는 그림입니다.
+ * footer 는 여러 컷의 아래 여백 양옆에 놓는 그림입니다.
  * scene 은 사진 아래에 까는 풍경, shape 는 사진을 오려 내는 모양, window 는 화면 틀입니다. (frame-art.js)
+ * booth 는 캐릭터가 컷 창에 끼어드는 포토부스 주제입니다. (booth.js)
  * isDark 는 바탕이 어두워 글자를 밝게 써야 하는 프레임입니다.
  */
 export const FRAMES = [
   { id: "none", label: "없음" },
+  ...BOOTH_THEMES.map((booth) => ({ id: booth.id, group: "booth", label: booth.label, booth })),
   { id: "happy", group: "mood", label: "신나는 날", emotion: "happy", colors: ["#ffe27a", "#fff3bd", "#c98a2b"], marks: ["spark", "note"] },
   { id: "love", group: "mood", label: "설레는 날", emotion: "love", colors: ["#ffb7cb", "#ffdbe6", "#c55c80"], marks: ["heart"] },
   { id: "excited", group: "mood", label: "흥겨운 날", emotion: "excited", colors: ["#cdb9f3", "#e8ddff", "#7559b8"], marks: ["note", "spark"] },
@@ -113,18 +116,19 @@ function drawMarks(context, width, height, marks, band, dot, hasSides = true) {
 function drawFilm(context, width, height, cells) {
   const band = width * FILM_BAND;
   context.fillStyle = "#1f1b24";
-  const isFour = cells.length > 1;
-  if (!isFour) {
+  const isMany = cells.length > 1;
+  const unit = Math.min(width, height);
+  if (!isMany) {
     context.fillRect(0, 0, band, height);
     context.fillRect(width - band, 0, band, height);
   }
   // 양옆으로 구멍이 줄지어 있는 세로 필름입니다.
-  const hole = isFour ? width * 0.02 : band * 0.42;
+  const hole = isMany ? unit * 0.02 : band * 0.42;
   const count = Math.round(height / (hole * 2.3));
   context.fillStyle = "#f7f1e6";
   for (let i = 0; i < count; i += 1) {
     const y = ((i + 0.5) * height) / count - hole * 0.6;
-    const x = isFour ? width * 0.0125 : (band - hole) / 2;
+    const x = isMany ? unit * 0.0125 : (band - hole) / 2;
     context.fillRect(x, y, hole, hole * 1.2);
     context.fillRect(width - x - hole, y, hole, hole * 1.2);
   }
@@ -141,17 +145,17 @@ function drawPicture(context, name, x, y, size) {
 /**
  * 입력: 캔버스 context, 너비, 높이, 프레임.
  * 출력: 없음.
- * 역할: 네 컷 사진에서 사진보다 먼저 까는 바탕을 그린다.
+ * 역할: 여러 컷 사진에서 사진보다 먼저 까는 바탕을 그린다.
  * 호출 예시: drawFramePaper(context, 1600, 2234, getFrame("love"))
  */
 export function drawFramePaper(context, width, height, frame) {
-  fillPattern(context, width, height, frame.colors ? frame : { colors: ["#ffffff", "#ffffff"] }, width / 200);
+  fillPattern(context, width, height, frame.colors ? frame : { colors: ["#ffffff", "#ffffff"] }, Math.min(width, height) / 200);
 }
 
-// 네 컷은 칸 둘레를 두르고, 그림은 이름을 적는 아래 여백의 양옆에 놓습니다.
-function drawFourFrame(context, width, height, frame, cells, dot) {
+// 여러 컷은 칸 둘레를 두르고, 그림은 이름을 적는 아래 여백의 양옆에 놓습니다.
+function drawManyFrame(context, width, height, frame, cells, dot) {
   cells.forEach((cell) => drawInnerEdge(context, cell, frame.colors, dot));
-  drawMarks(context, width, height, frame.marks || [], width * 0.04, dot);
+  drawMarks(context, width, height, frame.marks || [], dot * 8, dot);
   const last = cells[cells.length - 1];
   const middle = (last.y + last.h + height) / 2;
   (frame.footer || []).forEach((name, i) => drawPicture(context, name, width * (i ? 0.86 : 0.14), middle, dot * 24));
@@ -194,7 +198,7 @@ function drawSingleFrame(context, width, height, frame, dot) {
 /**
  * 입력: 캔버스 context, 너비, 높이, 프레임, 사진 칸 목록(px).
  * 출력: 없음.
- * 역할: 사진 위에 테두리와 기호를 그린다. 한 장이면 가장자리를 덮고, 네 컷이면 칸 둘레를 두른다.
+ * 역할: 사진 위에 테두리와 기호를 그린다. 한 장이면 가장자리를 덮고, 여러 컷이면 칸 둘레를 두른다.
  * 호출 예시: drawFrame(context, 1440, 1920, getFrame("happy"), cells)
  */
 export function drawFrame(context, width, height, frame, cells) {
@@ -203,21 +207,23 @@ export function drawFrame(context, width, height, frame, cells) {
     drawFilm(context, width, height, cells);
     return;
   }
-  const dot = Math.max(0.5, width / 200);
-  if (cells.length > 1) drawFourFrame(context, width, height, frame, cells, dot);
+  const dot = Math.max(0.5, Math.min(width, height) / 200);
+  if (cells.length > 1) drawManyFrame(context, width, height, frame, cells, dot);
   else drawSingleFrame(context, width, height, frame, dot);
 }
 
 /**
  * 입력: 없음.
- * 출력: getLayer(width, height, frame, cells) 함수. 프레임만 그린 캔버스를 돌려준다.
+ * 출력: getLayer(width, height, frame, cells, { layout, heroes }) 함수. 프레임만 그린 캔버스를 돌려준다.
  * 역할: 같은 프레임을 다시 그리지 않아, 촬영 미리보기와 끌어 옮기기가 끊기지 않게 한다.
- * 호출 예시: const getLayer = createFrameLayer(); context.drawImage(getLayer(720, 960, frame, cells), 0, 0)
+ *       포토부스 프레임은 도트 크기 그대로인 작은 캔버스라 부르는 쪽에서 paintLayer 로 키워 얹는다.
+ * 호출 예시: const getLayer = createFrameLayer(); paintLayer(context, getLayer(720, 960, frame, cells, { layout: "single" }))
  */
 export function createFrameLayer() {
   let layer = null;
   let key = "";
-  return (width, height, frame, cells) => {
+  return (width, height, frame, cells, { layout, heroes }) => {
+    if (frame.booth) return getBoothSheet(frame.booth, { layout, aspect: width / height, heroes });
     const next = `${frame.id}:${width}:${height}:${cells.length}`;
     if (key !== next) {
       layer = document.createElement("canvas");
@@ -228,4 +234,32 @@ export function createFrameLayer() {
     }
     return layer;
   };
+}
+
+/** 프레임 캔버스를 화면 가득 얹는다. part 를 주면 그 부분(비율)만 얹는다. 정수 배일 때는 도트를 또렷하게 키운다. */
+export function paintLayer(context, layer, part = { x: 0, y: 0, w: 1, h: 1 }) {
+  const { width, height } = context.canvas;
+  const [sw, sh] = [layer.width * part.w, layer.height * part.h];
+  context.save();
+  context.imageSmoothingEnabled = !Number.isInteger(width / sw);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(layer, layer.width * part.x, layer.height * part.y, sw, sh, 0, 0, width, height);
+  context.restore();
+}
+
+/** 프레임 고르기 단추의 작은 그림을 그린다. 포토부스 프레임은 고른 틀 한 장을 모두 보여 준다. */
+export function drawFrameSample(context, size, frame, { layout, heroes }) {
+  context.fillStyle = "#cfe3f2";
+  if (!frame.booth) {
+    context.fillRect(0, 0, size, size);
+    drawFrame(context, size, size, frame, [{ x: 0, y: 0, w: size, h: size }]);
+    return;
+  }
+  const sheet = getBoothSheet(frame.booth, { layout, heroes });
+  const scale = size / Math.max(sheet.width, sheet.height);
+  const [w, h] = [sheet.width * scale, sheet.height * scale];
+  context.fillStyle = "#e9e6ee";
+  context.fillRect((size - w) / 2, (size - h) / 2, w, h);
+  context.imageSmoothingQuality = "high";
+  context.drawImage(sheet, (size - w) / 2, (size - h) / 2, w, h);
 }
