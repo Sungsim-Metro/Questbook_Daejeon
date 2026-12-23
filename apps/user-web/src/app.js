@@ -24,12 +24,16 @@ import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
+import { createTravelHelpBody, describeVisitInfo, fillAmenities, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
 } from "./ontong.js";
+import {
+  createEventBody, getEventKey, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent,
+} from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
 import { getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
@@ -712,7 +716,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, planSearch: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0, mapQuest: 0,
+    mapPlaces: 0, mapQuest: 0, events: 0,
   },
 
   badges: [...FALLBACK_BADGES],
@@ -888,6 +892,7 @@ const state = {
   returnToCourse: false,
   // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
   taxiCard: null,
+  isTravelHelpOpen: false,
   // 장소별 혼잡 예보입니다. contentId -> 응답 또는 "loading".
   crowdForecasts: {},
   // 장소별 네이버 블로그 후기입니다. contentId -> 응답 또는 "loading".
@@ -916,6 +921,9 @@ const state = {
   naverMapMarkers: [],
   // 추천 반경 밖에도 그릴 대전 전체 장소입니다. key는 받아 온 세션과 언어, retryAt은 실패 후 다시 받을 시각입니다.
   mapPlaces: [],
+  // 지금 열리거나 곧 시작하는 대전 축제·행사입니다.
+  events: [],
+  isEventSheetOpen: false,
   mapPlacesKey: "",
   mapPlacesRetryAt: 0,
   naverPositionMarker: null,
@@ -1201,6 +1209,7 @@ function handleUiLanguageChange(nextLanguage) {
   // 언어 전환 같은 무관한 동작에서는 쓰지 않고 토큰 존재 여부만 직접 확인한다.
   if (state.accessToken) {
     loadRecommendations(false);
+    loadEvents();
   }
 
   // 열려 있는 관광지 상세 모달도 새 언어로 다시 불러옵니다.
@@ -1675,6 +1684,7 @@ function setConsentPanelVisible(isVisible) {
     // isSameView 판정(초기 activeView와 첫 setActiveView 호출 값이 같아 걸러짐)에
     // 걸리지 않는 유일한 지점이라, 첫 화면 소개는 여기서 직접 띄웁니다.
     maybeShowViewTutorial(state.activeView);
+    maybeShowEventPopup();
   }
 }
 
@@ -2179,6 +2189,8 @@ function normalizeRecommendation(rawItem) {
     placeImageUrl: toSafeImageUrl(item.placeImageUrl || place.imageUrl),
     // 음식점과 쇼핑처럼 서버 카테고리 하나에 섞인 장소를 구분하는 세부 종류입니다.
     placeKind: String(place.placeKind || item.placeKind || ""),
+    // 대전관광 누리집에서 확인한 운영 시간과 전화번호입니다. 없으면 null 입니다.
+    visitInfo: place.visitInfo || null,
     category: normalizeCategory(
       quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
     ),
@@ -3304,6 +3316,7 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
     // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
     closeViewTutorial();
     maybeShowViewTutorial(viewId);
+    maybeShowEventPopup();
   }
 
   if (shouldUpdateHash) {
@@ -3504,6 +3517,7 @@ function closeViewTutorial() {
   dismissViewTutorial(activeViewTutorial.viewId);
   activeViewTutorial = null;
   renderViewTutorial();
+  maybeShowEventPopup();
 }
 
 /**
@@ -4451,7 +4465,12 @@ function renderPlaceDetailSheet() {
     createAudioGuideSlot(audioGuide),
   );
   if (status !== "loading") {
-    body.append(createPlaceAmenities(amenities));
+    const visit = describeVisitInfo(place.visitInfo, message, getLanguageMeta(state.uiLanguage).locale);
+    const filled = fillAmenities(amenities, visit);
+    body.append(createPlaceAmenities(filled));
+    if (filled.some(({ isFromTourSite }) => isFromTourSite)) {
+      body.append(createElement("p", "data-note", TOUR_SITE_SOURCE));
+    }
   }
   body.append(createQuestCrowdPanel(place), createPlaceReviewPanel(place), createShortsPanel(place));
 
@@ -6111,6 +6130,91 @@ async function loadMapPlaces() {
       state.mapPlacesKey = "";
       state.mapPlacesRetryAt = Date.now() + 60_000;
     }
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 행사 로드 Promise.
+ * 역할: 대전 축제·행사를 받고, 아직 알리지 않은 소식이 있으면 팝업으로 알린다. 실패하면 조용히 넘어간다.
+ * 호출 예시: loadEvents()
+ */
+async function loadEvents() {
+  const sessionVersion = state.sessionVersion;
+  const requestId = ++state.requestVersions.events;
+  try {
+    const payload = await fetchJson(`/api/events?lang=${getLanguageMeta(state.uiLanguage).api}`);
+    if (!isCurrentRequest("events", requestId, sessionVersion)) {
+      return;
+    }
+    const places = unwrapList(payload)
+      .map((item) => normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }))
+      .filter((event) => event.availableFrom && event.availableUntil);
+    state.events = sortEvents([...places, ...(payload.cityEvents || []).map(toCityEvent)], toKstDateKey(new Date()));
+  } catch {
+    return;
+  }
+  maybeShowEventPopup();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 새 행사 소식이 있고 홈을 가리는 다른 안내가 없을 때만 팝업을 띄운다.
+ *       시작 화면, 취향 조사, 화면 안내가 먼저이고, 그것들이 닫힐 때 다시 불린다.
+ * 호출 예시: maybeShowEventPopup()
+ */
+function maybeShowEventPopup() {
+  if (!state.areViewsOpen || !state.accessToken || state.activeView !== "home"
+    || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey
+    || !readDismissedViewTutorials().home || select("#start-screen")?.hidden === false
+    || state.actionDialog || photoStudio.isOpen() || document.body.dataset.minigameOpen || isDrawerOpen()
+    || document.querySelector(".quest-sheet:not([hidden])")) {
+    return;
+  }
+  if (hasNewEvents(state.events, parseSeenEvents(readStorageValue(SEEN_EVENTS_KEY)), toKstDateKey(new Date()))) {
+    openEventSheet();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 대전 축제·행사 시트를 열고, 보여 준 소식은 다시 자동으로 뜨지 않게 기억한다.
+ * 호출 예시: openEventSheet()
+ */
+function openEventSheet() {
+  const todayKey = toKstDateKey(new Date());
+  // 앱을 켜 둔 채 날이 바뀌면 끝난 행사가 남을 수 있어 열 때 한 번 더 거릅니다.
+  const events = sortEvents(state.events, todayKey);
+  state.eventSheetReturnFocus = document.activeElement;
+  state.isEventSheetOpen = true;
+  writeStorageValue(SEEN_EVENTS_KEY, JSON.stringify(events.map((event) => getEventKey(event, todayKey))));
+  openSheetPanel(select("#event-sheet"), "대전 축제·행사", "event-sheet-title", createEventBody({
+    events, todayKey, formatDay: formatContextDate, t: message,
+    createThumb: (event) => createQuestThumb(event, "place-row__thumb"),
+    createSave: createPlaceSaveButton,
+    onOpen: openPlaceDetailSheet,
+    onClose: closeEventSheet,
+  }), closeEventSheet);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 축제·행사 시트를 닫고 초점을 되돌린다.
+ * 호출 예시: closeEventSheet()
+ */
+function closeEventSheet() {
+  if (!state.isEventSheetOpen) {
+    return;
+  }
+  state.isEventSheetOpen = false;
+  const sheet = select("#event-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  if (state.eventSheetReturnFocus?.isConnected) {
+    state.eventSheetReturnFocus.focus({ preventScroll: true });
   }
 }
 
@@ -9420,6 +9524,34 @@ function closeTaxiCard() {
 }
 
 /**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 관광안내소, 투어, 걷기 길을 모은 여행 도우미를 연다.
+ * 호출 예시: openTravelHelp()
+ */
+function openTravelHelp() {
+  state.isTravelHelpOpen = true;
+  openSheetPanel(
+    select("#travel-help-sheet"), "여행 도우미", "travel-help-title",
+    createTravelHelpBody({ t: message, formatDuration }), closeTravelHelp,
+  );
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 여행 도우미를 닫고 열었던 단추로 돌아간다.
+ * 호출 예시: closeTravelHelp()
+ */
+function closeTravelHelp() {
+  state.isTravelHelpOpen = false;
+  const sheet = select("#travel-help-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  select("#me-travel-help-open")?.focus({ preventScroll: true });
+}
+
+/**
  * 입력: 추천 항목.
  * 출력: 혼잡 예보 로드 Promise.
  * 역할: 상세를 연 장소의 예보만 한 번 받는다. 실패해도 상세 화면은 그대로 쓴다.
@@ -9476,17 +9608,20 @@ function createQuestCrowdPanel(
 }
 
 /**
- * 입력: 하루 안의 남은 시간(분), 가는 날, 다른 날 이미 넣은 정류장.
+ * 입력: 하루 안의 남은 시간(분), 가는 날, 다른 날 이미 넣은 정류장, 여행 테마 코드(없으면 "").
  * 출력: 하루 코스 { dateKey, course, stops, times } Promise.
  * 역할: 현재 기준 위치에서 시간 안에 돌 수 있는 하루 코스를 받는다. 다른 날 간 곳은 다시 넣지 않는다.
- * 호출 예시: const day = await fetchCourseDay(480, "2026-09-22", [])
+ * 호출 예시: const day = await fetchCourseDay(480, "2026-09-22", [], "night")
  */
-async function fetchCourseDay(minutes, dateKey, visitedStops) {
+async function fetchCourseDay(minutes, dateKey, visitedStops, theme) {
   const location = getRecommendationLocation();
   const query = new URLSearchParams({
     lat: String(location.lat), lng: String(location.lng), minutes: String(minutes),
     mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, date: dateKey,
   });
+  if (theme) {
+    query.set("theme", theme);
+  }
   if (visitedStops.length > 0) {
     query.set("exclude", visitedStops.map(({ quest }) => quest.placeContentId).join(","));
   }
@@ -9504,12 +9639,12 @@ async function fetchCourseDay(minutes, dateKey, visitedStops) {
 }
 
 /**
- * 입력: 머무는 시간(분), 코스를 담을 날짜.
+ * 입력: 머무는 시간(분), 코스를 담을 날짜, 여행 테마 코드(비우면 취향대로).
  * 출력: 코스 로드 Promise.
  * 역할: 시간 안에 돌 수 있는 코스를 받아 시트에 보여 준다. 하루를 넘으면 날마다 하나씩 받는다.
  * 호출 예시: openCourseSheet(180, "2026-09-22")
  */
-async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate()) {
+async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQuestReferenceDate(), theme = "") {
   if (!ensureSessionReady()) {
     return;
   }
@@ -9517,7 +9652,7 @@ async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQu
   // requestedDate는 고른 날이고, dateKey는 늦은 시간이라 내일로 넘어가면 달라지는 실제 출발일입니다.
   // days에는 날마다의 코스가 있고, course·stops·times·dateKey는 지금 보고 있는 날의 값입니다.
   const view = {
-    minutes, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [], days: [], day: 0,
+    minutes, theme, requestedDate: dateKey, dateKey, status: "loading", course: null, stops: [], times: [], days: [], day: 0,
   };
   state.courseSheet = view;
   renderCourseSheet();
@@ -9528,7 +9663,7 @@ async function openCourseSheet(minutes = DEFAULT_COURSE_MINUTES, dateKey = getQu
       // 앞날의 출발일이 내일로 밀렸으면 다음 날도 함께 밀립니다.
       const date = index === 0 ? dateKey : shiftDateKey(days[0].dateKey, index);
       // 앞날에 넣은 곳을 빼고 다음 날을 만들어야 해서 차례로 부릅니다.
-      days.push(await fetchCourseDay(Math.min(minutes, DAY_COURSE_MINUTES), date, days.flatMap((day) => day.stops)));
+      days.push(await fetchCourseDay(Math.min(minutes, DAY_COURSE_MINUTES), date, days.flatMap((day) => day.stops), theme));
       if (state.courseSheet !== view) {
         return;
       }
@@ -9587,9 +9722,11 @@ function renderCourseSheet() {
   openSheetPanel(sheet, "추천 코스", "course-sheet-title", createCourseBody({
     view: state.courseSheet,
     t: message,
+    locale: getLanguageMeta(state.uiLanguage).locale,
     formatDuration,
     saveLabel: getCourseSaveLabel(state.courseSheet),
-    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate),
+    onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate, state.courseSheet.theme),
+    onTheme: (theme) => openCourseSheet(state.courseSheet.minutes, state.courseSheet.requestedDate, theme),
     onDay: (day) => {
       Object.assign(state.courseSheet, state.courseSheet.days[day], { day });
       renderCourseSheet();
@@ -9613,6 +9750,11 @@ function renderCourseSheet() {
       setActiveView("today");
     },
   }), closeCourseSheet);
+  // 옆으로 넘겨 고른 테마가 다시 그린 뒤에도 보이게 합니다.
+  const pickedTheme = sheet.querySelector(".course-theme[aria-pressed='true']");
+  if (pickedTheme) {
+    pickedTheme.parentElement.scrollLeft = pickedTheme.offsetLeft - pickedTheme.parentElement.offsetLeft - pickedTheme.offsetWidth;
+  }
 }
 
 /**
@@ -9658,6 +9800,7 @@ function continueFirstVisit() {
     return;
   }
   maybeShowViewTutorial(state.activeView);
+  maybeShowEventPopup();
 }
 
 /**
@@ -9953,6 +10096,7 @@ function togglePlaceSaved(place) {
 function openSavedPlaces() {
   closeQuestSheet();
   closePlaceDetailSheet();
+  closeEventSheet();
   state.todayMode = "saved";
   setActiveView("today");
   renderToday();
@@ -10015,6 +10159,7 @@ function countPlanItems(dateKey) {
 function openDayPlan(dateKey) {
   closeQuestSheet();
   closePlaceDetailSheet();
+  closeEventSheet();
   selectTodayDate(dateKey);
   state.todayMode = "list";
   setActiveView("today");
@@ -11881,6 +12026,7 @@ function dismissStartScreen() {
   window.setTimeout(() => {
     startScreen.hidden = true;
     startScreen.classList.remove("is-dismissing");
+    maybeShowEventPopup();
   }, 350);
 
   if (state.appSettings.musicEnabled) {
@@ -12725,6 +12871,10 @@ function closeTopOverlay() {
     closeTaxiCard();
     return true;
   }
+  if (state.isTravelHelpOpen) {
+    closeTravelHelp();
+    return true;
+  }
   if (state.isCharacterSheetOpen) {
     closeCharacterSheet();
     return true;
@@ -12767,6 +12917,15 @@ function closeTopOverlay() {
   }
   if (state.courseSheet) {
     closeCourseSheet();
+    return true;
+  }
+  if (state.isEventSheetOpen) {
+    // 행사에서 연 상세가 위에 있으면 상세만 닫습니다.
+    if (state.placeDetailSheet) {
+      closePlaceDetailSheet();
+    } else {
+      closeEventSheet();
+    }
     return true;
   }
   if (state.isFilterSheetOpen) {
@@ -14039,6 +14198,7 @@ async function loadInitialData(forceRefresh = false) {
     return;
   }
   continueFirstVisit();
+  loadEvents();
   await loadRecommendations(forceRefresh);
   if (!isCurrentSession()) {
     return;
@@ -14083,6 +14243,9 @@ function bindEvents() {
   if (backButton) {
     backButton.addEventListener("click", goToPreviousView);
   }
+
+  // 홈에서 대전 축제·행사를 다시 여는 단추입니다.
+  select("#event-open-button")?.addEventListener("click", openEventSheet);
 
   // TAP-TO-START 시작 화면입니다. 클릭이나 Enter/Space로 닫습니다.
   const startScreen = select("#start-screen");
@@ -14349,6 +14512,11 @@ function bindEvents() {
       return;
     }
 
+    if (event.key === "Escape" && state.isTravelHelpOpen) {
+      closeTravelHelp();
+      return;
+    }
+
     if (event.key === "Escape" && !select("#day-picker-sheet").hidden) {
       closeDayPicker();
       return;
@@ -14407,6 +14575,11 @@ function bindEvents() {
 
     if (event.key === "Escape" && state.placeDetailSheet) {
       closePlaceDetailSheet();
+      return;
+    }
+
+    if (event.key === "Escape" && state.isEventSheetOpen) {
+      closeEventSheet();
       return;
     }
 
@@ -14541,6 +14714,7 @@ function bindSettingEvents() {
 
   // 모험 기록은 마이페이지에서만 들어갑니다. (명세 §10 S13)
   select("#me-record-open")?.addEventListener("click", () => openRecordSheet());
+  select("#me-travel-help-open")?.addEventListener("click", openTravelHelp);
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:show-quests", (event) => {
     openQuestSegment("find");

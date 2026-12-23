@@ -538,8 +538,9 @@ class TourApiClient:
         self._daily_call_count = 0
         # 변수 의미: 상태 값 접근을 보호하는 잠금이다.
         self._lock = Lock()
-        # 변수 의미: contentId별 축제 기간과, 이 값을 다시 조회할 시각(monotonic 초)이다.
+        # 변수 의미: contentId별 축제 기간, 기간을 아는 축제 목록, 두 값을 다시 조회할 시각(monotonic 초)이다.
         self._festival_periods: dict[str, tuple[str, str]] = {}
+        self._festivals: list[TourPlaceCandidate] = []
         self._festival_refresh_at = 0.0
 
     def fetch_nearby(
@@ -1208,6 +1209,19 @@ class TourApiClient:
             for place in places
         ]
 
+    def fetch_festivals(self) -> list[TourPlaceCandidate]:
+        """
+        입력: 없음.
+        출력: 시작일과 종료일이 있는 대전 축제·행사 목록. 키가 없거나 아직 받지 못했으면 빈 목록이다.
+        역할: 축제 기간과 같은 응답을 함께 써서 외부 호출을 늘리지 않고 행사 소식을 만든다.
+        호출 예시: festivals = client.fetch_festivals()
+        """
+        if not self.service_key:
+            return []
+        self._get_festival_periods()
+        with self._lock:
+            return list(self._festivals)
+
     def _get_festival_periods(self) -> dict[str, tuple[str, str]]:
         """
         입력: 없음.
@@ -1239,10 +1253,15 @@ class TourApiClient:
             if extract_result_code(payload) != TOURAPI_SUCCESS_RESULT_CODE:
                 raise ValueError("TourAPI did not report success")
             periods = parse_festival_periods(extract_response_items(extract_response_body(payload)))
+            festivals = [
+                replace(place, event_start=periods[place.content_id][0], event_end=periods[place.content_id][1])
+                for place in self._parse_tourapi_payload(payload) if place.content_id in periods
+            ]
         except (HTTPError, URLError, TimeoutError, ValueError, TypeError):
             return self._festival_periods
         with self._lock:
             self._festival_periods = periods
+            self._festivals = festivals
             self._festival_refresh_at = monotonic() + FESTIVAL_REFRESH_SECONDS
         return periods
 

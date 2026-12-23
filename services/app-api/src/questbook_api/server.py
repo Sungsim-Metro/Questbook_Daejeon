@@ -21,12 +21,14 @@ from questbook_api.application.course_planner import DAY_COURSE_MINUTES
 from questbook_api.application.place_shorts import PlaceShortsService
 from questbook_api.application.quest_generation import LOCALIZED_QUEST_TEMPLATE_TEXTS, build_localized_quest_text
 from questbook_api.application.weather_fit import weather_situation
+from questbook_api.domain.course_themes import THEME_START_HOURS
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
@@ -647,6 +649,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     attach_ontong_places(recommendations_payload, state.repository)
                     translate_recommendation_texts(recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, recommendations_payload)
+                    return
+                if path == "/api/events":
+                    self._required_user_id()
+                    # 변수 의미: 지금 열리거나 곧 시작하는 대전 축제·행사다.
+                    events_payload = state.service.get_events()
+                    attach_place_images(events_payload, state.repository)
+                    translate_recommendation_texts(
+                        events_payload, state.repository, first_query_value(query, "lang", "kor"),
+                    )
+                    self._send_json(HTTPStatus.OK, events_payload)
                     return
                 if path == "/api/places/map":
                     # 변수 의미: 지도를 옮겼을 때 추천 반경 밖에도 그릴 대전 전체 장소다.
@@ -1620,7 +1632,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _handle_half_day_course(self, query: dict[str, list[str]]) -> None:
             """
-            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date), 뺄 장소(exclude)가 담긴 쿼리.
+            입력: 출발 좌표, 남은 시간(minutes), 반경, 모드, 언어, 가는 날(date), 뺄 장소(exclude), 여행 테마(theme)가 담긴 쿼리.
             출력: 없음. 반나절 코스 JSON을 직접 전송한다.
             역할: 가는 날의 날씨를 반영한 코스를 만들고 사진과 언어별 이름을 붙인다.
             호출 예시: GET /api/courses?lat=36.3275&lng=127.4273&minutes=180&lang=jpn&date=2026-09-22
@@ -1630,6 +1642,8 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
             budget_minutes = parse_int_query(query, "minutes", 180, 60, 480)
             radius_meters = parse_int_query(query, "radiusMeters", 5000, 100, 20000)
+            # 변수 의미: 고른 여행 테마다. 비어 있으면 저장한 취향대로 짠다.
+            course_theme = first_query_value(query, "theme")
             # 변수 의미: 가는 날이다. 없으면 오늘(KST)이며 형식이 틀리면 400으로 응답한다.
             raw_date = first_query_value(query, "date")
             visit_date = date.fromisoformat(raw_date) if raw_date else None
@@ -1640,7 +1654,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             starts_tomorrow = starts_today and is_too_late_for_course(now.hour, budget_minutes)
             if starts_tomorrow:
                 visit_date = now.date() + timedelta(days=1)
-            start_hour = None if starts_today and not starts_tomorrow else PLANNED_COURSE_START_HOUR
+            start_hour = None if starts_today and not starts_tomorrow else (
+                THEME_START_HOURS.get(course_theme, PLANNED_COURSE_START_HOUR)
+            )
             # 변수 의미: 가는 날의 예보다. 예보가 없으면 순위를 바꾸지 않는다.
             forecast = (
                 state.weather.fetch_forecast(latitude, longitude, visit_date)[0] if state.weather is not None else None
@@ -1650,7 +1666,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             course = state.service.get_half_day_course(
                 user_id, latitude, longitude, radius_meters, budget_minutes,
                 first_query_value(query, "mode", "nearby"), weather_situation(forecast), start_hour,
-                visit_date.isoformat() if visit_date else "", forecast, excluded_place_ids,
+                visit_date.isoformat() if visit_date else "", forecast, excluded_place_ids, course_theme,
             )
             course["startsTomorrow"] = starts_tomorrow
             attach_place_images(course, state.repository)
@@ -1810,7 +1826,7 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: TourAPI 조회 클라이언트다.
     tour_client = TourApiClient(settings.tourapi_service_key)
     # 변수 의미: baseline 유스케이스 서비스다.
-    service = BaselineQuestbookService(repository, cache, tour_client)
+    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient())
     # 변수 의미: OAuth 로그인 state 저장소다.
     oauth_state = OAuthStateStore(settings.redis_url)
     # 변수 의미: NCP Object Storage presigned URL 클라이언트다.
