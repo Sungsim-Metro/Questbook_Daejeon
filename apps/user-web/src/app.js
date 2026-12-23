@@ -10570,7 +10570,7 @@ function describeTrip(place, point) {
   }
   const [, trip] = buildLegs([{ placeLatitude: point.latitude, placeLongitude: point.longitude }, place]);
   return trip
-    ? message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes })
+    ? message(LEG_STYLES[trip.mode].text, { minutes: trip.minutes })
     : "";
 }
 
