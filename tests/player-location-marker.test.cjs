@@ -90,7 +90,7 @@ test('planned location is separate from actual GPS; unmeasured position is not l
   state.location.measured = false;
   context.syncNaverPositionMarker();
   assert.equal(state.naverPositionMarker.map, null);
-  assert.match(context.createPlayerLocationMarker().attrs['aria-label'], /기준 위치/);
+  assert.match(context.createPlayerLocationMarker().attrs['aria-label'], /보는 위치/);
   state.explorationMode = 'current';
   context.syncNaverPositionMarker();
   assert.equal(state.naverPlanningMarker.map, null);

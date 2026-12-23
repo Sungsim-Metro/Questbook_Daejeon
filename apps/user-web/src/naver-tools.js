@@ -105,6 +105,6 @@ export function createTaxiEstimate({ estimate, locale, t }) {
   box.append(element("strong", "", estimate.fareWon > 0
     ? `${minutes} · ${t("약 {fare}원", { fare: estimate.fareWon.toLocaleString(locale) })}`
     : minutes));
-  box.append(element("p", "data-note", "네이버 지도 실시간 교통 기준이에요. 실제 요금과 다를 수 있어요."));
+  box.append(element("p", "data-note", "네이버 지도의 지금 교통으로 계산했어요. 실제 요금과 다를 수 있어요."));
   return box;
 }

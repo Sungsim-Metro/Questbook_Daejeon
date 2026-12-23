@@ -2,16 +2,16 @@
 //
 // 계획 저장과 통신은 app.js가 맡습니다. 연출은 보기만 바꾸므로, 멈추거나 건너뛰어도 내용은 모두 남습니다.
 import { createGgumdoriSprite } from "./ggumdori-sprite.js";
-import { createSign } from "./pictures.js";
+import { createShortFact, createSign } from "./pictures.js";
 import { BUS_FARE_WON } from "./travel-estimate.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 // 점선 그림의 크기와 모양입니다. 위 장소 그림의 아래에서 나와 다음 장소 그림의 위로 들어갑니다.
 const LEG_WIDTH = 44;
-const LEG_HEIGHT = 44;
-const LEG_PATH = "M22 0C22 10 32 12 30 22S22 34 22 44";
+const LEG_HEIGHT = 30;
+const LEG_PATH = "M22 0C22 7 30 8 28 15S22 23 22 30";
 // 그림 위쪽에서 걷는 꿈돌이의 발까지의 거리입니다. 크기는 pixel-theme.css의 .today-walker가 정합니다.
-const WALKER_FEET = 35;
+const WALKER_FEET = 28;
 // 일곱 곳을 담아도 5초 안에 끝나게 짧게 둡니다. 계획을 보러 온 사람을 기다리게 하지 않습니다.
 const WALK_MS = 400;
 // 글자 1px을 쓰는 시간과 한 줄의 최소·최대 시간입니다.
@@ -100,7 +100,7 @@ export function fillLegText(box, { leg, index, isBreak, isPast, formatDistance, 
     return;
   }
   if (index === 0) {
-    box.replaceChildren(createSign("flag"), element("strong", "today-leg__move", "출발!"));
+    box.replaceChildren(createSign("flag"), element("span", "px-sr-only", "출발!"));
     return;
   }
   if (!leg) {
@@ -116,12 +116,14 @@ export function fillLegText(box, { leg, index, isBreak, isPast, formatDistance, 
   // 무엇을 타는지는 그림과 색으로, 자세한 값은 옆에 작게 적습니다. 값의 출처는 합계 아래에서 한 번만 알립니다.
   const isWalk = leg.mode === "walk";
   box.dataset.mode = leg.mode;
+  const move = createShortFact(isWalk ? "walk" : "taxi", t("{minutes}분", { minutes: leg.minutes }),
+    t(isWalk ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }));
+  move.classList.add("today-leg__move");
   box.replaceChildren(
-    createSign(isWalk ? "walk" : "taxi"),
-    element("strong", "today-leg__move", t(isWalk ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes })),
+    move,
     element("span", "today-leg__detail", isWalk
       ? distance
-      : `${distance} · ${t("약 {fare}원", { fare: leg.fareWon.toLocaleString(locale) })}`),
+      : `${distance} · ${t("{fare}원", { fare: leg.fareWon.toLocaleString(locale) })}`),
   );
 }
 
@@ -142,7 +144,7 @@ export function createLeg(options) {
 /**
  * 입력: 합계를 넣을 요소, sumLegs() 결과(없으면 null), 이동 목록, 끝나는 시각(모르면 ""), 거리·숫자 표기, 문장 틀 번역 함수.
  * 출력: 없음.
- * 역할: 하루가 언제 끝나고 얼마나 움직이는지를 그림이 붙은 칸으로 보여 준다. 계산 방법은 접어 둔다.
+ * 역할: 하루가 언제 끝나고 얼마나 움직이는지를 그림과 값 한 줄로 보여 준다. 줄을 누르면 계산 방법을 펼친다.
  * 호출 예시: renderTravelTotals(box, { totals, legs, endTime: "17:10", formatDistance, locale, t: message })
  */
 export function renderTravelTotals(box, { totals, legs, endTime, formatDistance, locale, t }) {
@@ -151,19 +153,21 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
     box.replaceChildren();
     return;
   }
-  const list = element("dl", "today-travel__list");
+  const list = element("summary", "today-travel__list");
   const hours = Math.floor(totals.minutes / 60);
   const minutes = totals.minutes % 60;
   [
     ["clock", "끝나는 시각", endTime],
-    ["walk", "이동 시간", t(hours > 0 ? "{hours}시간 {minutes}분" : "{minutes}분", { hours, minutes })],
-    ["course", "이동 거리", formatDistance(totals.distanceMeters)],
-    ["taxi", "택시비", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : "없음"],
+    ["course", "이동 시간", `${t(hours > 0 ? "{hours}시간 {minutes}분" : "{minutes}분", { hours, minutes })} · ${formatDistance(totals.distanceMeters)}`],
+    ["taxi", "택시비", totals.rideCount > 0 ? t("{fare}원", { fare: totals.fareWon.toLocaleString(locale) }) : ""],
   ].filter(([, , value]) => value).forEach(([sign, label, value]) => {
-    const cell = element("div", "today-travel__cell");
-    cell.append(createSign(sign), element("dd", "", value), element("dt", "", label));
+    const cell = element("span", "today-travel__cell");
+    cell.append(createSign(sign), element("span", "px-sr-only", label), element("strong", "", value));
     list.append(cell);
   });
+  const more = element("span", "today-travel__more");
+  more.append(element("span", "px-sr-only", "어떻게 계산했나요?"));
+  list.append(more);
 
   const rides = legs.filter((leg) => leg?.mode === "taxi");
   const notes = ["끝나는 시각은 머무는 시간과 이동 시간을 더한 어림값이에요."];
@@ -171,7 +175,7 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
     notes.push(t("버스를 타면 한 번에 {fare}원이에요. (성인 교통카드)", { fare: BUS_FARE_WON.toLocaleString(locale) }));
   }
   if (rides.some((leg) => leg.isNaver)) {
-    notes.push("택시는 네이버 지도의 지금 교통 기준이에요.");
+    notes.push("택시는 네이버 지도의 지금 교통으로 계산했어요.");
   }
   if (legs.some((leg) => leg && !leg.isNaver)) {
     notes.push(rides.some((leg) => !leg.isNaver)
@@ -187,8 +191,8 @@ export function renderTravelTotals(box, { totals, legs, endTime, formatDistance,
   const details = element("details", "today-travel__how");
   // 숫자가 바뀌어 다시 그려도 펼쳐 둔 설명은 그대로 둡니다.
   details.open = Boolean(box.querySelector("details")?.open);
-  details.append(element("summary", "", "어떻게 계산했나요?"), note);
-  box.replaceChildren(list, details);
+  details.append(list, note);
+  box.replaceChildren(details);
 }
 
 /**

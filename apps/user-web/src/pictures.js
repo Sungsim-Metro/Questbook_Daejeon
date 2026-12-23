@@ -39,7 +39,7 @@ export function createCategoryIcon(category) {
 }
 
 /**
- * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*, days-2, days-3, car, bike, cane, child, stroller, wheelchair, pregnant, knee).
+ * 입력: 그림 이름(walk, bus, taxi, clock, xp, coin, stay, me, sun, cloud, rain, snow, indoor, outdoor, stamp, flag, map, note, camera, receipt, pin, course, send, pencil, heart, heart-empty, calendar, meal, snack, rest, hours-*, days-2, days-3, car, bike, cane, child, stroller, wheelchair, pregnant, knee).
  * 출력: 테두리 없는 안내 그림.
  * 역할: 가는 방법, 시간, 할 일을 읽기 전에 알아보게 한다.
  * 호출 예시: button.prepend(createSign("taxi"))
@@ -110,5 +110,21 @@ export function createFact(sign, text, tone = "") {
   const value = document.createElement("span");
   value.textContent = text;
   fact.append(createSign(sign), value);
+  return fact;
+}
+
+/**
+ * 입력: 안내 그림 이름, 화면에 보일 짧은 값, 화면 읽기 프로그램이 읽을 문장, 색 이름.
+ * 출력: 그림과 짧은 값만 보이는 표시.
+ * 역할: "걸어서", "도착"처럼 그림으로 알 수 있는 말은 화면에서 빼고, 읽어 줄 때는 문장으로 알린다.
+ * 호출 예시: facts.append(createShortFact("walk", "11분", "걸어서 약 11분", "move"))
+ */
+export function createShortFact(sign, shortText, fullText, tone = "") {
+  const fact = createFact(sign, shortText, tone);
+  fact.lastElementChild.setAttribute("aria-hidden", "true");
+  const spoken = document.createElement("span");
+  spoken.className = "px-sr-only";
+  spoken.textContent = fullText;
+  fact.append(spoken);
   return fact;
 }

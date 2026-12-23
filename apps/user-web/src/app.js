@@ -12,7 +12,7 @@ import {
   createSaveButton, isPlaceSaved, parseSavedPlaces, SAVED_PLACES_KEY, toggleSavedPlace, updateSaveButton,
 } from "./saved-places.js";
 import {
-  createDayPicker, createDayStrip, createNextStop, createSignButton, listStripDays, shiftDateKey,
+  createDayPicker, createDayStrip, createIconButton, createSignButton, createStopFacts, listStripDays, shiftDateKey,
 } from "./today-plan.js";
 import { createAddButton, createPlacePicker, createPlaceRow } from "./place-picker.js";
 import {
@@ -42,7 +42,7 @@ import {
   filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
 } from "./quest-view.js";
 import {
-  CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSavedTile, createSign,
+  CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSavedTile, createShortFact, createSign,
 } from "./pictures.js";
 import { searchPlaces } from "./place-search.js";
 import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
@@ -276,7 +276,7 @@ const VIEW_TUTORIAL_TIPS = {
     text: "카드를 넘기면 지도가 그곳을 보여 주고, 카드를 누르면 퀘스트를 시작할 수 있어요.",
   },
   today: {
-    targetSelector: "#today-days",
+    targetSelector: "#today-date-toggle",
     title: "하루를 수첩에 적기",
     text: "날짜를 고르고 장소를 담으면 일정이 되고, 다녀와서 체크하면 기록이 돼요.",
   },
@@ -883,6 +883,8 @@ const state = {
   planSheetsReturnFocus: null,
   // 순서를 바꾸고 빼는 중인지 여부입니다.
   isTodayEditing: false,
+  // "오늘" 탭의 날짜 줄을 펼쳤는지입니다.
+  isTodayDateOpen: false,
   // 펼친 줄입니다. ""이면 아무것도 펼치지 않습니다.
   todayOpenId: "",
   // 반나절 코스 시트입니다. null이면 닫힘입니다.
@@ -2385,7 +2387,7 @@ function getRecommendationLocation() {
   // 화면 언어로 매번 새로 만들어 돌려준다.
   return {
     ...location,
-    label: message("현재 위치 기준, 정확도 {meters}m", {
+    label: message("내 위치 (오차 {meters}m)", {
       meters: Math.round(toNumber(location.accuracyMeters, 0)),
     }),
   };
@@ -2773,7 +2775,7 @@ function buildNaverPositionMarkerIcon() {
 
 function createPlayerLocationMarker() {
   const item = getSelectedGgumdori();
-  const label = state.location.measured ? "내 위치" : "기준 위치";
+  const label = state.location.measured ? "내 위치" : "보는 위치";
   const marker = createElement("div", "player-location-marker");
   marker.setAttribute("role", "img");
   marker.setAttribute("aria-label", `${message(label)} · ${message(item?.name || "기본 꿈돌이")}`);
@@ -3345,6 +3347,10 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   renderIndexTabs();
   syncLocationWalker();
 
+  if (viewId === "home" && !state.naverMapInstance) {
+    // 다른 화면에서 새로 고쳤으면 지도를 아직 만들지 않았습니다.
+    renderMapView();
+  }
   if (viewId === "today") {
     // 숨은 화면에서는 동선을 그릴 자리를 잴 수 없어, 화면이 보인 뒤 시작합니다.
     renderToday();
@@ -3561,7 +3567,7 @@ function closeViewTutorial() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 상단 무대에 레벨, 닉네임, XP를 보여 준다. 누르면 마이페이지로 간다.
+ * 역할: 상단 무대에 마이페이지 단추를 그린다. 캐릭터를 가리지 않게 사람 그림과 작은 레벨만 둔다.
  * 호출 예시: renderProfile()
  */
 function renderProfile() {
@@ -3574,8 +3580,10 @@ function renderProfile() {
     const isLoading = state.userLoadState !== "error";
     panel.setAttribute("aria-busy", String(isLoading));
     // 다시 불러오는 동안에는 보던 정보를 그대로 둡니다.
-    if (!isLoading || !panel.querySelector(".profile-panel__name")) {
-      panel.replaceChildren(createElement("span", "profile-panel__xp", isLoading ? "불러오는 중" : "내 정보를 불러오지 못했어요."));
+    if (!isLoading || !panel.querySelector(".profile-panel__level")) {
+      panel.replaceChildren(createSign("me"));
+      panel.setAttribute("aria-label", [message("마이페이지 열기"),
+        message(isLoading ? "불러오는 중" : "내 정보를 불러오지 못했어요.")].join(", "));
     }
     return;
   }
@@ -3594,8 +3602,7 @@ function renderProfile() {
   syncFriends();
 
   const progressTrack = createElement("span", "progress-bar");
-  progressTrack.setAttribute("role", "img");
-  progressTrack.setAttribute("aria-label", message("다음 레벨까지 {percent}%", { percent: Math.round(progressPercent) }));
+  progressTrack.setAttribute("aria-hidden", "true");
   const progressFill = createElement("span", "progress-fill");
   progressFill.style.width = `${progressPercent}%`;
   // 직전에 보여 준 자리에서부터 차오르게 합니다. XP가 그대로면 움직이지 않습니다.
@@ -3603,13 +3610,15 @@ function renderProfile() {
   state.shownProgressPercent = progressPercent;
   progressTrack.append(progressFill);
 
-  panel.replaceChildren(
-    createElement("span", "px-sr-only", "마이페이지 열기"),
-    createElement("span", "profile-panel__level", `Lv.${toNumber(state.user.level, 1)}`),
-    createElement("strong", "profile-panel__name", displayNickname(state.user.nickname) || displayNickname(FALLBACK_USER.nickname)),
-    progressTrack,
-    createElement("span", "profile-panel__xp", `${currentXp.toLocaleString()}/${nextLevelXp.toLocaleString()}`),
-  );
+  // 닉네임과 XP 숫자는 마이페이지에 있으므로 여기서는 사람 그림과 레벨만 작게 둡니다.
+  const level = `Lv.${toNumber(state.user.level, 1)}`;
+  const levelMark = createElement("span", "profile-panel__level", level);
+  levelMark.append(progressTrack);
+  panel.replaceChildren(createSign("me"), levelMark);
+  panel.setAttribute("aria-label", [
+    message("마이페이지 열기"), displayNickname(state.user.nickname) || displayNickname(FALLBACK_USER.nickname), level,
+    message("다음 레벨까지 {percent}%", { percent: Math.round(progressPercent) }),
+  ].join(", "));
 }
 
 
@@ -3790,11 +3799,11 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
   });
   const facts = createElement("span", "map-card__facts");
   if (leg) {
-    facts.append(createFact(leg.mode === "walk" ? "walk" : "taxi",
+    facts.append(createShortFact(leg.mode === "walk" ? "walk" : "taxi", message("{minutes}분", { minutes: leg.minutes }),
       message(leg.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: leg.minutes }), "move"));
   }
   if (arrival) {
-    facts.append(createFact("clock", message("{time} 도착", { time: arrival })));
+    facts.append(createShortFact("clock", arrival, message("{time} 도착", { time: arrival })));
   }
   const text = createElement("span", "map-card__text");
   text.append(
@@ -3803,26 +3812,26 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
     facts,
   );
   body.append(createQuestThumb(place, "map-card__photo"), text);
-  const done = createSignButton("stamp", "다녀왔어요", () => {
+  const done = createIconButton("stamp", "다녀왔어요", () => {
     const todayKey = toKstDateKey(new Date());
     const previous = state.dayPlans;
     toggleTodayVisit(item, todayKey, todayKey);
     updateSystemStatus(true, message("{place} 다녀왔어요", { place: place.placeName }), { label: "되돌리기", onClick: () => saveDayPlans(previous) });
   }, "map-card__done");
   const actions = createElement("div", "map-card__actions");
-  const route = createDirectionsLink(place, "map-card__done map-card__route");
+  const route = createDirectionsLink(place, "map-card__done map-card__route", true);
   actions.append(...(route ? [route] : []), done);
   card.append(body, actions);
   return card;
 }
 
 /**
- * 입력: 장소 또는 일정 항목, CSS 클래스.
+ * 입력: 장소 또는 일정 항목, CSS 클래스, 그림만 보일지 여부.
  * 출력: 길찾기 링크. 좌표가 없으면 null.
  * 역할: 다음 갈 곳까지 가는 길을 카카오맵에서 바로 열게 한다. 행사는 행사장 이름으로 연다.
  * 호출 예시: const link = createDirectionsLink(place, "px-button px-button--ghost")
  */
-function createDirectionsLink(place, className) {
+function createDirectionsLink(place, className, isIconOnly = false) {
   const url = directionsUrl({
     name: getVenueName(place.venue) || place.placeNameKo || place.placeName,
     latitude: place.placeLatitude,
@@ -3832,7 +3841,13 @@ function createDirectionsLink(place, className) {
     return null;
   }
   const link = externalLink(url, className);
-  link.append(createSign("map"), createElement("span", "", "길찾기"));
+  link.append(createSign("map"));
+  if (isIconOnly) {
+    link.setAttribute("aria-label", "길찾기");
+    link.title = "길찾기";
+  } else {
+    link.append(createElement("span", "", "길찾기"));
+  }
   return link;
 }
 
@@ -3845,10 +3860,11 @@ function createDirectionsLink(place, className) {
 function renderHomePlanButton() {
   const { items } = getDayPlan(state.dayPlans, toKstDateKey(new Date()));
   const left = items.filter((item) => !isBreakItem(item) && !item.visited).length;
-  select("#home-plan-button")?.replaceChildren(
-    createSign("calendar"), createElement("span", "", items.length > 0 ? "오늘 일정" : "일정 짜기"),
-    ...(left > 0 ? [createElement("b", "", String(left))] : []),
-  );
+  const button = select("#home-plan-button");
+  button?.replaceChildren(createSign("calendar"), ...(left > 0 ? [createElement("b", "", String(left))] : []));
+  button?.setAttribute("aria-label", [
+    message(items.length > 0 ? "오늘 일정" : "일정 짜기"), left > 0 ? message("{count}곳", { count: left }) : "",
+  ].filter(Boolean).join(", "));
 }
 
 /**
@@ -3917,7 +3933,7 @@ function createQuestThumb(quest, className) {
 
 /**
  * 입력: 추천 항목.
- * 출력: "걸어서 8분" 같은 이동 안내 줄.
+ * 출력: 신발 그림과 "8분"처럼, 타는 것은 그림으로 알리는 이동 표시.
  * 역할: 거리 숫자 대신 무엇을 타고 얼마나 걸리는지 먼저 알린다. 모르면 직선거리를 쓴다.
  * 호출 예시: text.append(createTravelLine(quest))
  */
@@ -3927,13 +3943,14 @@ function createTravelLine(quest) {
     const { lat, lng } = getRecommendationLocation();
     const [, trip] = buildLegs([{ placeLatitude: lat, placeLongitude: lng }, quest]);
     return trip
-      ? createFact(trip.mode === "walk" ? "walk" : "taxi",
+      ? createShortFact(trip.mode === "walk" ? "walk" : "taxi", message("{minutes}분", { minutes: trip.minutes }),
         message(trip.mode === "walk" ? "걸어서 약 {minutes}분" : "택시로 약 {minutes}분", { minutes: trip.minutes }), "move")
       : createFact("pin", formatDistance(quest.distanceMeters), "move");
   }
   const isWalk = quest.travel.band === "walk";
-  return createFact(
+  return createShortFact(
     isWalk ? "walk" : "bus",
+    message("{minutes}분", { minutes: quest.travel.minutes }),
     message(isWalk ? "걸어서 {minutes}분" : "버스·택시로 {minutes}분", { minutes: quest.travel.minutes }),
     "move",
   );
@@ -5731,7 +5748,9 @@ function renderQuestsControls() {
   const filterLabel = select("#quests-filter-label");
   if (filterLabel) {
     const count = countQuestFilters();
-    filterLabel.textContent = count > 0 ? message("필터 {count}", { count }) : "필터";
+    // 그림으로 필터임을 알 수 있어, 고른 조건 수만 보여 줍니다.
+    filterLabel.textContent = count > 0 ? String(count) : "";
+    select("#quests-filter-button").setAttribute("aria-label", count > 0 ? message("필터 {count}", { count }) : message("필터"));
     select("#quests-filter-button").classList.toggle("is-active", count > 0);
   }
 
@@ -6015,6 +6034,10 @@ async function renderNaverMapView(canvas, places) {
 
   await loadNaverMapsSdk(state.naverMapConfig.keyId);
   if (places !== state.recommendations) {
+    return;
+  }
+  // 숨은 화면에서는 지도의 크기를 알 수 없어 위치와 핀이 어긋납니다. 홈을 열 때 만듭니다.
+  if (!state.naverMapInstance && canvas.clientWidth === 0) {
     return;
   }
 
@@ -9296,7 +9319,7 @@ function renderWeather() {
     ? `${Math.round(temperatureC)}℃`
     : precipitationProbability !== null ? `${Math.round(precipitationProbability)}%` : "";
   pill.hidden = status !== "ready" || !value;
-  pill.querySelector(".px-icon").textContent = weatherIcon;
+  pill.querySelector(".sign").src = `/assets/signs/${{ rainy: "rain", weather_snowy: "snow", cloud: "cloud" }[weatherIcon] || "sun"}.svg`;
   text.textContent = value;
 }
 
@@ -10720,6 +10743,10 @@ function bindTodayEvents() {
       renderToday();
     });
   });
+  select("#today-date-toggle")?.addEventListener("click", () => {
+    state.isTodayDateOpen = !state.isTodayDateOpen;
+    renderToday();
+  });
   select("#today-edit")?.addEventListener("click", () => {
     state.isTodayEditing = !state.isTodayEditing;
     renderToday();
@@ -10818,7 +10845,7 @@ function getHerePoint(items, dateKey) {
 /**
  * 입력: 하루 계획 항목, 날짜.
  * 출력: { legs, nextLeg, arrivals, endTime }. nextLeg는 다음에 갈 곳까지의 이동이고 모르면 null.
- * 역할: 다음 갈 곳 카드, 줄, 합계, 보내는 글이 같은 시각을 쓰게 한다.
+ * 역할: 일정 줄, 합계, 홈 카드, 보내는 글이 같은 시각을 쓰게 한다.
  * 호출 예시: const { legs, arrivals } = getTodaySchedule(items, dateKey)
  */
 function getTodaySchedule(items, dateKey) {
@@ -10950,20 +10977,21 @@ async function loadTravelEstimates(items) {
     return;
   }
   const { items: shownItems } = getDayPlan(state.dayPlans, dateKey);
-  const { legs: shownLegs, arrivals } = getTodaySchedule(shownItems, dateKey);
+  const { legs: shownLegs, nextLeg, arrivals } = getTodaySchedule(shownItems, dateKey);
+  const shownNext = shownItems.findIndex((item) => !item.visited);
   [...document.querySelectorAll("#today-list .today-row")].forEach((row) => {
     const index = shownItems.findIndex((item) => item.instanceId === row.dataset.instanceId);
     // 연출이 이 글을 쓰는 중일 수 있어, 값이 네이버로 바뀐 줄만 고칩니다.
-    if (shownLegs[index]?.isNaver) {
-      fillLegText(row.querySelector(".today-leg__text"), getLegOptions(shownItems[index], shownLegs[index], index, false));
+    const leg = index === shownNext ? nextLeg : shownLegs[index];
+    if (leg?.isNaver) {
+      fillLegText(row.querySelector(".today-leg__text"), getLegOptions(shownItems[index], leg, index, false));
     }
     // 앞 구간의 시간이 바뀌면 뒤에 갈 곳의 도착 시각도 모두 달라집니다.
     if (shownItems[index]) {
-      row.querySelector(".today-row__detail").textContent = getTodayDetail(shownItems[index], arrivals[index]);
+      row.querySelector(".today-row__detail").replaceChildren(...getTodayDetail(shownItems[index], arrivals[index]));
     }
   });
   renderTodayTravel(shownItems, dateKey);
-  renderTodayNext(shownItems, dateKey);
   await updateTodayMap(shownItems, dateKey);
 }
 
@@ -11005,6 +11033,15 @@ function renderToday() {
     selectTodayDate(nextKey);
     renderToday();
   };
+  // 평소에는 고른 날짜만 보이고, 누르면 날짜 줄과 달력을 펼칩니다.
+  const dateToggle = select("#today-date-toggle");
+  dateToggle.setAttribute("aria-expanded", String(state.isTodayDateOpen));
+  dateToggle.setAttribute("aria-label", message("{date}, 날짜 고르기", { date: formatDayName(dateKey) }));
+  const weekday = new Date(`${dateKey}T00:00:00+09:00`)
+    .toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { weekday: "short", timeZone: "Asia/Seoul" });
+  const shortDate = `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
+  select("#today-date-text").textContent = dateKey === todayKey ? `${message("오늘")} ${shortDate}` : `${shortDate} (${weekday})`;
+  select("#today-date").hidden = !state.isTodayDateOpen;
   select("#today-days").replaceChildren(...createDayStrip({
     days: listStripDays(dateKey, todayKey), selectedKey: dateKey, todayKey, countOf: countPlanItems,
     locale: getLanguageMeta(state.uiLanguage).locale, t: message, onPick: pickDate,
@@ -11033,26 +11070,21 @@ function renderToday() {
   }
 
   renderTodayLate(dateKey, todayKey);
-  const summary = select("#today-summary");
-  select("#today-glance").hidden = isEmpty;
-  summary.textContent = !isEmpty && visitedCount === places.length
+  // 화면에는 "1/5"와 막대만 보이고, 문장은 화면 읽기 프로그램이 읽습니다.
+  select("#today-summary").textContent = !isEmpty && visitedCount === places.length
     ? "모두 다녀왔어요. 하루가 수첩에 남았어요!"
     : dateKey > todayKey
       ? message("{count}곳을 담았어요", { count: places.length })
       : message("{visited}/{total}곳 다녀왔어요", { visited: visitedCount, total: places.length });
-  select("#today-track").replaceChildren(...places.map((item) => {
-    const mark = createElement("span", `today-track__mark${item.visited ? " is-visited" : ""}`);
-    mark.append(item.visited ? createSign("stamp") : createPlanArt(item));
-    return mark;
-  }));
-  renderTodayNext(items, dateKey);
+  select("#today-progress-text").textContent = `${visitedCount}/${places.length}`;
+  select("#today-progress-fill").style.inlineSize = `${places.length > 0 ? (visitedCount / places.length) * 100 : 0}%`;
 
   select("#today-page").hidden = isEmpty && !isPast;
   select("#today-tools").hidden = isEmpty;
   select("#today-replay").hidden = state.isTodayEditing || prefersReducedMotion();
   select("#today-sort").hidden = !state.isTodayEditing || items.filter((item) => !item.visited).length < 2;
   select("#today-edit").setAttribute("aria-pressed", String(state.isTodayEditing));
-  select("#today-edit-label").textContent = state.isTodayEditing ? "다 고쳤어요" : "순서 바꾸기·빼기";
+  select("#today-edit").setAttribute("aria-label", message(state.isTodayEditing ? "다 고쳤어요" : "순서 바꾸기·빼기"));
   select("#today-append-label").textContent = isPast ? "다녀온 곳 적기" : "장소 추가";
   select("#today-append").hidden = state.isTodayEditing;
 
@@ -11080,7 +11112,7 @@ function renderToday() {
     list.append(createElement("p", "empty-message", "이날 적은 것이 없어요. 다녀온 곳을 아래에 적어 보세요."));
     return;
   }
-  const { legs, arrivals } = getTodaySchedule(items, dateKey);
+  const { legs, nextLeg, arrivals } = getTodaySchedule(items, dateKey);
   const nextId = isPast ? "" : items.find((item) => !item.visited)?.instanceId || "";
   items.forEach((item, index) => {
     const row = createTodayRow(item, {
@@ -11088,9 +11120,12 @@ function renderToday() {
     });
     // 앞 장소까지 같아야 이미 써 놓은 줄로 봅니다. 순서를 바꾸면 달라진 구간만 다시 씁니다.
     row.dataset.routeKey = [dateKey, items[index - 1]?.instanceId || "", item.instanceId].join("|");
-    const leg = createLeg(getLegOptions(item, legs[index], index, isPast));
-    if (index === 0 && !isPast && !item.visited) {
-      leg.append(createStartTimeField(dateKey));
+    // 다음에 갈 곳은 앞 장소가 아니라 지금 있는 곳에서 가는 길을 보여 줍니다.
+    const leg = createLeg(getLegOptions(item, item.instanceId === nextId ? nextLeg : legs[index], index, isPast));
+    if (index === 0) {
+      leg.classList.add("today-leg--start");
+      leg.hidden = isPast || item.visited;
+      leg.append(...(leg.hidden ? [] : [createStartTimeField(dateKey)]));
     }
     row.prepend(leg);
     list.append(row);
@@ -11138,40 +11173,6 @@ function createPlanArt(item) {
   const sign = createSign(item.slot);
   sign.className = "place-icon";
   return sign;
-}
-
-/**
- * 입력: 하루 계획 항목, 날짜.
- * 출력: 없음.
- * 역할: 오늘 다음에 갈 곳을 맨 위에 크게 보여 주고 거기서 바로 할 일을 누르게 한다.
- * 호출 예시: renderTodayNext(items, dateKey)
- */
-function renderTodayNext(items, dateKey) {
-  const box = select("#today-next");
-  const todayKey = toKstDateKey(new Date());
-  const index = items.findIndex((item) => !item.visited);
-  const item = items[index];
-  if (dateKey !== todayKey || !item || state.isTodayEditing) {
-    box.replaceChildren();
-    return;
-  }
-  const { nextLeg, arrivals } = getTodaySchedule(items, dateKey);
-  const place = getLivePlace(item);
-  const buttons = [createSignButton("stamp", "다녀왔어요", () => toggleTodayVisit(item, dateKey, todayKey), "px-button px-button--primary")];
-  if (Number.isFinite(item.placeLatitude)) {
-    buttons.push(createDirectionsLink(item, "px-button px-button--ghost"));
-    buttons.push(createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard({ ...item, placeName: place.placeName })));
-  }
-  if (item.placeContentId || state.recommendations.includes(place)) {
-    buttons.push(createSignButton("flag", "퀘스트 보기", () => openMapPlace(place)));
-  }
-  const thumb = isBreakItem(item) ? createPlanArt(item) : createQuestThumb(place, "next-stop__thumb");
-  thumb.classList.add("next-stop__thumb");
-  box.replaceChildren(createNextStop({
-    name: isBreakItem(item) ? getSlotLabel(item, arrivals[index]) : place.placeName,
-    address: item.venue || place.roadAddress || "",
-    thumb, arrival: arrivals[index], leg: nextLeg, buttons, t: message,
-  }));
 }
 
 /**
@@ -11235,18 +11236,18 @@ function createStartTimeField(dateKey) {
 
 /**
  * 입력: 계획 항목, 도착 시각(모르면 "").
- * 출력: 이름 아래에 적는 한 줄.
+ * 출력: 이름 아래에 놓는 표시 목록.
  * 역할: 갈 곳은 언제 도착해 얼마나 머무는지, 다녀온 곳은 언제 다녀왔는지 알린다.
- * 호출 예시: getTodayDetail(item, "13:50") === "13:50 도착 · 약 40분"
+ * 호출 예시: detail.replaceChildren(...getTodayDetail(item, "13:50"))
  */
 function getTodayDetail(item, arrival) {
-  if (item.visited) {
-    return item.visitedAt ? message("{time} 다녀왔어요", { time: item.visitedAt }) : message("다녀왔어요");
-  }
-  return [
-    arrival && !isBreakItem(item) ? message("{time} 도착", { time: arrival }) : arrival,
-    item.estimatedMinutes > 0 ? formatDuration(item.estimatedMinutes) : "",
-  ].filter(Boolean).join(" · ");
+  return createStopFacts({
+    time: item.visited ? item.visitedAt : arrival,
+    isVisited: Boolean(item.visited),
+    stay: item.estimatedMinutes > 0 ? message("{minutes}분", { minutes: item.estimatedMinutes }) : "",
+    slot: isBreakItem(item) ? "" : getSlotLabel(item, arrival),
+    t: message,
+  });
 }
 
 /**
@@ -11283,12 +11284,12 @@ function createTodayRow(item, { list, dateKey, todayKey, order, arrival, isNext 
     renderToday();
     list.querySelector(`[data-instance-id="${CSS.escape(item.instanceId)}"] .today-row__main`)?.focus({ preventScroll: true });
   });
-  main.append(
-    createElement("strong", "", placeName),
-    createElement("span", "today-row__detail", getTodayDetail(item, arrival)),
-  );
-  if (slotLabel && !isBreakItem(item)) {
-    main.append(createElement("span", "today-row__slot", slotLabel));
+  const detail = createElement("span", "today-row__detail");
+  detail.append(...getTodayDetail(item, arrival));
+  main.append(createElement("strong", "", placeName), detail);
+  const isNextToday = isNext && dateKey === todayKey;
+  if (isNextToday) {
+    main.prepend(createElement("span", "px-sr-only", "다음 갈 곳"));
   }
   if (item.memo && !isOpen) {
     main.append(createElement("span", "today-row__written", item.memo));
@@ -11297,7 +11298,11 @@ function createTodayRow(item, { list, dateKey, todayKey, order, arrival, isNext 
   const line = createElement("div", "today-row__line");
   line.append(picture, main, ...(state.isTodayEditing
     ? createTodayEditButtons(item, { row, list, dateKey, placeName })
-    : [createTodayCheck(item, { dateKey, todayKey, placeName })]));
+    : [
+      // 다음에 갈 곳은 줄을 펼치지 않고 바로 길을 찾습니다.
+      isNextToday && createDirectionsLink(item, "today-row__go", true),
+      createTodayCheck(item, { dateKey, todayKey, placeName }),
+    ].filter(Boolean)));
   row.append(line);
   if (isOpen) {
     row.append(createTodayActions(item, { place, dateKey, todayKey, placeName }));
@@ -11328,7 +11333,7 @@ function createTodayCheck(item, { dateKey, todayKey, placeName }) {
 /**
  * 입력: 계획 항목, 보고 있는 날짜, 오늘 날짜.
  * 출력: 없음.
- * 역할: 다녀온 표시를 바꾸고, 다음에 갈 곳이 맨 위 카드로 올라오게 한다.
+ * 역할: 다녀온 표시를 바꾸고, 다음에 갈 곳 표시를 다음 줄로 옮긴다.
  * 호출 예시: toggleTodayVisit(item, dateKey, todayKey)
  */
 function toggleTodayVisit(item, dateKey, todayKey) {
@@ -11349,7 +11354,7 @@ function toggleTodayVisit(item, dateKey, todayKey) {
 /**
  * 입력: 계획 항목과 { 지금 언어로 받은 장소, 보고 있는 날짜, 오늘 날짜, 장소 이름 }.
  * 출력: 펼친 줄에서 할 수 있는 일 묶음.
- * 역할: 갈 곳에는 도착 표시, 기사님 카드, 할 일 보기, 날짜 옮기기를, 다녀온 곳에는 메모를 둔다.
+ * 역할: 갈 곳에는 퀘스트, 길찾기, 기사님 카드, 날짜 옮기기를, 다녀온 곳에는 메모를 둔다.
  * 호출 예시: row.append(createTodayActions(item, { place, dateKey, todayKey, placeName }))
  */
 function createTodayActions(item, { place, dateKey, todayKey, placeName }) {
@@ -11365,17 +11370,22 @@ function createTodayActions(item, { place, dateKey, todayKey, placeName }) {
       saveDayPlans(updatePlanItem(state.dayPlans, dateKey, item.instanceId, { memo: memo.value.trim() }));
     });
     actions.append(memo);
-  } else if (dateKey <= todayKey) {
-    actions.append(createSignButton("stamp", "다녀왔어요", () => toggleTodayVisit(item, dateKey, todayKey), "px-button px-button--primary"));
+  }
+  // 다녀왔다는 표시는 줄 오른쪽 동그라미로 하므로 여기에 다시 두지 않습니다.
+  const buttonClass = "today-row__action";
+  if (item.placeContentId || state.recommendations.includes(place)) {
+    actions.append(createSignButton("flag", "퀘스트", () => openMapPlace(place), buttonClass));
   }
   if (!item.visited && Number.isFinite(item.placeLatitude)) {
-    actions.append(createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard({ ...item, placeName })));
-  }
-  if (item.placeContentId || state.recommendations.includes(place)) {
-    actions.append(createSignButton("flag", "퀘스트 보기", () => openMapPlace(place)));
+    actions.append(
+      createDirectionsLink(item, buttonClass),
+      createSignButton("taxi", "택시", () => openTaxiCard({ ...item, placeName }), buttonClass),
+    );
+    actions.lastElementChild.setAttribute("aria-label", "기사님께 보여주기");
   }
   if (!item.visited) {
-    actions.append(createSignButton("calendar", "다른 날로 옮기기", () => openDayPicker(item, dateKey)));
+    actions.append(createSignButton("calendar", "날짜", () => openDayPicker(item, dateKey), buttonClass));
+    actions.lastElementChild.setAttribute("aria-label", "다른 날로 옮기기");
   }
   return actions;
 }
@@ -13352,7 +13362,7 @@ function normalizeMeasuredLocation(position) {
     lat: coordinates.latitude,
     lng: coordinates.longitude,
     accuracyMeters,
-    label: `현재 위치 기준, 정확도 ${Math.round(accuracyMeters)}m`,
+    label: `내 위치 (오차 ${Math.round(accuracyMeters)}m)`,
     measured: true,
   };
 }
@@ -13895,12 +13905,12 @@ function requestLocation() {
     .then((position) => {
       state.location = toExplorationLocation(position);
       if (!state.location.measured) {
-        updateSystemStatus(true, "지금 대전 밖에 계셔서 대전역을 기준으로 추천해요.");
+        updateSystemStatus(true, "지금은 대전 밖이라 대전역 주변을 보여 드려요.");
       }
     })
     .catch(() => {
       state.location = { ...FALLBACK_LOCATION };
-      updateSystemStatus(false, "위치를 확인하지 못해 대전광역시청을 기준으로 추천해요.");
+      updateSystemStatus(false, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
     })
     .finally(() => {
       state.walkPosition = null;

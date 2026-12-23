@@ -625,35 +625,22 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
 
 /* ── 오늘 탭 ── */
 
-/* 하루 요약입니다. 그림 줄로 몇 곳 남았는지, 아래 칸으로 언제 끝나는지 봅니다. */
-.today-glance { display: grid; gap: var(--u3); padding: var(--u3); }
-.today-glance__title { margin: 0; color: var(--px-ink); font-size: 17px; font-weight: 700; }
+/* 노트 맨 위 한 줄입니다. 몇 곳 다녀왔는지는 숫자와 막대로 봅니다. */
+.today-progress { display: flex; flex: 1; gap: 6px; align-items: center; min-inline-size: 0; margin: 0; color: var(--px-ink); font-size: 15px; }
+.today-progress .sign { inline-size: 22px; block-size: 22px; }
+.today-progress__bar { flex: 1; max-inline-size: 140px; block-size: 10px; background: #fff; border: 2px solid var(--px-outline); }
+.today-progress__bar i { display: block; block-size: 100%; background: #7fcf9a; }
 
-.today-track { display: flex; justify-content: space-between; }
-.today-track__mark { position: relative; display: grid; flex: 1 1 0; justify-items: center; min-inline-size: 0; }
-.today-track__mark + .today-track__mark::before {
-  content: "";
-  position: absolute;
-  inset: 50% 50% auto -50%;
-  border-block-start: 4px dotted #c9bbe8;
-  translate: 0 -2px;
-}
-.today-track__mark.is-visited::before { border-color: #79cf8d; border-style: solid; }
-.today-track__mark img { position: relative; z-index: 1; inline-size: 32px; max-inline-size: 90%; block-size: auto; aspect-ratio: 1; image-rendering: pixelated; }
-
-.today-travel { display: grid; gap: var(--u2); }
-.today-travel__list { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; margin: 0; }
-.today-travel__cell { display: grid; justify-items: center; align-content: start; gap: 2px; padding: var(--u2) 2px; text-align: center; background: #f3eefe; }
-.today-travel__cell:nth-child(1) { background: #ffeedd; }
-.today-travel__cell:nth-child(2) { background: #ffe6e6; }
-.today-travel__cell:nth-child(3) { background: #ece5fb; }
-.today-travel__cell:nth-child(4) { background: #fff4cc; }
-.today-travel__cell .sign { inline-size: 32px; block-size: 32px; }
-.today-travel__cell dd { margin: 0; color: var(--px-ink); font-size: 15px; font-weight: 700; line-height: 1.25; }
-.today-travel__cell dt { color: var(--px-ink-sub); font-size: 12px; }
-.today-travel__how { color: var(--px-ink-sub); font-size: 14px; }
-.today-travel__how summary { min-block-size: 32px; padding-block: 6px; cursor: pointer; }
-.today-travel__notes { margin: 0; padding: 0; line-height: 1.5; list-style: none; }
+/* 하루 이동 합계 한 줄입니다. 누르면 계산 방법을 펼칩니다. */
+.today-travel__how { color: var(--px-ink-sub); font-size: 13px; background: #f3eefe; }
+.today-travel__list { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; min-block-size: 44px; padding: 4px 10px; list-style: none; cursor: pointer; }
+.today-travel__list::-webkit-details-marker { display: none; }
+.today-travel__cell { display: inline-flex; gap: 4px; align-items: center; color: var(--px-ink); font-size: 14px; white-space: nowrap; }
+.today-travel__cell .sign { inline-size: 20px; block-size: 20px; }
+.today-travel__more { display: grid; place-items: center; inline-size: 20px; block-size: 20px; margin-inline-start: auto; color: #fff; font-weight: 700; background: #8f7cc0; }
+.today-travel__more::before { content: "?"; }
+.today-travel__list:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+.today-travel__notes { margin: 0; padding: 0 10px 8px; line-height: 1.5; list-style: none; }
 
 .today-modes .segment { display: inline-flex; gap: var(--u2); align-items: center; justify-content: center; }
 .today-modes .sign { inline-size: 24px; block-size: 24px; }
@@ -746,9 +733,9 @@ body[data-reduced-motion="true"] .badge-stage::before { display: none; }
 .today-page {
   --hand: Jua, "Yusei Magic", "ZCOOL KuaiLe", var(--font-body);
   position: relative;
-  padding: 28px var(--u3) var(--u3);
+  padding: 24px 10px 10px;
   background:
-    radial-gradient(circle at 50% 14px, var(--px-outline) 0 4px, transparent 5px) 0 0 / 28px 28px round no-repeat,
+    radial-gradient(circle at 50% 11px, var(--px-outline) 0 3px, transparent 4px) 0 0 / 24px 22px round no-repeat,
     #fffdf6;
   border: 2px solid var(--px-outline);
   box-shadow: var(--px-lift);
@@ -758,12 +745,14 @@ html:lang(ja) .today-page { --hand: "Yusei Magic", Jua, var(--font-body); }
 /* 숫자와 국문은 Jua, 한자는 ZCOOL KuaiLe로 씁니다. */
 html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 
-.today-tools { display: flex; flex-wrap: wrap; gap: 0 var(--u2); justify-content: space-between; }
+.today-tools { display: flex; gap: 0 4px; align-items: center; }
 .today-tools[hidden] { display: none; }
 .today-tool {
   display: inline-flex;
   gap: 4px;
   align-items: center;
+  justify-content: center;
+  min-inline-size: 40px;
   min-block-size: 40px;
   padding: 0;
   color: var(--px-ink-sub);
@@ -774,17 +763,17 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
   border: 0;
   cursor: pointer;
 }
-#today-edit { margin-inline-start: auto; }
-.today-tool[aria-pressed="true"] { padding-inline: var(--u3); color: var(--px-ink); background: var(--px-gold); }
+.today-tool[aria-pressed="true"] { color: var(--px-ink); background: var(--px-gold); }
 
 .today-list { display: grid; }
 
 .today-row__line {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
 }
+.today-row__line:has(.today-row__go) { grid-template-columns: 44px minmax(0, 1fr) 40px 44px; }
 .today-row__line:has(.planned-quest-row__handle) { grid-template-columns: 44px minmax(0, 1fr) 40px 40px; }
 
 .today-row.is-dragging { position: relative; z-index: 10; background: #fffdf6; opacity: 0.95; }
@@ -798,28 +787,29 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 .today-row.is-open .today-row__line { padding-block: 8px; }
 .today-row.is-open .today-row__actions { padding-block-end: 10px; }
 
-.today-leg { display: flex; gap: 10px; align-items: center; min-block-size: 44px; }
-.today-leg__path { flex: none; inline-size: 44px; block-size: 44px; overflow: visible; }
+.today-leg { display: flex; gap: 8px; align-items: center; min-block-size: 30px; }
+.today-leg[hidden] { display: none; }
+.today-leg__path { flex: none; inline-size: 44px; block-size: 30px; overflow: visible; }
 .today-leg__path path { fill: none; }
 .today-leg__line { stroke-linecap: round; stroke: #a78fd6; stroke-width: 4; stroke-dasharray: 1 9; }
 .today-leg__reveal { stroke: #fff; stroke-width: 12; stroke-dasharray: 1; stroke-dashoffset: 0; }
-.today-leg__text { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; min-inline-size: 0; font-size: 14px; }
-.today-leg__text .sign { inline-size: 24px; block-size: 24px; }
-.today-leg__move { color: #2b5a8c; }
+.today-leg__text { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; min-inline-size: 0; font-size: 13px; }
+.today-leg__text .sign { inline-size: 20px; block-size: 20px; }
+.today-leg__move { color: #2b5a8c; font-weight: 700; }
 .today-leg__text[data-mode="taxi"] .today-leg__move { color: #7a4b00; }
 .today-leg__detail { color: var(--px-ink-sub); }
 
-.today-row__picture { position: relative; display: block; }
-.today-row__picture .place-icon { display: block; inline-size: 44px; block-size: 44px; image-rendering: pixelated; }
+.today-row__picture { position: relative; display: block; justify-self: center; }
+.today-row__picture .place-icon { display: block; inline-size: 38px; block-size: 38px; image-rendering: pixelated; }
 .today-row__order {
   position: absolute;
-  inset: -7px auto auto -7px;
-  min-inline-size: 20px;
-  padding: 0 4px;
+  inset: -4px auto auto -6px;
+  min-inline-size: 18px;
+  padding: 0 3px;
   color: #fff;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  line-height: 20px;
+  line-height: 18px;
   text-align: center;
   background: var(--px-outline);
 }
@@ -836,24 +826,32 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 }
 .today-row__check::before {
   content: "";
-  inline-size: 30px;
-  block-size: 30px;
+  inline-size: 26px;
+  block-size: 26px;
   background: #fff;
   border: 3px dashed #a78fd6;
   border-radius: 50%;
 }
 .today-row__check[aria-checked="true"]::before { content: none; }
-.today-row__check .sign { inline-size: 36px; block-size: 36px; }
+.today-row__check .sign { inline-size: 30px; block-size: 30px; }
 .today-row__check:disabled { visibility: hidden; }
 .today-row__remove { display: grid; place-items: center; block-size: 44px; padding: 0; color: #a03050; background: none; border: 0; cursor: pointer; }
 
 .today-row.is-visited .today-row__picture .place-icon { opacity: 0.55; }
+/* 다음에 갈 곳만 바탕색을 깔아 한눈에 찾게 합니다. */
+.today-row.is-next:not(.is-open) .today-row__line { margin-inline: -6px; padding: 4px 6px; background: #ffe9ee; box-shadow: inset 4px 0 0 #c23a5e; }
+/* 길찾기 단추만큼 좁아진 자리에서도 끼니, 시각, 머무는 시간이 한 줄에 놓이게 합니다. */
+.today-row.is-next .today-row__detail { column-gap: 5px; }
+.today-row__go { display: grid; place-items: center; block-size: 40px; background: var(--px-gold); border: 2px solid var(--px-outline); }
+.today-row__go .sign { inline-size: 24px; block-size: 24px; }
+.today-row__go:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+
 .today-row.is-visited .today-row__detail { color: #2c7a4b; font-weight: 600; }
 
 .today-walker {
   position: absolute;
-  inline-size: 40px;
-  block-size: 40px;
+  inline-size: 32px;
+  block-size: 32px;
   offset-rotate: 0deg;
   pointer-events: none;
 }
@@ -876,8 +874,8 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 
 .today-row__main {
   display: grid;
-  gap: 2px;
-  min-block-size: 48px;
+  gap: 0;
+  min-block-size: 44px;
   align-content: center;
   padding: 0;
   color: var(--px-ink);
@@ -891,29 +889,50 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 
 .today-row__main strong {
   font-family: var(--hand);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 400;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.today-row__detail { color: var(--px-ink-sub); font-size: 14px; }
+.today-row__detail { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: center; color: var(--px-ink-sub); font-size: 13px; }
+.today-row__detail .fact { gap: 3px; }
+.today-row__detail .sign { inline-size: 16px; block-size: 16px; }
 .today-row__written { font-family: var(--hand); font-size: 16px; }
 
-.today-row__actions { display: flex; flex-wrap: wrap; gap: var(--u2); }
-.today-row__actions .px-button { display: inline-flex; flex: 1 1 auto; gap: 6px; align-items: center; justify-content: center; padding-inline: 10px; font-family: var(--font-body); font-size: 14px; }
-.today-row__actions .px-button--primary { flex-basis: 100%; }
-.today-row__actions .sign { inline-size: 24px; block-size: 24px; }
+.today-row__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.today-row__action {
+  display: inline-flex;
+  flex: 1 1 0;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 40px;
+  padding: 0 4px;
+  color: var(--px-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  background: #fff;
+  border: 2px solid var(--px-outline);
+  cursor: pointer;
+}
+.today-row__action .sign { inline-size: 20px; block-size: 20px; }
+.today-row__action:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+/* 외국어는 낱말이 길어 그림 아래에 이름을 둡니다. */
+html:not(:lang(ko)) .today-row__action { flex-direction: column; gap: 0; padding-block: 3px; font-size: 12px; }
 
 .app-shell .today-row__memo { flex: 1 0 100%; min-inline-size: 0; font-family: var(--hand); font-size: 18px; }
 
-/* 계획을 채우는 방법입니다. 비어 있을 때는 큰 카드, 계획이 있으면 작은 단추입니다. */
+/* 계획을 채우는 방법입니다. 비어 있을 때는 카드 두 장, 계획이 있으면 한 줄 단추입니다. */
 .today-fill { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--u3); }
 .fill-card {
   display: grid;
   gap: var(--u2);
   justify-items: center;
   align-content: center;
-  padding: var(--u5) var(--u3);
+  padding: var(--u4) var(--u2);
   color: var(--px-ink);
   font: inherit;
   text-align: center;
@@ -925,16 +944,15 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
 #today-course-button { background: var(--px-gold); }
 #today-pick { background: #ffe6e6; }
 #today-share { background: #e1f0ff; }
-.fill-card .sign { inline-size: 64px; block-size: 64px; }
-.fill-card strong { font-size: 17px; line-height: 1.3; }
-.fill-card__hint { color: var(--px-ink); font-size: 14px; }
+.fill-card .sign { inline-size: 48px; block-size: 48px; }
+.fill-card strong { font-size: 16px; line-height: 1.3; }
 .fill-card:active { translate: 0 2px; }
 
-.today-fill.is-compact { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--u2); }
-.is-compact .fill-card { align-content: start; padding: var(--u2) 4px; }
-.is-compact .fill-card .sign { inline-size: 32px; block-size: 32px; }
-.is-compact .fill-card strong { font-size: 14px; }
-.is-compact .fill-card__hint { display: none; }
+.today-fill.is-compact { display: flex; gap: var(--u2); }
+.is-compact .fill-card { grid-auto-flow: column; gap: 6px; align-items: center; justify-content: center; min-inline-size: 48px; min-block-size: 44px; padding: 0 var(--u2); }
+.is-compact #today-course-button { flex: 1; }
+.is-compact .fill-card .sign { inline-size: 24px; block-size: 24px; }
+.is-compact .fill-card strong { font-size: 15px; }
 
 .today-row__memo,
 .today-note textarea {
@@ -949,8 +967,10 @@ html:lang(zh) .today-page { --hand: Jua, "ZCOOL KuaiLe", var(--font-body); }
   border-radius: 0;
 }
 
-.today-note { display: grid; gap: var(--u2); }
-.today-note textarea { resize: vertical; }
+.today-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--u2); align-items: center; }
+.today-note label .sign { display: block; inline-size: 24px; block-size: 24px; }
+.today-note textarea { field-sizing: content; resize: none; }
+.today-note .data-note { grid-column: 1 / -1; margin: 0; }
 
 /* 일본어·중국어는 띄어쓰기가 없어 어절 단위로 묶으면 줄이 이상하게 끊깁니다. */
 html:lang(ja) body :not([data-keep-korean]),

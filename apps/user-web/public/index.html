@@ -24,22 +24,22 @@
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
           onload="document.documentElement.classList.add('fonts-icons-ready')"
   />
-  <link rel="stylesheet" href="../src/styles.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/reward-fx.css?v=20261223-distinct-1" />
+  <link rel="stylesheet" href="../src/styles.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/reward-fx.css?v=20261223-icons-1" />
   <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
   <!-- 도트 서체와 프레임은 앞선 스타일을 덮어쓰고, 화면 배치(app-shell.css)는 맨 마지막에 읽습니다. -->
-  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/ontong.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/map-places.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/place-detail.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/app-shell.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/pictures.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/today-plan.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/event-popup.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-distinct-1" />
-  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-distinct-1" />
+  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/ontong.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/map-places.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/place-detail.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/app-shell.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/pictures.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/today-plan.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/event-popup.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-icons-1" />
+  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-icons-1" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -104,7 +104,7 @@
       <button class="profile-panel" id="profile-panel" type="button" data-view-target="me"></button>
       <div class="stage-hud__tools">
         <button class="stage-button stage-button--weather" id="home-weather-pill" type="button" aria-label="날씨 상세 보기" hidden>
-          <span class="px-icon px-icon--sm" aria-hidden="true">wb_sunny</span>
+          <img class="sign" src="/assets/signs/sun.svg" alt="" />
           <span class="px-counter" id="home-weather-text"></span>
         </button>
         <button class="stage-button" id="character-button" type="button" aria-label="캐릭터 바꾸기">
@@ -258,23 +258,29 @@
       <section class="view-panel" id="view-today" data-view-panel="today" aria-labelledby="today-title" hidden>
         <h2 class="px-sr-only" id="today-title">오늘의 계획</h2>
 
-        <!-- 어제부터 닷새 뒤까지 한 줄로 고릅니다. 더 먼 날은 달력에서 고릅니다. today-plan.js가 채웁니다. -->
-        <div class="today-date">
+        <!-- 날짜와 보는 방법을 한 줄에 둡니다. 날짜 줄은 날짜를 눌렀을 때만 펼칩니다. today-plan.js가 채웁니다. -->
+        <div class="today-bar">
+          <button class="today-bar__date" id="today-date-toggle" type="button" aria-expanded="false" aria-controls="today-date">
+            <img class="sign" src="/assets/signs/calendar.svg" alt="" />
+            <strong id="today-date-text"></strong>
+            <span class="fold-arrow" aria-hidden="true"></span>
+          </button>
+          <div class="segments today-modes" id="today-modes" role="group" aria-label="보는 방법">
+            <button class="segment" type="button" data-today-mode="list" aria-pressed="true" aria-label="일정">
+              <img class="sign" src="/assets/signs/note.svg" alt="" />
+            </button>
+            <button class="segment" type="button" data-today-mode="map" aria-pressed="false" aria-label="지도">
+              <img class="sign" src="/assets/signs/map.svg" alt="" />
+            </button>
+            <button class="segment" type="button" data-today-mode="saved" aria-pressed="false" aria-label="저장한 곳">
+              <img class="sign" src="/assets/signs/heart.svg" alt="" />
+              <span class="today-modes__count" id="today-saved-count" hidden></span>
+            </button>
+          </div>
+        </div>
+        <div class="today-date" id="today-date" hidden>
           <div class="day-strip" id="today-days" role="group" aria-label="날짜 고르기"></div>
           <div id="today-date-slot"></div>
-        </div>
-
-        <div class="segments today-modes" id="today-modes" role="group" aria-label="보는 방법">
-          <button class="segment" type="button" data-today-mode="list" aria-pressed="true">
-            <img class="sign" src="/assets/signs/note.svg" alt="" /><span>일정</span>
-          </button>
-          <button class="segment" type="button" data-today-mode="map" aria-pressed="false">
-            <img class="sign" src="/assets/signs/map.svg" alt="" /><span>지도</span>
-          </button>
-          <button class="segment" type="button" data-today-mode="saved" aria-pressed="false">
-            <img class="sign" src="/assets/signs/heart.svg" alt="" /><span>저장한 곳</span>
-            <span class="today-modes__count" id="today-saved-count" hidden></span>
-          </button>
         </div>
 
         <!-- 날짜와 상관없이 하트로 저장해 둔 곳입니다. app.js가 채웁니다. -->
@@ -298,24 +304,24 @@
           <!-- 어제 못 간 곳이 있으면 오늘로 옮길지 묻습니다. -->
           <div class="today-late" id="today-late" hidden></div>
 
-          <!-- 다니는 중에 가장 먼저 볼 것: 몇 곳 남았고 다음은 어디인지. -->
-          <section class="px-panel today-glance" id="today-glance" aria-label="하루 요약" hidden>
-            <p class="today-glance__title" id="today-summary" aria-live="polite"></p>
-            <div class="today-track" id="today-track" aria-hidden="true"></div>
-            <div id="today-next"></div>
-          </section>
-
           <!-- 노트 한 장입니다. 동선 연출은 today-route.js, 줄 내용은 app.js가 그립니다. -->
           <div class="today-page" id="today-page">
+            <!-- 몇 곳 다녀왔는지와 고치는 단추를 한 줄에 둡니다. -->
             <div class="today-tools" id="today-tools">
-              <button class="today-tool" type="button" id="today-replay">
-                <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span><span>동선 다시 보기</span>
+              <p class="today-progress" id="today-progress" aria-live="polite">
+                <span class="px-sr-only" id="today-summary"></span>
+                <img class="sign" src="/assets/signs/stamp.svg" alt="" />
+                <strong id="today-progress-text" aria-hidden="true"></strong>
+                <span class="today-progress__bar" aria-hidden="true"><i id="today-progress-fill"></i></span>
+              </p>
+              <button class="today-tool" type="button" id="today-replay" aria-label="동선 다시 보기">
+                <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span>
               </button>
               <button class="today-tool" type="button" id="today-sort" hidden>
                 <img class="sign" src="/assets/signs/course.svg" alt="" /><span>가까운 순으로 정리</span>
               </button>
               <button class="today-tool" type="button" id="today-edit" aria-pressed="false">
-                <span class="px-icon px-icon--sm" aria-hidden="true">tune</span><span id="today-edit-label">순서 바꾸기·빼기</span>
+                <span class="px-icon px-icon--sm" aria-hidden="true">tune</span>
               </button>
             </div>
             <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
@@ -334,22 +340,19 @@
             <button class="fill-card" type="button" id="today-course-button" data-course-minutes="240">
               <img class="sign" src="/assets/signs/course.svg" alt="" />
               <strong>추천 코스로 채우기</strong>
-              <span class="fill-card__hint">시간만 고르면 순서를 짜 드려요</span>
             </button>
             <button class="fill-card" type="button" id="today-pick">
               <img class="sign" src="/assets/signs/pin.svg" alt="" />
               <strong>직접 골라 담기</strong>
-              <span class="fill-card__hint">저장한 곳, 종류, 이름으로 찾아요</span>
             </button>
-            <button class="fill-card" type="button" id="today-share" hidden>
+            <button class="fill-card" type="button" id="today-share" aria-label="일행에게 보내기" hidden>
               <img class="sign" src="/assets/signs/send.svg" alt="" />
-              <strong>일행에게 보내기</strong>
             </button>
           </div>
 
-        <section class="px-panel today-note">
-          <label class="section-title" for="today-note">하루 한 줄</label>
-          <textarea id="today-note" rows="2" placeholder="오늘 대전은 어땠나요?"></textarea>
+        <section class="today-note">
+          <label for="today-note"><img class="sign" src="/assets/signs/pencil.svg" alt="" /><span class="px-sr-only">하루 한 줄</span></label>
+          <textarea id="today-note" rows="1" placeholder="오늘 대전은 어땠나요?"></textarea>
           <p class="data-note">저장한 곳, 계획, 기록은 이 기기에만 남아요.</p>
         </section>
         </div>
@@ -411,9 +414,8 @@
       <section class="view-panel" id="view-collection" data-view-panel="collection" aria-labelledby="collection-title" hidden>
         <header class="view-head">
           <h2 class="view-head__title" id="collection-title">꿈돌이 도감</h2>
-          <button class="px-button px-button--ghost" type="button" id="collection-photo-button">
-            <span class="px-icon px-icon--sm" aria-hidden="true">photo_camera</span>
-            같이 사진 찍기
+          <button class="px-button px-button--ghost icon-button" type="button" id="collection-photo-button" aria-label="같이 사진 찍기">
+            <img class="sign" src="/assets/signs/camera.svg" alt="" />
           </button>
           <!-- 획득 수 · 전체 수는 서버값을 그대로 씁니다. (명세 §5.2) -->
           <div class="collection-progress">
@@ -452,18 +454,16 @@
 
         <!-- 모험 기록은 마이페이지와 퀘스트의 완료 목록에서 들어갑니다. (명세 §10 S13) -->
         <button class="menu-row" type="button" id="me-record-open">
-          <span class="px-icon" aria-hidden="true">history</span>
+          <img class="sign" src="/assets/signs/stamp.svg" alt="" />
           <span class="menu-row__text">
             <strong>나의 모험 기록</strong>
-            <span>완료한 퀘스트를 월별로 모아 봅니다.</span>
           </span>
           <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
         </button>
         <button class="menu-row" type="button" id="me-travel-help-open">
-          <span class="px-icon" aria-hidden="true">help</span>
+          <img class="sign" src="/assets/signs/flag.svg" alt="" />
           <span class="menu-row__text">
             <strong>여행 도우미</strong>
-            <span>관광안내소, 투어, 걷기 좋은 길을 모았어요.</span>
           </span>
           <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
         </button>
@@ -572,10 +572,10 @@
 <div class="minigame-layer" id="minigame-layer" hidden></div>
 
 <!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
-<script type="module" src="../src/pixel-world.js?v=20261223-distinct-1"></script>
-<script type="module" src="../src/companion.js?v=20261223-distinct-1"></script>
-<script type="module" src="../src/folding.js?v=20261223-distinct-1"></script>
-<script type="module" src="../src/minigames/index.js?v=20261223-distinct-1"></script>
-<script type="module" src="../src/app.js?v=20261223-distinct-1"></script>
+<script type="module" src="../src/pixel-world.js?v=20261223-icons-1"></script>
+<script type="module" src="../src/companion.js?v=20261223-icons-1"></script>
+<script type="module" src="../src/folding.js?v=20261223-icons-1"></script>
+<script type="module" src="../src/minigames/index.js?v=20261223-icons-1"></script>
+<script type="module" src="../src/app.js?v=20261223-icons-1"></script>
 </body>
 </html>
