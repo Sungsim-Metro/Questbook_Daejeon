@@ -172,3 +172,102 @@
 .place-info__list dt { font-weight: 700; color: var(--px-ink-sub); }
 .place-info__list dd { margin: 0; overflow-wrap: anywhere; }
 .place-info__list dd span { display: block; }
+
+/* 짧은 영상. 세로 화면 카드를 옆으로 넘긴다. */
+.place-shorts { min-inline-size: 0; }
+
+.place-shorts__list {
+  display: flex;
+  gap: var(--u2);
+  margin: var(--u2) 0;
+  padding: 0 0 var(--u1);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  list-style: none;
+}
+
+.place-shorts__list > li { flex: 0 0 132px; scroll-snap-align: start; }
+
+.place-shorts__card {
+  display: grid;
+  gap: 4px;
+  inline-size: 100%;
+  padding: 0;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: 0;
+}
+
+.place-shorts__frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: #17131f;
+  border: 2px solid var(--px-outline);
+}
+
+.place-shorts__frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  image-rendering: auto;
+}
+
+.place-shorts__time {
+  position: absolute;
+  inset: auto 4px 4px auto;
+  padding: 0 6px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(23, 19, 31, 0.8);
+}
+
+.place-shorts__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.place-shorts__channel {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+.place-shorts__terms { display: flex; flex-wrap: wrap; gap: 0 var(--u3); margin: 0; font-size: 12px; }
+.place-shorts__terms a { color: inherit; text-decoration: underline; }
+
+.place-shorts__links { display: grid; gap: var(--u2); margin-block-start: var(--u2); }
+.place-shorts__links a { text-decoration: none; }
+
+/* 재생 화면. 높이가 낮은 기기에서도 재생기와 단추가 한 화면에 들어오게 재생기 폭을 높이에 맞춘다. */
+.shorts-player {
+  inline-size: min(100% - 24px, 400px);
+  max-block-size: calc(100dvh - 24px);
+  padding: var(--u3);
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+}
+
+.shorts-player::backdrop { background: rgba(23, 19, 31, 0.85); }
+
+.shorts-player__stage {
+  aspect-ratio: 9 / 16;
+  inline-size: max(200px, min(100%, (100dvh - 230px) * 9 / 16));
+  margin-inline: auto;
+  background: #17131f;
+}
+
+.shorts-player__stage iframe { display: block; inline-size: 100%; block-size: 100%; border: 0; }
+.shorts-player__title { margin: var(--u2) 0; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.shorts-player__controls { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u2); }
+.shorts-player__controls a { text-decoration: none; }

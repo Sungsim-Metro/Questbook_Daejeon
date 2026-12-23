@@ -158,6 +158,8 @@ class NaverRouteTest(unittest.TestCase):
         taxi = "/api/naver-map/taxi-estimate?startLat=36.33&startLng=127.43&goalLat=36.32&goalLng=127.42"
         self.assertEqual(self.get(reviews, signed_in=False)[0], 401)
         self.assertEqual(self.get(taxi, signed_in=False)[0], 401)
+        self.assertEqual(self.get("/api/places/1/shorts", signed_in=False)[0], 401)
+        self.assertEqual(self.get("/api/places/1/shorts")[1], {"available": False, "items": []})
         self.assertEqual(self.get(reviews)[1]["items"][0]["title"], "성심당")
         self.assertEqual(self.get(taxi)[1]["reason"], "not_configured")
         self.assertEqual(self.get("/api/naver-map/taxi-estimate?startLat=999")[0], 400)

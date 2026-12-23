@@ -11,7 +11,7 @@ from threading import Lock, Thread
 from time import monotonic
 from typing import Any
 from urllib.parse import unquote, urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
 from questbook_api.domain.models import FESTIVAL_CONTENT_TYPE_ID, TourPlaceCandidate
@@ -482,9 +482,9 @@ def extract_response_items(response_body: dict[str, Any]) -> list[Any]:
     return raw_items
 
 
-def read_payload_with_deadline(request_url: str, timeout_seconds: float) -> Any:
+def read_payload_with_deadline(request_url: str | Request, timeout_seconds: float) -> Any:
     """
-    입력: 요청 URL과 응답을 기다릴 수 있는 최대 시간.
+    입력: 요청 URL(헤더가 필요하면 Request)과 응답을 기다릴 수 있는 최대 시간.
     출력: 외부 응답을 JSON으로 변환한 페이로드.
     역할: 소켓 작업별 제한 외에도 연결과 본문 수신 전체의 대기 시간을 제한한다.
     호출 예시: payload = read_payload_with_deadline(request_url, 3.5)

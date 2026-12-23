@@ -53,6 +53,7 @@ const STATIC_ASSETS = [
   `../src/app-shell.css?v=${RELEASE_VERSION}`,
   `../src/pictures.css?v=${RELEASE_VERSION}`,
   "../src/place-detail.js",
+  "../src/place-shorts.js",
   `../src/place-detail.css?v=${RELEASE_VERSION}`,
   "../src/i18n/index.js",
   "../src/i18n/en.js",

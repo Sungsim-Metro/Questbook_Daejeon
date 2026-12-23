@@ -7,6 +7,7 @@ import * as dayPlan from "../src/day-plan.js";
 import * as i18n from "../src/i18n/index.js";
 import * as naverTools from "../src/naver-tools.js";
 import * as placeDetail from "../src/place-detail.js";
+import * as placeShorts from "../src/place-shorts.js";
 import * as ontong from "../src/ontong.js";
 import * as todayRoute from "../src/today-route.js";
 import * as savedPlaces from "../src/saved-places.js";
@@ -70,7 +71,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
-    ...naverTools, ...placeDetail, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...locationWalker, ...companionFriends, ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker,
     createRewardFx: () => createNode(),

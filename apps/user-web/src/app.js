@@ -25,6 +25,7 @@ import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./
 import { applyNaverEstimate, buildLegs, getPlanTimes, straightMeters, sumLegs } from "./travel-estimate.js";
 import { createNaverReviewPanel, createTaxiEstimate } from "./naver-tools.js";
 import { createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos } from "./place-detail.js";
+import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
@@ -893,6 +894,8 @@ const state = {
   naverReviews: {},
   // 장소 contentId별 사진 목록입니다. 대표 사진은 추천 항목에 들어 있습니다.
   placePhotos: {},
+  // 장소 contentId별 유튜브 쇼츠 응답입니다.
+  placeShorts: {},
   // 계획한 장소 사이의 택시 예상입니다. 이동 key -> { requestedAt, response }.
   travelEstimates: {},
   // 지도에 "검색 결과"를 보여줄지 "내 일정"만 보여줄지입니다. "내 일정"으로 전환하기
@@ -4437,7 +4440,7 @@ function renderPlaceDetailSheet() {
   if (status !== "loading") {
     body.append(createPlaceAmenities(amenities));
   }
-  body.append(createQuestCrowdPanel(place), createPlaceReviewPanel(place));
+  body.append(createQuestCrowdPanel(place), createPlaceReviewPanel(place), createShortsPanel(place));
 
   const statusMessages = {
     loading: "불러오는 중...",
@@ -4512,6 +4515,7 @@ function createQuestSheetBody(quest, questStatus) {
   body.append(
     createQuestCrowdPanel(quest),
     createPlaceReviewPanel(quest),
+    createShortsPanel(quest),
     createRewardPairPanel(quest, questStatus),
   );
 
@@ -9331,6 +9335,56 @@ function createPlaceReviewPanel(place) {
     contentId: place.placeContentId || "",
     nameKo: place.placeNameKo || place.placeName,
     reviews: state.naverReviews[place.placeContentId],
+  });
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 장소 쇼츠 로드 Promise.
+ * 역할: 하루 검색 한도를 아끼려고 영상 칸이 화면에 보일 때만 받고, 열려 있는 영상 칸만 갈아 끼운다.
+ * 호출 예시: loadPlaceShorts(quest)
+ */
+async function loadPlaceShorts(place) {
+  const contentId = place?.placeContentId;
+  if (!contentId || !state.accessToken || state.placeShorts[contentId]) {
+    return;
+  }
+  state.placeShorts[contentId] = "loading";
+  try {
+    state.placeShorts[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/shorts`);
+  } catch (error) {
+    // 지우면 다음에 상세를 열 때 다시 받습니다.
+    delete state.placeShorts[contentId];
+    return;
+  }
+  if (!state.placeShorts[contentId].available) {
+    return;
+  }
+  document.querySelectorAll("[data-place-shorts]").forEach((panel) => {
+    if (panel.dataset.placeShorts === contentId) {
+      panel.replaceWith(createShortsPanel(place));
+    }
+  });
+}
+
+/**
+ * 입력: 추천 항목.
+ * 출력: 짧은 영상 칸.
+ * 역할: 퀘스트 상세와 지도 장소 상세가 같은 영상 칸을 쓰고, 재생하는 동안 앱 소리를 멈춘다.
+ * 호출 예시: body.append(createShortsPanel(quest))
+ */
+function createShortsPanel(place) {
+  return createPlaceShortsPanel({
+    contentId: place.placeContentId || "",
+    nameKo: place.placeNameKo || place.placeName,
+    shorts: state.placeShorts[place.placeContentId],
+    onVisible: () => loadPlaceShorts(place),
+    onPlay: (items, index) => {
+      stopAudioGuidePlayback();
+      refreshAudioGuideSlot();
+      pauseBackgroundMusic();
+      openShortsPlayer({ items, index, onClose: startBackgroundMusic });
+    },
   });
 }
 

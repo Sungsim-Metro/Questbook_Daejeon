@@ -590,6 +590,48 @@ paths:
                           type: boolean
         "401":
           description: 유효한 인증 토큰 없음
+  /api/places/{contentId}/shorts:
+    get:
+      summary: 장소를 찍은 유튜브 쇼츠를 최대 6개 반환한다.
+      description: 카탈로그의 장소명으로만 검색한다. 검색 결과는 14일 동안 다시 쓰고 최대 30일 보관한다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: contentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 쇼츠 목록. 키가 없거나 맞는 영상이 없거나 하루 검색 한도를 넘었으면 available이 false다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, items]
+                properties:
+                  available:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [videoId, title, channelTitle, thumbnailUrl, seconds]
+                      properties:
+                        videoId:
+                          type: string
+                        title:
+                          type: string
+                        channelTitle:
+                          type: string
+                        thumbnailUrl:
+                          type: string
+                          format: uri
+                        seconds:
+                          type: integer
+        "401":
+          description: 유효한 인증 토큰 없음
   /api/naver-map/taxi-estimate:
     get:
       summary: NAVER Directions 5로 두 좌표 사이의 택시 예상 시간과 요금을 반환한다.

@@ -17,6 +17,7 @@ from questbook_api.domain.ggumdori_rewards import (
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.onnuri_places import ONNURI_SCHEMA_SQL, OnnuriPlacesRepositoryMixin
 from questbook_api.infrastructure.ontong_places import ONTONG_SCHEMA_SQL, OntongPlacesRepositoryMixin
+from questbook_api.infrastructure.place_shorts import PLACE_SHORTS_SCHEMA_SQL, PlaceShortsRepositoryMixin
 from questbook_api.infrastructure.quest_snapshots import (
     QUEST_SNAPSHOT_EXPRESSION,
     SNAPSHOT_SCHEMA_SQL,
@@ -362,7 +363,9 @@ FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
 ]
 
 
-class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin):
+class QuestbookRepository(
+    QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin, PlaceShortsRepositoryMixin,
+):
     """
     입력: PostgreSQL 데이터베이스 접속 URL.
     출력: baseline 관계형 저장소 객체.
@@ -397,6 +400,7 @@ class QuestbookRepository(QuestCatalogRepositoryMixin, OntongPlacesRepositoryMix
             self._connection.execute(CATALOG_SCHEMA_SQL)
             self._connection.execute(ONTONG_SCHEMA_SQL)
             self._connection.execute(ONNURI_SCHEMA_SQL)
+            self._connection.execute(PLACE_SHORTS_SCHEMA_SQL)
             self._seed_reference_data()
 
     def close(self) -> None:
