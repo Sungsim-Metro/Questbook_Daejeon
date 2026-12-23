@@ -1675,6 +1675,10 @@ function setConsentPanelVisible(isVisible) {
   if (stageHud) {
     stageHud.hidden = isVisible;
   }
+  if (isOpening) {
+    // 동의 화면을 내려 둔 채 시작하면 홈이 중간부터 보이므로 맨 위로 되돌립니다.
+    window.scrollTo({ top: 0 });
+  }
   if (isVisible) {
     // 닉네임 단계가 남아 있으면 로그아웃·만료 뒤 다시 시작할 버튼이 보이지 않습니다.
     renderAccountStep();
@@ -3045,6 +3049,16 @@ function renderIndexTabs() {
   }));
 
   navigation.querySelector(`[data-view-target="${focusedView}"]`)?.focus({ preventScroll: true });
+
+  // 탭을 접어 두어도 지금 화면 이름과 진행 중인 퀘스트 수는 손잡이에 보입니다.
+  const handleName = select("#tabs-handle-name");
+  const handleCount = select("#tabs-handle-count");
+  if (handleName && handleCount) {
+    const meta = VIEW_META[state.activeView];
+    handleName.textContent = meta.tabLabel ? localize(...meta.tabLabel) : meta.label;
+    handleCount.hidden = activeCount === 0;
+    handleCount.textContent = message("진행 중 {count}개", { count: activeCount });
+  }
 }
 
 /**

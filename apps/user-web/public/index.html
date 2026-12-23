@@ -24,22 +24,22 @@
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
           onload="document.documentElement.classList.add('fonts-icons-ready')"
   />
-  <link rel="stylesheet" href="../src/styles.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/reward-fx.css?v=20261223-design-2" />
+  <link rel="stylesheet" href="../src/styles.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/reward-fx.css?v=20261223-design-3" />
   <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
   <!-- 도트 서체와 프레임은 앞선 스타일을 덮어쓰고, 화면 배치(app-shell.css)는 맨 마지막에 읽습니다. -->
-  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/ontong.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/map-places.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/place-detail.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/app-shell.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/pictures.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/today-plan.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/event-popup.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-design-2" />
-  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-design-2" />
+  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/ontong.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/map-places.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/place-detail.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/app-shell.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/pictures.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/today-plan.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/event-popup.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/taste-survey.css?v=20261223-design-3" />
+  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261223-design-3" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
@@ -75,8 +75,16 @@
 <audio id="bgm-audio" loop preload="auto" src="./assets/audio/bgm-travel-gogo.mp3"></audio>
 
 <div class="app-shell">
-  <!-- 화면 맨 위에 늘 붙어 있는 바인더 색인 탭입니다. app.js가 채웁니다. -->
-  <nav class="index-tabs" id="index-tabs" aria-label="주요 화면 이동" hidden></nav>
+  <!-- 바인더 색인 탭입니다. 평소에는 손잡이만 보이고, 누르거나 아래로 쓸면 펼쳐집니다. 탭은 app.js가 채우고 여닫기는 folding.js가 합니다. -->
+  <div class="tabs-bar" id="tabs-bar">
+    <button class="tabs-handle" id="tabs-handle" type="button" aria-expanded="false" aria-controls="index-tabs">
+      <span class="px-sr-only">메뉴 열기</span>
+      <span class="tabs-handle__name" id="tabs-handle-name"></span>
+      <span class="tabs-handle__count" id="tabs-handle-count" hidden></span>
+      <span class="fold-arrow" aria-hidden="true"></span>
+    </button>
+    <nav class="index-tabs" id="index-tabs" aria-label="주요 화면 이동" hidden></nav>
+  </div>
 
   <!-- 탭 바로 아래에 함께 붙어 있는 무대입니다. 배경은 pixel-world.js, 캐릭터는 companion.js가 움직입니다. -->
   <header class="app-stage" id="app-stage" aria-label="대표 캐릭터와 내 상태">
@@ -228,6 +236,13 @@
           <div class="home-cards" id="home-recommendation-list" tabindex="-1" role="group" aria-label="추천 퀘스트"></div>
         </div>
 
+        <!-- 평소에는 손잡이만 보이고, 위로 쓸면 지도 위로 올라옵니다. -->
+        <div class="home-drawer" id="home-drawer">
+        <button class="home-drawer__handle" id="home-drawer-handle" type="button" aria-expanded="false" aria-controls="home-drawer-body">
+          <span class="fold-arrow" aria-hidden="true"></span>
+          <span>시간별 코스와 축제</span>
+        </button>
+        <div class="home-drawer__body" id="home-drawer-body">
         <!-- 남은 시간을 고르면 이동 순서대로 이은 코스를 엽니다. -->
         <section class="home-course" aria-labelledby="home-course-title">
           <h3 class="section-title" id="home-course-title">시간이 얼마나 있나요?</h3>
@@ -258,6 +273,8 @@
         </section>
 
         <p class="data-note" id="home-data-note">관광정보 제공: 한국관광공사(TourAPI)</p>
+        </div>
+        </div>
       </section>
 
 
@@ -576,9 +593,10 @@
 <div class="minigame-layer" id="minigame-layer" hidden></div>
 
 <!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
-<script type="module" src="../src/pixel-world.js?v=20261223-design-2"></script>
-<script type="module" src="../src/companion.js?v=20261223-design-2"></script>
-<script type="module" src="../src/minigames/index.js?v=20261223-design-2"></script>
-<script type="module" src="../src/app.js?v=20261223-design-2"></script>
+<script type="module" src="../src/pixel-world.js?v=20261223-design-3"></script>
+<script type="module" src="../src/companion.js?v=20261223-design-3"></script>
+<script type="module" src="../src/folding.js?v=20261223-design-3"></script>
+<script type="module" src="../src/minigames/index.js?v=20261223-design-3"></script>
+<script type="module" src="../src/app.js?v=20261223-design-3"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
   --sprite-scale: 1;
   --bubble-lift: 36px;
   /* 화면 맨 위에서 무대까지의 거리와, 무대 안에서 비워 두는 윗부분입니다. 탭이 보일 때는 아래에서 바꿉니다. */
+  --tabs-fold: 28px;
+  --drawer-fold: 44px;
   --stage-top: 0px;
   --stage-inset: var(--safe-top);
   --shell-top: calc(var(--stage-top) + var(--stage-inset) + var(--stage-height));
@@ -21,10 +23,10 @@
   :root { --stage-height: 112px; --sprite-scale: 0.75; --bubble-lift: 16px; }
 }
 
-/* 탭이 보이면 고리가 꿰인 종이 윗단만큼 무대 안쪽을 비웁니다. */
+/* 탭은 접어 두고 손잡이 높이만 비웁니다. 펼친 탭은 무대 위에 겹쳐 지도와 목록의 자리를 밀지 않습니다. */
 :root:has(.index-tabs:not([hidden])) {
-  --stage-top: calc(var(--tabs-height) + var(--safe-top));
-  --stage-inset: 16px;
+  --stage-top: calc(var(--tabs-fold) + var(--safe-top));
+  --stage-inset: 0px;
 }
 
 /* ── 1. 뼈대 ── */
@@ -273,22 +275,67 @@ body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-
 
 /* ── 3. 바인더 색인 탭과 안내 ── */
 
-.index-tabs {
+.tabs-bar {
   position: sticky;
   inset-block-start: 0;
   z-index: 41;
   flex: none;
+  block-size: var(--stage-top);
+}
+
+.tabs-bar:has(.index-tabs[hidden]) { display: none; }
+
+.tabs-handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: var(--safe-top) 0 0;
+  color: var(--px-ink);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  box-shadow: inset 0 -2px 0 var(--px-outline);
+  touch-action: none;
+}
+
+/* 보이는 높이는 28px이지만 무대 쪽으로 넓혀 44px을 누를 수 있습니다. 양옆의 무대 단추는 가리지 않습니다. */
+.tabs-handle::after { content: ""; position: absolute; inset: 0 30% -6px; }
+.tabs-handle:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
+.tabs-handle__name { font-family: var(--font-body); font-size: 14px; font-weight: 700; line-height: 20px; }
+/* 화면 이름 옆에 숫자만 두면 뜻을 알 수 없어, 오른쪽 끝에 글로 적습니다. */
+.tabs-handle__count { position: absolute; inset: auto var(--u2) 5px auto; padding: 1px 6px; color: #fff; background: #c03a55; font: 700 12px/16px var(--font-body); }
+.tabs-handle__count[hidden] { display: none; }
+
+/* 접힌 곳을 어느 쪽으로 쓸면 되는지 알리는 도트 화살표입니다. 기본은 아래쪽입니다. */
+.fold-arrow {
+  flex: none;
+  inline-size: 14px;
+  block-size: 8px;
+  background: currentcolor;
+  clip-path: polygon(0 0, 4px 0, 4px 2px, 6px 2px, 6px 4px, 8px 4px, 8px 2px, 10px 2px, 10px 0, 14px 0, 14px 2px, 12px 2px, 12px 4px, 10px 4px, 10px 6px, 8px 6px, 8px 8px, 6px 8px, 6px 6px, 4px 6px, 4px 4px, 2px 4px, 2px 2px, 0 2px);
+}
+
+.index-tabs {
+  position: absolute;
+  inset: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
   gap: 4px;
-  block-size: var(--stage-top);
+  block-size: calc(var(--tabs-height) + var(--safe-top));
   padding-inline: var(--u2);
   background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
   box-shadow: inset 0 -2px 0 var(--px-outline);
 }
 
 .index-tabs[hidden] { display: none; }
+
+/* 접힌 탭은 화면 위로 밀어 두고, 키보드와 보조기기도 건너뛰게 감춥니다. */
+.tabs-bar:not(.is-open) .index-tabs { visibility: hidden; translate: 0 calc(-100% - 20px); }
+.index-tabs { transition: translate 180ms ease-out, visibility 180ms; }
+body[data-reduced-motion="true"] .index-tabs { transition: none; }
 
 /* 고리가 꿰인 종이 윗단입니다. 무대의 비워 둔 윗부분을 덮습니다. */
 .index-tabs::after {
@@ -506,13 +553,15 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 
 /* ── 5. 홈: 지도가 첫 화면을 채웁니다 ── */
 
-#view-home { gap: var(--u4); }
+#view-home { gap: 0; }
+body[data-active-view="home"] .app-main:has(#app-views:not([hidden])) { padding-block-end: 0; }
 
 .home-map {
-  position: relative;
-  /* 아래로 이어지는 내용이 한 줄 보이도록 남겨 둡니다. */
-  block-size: calc(100dvh - var(--shell-top) - var(--safe-bottom) - 72px);
-  min-block-size: 360px;
+  /* 무대 아래에 붙어 있어, 쓸어 올린 아래 칸이 지도 위로 겹쳐 올라옵니다. */
+  position: sticky;
+  inset-block-start: var(--shell-top);
+  block-size: calc(100dvh - var(--shell-top) - var(--safe-bottom) - var(--drawer-fold));
+  min-block-size: 320px;
   margin-inline: calc(var(--gutter-page) * -1);
   overflow: hidden;
   border-block-end: 2px solid var(--px-outline);
@@ -698,6 +747,26 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 }
 .map-card__quest { color: var(--px-ink-sub); font-size: 14px; }
 
+/* 코스와 축제는 손잡이만 남겨 둡니다. 화면을 위로 쓸면 지도 위로 올라옵니다. */
+.home-drawer { position: relative; z-index: 5; margin-inline: calc(var(--gutter-page) * -1); background: var(--page-ground); }
+.home-drawer__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--u2);
+  inline-size: 100%;
+  min-block-size: var(--drawer-fold);
+  padding: 0 var(--u3);
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border-block-end: 2px solid var(--card-line);
+  font: 700 15px/1.3 var(--font-body);
+  cursor: pointer;
+}
+.home-drawer__handle:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -4px; }
+.home-drawer:not(.is-open) .fold-arrow { scale: 1 -1; }
+.home-drawer__body { display: grid; gap: var(--u4); padding: var(--u4) var(--gutter-page) calc(var(--u4) + var(--safe-bottom)); }
+
 .home-course { display: grid; gap: var(--u2); padding: 0; }
 .home-course .section-title { margin: 0; }
 .home-course .chip-row { display: grid; grid-template-columns: repeat(4, 1fr); }
@@ -774,6 +843,10 @@ body:has(#quest-action-dialog) .app-toast { display: none; }
 .quest-card__body { grid-template-columns: 96px minmax(0, 1fr); gap: var(--u3); align-items: stretch; }
 .quest-card__photo { inline-size: 96px; min-block-size: 108px; block-size: 100%; position: relative; }
 .quest-card__photo:not(.is-icon) img { position: absolute; inset: 0; }
+/* 세로로 긴 사진이 와도 카드가 높아져 지도와 지도 단추를 가리지 않게 합니다. */
+.map-card__body { block-size: 100%; }
+.map-card__photo { position: relative; align-self: stretch; }
+.map-card__photo:not(.is-icon) img { position: absolute; inset: 0; }
 .quest-card__body:focus-visible,
 .map-card__body:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -3px; }
 
