@@ -35,6 +35,7 @@ const EYE_ART = {
   sparkle: [".#####.", "#ww####", "#www###", "#www##w", "#ww####", "#######", "####w##", "###www#", "#l##w##", "#lll###", ".#####."],
   wide: [".#####.", "#ww####", "#www###", "#ww####", "#######", "#######", "#######", "#####w#", "#lll###", ".#####."],
   sad: [".###.", "#ww##", "#ww##", "#####", "#####", "##w##", "#lww#", ".###."],
+  glasses: ["###########", "#wwl#######", "#wl########", "#l#########", ".#########.", "..#######.."],
 };
 
 const MOUTH_ART = {
@@ -43,9 +44,12 @@ const MOUTH_ART = {
   laugh: ["#######", "#mmmmm#", "#mtttm#", ".#ttt#.", "..###.."],
   o: [".##.", "#mm#", "#mm#", ".##."],
   frown: [".###.", "#...#"],
+  smirk: ["#....#", ".####."],
 };
 
 const BROW_ART = [["...nn", ".nn..", "n...."], ["nn...", "..nn.", "....n"]];
+// 두 눈썹을 맞바꾸면 안쪽이 내려간 화난 눈썹이 됩니다.
+const ANGRY_BROW_ART = [BROW_ART[1], BROW_ART[0]];
 
 // 볼을 감싸는 손입니다. (s 살색, h 그늘, n 선)
 const PAW_ART = ["...nnnnn...", ".nnsssssnn.", ".nsssssssn.", "nsssssssssn", "nsssssssssn", "nhsssssssnn", ".nhhsssshn.", "..nnhhhnn..", "....nnn...."];
@@ -58,6 +62,7 @@ const MARK_ART = {
   bang: [".kkk.", "krrrk", "krrrk", "krrrk", ".krk.", ".kkk.", "krrrk", ".kkk."],
   zzz: ["kkkkkkk", "kvvvvvk", "kkkkvvk", "..kvvk.", ".kvvk..", "kvvkkkk", "kvvvvvk", "kkkkkkk"],
   tear: ["..k..", ".kck.", "kcbbk", "kbbbk", ".kkk."],
+  huff: ["..kk.kk..", "..krkrk..", "kkkrkrkkk", "krrrkrrrk", "kkkk.kkkk", "krrrkrrrk", "kkkrkrkkk", "..krkrk..", "..kk.kk.."],
 };
 
 const wave = (t, period) => Math.sin((t / period) * Math.PI * 2);
@@ -66,7 +71,8 @@ const cycle = (t, period) => (t % period) / period;
 /**
  * 감정별 움직임입니다. t(ms)를 받아 그 순간의 눈·입·자세·기호를 돌려줍니다.
  *   squash 머리 눌림 · lift 높이 · lean 기울기 · step 발 들기(-1 왼발, 1 오른발) — 모두 도트 수
- *   blush 볼을 더 붉게 · paws 두 손으로 볼 감싸기 · brows 처진 눈썹
+ *   blush 볼을 더 붉게 · paws 두 손으로 볼 감싸기 · brows 처진 눈썹("angry" 면 치켜올린 눈썹)
+ *   eye 를 [왼쪽, 오른쪽]으로 적으면 두 눈을 다르게 그림
  */
 const EMOTIONS = {
   idle: (t) => ({ eye: "open", squash: wave(t, 1700) > 0 ? 1 : 0 }),
@@ -110,7 +116,35 @@ const EMOTIONS = {
       marks: [["note", swing > 0 ? 13 : 113, 52 - cycle(t, 400) * 16]],
     };
   },
+  wink: (t) => ({
+    eye: ["open", "happy"], mouth: "laugh", blush: true, lean: 4 + wave(t, 1600) * 2, squash: wave(t, 800) > 0 ? 1 : 0,
+    marks: [["spark", 114, 44 + wave(t, 800) * 3]],
+  }),
+  cool: (t) => ({
+    eye: "glasses", mouth: "smirk", lean: wave(t, 2000) * 3, squash: wave(t, 1000) > 0 ? 1 : 0,
+    marks: cycle(t, 2000) < 0.6 ? [["spark", 112, 36]] : [],
+  }),
+  angry: (t) => ({
+    eye: "open", mouth: "frown", brows: "angry", blush: true, squash: wave(t, 500) > 0 ? 2 : 0,
+    marks: [["huff", 108, 32 + wave(t, 500) * 2]],
+  }),
 };
+
+/**
+ * 사진에서 고를 수 있는 표정과 이름입니다. at 은 멈춘 사진에 쓸 순간(ms)으로, 자세가 가장 잘 드러나는 때입니다.
+ */
+export const PHOTO_EMOTIONS = [
+  { id: "idle", label: "기본", at: 0 },
+  { id: "happy", label: "신나요", at: 250 },
+  { id: "love", label: "설레요", at: 420 },
+  { id: "excited", label: "흥겨워요", at: 210 },
+  { id: "wink", label: "찡긋", at: 200 },
+  { id: "cool", label: "멋져요", at: 100 },
+  { id: "surprised", label: "놀랐어요", at: 160 },
+  { id: "angry", label: "삐졌어요", at: 300 },
+  { id: "sleepy", label: "졸려요", at: 900 },
+  { id: "sad", label: "슬퍼요", at: 500 },
+];
 
 // 반응으로 재생하는 감정과 한 번 재생할 길이(ms)입니다.
 export const REACTIONS = { happy: 2000, love: 2800, surprised: 1500, excited: 2400, sad: 2600, sleepy: 5200 };
@@ -201,6 +235,106 @@ function drawArt(context, rows, centerX, centerY, scale = 1, colors = COLORS) {
   });
 }
 
+// 얼굴을 작업판(paint)에 완성한 뒤 자세를 적용해 context 에 그립니다. 두 판 모두 SIZE x SIZE 입니다.
+function paintPose(context, paint, face, pose, eye, facing, gaze) {
+  const buffer = paint.canvas;
+  const { eyes, mouth, cheeks, soles, neck, skin } = face.figure;
+  paint.clearRect(0, 0, SIZE, SIZE);
+  paint.drawImage(face.image, 0, 0);
+  const look = eye === "open" || eye === "wide" ? gaze : [0, 0];
+  eyes.forEach(([x, y], i) => drawArt(paint, EYE_ART[Array.isArray(eye) ? eye[i % 2] : eye], x + look[0] * facing, y + look[1]));
+  if (eye === "glasses") {
+    // 두 알 사이를 잇는 안경다리입니다.
+    for (let i = 0; i + 1 < eyes.length; i += 2) {
+      paint.fillStyle = COLORS["#"];
+      paint.fillRect(eyes[i][0], eyes[i][1] - 3, eyes[i + 1][0] - eyes[i][0], 2);
+    }
+  }
+  if (pose.blush) {
+    cheeks.forEach(([x, y]) => {
+      paint.fillStyle = skin.blush;
+      paint.fillRect(x - 5, y - 2, 11, 5);
+      paint.fillRect(x - 3, y - 3, 7, 7);
+      paint.fillStyle = COLORS.p;
+      paint.fillRect(x - 3, y - 2, 2, 1);
+    });
+  }
+  if (pose.brows) eyes.forEach(([x, y], i) => drawArt(paint, (pose.brows === "angry" ? ANGRY_BROW_ART : BROW_ART)[i % 2], x + (i % 2 ? 1 : -1), y - 9));
+  if (pose.mouth && face.hasMouth) drawArt(paint, MOUTH_ART[pose.mouth], ...mouth);
+
+  if (pose.paws && face.hasArms) drawPaws(paint, skin);
+
+  if (pose.step) {
+    // 한쪽 발을 두 칸 듭니다.
+    const [x, width] = soles[pose.step < 0 ? 0 : 1];
+    const foot = paint.getImageData(x, 104, width, 14);
+    paint.clearRect(x, 112, width, 6);
+    paint.putImageData(foot, x, 102);
+  }
+
+  const squash = Math.round(pose.squash);
+  const lift = Math.round(pose.lift);
+  // 기울기가 같은 줄끼리 묶어 옮깁니다. 발바닥은 제자리에 둡니다.
+  const shiftAt = (y) => Math.round(((FEET - y) / FEET) * pose.lean);
+  const drawRows = (start, end, drop) => {
+    let from = start;
+    for (let y = start + 1; y <= end; y += 1) {
+      if (y === end || shiftAt(y) !== shiftAt(from)) {
+        context.drawImage(buffer, 0, from, SIZE, y - from, shiftAt(from), from + drop - lift, SIZE, y - from);
+        from = y;
+      }
+    }
+  };
+  context.save();
+  if (facing < 0) {
+    context.translate(SIZE, 0);
+    context.scale(-1, 1);
+  }
+  // 눌린 머리가 몸 위를 덮도록 몸을 먼저 그립니다.
+  drawRows(neck, SIZE, 0);
+  drawRows(0, neck, squash);
+  context.restore();
+  pose.marks.forEach(([name, x, y]) => drawArt(context, MARK_ART[name], x, y, 2));
+}
+
+const REST_POSE = { squash: 0, lift: 0, lean: 0, step: 0, mouth: "", marks: [] };
+
+/**
+ * 입력: 꿈돌이 이미지 경로.
+ * 출력: 표정을 그릴 준비가 된 바탕 그림. 지원하지 않는 옛 그림이면 null.
+ * 역할: 사진처럼 요소 없이 그림만 필요한 곳에서 바탕 그림을 미리 받는다.
+ * 호출 예시: const face = await loadGgumdoriFace("/assets/ggumdori/bread_lv1_128.png")
+ */
+export function loadGgumdoriFace(ref) {
+  const faceRef = getFaceRef(ref);
+  return faceRef ? loadFace(faceRef).catch(() => null) : Promise.resolve(null);
+}
+
+/** 꿈돌이 둘레에 띄우는 기호(heart·spark·note·bang·zzz·tear·huff) 하나를 그린다. */
+export function drawMark(context, name, x, y, scale) {
+  drawArt(context, MARK_ART[name], x, y, scale);
+}
+
+let poseBuffer = null;
+
+/**
+ * 입력: 128x128 캔버스의 context, loadGgumdoriFace 결과, 감정 이름, 감정이 시작된 뒤 지난 시간(ms), 보는 방향.
+ * 출력: 없음.
+ * 역할: 한 순간의 표정과 자세를 그린다. 같은 값이면 늘 같은 그림이라 미리보기와 저장한 사진이 같다.
+ * 호출 예시: drawGgumdoriPose(context, face, "happy", 250)
+ */
+export function drawGgumdoriPose(context, face, emotion, time, facing = 1) {
+  if (!poseBuffer) {
+    const canvas = document.createElement("canvas");
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    poseBuffer = canvas.getContext("2d");
+  }
+  const pose = { ...REST_POSE, ...(EMOTIONS[emotion] || EMOTIONS.idle)(time) };
+  context.clearRect(0, 0, SIZE, SIZE);
+  paintPose(context, poseBuffer, face, pose, pose.eye, facing, [0, 0]);
+}
+
 /**
  * 입력: 표시용 canvas.
  * 출력: 꿈돌이 조작 객체(setFigure·play·lookAt·setStill·destroy).
@@ -239,7 +373,7 @@ export function createGgumdoriSprite(canvas) {
       startedAt = now;
     }
     const time = isStill ? 0 : now - startedAt;
-    const pose = { squash: 0, lift: 0, lean: 0, step: 0, mouth: "", marks: [], ...EMOTIONS[reaction || base](time) };
+    const pose = { ...REST_POSE, ...EMOTIONS[reaction || base](time) };
     if (isStill) Object.assign(pose, { squash: 0, lift: 0, lean: 0, step: 0 });
 
     let { eye } = pose;
@@ -247,56 +381,7 @@ export function createGgumdoriSprite(canvas) {
       if (now > nextBlink + 130) nextBlink = now + 1800 + Math.random() * 3200;
       else if (now > nextBlink) eye = "closed";
     }
-    const { eyes, mouth, cheeks, soles, neck, skin } = face.figure;
-    paint.clearRect(0, 0, SIZE, SIZE);
-    paint.drawImage(face.image, 0, 0);
-    const look = eye === "open" || eye === "wide" ? gaze : [0, 0];
-    eyes.forEach(([x, y]) => drawArt(paint, EYE_ART[eye], x + look[0] * facing, y + look[1]));
-    if (pose.blush) {
-      cheeks.forEach(([x, y]) => {
-        paint.fillStyle = skin.blush;
-        paint.fillRect(x - 5, y - 2, 11, 5);
-        paint.fillRect(x - 3, y - 3, 7, 7);
-        paint.fillStyle = COLORS.p;
-        paint.fillRect(x - 3, y - 2, 2, 1);
-      });
-    }
-    if (pose.brows) eyes.forEach(([x, y], i) => drawArt(paint, BROW_ART[i % 2], x + (i % 2 ? 1 : -1), y - 9));
-    if (pose.mouth && face.hasMouth) drawArt(paint, MOUTH_ART[pose.mouth], ...mouth);
-
-    if (pose.paws && face.hasArms) drawPaws(paint, skin);
-
-    if (pose.step) {
-      // 한쪽 발을 두 칸 듭니다.
-      const [x, width] = soles[pose.step < 0 ? 0 : 1];
-      const foot = paint.getImageData(x, 104, width, 14);
-      paint.clearRect(x, 112, width, 6);
-      paint.putImageData(foot, x, 102);
-    }
-
-    const squash = Math.round(pose.squash);
-    const lift = Math.round(pose.lift);
-    // 기울기가 같은 줄끼리 묶어 옮깁니다. 발바닥은 제자리에 둡니다.
-    const shiftAt = (y) => Math.round(((FEET - y) / FEET) * pose.lean);
-    const drawRows = (start, end, drop) => {
-      let from = start;
-      for (let y = start + 1; y <= end; y += 1) {
-        if (y === end || shiftAt(y) !== shiftAt(from)) {
-          context.drawImage(buffer, 0, from, SIZE, y - from, shiftAt(from), from + drop - lift, SIZE, y - from);
-          from = y;
-        }
-      }
-    };
-    context.save();
-    if (facing < 0) {
-      context.translate(SIZE, 0);
-      context.scale(-1, 1);
-    }
-    // 눌린 머리가 몸 위를 덮도록 몸을 먼저 그립니다.
-    drawRows(neck, SIZE, 0);
-    drawRows(0, neck, squash);
-    context.restore();
-    pose.marks.forEach(([name, x, y]) => drawArt(context, MARK_ART[name], x, y, 2));
+    paintPose(context, paint, face, pose, eye, facing, gaze);
   }
 
   function tick(now) {

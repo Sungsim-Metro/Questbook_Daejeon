@@ -1,0 +1,260 @@
+/* 꿈돌이와 사진 찍기 화면입니다. 색과 글꼴은 다른 화면과 같은 토큰을 씁니다.
+   무대의 가로·세로는 studio.js 가 남은 자리에 맞춰 정합니다. */
+
+body[data-photo-sheet-open="true"] { overflow: hidden; }
+
+/* 앱 전체의 시트(70)보다 위, 꿈돌이 고르기 시트보다는 아래입니다. */
+#photo-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: var(--px-panel-muted);
+}
+#photo-sheet[hidden] { display: none; }
+body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
+
+.studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  max-inline-size: var(--shell-max-width);
+  margin-inline: auto;
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  color: var(--px-ink);
+  background: var(--px-paper);
+}
+
+.studio-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.studio-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.studio-title:focus { outline: none; }
+
+.studio button,
+.studio-side { font-family: var(--font-body); color: var(--px-ink); cursor: pointer; }
+.studio button:disabled { opacity: 0.4; cursor: default; }
+.studio button:focus-visible,
+.studio input:focus-visible,
+.studio-side:focus-within { outline: 3px solid var(--px-blue); outline-offset: 2px; }
+
+.studio-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.studio-button,
+.studio-chip {
+  flex: none;
+  min-block-size: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+  white-space: nowrap;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+.studio-chip[aria-pressed="true"] { font-weight: 700; background: var(--px-gold); }
+.studio-chip--add { background: var(--px-plan-soft); }
+
+.studio-area {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+}
+
+/* 손가락으로 끄는 동안 화면이 밀리거나 글자가 선택되지 않게 합니다. */
+.studio-stage {
+  position: relative;
+  overflow: hidden;
+  background: #4a3f63;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.studio-stage canvas,
+.studio-video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.studio-video { object-fit: cover; }
+.studio-video.is-mirrored { transform: scaleX(-1); }
+
+.studio-notice {
+  position: absolute;
+  inset-inline: 24px;
+  inset-block-start: 18%;
+  margin: 0;
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1.6;
+  text-align: center;
+  word-break: keep-all;
+  pointer-events: none;
+}
+
+.studio-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to right, transparent 33.2%, rgba(255, 255, 255, 0.6) 33.2% 33.5%, transparent 33.5% 66.5%, rgba(255, 255, 255, 0.6) 66.5% 66.8%, transparent 66.8%),
+    linear-gradient(to bottom, transparent 33.2%, rgba(255, 255, 255, 0.6) 33.2% 33.5%, transparent 33.5% 66.5%, rgba(255, 255, 255, 0.6) 66.5% 66.8%, transparent 66.8%);
+}
+
+.studio-count {
+  position: absolute;
+  inset-block-start: 8%;
+  inset-inline: 0;
+  display: grid;
+  justify-items: center;
+  color: #ffffff;
+  text-shadow: 0 2px 0 #3f3358, 2px 0 0 #3f3358, -2px 0 0 #3f3358, 0 -2px 0 #3f3358;
+  pointer-events: none;
+}
+.studio-count[hidden], .studio-turn[hidden] { display: none; }
+.studio-count strong { font: 700 96px/1 var(--font-display); }
+.studio-count span { font: 700 24px/1.4 var(--font-display); }
+
+.studio-turn {
+  position: absolute;
+  inset-block-start: 12px;
+  inset-inline-start: 50%;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.studio-status {
+  margin: 0;
+  padding: 6px 12px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  word-break: keep-all;
+}
+.studio-status:empty { display: none; }
+
+.studio-controls { flex: none; display: grid; gap: 8px; padding-block: 8px; min-inline-size: 0; }
+/* 셀 동안에는 셔터(멈추기)만 누를 수 있습니다. */
+.studio-controls.is-counting > :not(.studio-shutter-row),
+.studio-controls.is-counting .studio-side { visibility: hidden; }
+
+/* 옆으로 넘겨 보는 줄입니다. 끝의 단추가 잘려 보여 더 있음을 알 수 있습니다. */
+.studio-row {
+  display: flex;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 3px 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.studio-row::-webkit-scrollbar { display: none; }
+
+.studio-line { display: flex; align-items: center; gap: 8px; }
+.studio-line:not(.studio-row) { padding-inline: 12px; }
+.studio-hint { margin: 0; padding: 4px 12px; font-size: 14px; line-height: 1.5; color: var(--px-ink-sub); word-break: keep-all; }
+
+.studio-pick {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  inline-size: 68px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  background: none;
+  border: 0;
+}
+.studio-pick canvas { inline-size: 60px; block-size: 60px; background: var(--px-panel); border: 2px solid var(--px-outline); image-rendering: pixelated; }
+.studio-pick[aria-pressed="true"] { font-weight: 700; }
+.studio-pick[aria-pressed="true"] canvas { background: var(--px-gold); box-shadow: 0 0 0 3px var(--px-gold); }
+
+.studio-shutter-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 2px 12px 6px; }
+.studio-side {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  padding: 0 10px;
+  font-size: 14px;
+  background: none;
+  border: 0;
+}
+.studio-shutter { inline-size: 68px; block-size: 68px; background: var(--px-gold); border: 4px solid var(--px-panel); border-radius: 50%; box-shadow: 0 0 0 3px var(--px-outline); }
+.studio-shutter:active { background: #ff8fae; }
+.is-counting .studio-shutter { background: conic-gradient(var(--px-outline) 0 0) center / 24px 24px no-repeat var(--px-panel); }
+
+/* 도구를 바꿔도 사진 크기가 흔들리지 않게 가장 큰 도구에 맞춰 둡니다. */
+.studio-panel { display: grid; align-content: safe center; gap: 6px; block-size: 172px; min-inline-size: 0; overflow-y: auto; }
+.studio-panel > * { min-inline-size: 0; }
+.studio-panel--adjust > .studio-button { justify-self: center; min-block-size: 32px; }
+.studio-panel--adjust { gap: 0; }
+
+.studio-slider { display: flex; align-items: center; gap: 10px; min-block-size: 34px; padding-inline: 12px; font-size: 14px; }
+.studio-slider span { flex: 0 0 64px; }
+.studio-slider input { flex: 1 1 auto; min-inline-size: 0; accent-color: #e0688f; }
+
+.studio-nudge { display: flex; justify-content: center; gap: 8px; }
+.studio-nudge button { inline-size: 44px; padding: 0; }
+
+.studio-input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0 10px;
+  /* 16px 보다 작으면 아이폰이 입력할 때 화면을 확대합니다. */
+  font: 16px var(--font-body);
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+
+.studio-swatch { flex: none; inline-size: 40px; block-size: 40px; border: 2px solid var(--px-outline); border-radius: 50%; }
+.studio-swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--px-paper), 0 0 0 6px var(--px-outline); }
+
+.studio-tabs { gap: 0; padding: 0 4px; border-block: 2px solid var(--px-outline); }
+.studio-tab { flex: 1 0 auto; min-inline-size: 46px; min-block-size: 44px; padding: 0 7px; font-size: 14px; background: none; border: 0; }
+.studio-tab[aria-pressed="true"] { font-weight: 700; background: var(--px-gold); }
+
+.studio-actions { display: flex; gap: 8px; padding-inline: 12px; }
+.studio-actions > .px-button { flex: 1 1 0; min-block-size: 48px; padding-inline: 8px; font-size: 16px; }
+.studio-ask__card .px-button { min-block-size: 48px; font-size: 16px; }
+
+.studio-ask { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 24px; background: rgba(52, 42, 84, 0.6); }
+.studio-ask__card { display: grid; gap: 12px; inline-size: min(100%, 320px); padding: 20px; background: var(--px-panel); border: 2px solid var(--px-outline); }
+.studio-ask__card p { margin: 0 0 4px; font-size: 16px; line-height: 1.6; text-align: center; word-break: keep-all; }
+
+/* 작은 폰에서는 사진이 너무 작아지지 않게 도구를 줄입니다. */
+@media (max-height: 700px) {
+  .studio-panel { gap: 2px; block-size: 152px; }
+  .studio-slider { min-block-size: 28px; }
+  .studio-pick canvas { inline-size: 50px; block-size: 50px; }
+  .studio-shutter { inline-size: 58px; block-size: 58px; }
+  .studio-controls { gap: 4px; padding-block: 4px; }
+}

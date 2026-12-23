@@ -70,6 +70,8 @@ function createApp() {
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...locationWalker, ...mapPlaces, ...questView, ...pictures,
     createRewardFx: () => createNode(),
+    MAX_PHOTO_CAST: 5,
+    createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),
     playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },
     window: {
