@@ -21,6 +21,8 @@ from questbook_api.integrations.weather.grid import latlng_to_grid
 
 # 변수 의미: 기상청 단기예보(3일치 시간별) 조회 엔드포인트다.
 KMA_VILAGE_FCST_ENDPOINT = "https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst"
+# 변수 의미: 기상청 API허브의 같은 단기예보 조회 엔드포인트다. 요청 인자와 응답 형식은 같고 인증 인자 이름만 authKey다.
+KMA_APIHUB_VILAGE_FCST_ENDPOINT = "https://apihub.kma.go.kr/api/typ02/openApi/VilageFcstInfoService_2.0/getVilageFcst"
 # 변수 의미: 외부 API 응답 제한 시간 초 단위 값이다.
 UPSTREAM_TIMEOUT_SECONDS = 5
 # 변수 의미: 공공데이터포털 공통 정상 응답 결과 코드다.
@@ -126,22 +128,24 @@ def build_outdoor_note(temperature_c: float | None, precipitation_probability: i
 
 class WeatherClient:
     """
-    입력: 기상청 단기예보 서비스 키.
+    입력: 공공데이터포털 단기예보 서비스 키, 기상청 API허브 인증키(둘 중 하나면 된다).
     출력: 프론트가 기대하는 형태로 정규화된 날씨 조회 클라이언트.
     역할: TourApiClient와 동일하게, 키가 없거나 실패해도 "unavailable" 응답으로 baseline
     흐름을 유지한다(원문 에러를 그대로 노출하지 않는다).
     호출 예시: client = WeatherClient(service_key); payload, status = client.fetch_forecast(36.35, 127.38, None)
     """
 
-    def __init__(self, service_key: str) -> None:
+    def __init__(self, service_key: str, apihub_auth_key: str = "") -> None:
         """
-        입력: 기상청 단기예보 서비스 키.
+        입력: 공공데이터포털 단기예보 서비스 키, 기상청 API허브 인증키.
         출력: 없음.
         역할: 외부 API 호출에 필요한 인증 값을 보관하되 출력하지 않는다.
-        호출 예시: client = WeatherClient(settings.kma_weather_service_key)
+        호출 예시: client = WeatherClient(settings.kma_weather_service_key, settings.kma_apihub_auth_key)
         """
-        # 변수 의미: 기상청 단기예보 서비스 키다.
+        # 변수 의미: 공공데이터포털 단기예보 서비스 키다.
         self.service_key = normalize_service_key(service_key)
+        # 변수 의미: 기상청 API허브 인증키다. 값이 있으면 공공데이터포털 대신 API허브를 호출한다.
+        self.apihub_auth_key = apihub_auth_key.strip()
         # 변수 의미: 연속 실패 횟수다.
         self._failure_count = 0
         # 변수 의미: 서킷이 다시 닫힐 수 있는 시각이다.
@@ -176,7 +180,7 @@ class WeatherClient:
 
         if not (now_kst.date() <= resolved_target_date < now_kst.date() + timedelta(days=_FORECAST_WINDOW_DAYS)):
             return self._unavailable_payload(), "fallback:out_of_range"
-        if not self.service_key:
+        if not (self.service_key or self.apihub_auth_key):
             return self._unavailable_payload(), "fallback:not_configured"
         if self._is_circuit_open():
             return self._unavailable_payload(), "fallback:circuit_open"
@@ -226,7 +230,6 @@ class WeatherClient:
         """
         # 변수 의미: getVilageFcst 요청 쿼리 파라미터다.
         query_params = {
-            "serviceKey": self.service_key,
             "pageNo": "1",
             "numOfRows": "1000",
             "dataType": "JSON",
@@ -235,6 +238,10 @@ class WeatherClient:
             "nx": str(grid_x),
             "ny": str(grid_y),
         }
+        if self.apihub_auth_key:
+            query_params["authKey"] = self.apihub_auth_key
+            return f"{KMA_APIHUB_VILAGE_FCST_ENDPOINT}?{urlencode(query_params)}"
+        query_params["serviceKey"] = self.service_key
         return f"{KMA_VILAGE_FCST_ENDPOINT}?{urlencode(query_params)}"
 
     def _parse_kma_response(
@@ -347,7 +354,7 @@ class WeatherClient:
         with self._lock:
             self._reset_quota_if_needed()
             return {
-                "configured": bool(self.service_key),
+                "configured": bool(self.service_key or self.apihub_auth_key),
                 "dailyCallCount": self._daily_call_count,
                 "failureCount": self._failure_count,
                 "circuitOpenUntil": self._circuit_open_until.isoformat() if self._circuit_open_until else None,
