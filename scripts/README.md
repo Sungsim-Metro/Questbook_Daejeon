@@ -7,6 +7,7 @@
 - `check_local_data_services.py`: 로컬 PostgreSQL과 Redis 연결 가능 여부를 점검한다.
 - `check_object_storage.py`: NCP Object Storage 버킷 접근 가능 여부를 비밀 값 출력 없이 점검한다.
 - `build_pixel_markers.py`: 지도 핀, 분류 아이콘, 뱃지를 16x16 도트 그림 하나에서 함께 만들고, 이동·시간·할 일에 붙이는 안내 그림도 만든다. 그림을 고치면 다시 실행한다.
+- `build_landmark_markers.py`: 성심당, 한밭수목원 같은 대표 명소의 지도 핀과 목록 아이콘을 만든다. 어떤 장소에 쓰는지는 `apps/user-web/src/map-places.js`의 `LANDMARKS`에 있다.
 - `sync_ncp_secret_env.py`: NCP Secret Manager의 ACTIVE 값을 운영 dotenv에 반영하고 systemd 서비스를 재시작한다.
 
 백업 전제: `docker compose up -d postgres redis`로 로컬 PostgreSQL/Redis compose 서비스를 먼저 실행한다.
