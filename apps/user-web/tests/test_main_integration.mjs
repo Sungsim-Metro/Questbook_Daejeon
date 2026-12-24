@@ -148,10 +148,10 @@ function deferred() {
 test("계획 추천은 별도 위치와 planning 모드를 사용하고 정상 빈 결과를 유지한다", async () => {
   // 변수 의미: 실제 추천 호출 경로를 기록할 앱입니다.
   const app = createApp();
-  // 변수 의미: fetch에 전달된 마지막 URL입니다.
+  // 변수 의미: 추천을 받은 URL입니다. 뒤이은 동네 가게 요청은 뺍니다.
   let path = "";
   app.context.fetch = async (url) => {
-    path = url;
+    path = url.startsWith("/api/recommendations") ? url : path;
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
   app.run("state.location={lat:36.35,lng:127.38,label:'현재 위치'}; state.plannedLocation={lat:36.32,lng:127.42,label:'대전역'}; state.explorationMode='planned';");
@@ -164,12 +164,13 @@ test("계획 추천은 별도 위치와 planning 모드를 사용하고 정상 �
 });
 
 test("카테고리는 서버의 테마 코드로 요청하고 퀘스트가 없는 카테고리는 요청하지 않는다", async () => {
-  // 변수 의미: 실제 API 요청 목록입니다.
+  // 변수 의미: 실제 추천 요청과 동네 가게 요청 목록입니다.
   const paths = [];
+  const shopPaths = [];
   // 변수 의미: 카테고리 전환을 실행할 앱입니다.
   const app = createApp();
   app.context.fetch = async (url) => {
-    paths.push(url);
+    (url.startsWith("/api/places/nearby-shops") ? shopPaths : paths).push(url);
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
   app.run("state.selectedCategories=['heritage']");
@@ -185,6 +186,20 @@ test("카테고리는 서버의 테마 코드로 요청하고 퀘스트가 없�
   await app.run("loadRecommendations()");
   assert.equal(paths.length, 3);
   assert.equal(app.run("state.recommendations.length"), 0);
+  // 동네 가게는 전체와 먹거리, 시장에서만 찾습니다.
+  assert.deepEqual(shopPaths.map((path) => new URL(path, "http://localhost").searchParams.get("theme")), ["bread", ""]);
+});
+
+test("동네 가게는 관광공사 목록과 겹치는 곳을 빼고, 카테고리를 바꾸면 비운다", async () => {
+  const app = createApp();
+  const shop = (label, y) => ({ label, category: "음식점>카페,디저트>베이커리", roadAddress: `대전광역시 중구 ${label}길 1`, x: 127.4273, y });
+  app.context.fetch = async () => ({ ok: true, json: async () => ({ shops: [shop("성심당 본점", 36.3277), shop("동네 빵집", 36.33)] }) });
+  app.run("state.mapPlaces=[normalizeRecommendation({instanceId:'place:1', place:{contentId:'1', title:'성심당', latitude:36.3277, longitude:127.4273}})]");
+  await app.run("loadNearbyShops()");
+  assert.deepEqual([...app.run("state.nearbyShops")].map((place) => [place.placeName, place.category]), [["동네 빵집", "bread"]]);
+  app.run("state.selectedCategories=['nature']");
+  await app.run("loadNearbyShops()");
+  assert.equal(app.run("state.nearbyShops.length"), 0);
 });
 
 test("계획 위치 검색은 기존 NAVER geocode의 x y 응답을 좌표로 사용한다", async () => {
@@ -226,7 +241,7 @@ test("주소와 가게 검색 가운데 하나만 실패하면 다른 결과를 
     }
     return { ok: true, json: async () => ({ stores: [{ name: "궁칼국수", address: "", roadAddress: "대전광역시 중구 중앙로 1", market: "" }] }) };
   };
-  assert.deepEqual([...(await app.run("findMorePlaces('칼국수')"))].map((place) => place.placeName), ["궁칼국수"]);
+  assert.deepEqual([...(await app.run("findMorePlaces('칼국수')")).stores].map((place) => place.placeName), ["궁칼국수"]);
   app.context.fetch = async () => { throw new Error("연결 끊김"); };
   await assert.rejects(app.run("findMorePlaces('칼국수')"));
 });

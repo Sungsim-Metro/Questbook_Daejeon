@@ -263,6 +263,8 @@ export const UI_STRINGS_EN = {
   "기준 장소": "Start near",
   "검색으로 할 일": "What to search for",
   "찾는 중이에요.": "Searching…",
+  "네이버에서 찾은 곳": "Found on Naver",
+  "네이버에서 찾은 근처 가게": "Nearby shops found on Naver",
   "혹시 이 장소를 찾으시나요?": "Did you mean one of these?",
   "비슷한 이름도 찾지 못했어요. 주소로도 찾을 수 있어요.": "No similar names found. You can also search by address.",
   "이 가게의 위치를 찾지 못했어요. 잠시 뒤 다시 눌러 주세요.": "We couldn't locate this store. Please try again shortly.",

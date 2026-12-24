@@ -25,6 +25,7 @@ from questbook_api.domain.course_themes import THEME_START_HOURS
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
+from questbook_api.domain.ontong import parse_road_address
 from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
@@ -34,6 +35,7 @@ from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
 from questbook_api.integrations.kakao_local.client import KakaoPlaceClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
+from questbook_api.integrations.naver_search.local import NaverLocalSearchClient
 from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
@@ -57,12 +59,6 @@ NAVER_GEOCODE_PATH = "/map-geocode/v2/geocode"
 NAVER_REVERSE_GEOCODE_PATH = "/map-reversegeocode/v2/gc"
 # 변수 의미: NAVER REST API 상위 요청 제한 시간 초 단위 값이다.
 NAVER_UPSTREAM_TIMEOUT_SECONDS = 8
-# 변수 의미: NAVER API HUB(2026-06-25 이후 검색 API 통합 플랫폼, developers.naver.com 대체) 기본 URL이다.
-NAVER_API_HUB_BASE_URL = "https://naverapihub.apigw.ntruss.com"
-# 변수 의미: 지역검색(상호명/장소명 검색) 경로다. Geocoding은 정형 주소만 매칭해서 별도로 둔다.
-NAVER_LOCAL_SEARCH_PATH = "/search/v1/local"
-# 변수 의미: 지역검색 mapx/mapy를 위경도(도) 단위로 바꾸는 나눗셈 값이다.
-NAVER_LOCAL_SEARCH_COORD_DIVISOR = 10_000_000
 # 변수 의미: Geocoding API에 허용할 언어 코드다.
 ALLOWED_GEOCODE_LANGUAGES = {"kor", "eng"}
 # 변수 의미: Reverse Geocoding API에 허용할 변환 대상이다.
@@ -103,6 +99,7 @@ class AppState:
     tashu: TashuClient | None = None
     # 변수 의미: NAVER 블로그 후기 조회 클라이언트다.
     blog_reviews: NaverBlogReviewClient | None = None
+    naver_local: NaverLocalSearchClient | None = None
     kakao_places: KakaoPlaceClient | None = None
     # 변수 의미: 한국관광공사 장소 사진 조회 클라이언트다.
     place_photos: PlacePhotoClient | None = None
@@ -484,75 +481,24 @@ def request_naver_upstream(settings: AppSettings, path: str, params: dict[str, A
     )
 
 
-def build_naver_api_hub_headers(settings: AppSettings) -> dict[str, str]:
+def find_daejeon_area(settings: AppSettings, latitude: float, longitude: float) -> str:
     """
-    입력: 앱 설정.
-    출력: NAVER API HUB에 필요한 인증 헤더.
-    역할: Maps와 별개로 발급받은 API HUB Application의 Client ID/Secret을 사용한다.
-    호출 예시: headers = build_naver_api_hub_headers(settings)
+    입력: 앱 설정, 위도, 경도.
+    출력: "유성구 도룡동" 같은 구와 법정동 이름. 대전 밖이거나 알 수 없으면 빈 문자열.
+    역할: 지역 검색에는 좌표를 줄 수 없어, 가까운 가게를 찾을 동네 이름을 구한다.
+    호출 예시: area = find_daejeon_area(settings, 36.375, 127.3917)
     """
-    if not settings.naver_api_hub_key_id or not settings.naver_api_hub_key:
-        raise RuntimeError("NAVER API HUB credentials are missing.")
-    return {
-        "X-NCP-APIGW-API-KEY-ID": settings.naver_api_hub_key_id,
-        "X-NCP-APIGW-API-KEY": settings.naver_api_hub_key,
-        "Accept": "application/json",
-    }
-
-
-def request_naver_local_search(settings: AppSettings, query_text: str) -> tuple[bytes, str, int]:
-    """
-    입력: 앱 설정, 검색어.
-    출력: 응답 바이트, 콘텐츠 타입, 상위 HTTP 상태 코드.
-    역할: 상호명/장소명 검색(지역검색)을 NAVER API HUB에 요청한다. Geocoding과 달리 정형
-          주소가 아니어도("성심당 본점") 매칭된다.
-    호출 예시: body, content_type, status = request_naver_local_search(settings, "성심당 본점")
-    """
-    return request_naver_json(
-        NAVER_API_HUB_BASE_URL,
-        NAVER_LOCAL_SEARCH_PATH,
-        {"query": query_text, "display": 5, "start": 1, "sort": "random"},
-        build_naver_api_hub_headers(settings),
-    )
-
-
-def strip_html_tags(text: str) -> str:
-    """
-    입력: HTML 태그가 섞여 있을 수 있는 텍스트.
-    출력: 태그를 제거한 순수 텍스트.
-    역할: NAVER 지역검색 title이 일치 구간에 <b> 태그를 감싸서 오는 것을 정리한다.
-    호출 예시: strip_html_tags("<b>성심당</b> 본점") == "성심당 본점"
-    """
-    return re.sub(r"<[^>]+>", "", text or "")
-
-
-def normalize_local_search_results(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    입력: NAVER 지역검색 원본 JSON.
-    출력: Geocoding 응답과 같은 모양({roadAddress, jibunAddress, label, x, y})의 목록.
-    역할: 프런트가 이미 Geocoding 응답을 파싱하는 로직(roadAddress/jibunAddress/label,
-          x/y)을 그대로 재사용할 수 있도록 두 API의 결과 모양을 하나로 맞춘다. mapx/mapy는
-          위경도*10^7 정수로 온다(레거시 지역검색 API와 동일한 관례로 확인됨).
-    호출 예시: addresses = normalize_local_search_results(payload)
-    """
-    results = []
-    for item in payload.get("items", []):
-        try:
-            longitude = float(item.get("mapx", 0)) / NAVER_LOCAL_SEARCH_COORD_DIVISOR
-            latitude = float(item.get("mapy", 0)) / NAVER_LOCAL_SEARCH_COORD_DIVISOR
-        except (TypeError, ValueError):
-            continue
-        if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
-            continue
-        results.append({
-            "label": strip_html_tags(str(item.get("title", ""))),
-            "roadAddress": str(item.get("roadAddress", "")),
-            "jibunAddress": str(item.get("address", "")),
-            "category": str(item.get("category", "")),
-            "x": longitude,
-            "y": latitude,
+    try:
+        body, _content_type, status = request_naver_upstream(settings, NAVER_REVERSE_GEOCODE_PATH, {
+            "request": "coordsToaddr", "coords": f"{longitude:.7f},{latitude:.7f}",
+            "sourcecrs": "epsg:4326", "orders": "legalcode", "output": "json",
         })
-    return results
+        region = json.loads(body.decode("utf-8"))["results"][0]["region"] if status == 200 else {}
+        if region.get("area1", {}).get("name") != "대전광역시":
+            return ""
+        return f"{region['area2']['name']} {region['area3']['name']}".strip()
+    except (RuntimeError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return ""
 
 
 def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
@@ -680,6 +626,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     # 로그인한 사용자만 쓰게 해 가맹점 자료를 통째로 긁어 가기 어렵게 한다.
                     self._required_user_id()
                     self._send_json(HTTPStatus.OK, {"stores": search_stores(first_query_value(query, "query"))})
+                    return
+                if path == "/api/places/nearby-shops":
+                    self._handle_nearby_shops(query)
                     return
                 if path == "/api/places/recommendations":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
@@ -1498,38 +1447,24 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             if language not in ALLOWED_GEOCODE_LANGUAGES:
                 language = "kor"
 
-            # 변수 의미: 상호명/장소명 검색을 먼저 시도한다. Geocoding은 정형 주소만
-            # 매칭해서 "성심당 본점" 같은 검색어는 못 찾지만, 지역검색(API HUB)은 찾을 수
-            # 있다. API HUB 키가 없거나 결과가 없으면 조용히 기존 Geocoding으로 넘어간다.
-            if state.settings.naver_api_hub_key_id and state.settings.naver_api_hub_key:
-                try:
-                    local_body, _local_content_type, local_status = request_naver_local_search(
-                        state.settings, query_text,
-                    )
-                    if local_status == 200:
-                        local_payload = json.loads(local_body.decode("utf-8"))
-                        addresses = normalize_local_search_results(local_payload)
-                        if addresses:
-                            # 변수 의미: 지역검색은 언어 파라미터가 없어 상호명·주소가 항상
-                            # 국문으로 온다. 영문 모드에서는 place-detail과 같은 방식(원문
-                            # 자체를 캐시 키로 쓰는 기계번역)으로 화면에 보이는 필드만 번역한다.
-                            if language == "eng" and state.translation is not None:
-                                for address in addresses:
-                                    for field_name in ("label", "roadAddress", "jibunAddress"):
-                                        original_value = address.get(field_name, "")
-                                        if not original_value:
-                                            continue
-                                        translated_value, _machine_translated = state.translation.translate_description(
-                                            f"geocode:{field_name}:{original_value}", original_value, language,
-                                        )
-                                        address[field_name] = translated_value
-                            self._send_json(
-                                HTTPStatus.OK,
-                                {"status": "OK", "addresses": addresses, "source": "localSearch"},
-                            )
-                            return
-                except (RuntimeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
-                    pass
+            # 상호명과 장소명은 지역 검색으로 먼저 찾는다. Geocoding은 정형 주소만 맞춰 "성심당 본점"이나
+            # "시청역"을 못 찾는다. 도로명주소를 적었으면 엉뚱한 가게 대신 그 주소를 찾는다.
+            # 키가 없거나 결과가 없으면 조용히 Geocoding으로 넘어간다.
+            if state.naver_local is not None and parse_road_address(query_text) is None:
+                addresses = state.naver_local.search(query_text)
+                if addresses:
+                    # 변수 의미: 지역검색은 언어 파라미터가 없어 상호명·주소가 항상 국문으로 온다.
+                    # 영문 모드에서는 화면에 보이는 필드만 기계번역한다.
+                    if language == "eng" and state.translation is not None:
+                        for address in addresses:
+                            for field_name in ("label", "roadAddress", "jibunAddress"):
+                                original_value = address[field_name]
+                                if original_value:
+                                    address[field_name], _machine_translated = state.translation.translate_description(
+                                        f"geocode:{field_name}:{original_value}", original_value, language,
+                                    )
+                    self._send_json(HTTPStatus.OK, {"status": "OK", "addresses": addresses, "source": "localSearch"})
+                    return
 
             # 변수 의미: Geocoding 요청 파라미터다.
             upstream_params: dict[str, Any] = {
@@ -1544,6 +1479,21 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 upstream_params["coordinate"] = coordinate
 
             self._forward_naver_json_response(NAVER_GEOCODE_PATH, upstream_params)
+
+        def _handle_nearby_shops(self, query: dict[str, list[str]]) -> None:
+            """
+            입력: 위도와 경도(lat, lng), 쉼표로 구분한 추천 분류(theme)가 담긴 쿼리.
+            출력: 없음. 그 동네 이름과 네이버에서 찾은 가게 JSON을 직접 전송한다.
+            역할: 관광공사 목록에 없는 동네 가게를 보탠다. 로그인한 사용자에게만 주고 결과는 저장하지 않는다.
+            호출 예시: GET /api/places/nearby-shops?lat=36.375&lng=127.3917&theme=food,bread
+            """
+            self._required_user_id()
+            latitude = parse_required_float(first_query_value(query, "lat"), "lat", -90.0, 90.0)
+            longitude = parse_required_float(first_query_value(query, "lng"), "lng", -180.0, 180.0)
+            themes = [theme for theme in first_query_value(query, "theme").split(",") if theme]
+            area = find_daejeon_area(state.settings, latitude, longitude)
+            shops = state.naver_local.search_nearby(area, themes) if state.naver_local is not None else []
+            self._send_json(HTTPStatus.OK, {"area": area, "shops": shops})
 
         def _handle_naver_reverse_geocode(self, query: dict[str, list[str]]) -> None:
             """
@@ -1911,6 +1861,9 @@ def build_state(settings: AppSettings) -> AppState:
         place_photos=PlacePhotoClient(settings.tourapi_service_key),
         place_shorts=PlaceShortsService(repository, YouTubeShortsClient(settings.youtube_api_key)),
         blog_reviews=NaverBlogReviewClient(
+            settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
+        ),
+        naver_local=NaverLocalSearchClient(
             settings.naver_api_hub_key_id, settings.naver_api_hub_key, request_naver_json,
         ),
         kakao_places=KakaoPlaceClient(settings.kakao_rest_api_key, request_naver_json),

@@ -54,8 +54,8 @@ import {
   CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSavedTile, createSectionTitle, createShortFact,
   createSign,
 } from "./pictures.js";
-import { createPlaceFinder } from "./place-finder.js";
-import { searchPlaces, suggestPlaces } from "./place-search.js";
+import { createPlaceFinder, dropKnownPlaces } from "./place-finder.js";
+import { readShopKind, searchPlaces, suggestPlaces } from "./place-search.js";
 import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
 import { syncWins } from "./minigames/rewards.js";
@@ -180,6 +180,9 @@ const SERVER_THEMES = {
   science: "science", bread: "bread", noodle: "food", nature: "nature", sport: "sport",
   heritage: "downtown", culture: "culture", market: "market", tashu: "mobility", spa: "hotspring", festival: "festival",
 };
+
+// 네이버에서 동네 가게를 더 찾을 카테고리입니다. 나머지는 관광공사 자료로 충분합니다.
+const SHOP_CATEGORIES = ["noodle", "bread", "market"];
 
 // 현재 서버가 관심사로 저장하는 6개 카테고리입니다.
 const INTEREST_CATEGORIES = ["nature", "science", "downtown", "market", "mobility", "nightview"];
@@ -713,7 +716,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0, mapQuest: 0, events: 0,
+    mapPlaces: 0, nearbyShops: 0, mapQuest: 0, events: 0,
   },
 
   badges: [...FALLBACK_BADGES],
@@ -930,6 +933,8 @@ const state = {
   // 지금 열리거나 곧 시작하는 대전 축제·행사입니다.
   events: [],
   isEventSheetOpen: false,
+  // 추천 위치의 동네에서 네이버로 찾은 가게입니다. 약관에 따라 저장하지 않고 화면에 있는 동안만 둡니다.
+  nearbyShops: [],
   mapPlacesKey: "",
   mapPlacesRetryAt: 0,
   naverPositionMarker: null,
@@ -1630,6 +1635,7 @@ function clearAccountActions() {
   state.evidenceUploads = {};
   state.questStatuses = {};
   state.recommendations = [];
+  state.nearbyShops = [];
   state.nicknamePending = false;
   state.selectedGgumdoriId = "";
   state.interestDraft = [];
@@ -3708,7 +3714,7 @@ function renderHomeRecommendations() {
     ? getHomePlaces()
     : [...state.recommendations].sort(compareByWeather).slice(0, HOME_CARD_LIMIT);
   const here = getRecommendationLocation();
-  const farPlace = state.mapPlaces.find((item) => item.instanceId === state.selectedMapInstanceId);
+  const farPlace = [...state.mapPlaces, ...state.nearbyShops].find((item) => item.instanceId === state.selectedMapInstanceId);
   // 대전 전체 장소는 거리 없이 오므로 "0m"로 보이지 않게 카드에 올릴 때 구합니다.
   const picked = farPlace ? {
     ...farPlace,
@@ -3904,7 +3910,7 @@ function createMapCard(place) {
     // 퀘스트가 아직 없는 곳은 할 일 대신 어떤 곳인지 적습니다.
     createElement("span", "map-card__quest", hasQuest
       ? stripPlaceName(place.questTitle, place.placeName)
-      : CATEGORY_LABELS[place.category] || "추천"),
+      : state.nearbyShops.some((shop) => shop.instanceId === place.instanceId) ? "네이버에서 찾은 곳" : CATEGORY_LABELS[place.category] || "추천"),
     createTravelLine(place),
   );
   body.append(createQuestThumb(place, "map-card__photo"), text);
@@ -5579,7 +5585,7 @@ function renderRecommendations() {
       resetButton.addEventListener("click", resetQuestFilters);
       empty.append(resetButton);
     }
-    list.append(empty);
+    list.append(empty, ...createNearbyShops());
     return;
   }
 
@@ -5596,9 +5602,66 @@ function renderRecommendations() {
       }
       list.append(...group.quests.map((quest) => createRecommendationCard(quest)));
     });
-    return;
+  } else {
+    list.append(...quests.map((quest) => createRecommendationCard(quest)));
   }
-  list.append(...quests.map((quest) => createRecommendationCard(quest)));
+  list.append(...createNearbyShops());
+}
+
+/**
+ * 입력: 없음.
+ * 출력: "네이버에서 찾은 근처 가게" 제목과 가게 줄. 보여 줄 것이 없으면 빈 목록.
+ * 역할: 관광공사 목록에 없는 동네 가게를 추천 뒤에 보탠다. 네이버 약관에 따라 추천과 섞지 않고 따로 묶는다.
+ *       퀘스트가 아니라서 난이도나 동네 가게 필터를 쓰는 동안에는 뺀다.
+ * 호출 예시: list.append(...createNearbyShops())
+ */
+function createNearbyShops() {
+  if (state.nearbyShops.length === 0 || countQuestFilters() > 0 || state.isLocalOnly) {
+    return [];
+  }
+  const { lat, lng } = getRecommendationLocation();
+  return [
+    createElement("h3", "quest-cards__title", "네이버에서 찾은 근처 가게"),
+    ...state.nearbyShops.map((place) => createPlaceRow({
+      name: place.placeName,
+      thumb: createQuestThumb(place, "place-row__thumb"),
+      detail: describeFoundPlace(place, { latitude: lat, longitude: lng }),
+      onOpen: () => openMapPlace(place),
+      buttons: [createFoundSaveButton(place)],
+    })),
+  ];
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 동네 가게 로드 Promise.
+ * 역할: 추천 위치의 동네에서 고른 종류의 가게를 네이버로 찾는다. 실패하면 관광공사 추천만 그대로 둔다.
+ * 호출 예시: loadNearbyShops()
+ */
+async function loadNearbyShops() {
+  const requestId = ++state.requestVersions.nearbyShops;
+  const { sessionVersion, selectedCategories } = state;
+  const { lat, lng } = getRecommendationLocation();
+  const themes = selectedCategories.filter((category) => SHOP_CATEGORIES.includes(category)).map((category) => SERVER_THEMES[category]);
+  const hadShops = state.nearbyShops.length > 0;
+  // 앞 위치나 앞 종류의 가게가 새 추천과 함께 보이지 않게 먼저 비웁니다.
+  state.nearbyShops = [];
+  if (state.accessToken && (selectedCategories.length === 0 || themes.length > 0)) {
+    try {
+      const query = new URLSearchParams({ lat: String(lat), lng: String(lng), theme: themes.join(",") });
+      const payload = await fetchJson(`/api/places/nearby-shops?${query}`);
+      if (!isCurrentRequest("nearbyShops", requestId, sessionVersion)) {
+        return;
+      }
+      state.nearbyShops = dropKnownPlaces([...state.recommendations, ...state.mapPlaces], toFoundPlaces(unwrapList(payload?.shops)));
+    } catch {
+      // 가게를 못 찾아도 추천은 그대로 쓸 수 있어 알리지 않습니다.
+    }
+  }
+  if (hadShops || state.nearbyShops.length > 0) {
+    renderRecommendations();
+    renderMapView();
+  }
 }
 
 /**
@@ -6339,7 +6402,8 @@ function syncNaverPlaceMarkers(places) {
     place, latitude: place.placeLatitude, longitude: place.placeLongitude, look: getPinLook(place, zoom, place.instanceId === state.selectedMapInstanceId, isItinerary ? index + 1 : null),
   })) : layoutMapPins({
     recommendations: places,
-    mapPlaces: getVisibleMapPlaces(),
+    // 동네 가게는 고른 종류로 찾아 온 것이라 다시 가리지 않습니다.
+    mapPlaces: [...getVisibleMapPlaces(), ...state.nearbyShops],
     bounds: readNaverMapBounds(),
     zoom,
     selectedId: state.selectedMapInstanceId,
@@ -6439,6 +6503,8 @@ async function loadMapPlaces() {
     }
     state.mapPlaces = unwrapList(payload).map((item) =>
       normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }));
+    // 동네 가게가 먼저 와 있었으면 관광공사 목록과 겹친 곳을 뺍니다.
+    state.nearbyShops = dropKnownPlaces(state.mapPlaces, state.nearbyShops);
     syncNaverPlaceMarkers(state.recommendations);
     state.refreshPlaceFinder?.();
     state.refreshPlacePicker?.();
@@ -6685,7 +6751,7 @@ function focusMapPlace(instanceId) {
     return;
   }
   syncNaverPlaceMarkers(state.recommendations);
-  const place = [...getHomePlaces(), ...state.recommendations, ...state.mapPlaces].find((item) => item.instanceId === instanceId);
+  const place = [...getHomePlaces(), ...state.recommendations, ...state.mapPlaces, ...state.nearbyShops].find((item) => item.instanceId === instanceId);
   if (place) {
     // 지도 위아래에는 버튼과 카드가 겹쳐 있어, 가운데 부분에 들어와 있을 때만 그대로 둡니다.
     const bounds = readNaverMapBounds();
@@ -6789,7 +6855,7 @@ function renderMapView() {
 
   // 지도에 표시할 추천 항목입니다.
   const places = state.recommendations;
-  if (![...getHomePlaces(), ...places, ...state.mapPlaces].some((item) => item.instanceId === state.selectedMapInstanceId)) {
+  if (![...getHomePlaces(), ...places, ...state.mapPlaces, ...state.nearbyShops].some((item) => item.instanceId === state.selectedMapInstanceId)) {
     state.selectedMapInstanceId = places[0]?.instanceId || "";
   }
   renderHomeRecommendations();
@@ -10802,6 +10868,7 @@ function openPlacePicker(dateKey) {
     categories: CATEGORY_ORDER.map((key) => ({ key, label: CATEGORY_TILE_LABELS[key] || CATEGORY_LABELS[key] })),
     hasSaved: state.savedPlaces.length > 0,
     listPlaces,
+    findMore: searchAddress,
     countAdded: () => countPlanItems(dateKey),
     isAdded: (place) => Boolean(findPlanned(place)),
     onToggle: (place) => {
@@ -11847,7 +11914,7 @@ function closePlanSheet() {
  * 역할: 관광공사 목록에 없는 가게나 주소도 다른 장소와 같은 모양으로 다룬다.
  * 호출 예시: createFoundPlace({ name: "오류김밥", address: "대전광역시 중구 계룡로 1" })
  */
-function createFoundPlace({ name, address, latitude = NaN, longitude = NaN, category = "market" }) {
+function createFoundPlace({ name, address, latitude = NaN, longitude = NaN, category = "market", placeKind = "" }) {
   return {
     // 다시 찾아도 같은 곳이면 같은 식별자가 되어, 저장한 하트가 그대로 보입니다.
     instanceId: `found:${name}@${address}`,
@@ -11858,6 +11925,7 @@ function createFoundPlace({ name, address, latitude = NaN, longitude = NaN, cate
     placeLatitude: latitude,
     placeLongitude: longitude,
     category,
+    placeKind,
   };
 }
 
@@ -11872,25 +11940,34 @@ async function searchAddress(query) {
   const language = state.uiLanguage === "kor" ? "kor" : "eng";
   const payload = await fetchJson(`/api/naver-map/geocode?query=${encodeURIComponent(query)}&language=${language}`);
   const addresses = Array.isArray(payload?.addresses) ? payload.addresses : unwrapList(payload);
-  return addresses.map((item) => {
+  return toFoundPlaces(addresses, query);
+}
+
+/**
+ * 입력: 서버의 네이버 검색 결과 목록, 이름과 주소가 모두 없을 때 쓸 이름.
+ * 출력: 위치를 아는 장소 목록.
+ * 역할: 이름 검색과 동네 가게 찾기가 같은 방식으로 앱의 장소를 만들게 한다.
+ * 호출 예시: toFoundPlaces(payload.shops)
+ */
+function toFoundPlaces(items, fallbackName = "") {
+  return items.map((item) => {
     const address = String(item.roadAddress || item.jibunAddress || item.address || "");
     return createFoundPlace({
       // 가게 이름이 있으면 주소보다 알아보기 쉬워 먼저 씁니다.
-      name: String(item.label || item.name || address || query),
+      name: String(item.label || item.name || address || fallbackName),
       address,
       latitude: Number(item.y ?? item.latitude ?? item.lat),
       longitude: Number(item.x ?? item.longitude ?? item.lng),
-      // 주소만 찾았으면 어떤 곳인지 모릅니다.
-      category: item.label || item.name ? "market" : "all",
+      ...readShopKind(item.category),
     });
   }).filter((place) => Number.isFinite(place.placeLatitude) && Number.isFinite(place.placeLongitude));
 }
 
 /**
  * 입력: 검색어.
- * 출력: 받아 둔 관광지 말고 더 찾은 가게와 주소의 Promise.
+ * 출력: 받아 둔 관광지 말고 더 찾은 { stores: 온누리 가맹점, shops: 네이버 장소와 주소 }의 Promise.
  * 역할: 한쪽이 실패해도 다른 쪽 결과는 보여 준다. 둘 다 실패하면 오류를 알린다.
- * 호출 예시: const places = await findMorePlaces("칼국수")
+ * 호출 예시: const { stores, shops } = await findMorePlaces("칼국수")
  */
 async function findMorePlaces(query) {
   const [located, stores] = await Promise.allSettled([
@@ -11900,10 +11977,10 @@ async function findMorePlaces(query) {
   if (located.status === "rejected" && stores.status === "rejected") {
     throw located.reason;
   }
-  return [
-    ...(located.value || []),
-    ...unwrapList(stores.value?.stores).map((store) => createFoundPlace({ name: store.name, address: store.roadAddress })),
-  ];
+  return {
+    stores: unwrapList(stores.value?.stores).map((store) => createFoundPlace({ name: store.name, address: store.roadAddress })),
+    shops: located.value || [],
+  };
 }
 
 /**
@@ -11926,6 +12003,16 @@ async function locatePlace(place) {
   }
   updateSystemStatus(false, "이 가게의 위치를 찾지 못했어요. 잠시 뒤 다시 눌러 주세요.");
   return null;
+}
+
+/**
+ * 입력: 장소, 출발 좌표.
+ * 출력: "택시로 약 5분 · 서구 계룡로 598" 같은 한 줄.
+ * 역할: 검색 창과 동네 가게 목록이 이동 시간과 주소를 같은 모양으로 알린다.
+ * 호출 예시: describeFoundPlace(place, { latitude: 36.35, longitude: 127.38 })
+ */
+function describeFoundPlace(place, origin) {
+  return [describeTrip(place, origin), place.roadAddress.replace(/^대전광역시 /, "")].filter(Boolean).join(" · ");
 }
 
 /**
@@ -12031,8 +12118,7 @@ function renderPlanSheet() {
     createSaveButton: createFoundSaveButton,
     createThumb: (place) => createQuestThumb(place, "place-row__thumb"),
     // 같은 이름의 지점을 가려 고를 수 있게 주소를 함께 적습니다. 종류는 그림이 알려 줍니다.
-    describe: (place) => [describeTrip(place, { latitude: lat, longitude: lng }), place.roadAddress.replace(/^대전광역시 /, "")]
-      .filter(Boolean).join(" · "),
+    describe: (place) => describeFoundPlace(place, { latitude: lat, longitude: lng }),
     t: message,
   });
   state.refreshPlaceFinder = finder.refresh;
@@ -14293,6 +14379,7 @@ async function loadRecommendations(forceRefresh = false) {
     renderRecommendations();
     renderAdventure();
     renderMapView();
+    loadNearbyShops();
     return;
   }
 
@@ -14353,6 +14440,7 @@ async function loadRecommendations(forceRefresh = false) {
   // 변수 의미: 추천이 새로 갱신될 때마다(언어 전환의 비동기 재번역 포함) 계획 목록도
   // 최신 번역 텍스트로 다시 그린다(renderPlannedQuestList의 liveItem 우선 로직 참고).
   renderPlannedQuestList();
+  loadNearbyShops();
 }
 
 /**

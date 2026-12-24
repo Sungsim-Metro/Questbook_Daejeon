@@ -247,9 +247,22 @@ http
         }));
         return json(200, { stores });
       }
-      // 주소 검색 목업입니다. 실제 서버처럼 도로명주소만 찾습니다.
+      // 네이버 지역 검색 목업입니다. 결과 모양은 실제 서버와 같습니다.
+      const shop = (label, category, roadAddress, y, x) => ({ label, category, roadAddress, jibunAddress: "", x, y });
+      if (apiPath === "/api/places/nearby-shops") {
+        const theme = new URL(req.url, "http://localhost").searchParams.get("theme") || "food";
+        return json(200, { area: "유성구 도룡동", shops: [
+          ...(theme.includes("food") ? [
+            shop("목업 샤브", "음식점>일식>샤브샤브", "대전광역시 유성구 엑스포로151번길 19", 36.3772, 127.3885),
+            shop("목업 커피", "카페,디저트>카페", "대전광역시 유성구 유성대로1184번길 11-16", 36.3741, 127.3902)] : []),
+          ...(theme.includes("bread") ? [shop("목업 빵집", "음식점>카페,디저트>베이커리", "대전광역시 유성구 엑스포로 1", 36.3752, 127.3815)] : []),
+        ] });
+      }
+      // 장소와 주소 검색 목업입니다.
       if (apiPath === "/api/naver-map/geocode") {
         const word = new URL(req.url, "http://localhost").searchParams.get("query") || "";
+        const station = shop("시청역 대전1호선", "교통,운수>지하철,전철", "대전광역시 서구 둔산중로 55", 36.3515, 127.3850);
+        if (station.label.includes(word)) return json(200, { addresses: [station] });
         return json(200, { addresses: /[로길]\s?\d/.test(word)
           ? [{ roadAddress: word.startsWith("대전") ? word : `대전광역시 중구 ${word}`, jibunAddress: "", x: "127.4270", y: "36.3280" }] : [] });
       }
