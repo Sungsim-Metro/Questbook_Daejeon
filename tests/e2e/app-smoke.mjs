@@ -131,6 +131,15 @@ try {
   // 5. 나머지 화면도 열린다.
   for (const viewId of ["games", "collection", "home"]) await openView(viewId);
 
+  // 6. 도움에서 이용 방법을 열고, 거기서 바로 퀘스트를 고르러 간다.
+  const moreTools = page.locator(".map-tool--more");
+  if (await moreTools.isVisible()) await moreTools.click();
+  await page.locator("#home-help-button").click();
+  await page.locator(".travel-help button", { hasText: "앱 이용 방법" }).click();
+  await page.locator(".how-to__actions .px-button--primary").click();
+  await page.locator('[data-view-panel="quests"]').waitFor({ state: "visible" });
+  assert.equal(await page.locator("#travel-help-sheet").isVisible(), false, "이용 방법이 닫히지 않았습니다.");
+
   assert.deepEqual(problems, []);
   console.log("앱 확인을 마쳤습니다.");
 } finally {

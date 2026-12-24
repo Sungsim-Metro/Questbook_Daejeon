@@ -330,6 +330,7 @@ video {
   color: var(--px-ink-sub);
 }
 
+#login-hint { margin-block-end: var(--u4); word-break: keep-all; }
 .page-copy {
   line-height: var(--lh-tight);
   margin: 0;
@@ -1105,6 +1106,11 @@ body[data-catalog-sheet-open="true"] {
   margin-block-start: var(--u3);
 }
 
+/* 다음으로 가는 단추는 한 줄을 다 써서 로그인 화면의 단추와 자리를 맞춥니다. */
+#nickname-confirm {
+  flex: 1 0 100%;
+}
+
 /* ── 날씨 상세 (명세 §10 S14) · 계획 설정 (명세 §10 S15) ── */
 
 /* 시간대별 예보는 가로로 훑어봅니다. */
@@ -1565,6 +1571,18 @@ body[data-record-sheet-open="true"] {
   flex-wrap: wrap;
   gap: var(--u2);
   align-items: center;
+}
+/* 다음으로 가는 단추가 먼저 보이게, 그만 보기는 글로만 둡니다. */
+.tutorial-callout__skip {
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u1);
+  color: var(--px-ink-sub);
+  font: 600 var(--fs-sub) / var(--lh-tight) var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 .tutorial-callout__count { color: var(--px-ink-sub); font-size: var(--fs-sub); }
 

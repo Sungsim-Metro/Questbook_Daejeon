@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { INTRO_CARDS } from "../src/app-config.js";
+import { HOW_TO_QUESTIONS, HOW_TO_STEPS } from "../src/how-to.js";
+import { loadDictionary, translateText } from "../src/i18n/index.js";
 import { createViewTour, readSeen, VIEW_TOURS } from "../src/view-tour.js";
 
 const HTML = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
@@ -29,4 +31,20 @@ test("저장한 글이 깨졌으면 처음 온 것으로 보고, 본 화면과 �
   assert.deepEqual([tour.isSeen("home"), tour.isSeen("quests")], [true, false]);
   saved = '{"off":true}';
   assert.equal(tour.isSeen("quests"), true);
+});
+
+test("소개, 화면 안내, 이용 방법의 글은 모두 외국어로도 있다", async () => {
+  await Promise.all(["eng", "jpn", "chs"].map(loadDictionary));
+  const texts = [INTRO_CARDS, Object.values(VIEW_TOURS).flat(), HOW_TO_STEPS, HOW_TO_QUESTIONS].flat()
+    .flatMap(({ title, copy, text, question, answer }) => [title, copy, text, question, answer]).filter(Boolean);
+  ["eng", "jpn", "chs"].forEach((language) => {
+    texts.forEach((text) => assert.doesNotMatch(translateText(text, language), /[가-힣]/, `${language}: ${text}`));
+  });
+});
+
+test("이용 방법은 지금 화면에 있는 단추 이름으로 설명한다", () => {
+  const names = [...HOW_TO_STEPS, ...HOW_TO_QUESTIONS].flatMap((item) => [...Object.values(item).join(" ").matchAll(/‘([^’]+)’/g)]).map(([, name]) => name);
+  const sources = HTML + readFileSync(new URL("../src/app.js", import.meta.url), "utf8") + readFileSync(new URL("../src/quest-view.js", import.meta.url), "utf8");
+  assert.ok(names.length > 0);
+  names.forEach((name) => assert.ok(sources.includes(`>${name}<`) || sources.includes(`"${name}"`), name));
 });

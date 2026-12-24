@@ -361,7 +361,7 @@ body {
 /* 접는 칸은 모두 같은 도트 화살표로 열고 닫힘을 알립니다. */
 :is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel) summary { list-style: none; }
 :is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel) summary::-webkit-details-marker { display: none; }
-:is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel) summary::after {
+:is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel, .how-to) summary::after {
   content: "";
   flex: none;
   inline-size: 14px;
@@ -370,7 +370,7 @@ body {
   background: currentcolor;
   clip-path: polygon(0 0, 4px 0, 4px 2px, 6px 2px, 6px 4px, 8px 4px, 8px 2px, 10px 2px, 10px 0, 14px 0, 14px 2px, 12px 2px, 12px 4px, 10px 4px, 10px 6px, 8px 6px, 8px 8px, 6px 8px, 6px 6px, 4px 6px, 4px 4px, 2px 4px, 2px 2px, 0 2px);
 }
-:is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel) details[open] > summary::after,
+:is(.quest-task, .route-places, .minigame__story, .tashu-panel, .lazy-panel, .how-to) details[open] > summary::after,
 :is(.route-places, .minigame__story, .lazy-panel)[open] > summary::after {
   rotate: 180deg;
 }
@@ -779,6 +779,25 @@ body[data-reduced-motion="true"] :is(.index-tabs, .tabs-extra) { transition: non
   border: 2px solid var(--px-outline);
 }
 .home-base[hidden] { display: none; }
+/* 첫 퀘스트를 시작한 사람에게 다음에 할 일을 알리는 줄입니다. */
+.home-next {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  justify-self: stretch;
+  min-block-size: var(--control-lg);
+  padding: var(--u1) var(--u3);
+  color: var(--px-ink);
+  text-align: start;
+  background: var(--surface-gold);
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--lift-1);
+  cursor: pointer;
+}
+.home-next[hidden] { display: none; }
+.home-next > .sign { flex: none; inline-size: var(--art-s); block-size: var(--art-s); }
+.home-next__words { display: grid; flex: 1; min-inline-size: 0; font-size: var(--fs-sub); line-height: var(--lh-tight); word-break: keep-all; }
+.home-next__words strong { font-size: var(--fs-body); }
 .home-base button {
   min-block-size: var(--control-sm);
   padding: 0 var(--u2);
@@ -1346,22 +1365,23 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 /* 가끔 쓰는 일은 분류 이름표 옆에 작은 그림으로만 둡니다. 누르는 자리는 44px를 지킵니다. */
 .quest-place__top { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--u2); }
 .quest-place__top .quest-card__kind { flex: 1 1 88px; flex-wrap: wrap; white-space: nowrap; min-block-size: var(--control-sm); align-content: center; }
-.place-tools { display: flex; flex: none; margin-inline-end: calc(var(--u2) * -1); }
-.place-tools > button {
+.place-tools { display: flex; flex: none; gap: var(--u1); margin-inline-end: calc(var(--u1) * -1); }
+.place-tools__item { display: grid; justify-items: center; align-content: start; }
+.place-tools__item > button {
   display: grid;
   place-items: center;
   inline-size: 44px;
-  min-block-size: var(--control-sm);
+  min-block-size: 36px;
   padding: 0;
   background: none;
   border: 0;
   box-shadow: none;
+  cursor: pointer;
 }
-.place-tools > button .sign { inline-size: 32px; block-size: 32px; }
-.place-tools > button > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-.place-tools > .place-tools__taxi { display: flex; gap: var(--u1); margin-inline-end: var(--u2); align-items: center; inline-size: auto; min-inline-size: 44px; color: var(--px-ink); }
-.place-tools__name { max-inline-size: 5em; font-size: var(--fs-sub); line-height: var(--lh-tight); text-align: start; }
-.place-tools > button:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -2px; }
+.place-tools__item > button .sign { inline-size: 32px; block-size: 32px; }
+.place-tools__item > button > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.place-tools__name { padding-block-end: var(--u1); color: var(--px-ink-sub); font-size: 0.75rem; font-weight: 700; line-height: var(--lh-tight); white-space: nowrap; cursor: pointer; }
+.place-tools__item > button:focus-visible { outline: 3px solid var(--px-blue); outline-offset: -2px; }
 
 .quest-place__facts { display: flex; flex-wrap: wrap; gap: var(--u1) var(--u4); }
 .quest-place__facts .fact { font-size: var(--fs-body); }
@@ -1412,6 +1432,18 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .quest-task__head > * { margin: 0; }
 .quest-task__head { display: flex; align-items: center; justify-content: space-between; gap: var(--u2); margin-block-end: var(--u1); }
 .quest-task__work { margin-block-start: var(--u3); padding: var(--u3); background: var(--page-ground); }
+/* 막힌 사람이 답을 찾아가는 글 단추입니다. */
+.text-button {
+  min-block-size: var(--control-sm);
+  padding: 0;
+  color: var(--px-ink-sub);
+  font: 600 var(--fs-sub) / var(--lh-tight) var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
 .quest-task__how { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; }
 .quest-sheet .quest-task__work .data-note { margin: var(--u2) 0 0; }
 

@@ -454,10 +454,10 @@ test("인증 안내는 서버에 켜진 확인 방법만 말한다", () => {
   const app = createApp();
   const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }))`);
   assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*내 위치로 확인해요\. 사진은 내지 않아도 돼요/);
-  assert.match(guide("gps"), /장소에 도착해서 .*내 위치로 확인해요/);
+  assert.match(guide("gps"), /장소에서 100m 안에 들어가 .*내 위치로 확인해요/);
   app.run("state.receiptCheckReady = true");
   assert.match(guide("receipt_or_sign_photo"), /영수증을 올리고 .*가게 이름, 결제 시간, 금액/);
-  assert.match(guide("gps"), /장소에 도착해서/);
+  assert.match(guide("gps"), /장소에서 100m 안에 들어가/);
 });
 
 test("영수증이 맞으면 확인 서명을 완료 요청에 붙이고, 틀리면 고칠 점을 알려 준다", async () => {
