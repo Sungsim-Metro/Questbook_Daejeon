@@ -5,7 +5,6 @@
 const ROWS = [
   // 도감 화면
   ["꿈씨패밀리 옷차림", "Ggumssi Family Outfits", "クムシファミリーの衣装", "Ggumssi家族装扮"],
-  ["옷차림", "Outfits", "衣装", "装扮"],
   ["특별 꿈돌이", "Special Ggumdori", "スペシャルクムドリ", "特别Ggumdori"],
   ["특별", "Special", "特別", "特别"],
   ["지금까지 {done}회 · {total}회면 만나요", "{done} so far · meet at {total}", "これまで{done}回 · {total}回で会えます", "目前{done}次 · {total}次即可遇见"],
