@@ -14223,24 +14223,24 @@ function getActionFailureMessage(action, actionResult) {
 /**
  * 입력: 서버의 인증 결과 { distanceMeters, allowedRadiusMeters, stopName }. 모르면 undefined.
  * 출력: 얼마나 더 가야 하는지 알리는 글.
- * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 보통 50m 안이면 인증되고, 넓은 공원은 서버가 더 넓게 본다.
- * 호출 예시: getRemainingDistanceText({ distanceMeters: 172 }) === "장소까지 172m 남았어요. 50m 안에서 다시 눌러 주세요."
+ * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 보통 100m 안이면 인증되고, 넓은 공원은 서버가 더 넓게 본다.
+ * 호출 예시: getRemainingDistanceText({ distanceMeters: 172 }) === "장소까지 172m 남았어요. 100m 안에서 다시 눌러 주세요."
  */
-function getRemainingDistanceText({ distanceMeters, allowedRadiusMeters = 50, stopName = "" } = {}) {
+function getRemainingDistanceText({ distanceMeters, allowedRadiusMeters = 100, stopName = "" } = {}) {
   if (!Number.isFinite(distanceMeters)) {
-    return "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
+    return "아직 장소에서 100m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
   }
   if (stopName) {
     return message("{place}까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
       place: stopName, distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
     });
   }
-  if (allowedRadiusMeters !== 50) {
+  if (allowedRadiusMeters !== 100) {
     return message("장소까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
       distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
     });
   }
-  return message("장소까지 {distance} 남았어요. 50m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
+  return message("장소까지 {distance} 남았어요. 100m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
 }
 
 /**
