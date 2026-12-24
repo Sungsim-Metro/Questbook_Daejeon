@@ -1025,7 +1025,7 @@ function resetExpiredSession(message = "로그인이 풀렸어요. 동의하고 
   resetLoggedOutNavigation();
   setConsentPanelVisible(true);
   setConsentMessage(message);
-  updateSystemStatus(false, "다시 로그인 필요");
+  updateSystemStatus(false, "다시 로그인해 주세요.");
 }
 
 // 새 조건으로 다시 물으면 필요 없어지는 요청들입니다. 이름마다 마지막 하나만 남깁니다.
@@ -8578,7 +8578,10 @@ async function saveNickname(nickname) {
     return true;
   } catch (error) {
     if (isCurrentSession()) {
-      state.accountMessage = "닉네임을 저장하지 못했어요. 20자 이내로 적고 다시 눌러 주세요.";
+      // 서버가 이름을 거절한 것과 연결이 끊긴 것은 고칠 방법이 다릅니다.
+      state.accountMessage = [400, 422].includes(error.status)
+        ? "닉네임을 저장하지 못했어요. 20자 이내로 적고 다시 눌러 주세요."
+        : "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.";
       setConsentMessage(state.accountMessage);
       renderAccountPanel();
     }
@@ -14466,7 +14469,7 @@ function requestLocation() {
     })
     .catch(() => {
       state.location = { ...FALLBACK_LOCATION };
-      updateSystemStatus(false, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
+      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
     })
     .finally(() => {
       state.walkPosition = null;

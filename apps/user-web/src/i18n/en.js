@@ -472,8 +472,8 @@ export const UI_STRINGS_EN = {
   "연중무휴": "Open year-round",
   "년중무휴": "Open year-round",
   "매일": "Daily",
-  "없음": "None",
-  "있음": "Available",
+  "없음": "Off",
+  "있음": "On",
   "월요일": "Monday",
   "화요일": "Tuesday",
   "수요일": "Wednesday",
@@ -538,7 +538,6 @@ export const UI_STRINGS_EN = {
   "테마형": "Theme",
 
   // 로그인/동의 화면 보강
-  "다시 로그인 필요": "Sign-in required again",
   "체험 모드": "Demo mode",
   "네이버 로그인 · 연동 준비 중": "Naver Login · Integration in progress",
   "구글 로그인 · 연동 준비 중": "Google Login · Integration in progress",
@@ -1870,7 +1869,7 @@ export const UI_STRINGS_EN = {
   "가져오기": "Bring over",
   "소리와 움직임": "Sound & motion",
   "도움": "Help",
-  "장소·퀘스트 검색": "Search places & quests",
+  "장소·퀘스트 검색": "Search places",
   "아직": "Not yet",
   "계정과 로그인": "Account & login",
   "닉네임과 취향": "Nickname & taste",
@@ -1901,4 +1900,7 @@ export const UI_STRINGS_EN = {
   "휠체어, 임신 중, 오래 걷기 힘듦은 건강과 관련된 정보예요. 코스를 맞추는 데만 쓰고, 선택을 풀고 저장하면 지워요. 고르지 않아도 코스를 만들 수 있어요.": "Wheelchair use, pregnancy and trouble walking far are health-related information. We use them only to fit your course, and erase them when you unselect them and save. You can make a course without them.",
   "동의하거나 선택을 풀어 주세요": "Agree or unselect to go on",
   "개인정보 수집·이용 내용 보기": "View how personal data is collected and used",
+  "돌아가기": "Back",
+  "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.": "We couldn't save your nickname. Check your connection and tap again.",
+  "다시 로그인해 주세요.": "Please sign in again.",
 };

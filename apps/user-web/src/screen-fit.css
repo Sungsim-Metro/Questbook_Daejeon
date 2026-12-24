@@ -70,6 +70,18 @@
 /* 마지막 동의 칸과 시작 단추가 붙어 잘못 누르는 일을 막습니다. */
 #demo-login-button { margin-block-start: var(--u3); }
 
+/* 시작 화면의 결과 안내는 아래로 내려 단추를 눌러도 보이게 화면 위에 붙입니다. */
+#consent-message:not(:empty) {
+  position: sticky;
+  inset-block-start: calc(var(--u2) + var(--safe-top));
+  z-index: 1;
+  padding: var(--u2) var(--u3);
+  color: var(--px-ink);
+  font-size: var(--fs-body);
+  background: var(--surface-gold);
+  border: 2px solid var(--px-outline);
+}
+
 /* 오늘로 돌아가는 단추입니다. 다른 날을 볼 때만 나옵니다. */
 .today-bar__return { flex: none; min-block-size: var(--control-sm); padding-inline: var(--u2); font-size: var(--fs-sub); }
 .today-bar__return[hidden] { display: none; }
@@ -240,6 +252,10 @@ section:is(.naver-reviews, .place-shorts).is-links-only .section-title { margin:
 .minigame[data-game="quiz"] :has(> .minigame__demo) { grid-template-columns: minmax(0, 1fr); }
 .minigame[data-game="quiz"] .minigame__demo { inline-size: 100%; block-size: 210px; }
 .minigame[data-game="quiz"] .minigame__demo-screen { translate: 0 -150px; scale: 0.8; }
+@media (max-width: 360px) {
+  .minigame[data-game="quiz"] .minigame__demo { block-size: 170px; }
+  .minigame[data-game="quiz"] .minigame__demo-screen { translate: 0 -120px; scale: 0.64; }
+}
 
 /* 계정 칸은 글 사이를 같은 간격으로 두고, 빈 안내는 자리를 차지하지 않습니다. */
 .account-field {

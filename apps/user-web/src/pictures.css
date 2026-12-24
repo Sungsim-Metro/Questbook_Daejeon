@@ -63,7 +63,8 @@
   scrollbar-width: none;
 }
 .category-tiles--row::-webkit-scrollbar { display: none; }
-.category-tiles--row .category-tile { flex: none; inline-size: 60px; }
+/* 외국어 이름은 낱말이 끊기지 않게 칸을 84px까지 넓힙니다. */
+.category-tiles--row .category-tile { flex: none; min-inline-size: 60px; max-inline-size: 84px; }
 
 .category-tile {
   position: relative;
