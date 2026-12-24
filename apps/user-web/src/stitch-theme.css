@@ -1560,7 +1560,15 @@ body[data-record-sheet-open="true"] {
   background: var(--px-panel);
 }
 
+.tutorial-callout__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--u2);
+  align-items: center;
+}
+.tutorial-callout__count { color: var(--px-ink-sub); font-size: var(--fs-sub); }
+
 .tutorial-callout__confirm {
-  align-self: flex-end;
+  margin-inline-start: auto;
   min-inline-size: 96px;
 }

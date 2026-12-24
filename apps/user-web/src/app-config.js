@@ -214,21 +214,6 @@ export const LEGACY_VIEW_MAP = {
   notes: "me",
 };
 
-// 화면마다 처음 한 번만 보여 줄 스포트라이트 안내입니다.
-// targetSelector가 가리키는 요소만 밝게 남기고 나머지는 어둡게 덮어 게임 튜토리얼처럼 보여 줍니다.
-export const VIEW_TUTORIAL_TIPS = {
-  home: {
-    targetSelector: "#home-recommendation-list",
-    title: "카드를 옆으로 넘겨 보세요",
-    text: "카드를 넘기면 지도가 그곳을 보여 주고, 카드를 누르면 자세히 볼 수 있어요. 다른 화면은 맨 위 가운데 이름을 누르면 나와요.",
-  },
-  today: {
-    targetSelector: "#today-date-toggle",
-    title: "하루를 수첩에 적기",
-    text: "날짜를 고르고 장소를 담으면 일정이 되고, 다녀와서 체크하면 기록이 돼요.",
-  },
-};
-
 // 도감 상세에서 고를 수 있는 꿈돌이 표정입니다. ggumdori-sprite.js 의 감정 이름과 같습니다.
 export const EMOTION_OPTIONS = [
   ["happy", "기쁨", "Happy"],
@@ -278,9 +263,9 @@ export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
 
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [
-  { art: "/assets/signs/map.svg", title: "지도에서 퀘스트를 골라요", copy: "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 보여 드려요." },
-  { art: "/assets/signs/stamp.svg", title: "도착하면 인증해요", copy: "그 자리에서 위치나 영수증으로 다녀왔음을 확인해요." },
-  { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이를 모아요", copy: "같은 종류의 퀘스트를 끝낼 때마다 새 꿈돌이가 도감에 들어와요." },
+  { art: "/assets/signs/map.svg", title: "대전을 다니며 퀘스트를 해요", copy: "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 지도에서 보여 드려요." },
+  { art: "/assets/signs/stamp.svg", title: "도착하면 인증해요", copy: "위치나 영수증으로 확인해요. 퀴즈를 풀거나 도장을 모으는 퀘스트도 있어요." },
+  { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이와 친구들을 모아요", copy: "퀘스트를 끝내며 도감을 채우고, 만난 친구와 함께 사진도 찍어요." },
 ];
 
 // 퀘스트 목록에서 고른 정렬을 저장하는 키입니다.

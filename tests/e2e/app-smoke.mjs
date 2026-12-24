@@ -62,6 +62,17 @@ try {
 
   const dialogOpen = page.locator(".quest-sheet:not([hidden])");
   /**
+   * 입력: 없음.
+   * 출력: 없음.
+   * 역할: 떠 있는 첫 방문 안내를 끝까지 넘긴다.
+   * 호출 예시: await closeTips()
+   */
+  const closeTips = async () => {
+    const next = page.locator("#view-tutorial-layer:not([hidden]) .tutorial-callout__confirm");
+    while (await next.isVisible()) await next.click();
+  };
+
+  /**
    * 입력: 화면 ID.
    * 출력: 없음.
    * 역할: 아래 메뉴로 화면을 옮기고, 첫 방문 안내가 뜨면 닫는다.
@@ -76,8 +87,7 @@ try {
     await page.locator(`[data-view-panel="${viewId}"]`).waitFor({ state: "visible" });
     // 안내는 화면을 옮긴 다음 프레임에 뜨므로, 그 프레임이 지난 뒤에 떴는지 봅니다.
     await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
-    const tip = page.locator("#view-tutorial-layer:not([hidden]) button").last();
-    if (await tip.isVisible().catch(() => false)) await tip.click();
+    await closeTips();
   };
 
   // 1. 처음 온 사람이 동의하고 이름을 정한다. 도중에 새로 고쳐도 이어진다.
@@ -100,7 +110,8 @@ try {
   // 2. 새로 고치면 다음 순서인 취향 고르기가 열리고, 나중으로 미룰 수 있다.
   await page.locator(".taste-survey:not([hidden]) button", { hasText: /나중에|건너뛰기/ }).first().click();
   await page.locator('[data-view-panel="home"]').waitFor({ state: "visible" });
-  await page.locator("#view-tutorial-layer:not([hidden]) button").last().click({ timeout: 3000 }).catch(() => {});
+  await page.locator(".tutorial-callout").waitFor();
+  await closeTips();
 
   // 3. 퀘스트 상세를 열고 뒤로 가기로 닫는다.
   await openView("quests");
