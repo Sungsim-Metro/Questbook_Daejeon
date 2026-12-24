@@ -383,6 +383,7 @@ export function normalizeGgumdori(rawGgumdori) {
     tier: toNumber(ggumdori.tier, 1),
     completedCount: toNumber(ggumdori.completedCount, 0),
     description: String(ggumdori.description || ""),
+    questTheme: String(ggumdori.questTheme || ""),
     requiredCount: toNumber(ggumdori.requiredCount, ggumdori.themeCategory === "default" ? 0 : toNumber(ggumdori.tier, 1)),
     unlockedAt: String(ggumdori.unlockedAt || ggumdori.unlocked_at || ""),
     condition: ggumdori.condition || ggumdori.unlockCondition || "뱃지 조건 달성",
@@ -455,6 +456,8 @@ export function normalizeCatalogEntry(rawEntry) {
     questTitle: String(entry.questTitle || ""),
     placeName: String(entry.placeName || ""),
     description: String(entry.description || ""),
+    // 이 캐릭터를 만나게 해 주는 퀘스트 카테고리입니다. 옷차림처럼 도감 분류와 다를 때 씁니다.
+    questCategory: String(entry.questCategory || ""),
     unlockDescription: String(entry.unlockDescription || "연결된 퀘스트를 완료하면 얻을 수 있어요."),
     catalogOrder: toNumber(entry.catalogOrder, 0),
     // 이 도감 항목으로 이동할 수 있는 퀘스트 인스턴스입니다. "이 퀘스트 보기"에 씁니다.

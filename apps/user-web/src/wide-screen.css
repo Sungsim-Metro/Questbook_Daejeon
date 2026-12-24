@@ -37,3 +37,35 @@
   /* 일정과 내 정보처럼 차례로 읽는 화면은 줄이 너무 길어지지 않게 합니다. */
   :is(#view-today, #view-me) { inline-size: 100%; max-inline-size: 640px; margin-inline: auto; }
 }
+
+/* 시작 화면 옆에 두는 모바일 권장 안내입니다. 옆자리가 모자라면 그림 위에 겹치되, 아래의 시작 글은 가리지 않습니다. */
+.mobile-hint {
+  position: fixed;
+  inset-block-start: 50%;
+  inset-inline-end: max(var(--u4), calc((100vw - var(--sheet-max-width)) / 4 - 130px));
+  z-index: var(--z-toast-top);
+  display: grid;
+  justify-items: center;
+  gap: var(--u2);
+  box-sizing: border-box;
+  inline-size: 260px;
+  max-block-size: calc(100dvh - 2 * var(--u4));
+  padding: var(--u4);
+  overflow: hidden auto;
+  color: var(--px-ink);
+  text-align: center;
+  background: var(--px-paper);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--lift-2);
+  transform: translateY(-50%);
+}
+.mobile-hint[hidden] { display: none; }
+.mobile-hint :is(h2, p) { margin: 0; }
+.mobile-hint__title { font-family: var(--font-display); font-size: var(--fs-title); }
+.mobile-hint__copy { font-size: var(--fs-sub); word-break: keep-all; }
+/* 카메라가 읽도록 화면 색과 상관없이 흰 바탕에 검은색으로 그립니다. */
+.mobile-hint__qr { inline-size: 168px; block-size: 168px; background: #fff; }
+.mobile-hint__url { color: var(--px-ink-sub); font-size: var(--fs-sub); overflow-wrap: anywhere; }
+.mobile-hint .px-button { inline-size: 100%; }

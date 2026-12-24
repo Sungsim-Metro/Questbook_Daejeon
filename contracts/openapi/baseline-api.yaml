@@ -991,7 +991,9 @@ paths:
         - bearerAuth: []
       responses:
         "200":
-          description: 꿈돌이 도감 상태
+          description: >-
+            꿈돌이 도감 상태. variants 항목의 questTheme 은 그 캐릭터를 만나게 해 주는 퀘스트 테마 코드이고,
+            구·계절·시간대처럼 테마와 상관없는 특별 꿈돌이와 게임 꿈돌이는 빈 문자열이다.
   /api/naver-map/config:
     get:
       summary: 브라우저에 공개 가능한 NAVER Maps 설정 상태만 반환한다.

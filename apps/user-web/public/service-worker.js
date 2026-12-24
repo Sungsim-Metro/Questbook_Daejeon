@@ -81,6 +81,7 @@ const STATIC_ASSETS = [
   "../src/shop-info.js",
   "../src/order-card.js",
   "../src/install-hint.js",
+  "../src/mobile-hint.js",
   "../src/completion-queue.js",
   "../src/device-data.js",
   "../src/error-report.js",
@@ -101,6 +102,7 @@ const STATIC_ASSETS = [
   "../src/i18n/ja.js",
   "../src/i18n/zh.js",
   "../src/i18n/traditional.js",
+  "../src/i18n/character-strings.js",
   // 완료 연출이 300ms 에 바로 쓰는 스프라이트입니다. 첫 완료에서 늦으면 안 됩니다.
   "./assets/fx/dumdori_cheer_96x96_4f.png",
   // TAP-TO-START 시작 화면은 앱을 열 때마다 가장 먼저 보이므로 미리 담아 둡니다.

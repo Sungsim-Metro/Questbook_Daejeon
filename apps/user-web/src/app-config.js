@@ -42,6 +42,7 @@ export const CATEGORY_LABELS = {
   all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "밥",
   nature: "자연", sport: "야구", heritage: "역사", culture: "문화",
   market: "쇼핑", tashu: "타슈", spa: "온천", festival: "축제", stay: "숙소", game: "게임",
+  outfit: "꿈씨패밀리 옷차림", special: "특별 꿈돌이",
 };
 
 export const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
@@ -53,7 +54,7 @@ export const CATEGORY_ORDER = [
 ];
 
 // 좁은 단추에서 두 줄로 넘치는 이름만 짧게 씁니다. 그림이 뜻을 함께 알립니다.
-export const CATEGORY_TILE_LABELS = { family: "패밀리" };
+export const CATEGORY_TILE_LABELS = { family: "패밀리", outfit: "옷차림", special: "특별" };
 
 // 홈 지도와 퀘스트 화면의 카테고리 단추입니다. 카드에도 data-category가 있어 단추만 가리킵니다.
 export const CATEGORY_TILES = "[data-category-tiles] .category-tile";
@@ -270,6 +271,9 @@ export const INTRO_SEEN_KEY = "questbook:user-web:intro-seen";
 
 // 이번에 앱을 연 동안 시작 화면을 이미 지났는지 적어 두는 키입니다. 탭을 닫으면 지워집니다.
 export const STARTED_KEY = "questbook:user-web:started";
+
+// PC에서 모바일 권장 안내를 닫았는지 적어 두는 키입니다.
+export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
 
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [

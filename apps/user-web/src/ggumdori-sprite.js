@@ -223,7 +223,7 @@ export const REACTIONS = {
  * 호출 예시: getFaceRef("/assets/ggumdori/bread_lv1_128.png")
  */
 export function getFaceRef(ref) {
-  const match = String(ref || "").match(/\/(default-1|[a-z]+_lv\d|family_[a-z]+)(?:_\d+)?\.(?:png|gif|svg)(?:\?.*)?$/i);
+  const match = String(ref || "").match(/\/(default-1|[a-z]+_lv\d|family_[a-z]+(?:_[a-z]+)?)(?:_\d+)?\.(?:png|gif|svg)(?:\?.*)?$/i);
   return match ? `/assets/ggumdori/face/${match[1]}.png` : "";
 }
 
@@ -232,7 +232,9 @@ const faceCache = new Map();
 // 바탕 그림 경로에 맞는 눈·입·볼·발 자리와 살색입니다.
 function getFigure(ref) {
   const name = ref.match(/([^/]+)\.png$/)?.[1];
-  return { ...GGUMDORI_FIGURE, ...FAMILY_FIGURES[name] };
+  // 옷을 갈아입은 꿈씨패밀리(family_kkumsuni_bread)도 몸은 같습니다.
+  const member = name?.match(/^family_[a-z]+/)?.[0];
+  return { ...GGUMDORI_FIGURE, ...FAMILY_FIGURES[member || name] };
 }
 
 function loadFace(ref) {

@@ -1,12 +1,14 @@
 // 산책로 캐릭터의 말·자리·친구 목록을 검사합니다.
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 import { lineUp, pickSpot, placeBubble } from "../src/companion-actor.js";
 import { getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "../src/companion-friends.js";
 import { ALL_LINES, getLines, getLineText, getVoice, pickTalk } from "../src/companion-lines.js";
 import { FAMILY_FIGURES } from "../src/family-figures.js";
-import { REACTIONS } from "../src/ggumdori-sprite.js";
+import { getFaceRef, REACTIONS } from "../src/ggumdori-sprite.js";
+import { loadDictionary, translateText } from "../src/i18n/index.js";
 
 test("모든 대사는 네 언어와 그릴 수 있는 동작을 갖는다", () => {
   ALL_LINES.forEach((line) => {
@@ -78,4 +80,24 @@ test("친구는 세 명까지 고르고, 대표와 아직 얻지 못한 캐릭�
   assert.equal(toggleFriend(["a", "b", "c"], "d"), null);
   const owned = [{ id: "a", unlocked: true }, { id: "b", unlocked: false }, { id: "c", unlocked: true }];
   assert.deepEqual(getWalkingFriends(["a", "b", "c", "x"], owned, "a").map((item) => item.id), ["c"]);
+});
+
+test("새로 만나는 캐릭터는 그림, 이름, 번역, 옷에 맞는 말을 모두 갖춘다", async () => {
+  const { entries } = JSON.parse(readFileSync(new URL("../public/assets/ggumdori/manifest.json", import.meta.url), "utf8"));
+  const added = entries.filter((entry) => ["outfit", "special"].includes(entry.category));
+  assert.equal(added.length, 38);
+  await Promise.all(["eng", "jpn", "chs"].map(loadDictionary));
+  added.forEach(({ name, unlockCondition, stillImageRef, animationImageRef, detailImageRef, assetId }) => {
+    [name, unlockCondition].forEach((text) => ["eng", "jpn", "chs"].forEach((language) => {
+      assert.doesNotMatch(translateText(text, language), /[가-힣]/, `${language}: ${text}`);
+    }));
+    const face = getFaceRef(stillImageRef);
+    assert.equal(face, `/assets/ggumdori/face/${assetId.replace(/_128$/, "")}.png`);
+    assert.equal(getFaceRef(animationImageRef), face);
+    [face, detailImageRef].forEach((ref) => assert.ok(existsSync(new URL(`../public${ref}`, import.meta.url)), ref));
+    const plain = getVoice(stillImageRef) === "default-1" ? "/default-1.png" : `/${getVoice(stillImageRef)}_128.png`;
+    assert.equal(getLines(stillImageRef).taps.length, getLines(plain).taps.length + 1, assetId);
+  });
+  // 옷을 갈아입어도 같은 식구로 이야기한다.
+  assert.equal(getVoice("/assets/ggumdori/family_kkumsuni_bread_128.gif"), "family_kkumsuni");
 });
