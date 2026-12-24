@@ -1950,7 +1950,7 @@ export const UI_STRINGS_EN = {
   "PC로 계속 보기": "Continue on PC",
   "대전을 다니며 퀘스트를 해요": "Go on quests around Daejeon",
   "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 지도에서 보여 드려요.": "A quest is a place to visit in Daejeon and something to do there. The map shows the closest ones first.",
-  "위치나 영수증으로 확인해요. 퀴즈를 풀거나 도장을 모으는 퀘스트도 있어요.": "We check your location or a receipt. Some quests ask you a quiz or have you collect stamps.",
+  "장소에서 100m 안에 들어가면 인증할 수 있어요. 영수증, 퀴즈, 도장으로 하는 퀘스트도 있어요.": "You can check in within 100 m of the place. Some quests use a receipt, a quiz or stamps.",
   "꿈돌이와 친구들을 모아요": "Collect Ggumdori and friends",
   "퀘스트를 끝내며 도감을 채우고, 만난 친구와 함께 사진도 찍어요.": "Finish quests to fill your collection, then take photos with the friends you meet.",
   "메뉴에서 화면을 골라요": "Pick a screen from the menu",
@@ -1972,4 +1972,6 @@ export const UI_STRINGS_EN = {
   "안내 그만 보기": "Skip all tips",
   "안내를 껐어요. ‘내 정보’의 ‘화면 안내 다시 보기’에서 다시 볼 수 있어요.": "Tips are off. You can see them again from \"Show the tips again\" under \"My Page\".",
   "서로 다른 퀘스트를 끝내면 그 종류의 꿈돌이를 셋까지 만나요. 더 하면 옷을 갈아입은 꿈씨패밀리와 특별 꿈돌이도 만나요. 그림을 누르면 자세한 조건이 나와요.": "Finish different quests of one kind to meet up to three Ggumdori of that kind. Keep going to meet the Ggumssi Family in new outfits and special Ggumdori. Tap a picture to see what it takes.",
+  "얼굴로 하는 게임도 있어요": "There are games you play with your face",
+  "카메라 표시가 있는 게임은 입과 고개를 움직여서 해요. 얼굴은 이 기기 안에서만 찾아요.": "Games marked with a camera are played by moving your mouth and head. Your face is only tracked on this device.",
 };
