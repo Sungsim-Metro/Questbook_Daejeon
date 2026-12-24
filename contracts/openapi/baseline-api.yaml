@@ -1090,7 +1090,7 @@ components:
       properties:
         game:
           type: string
-          enum: [quiz, jump, nongak, tashu, spa, blocks, merge, shell, memory, bakery, flight]
+          enum: [quiz, jump, nongak, tashu, spa, blocks, merge, shell, memory, bakery, flight, bites, poses]
         level:
           type: integer
           minimum: 0

@@ -410,6 +410,12 @@ body[data-minigame-open] { overflow: hidden; }
   border: 2px solid var(--px-outline);
 }
 
+.minigame__guide-icon .is-soft {
+  inline-size: 34px;
+  block-size: 34px;
+  image-rendering: auto;
+}
+
 .minigame__guide-icon canvas {
   max-inline-size: 34px;
   max-block-size: 34px;
@@ -602,3 +608,34 @@ body[data-minigame-open] { overflow: hidden; }
 @media (hover: hover) and (pointer: fine) {
   .minigame-quiz__choice::before { content: attr(data-key) ". "; color: var(--px-ink-sub); }
 }
+
+/* ── 카메라로 하는 게임 ── */
+
+.minigame-card__badge--camera { inset-inline: 4px auto; }
+.minigame__camera-note { color: var(--px-ink-sub); font-family: var(--font-body); font-size: var(--fs-sub); line-height: var(--lh-tight); text-align: start; word-break: keep-all; }
+
+/* 명소와 동작 그림을 가리지 않게 그 아래에 띄웁니다. */
+.minigame[data-game="poses"] .minigame__toast { inset-block-start: calc(196px + var(--safe-top)); }
+
+.minigame-pose { padding: var(--pose-top, 560px) 0 var(--u3); pointer-events: none; }
+
+.minigame-pose__card {
+  display: grid;
+  gap: var(--u1);
+  box-sizing: border-box;
+  inline-size: var(--pose-width, 100%);
+  margin: 0 auto;
+  padding: var(--u3);
+  color: var(--px-ink);
+  text-align: center;
+  word-break: keep-all;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: var(--lift-2);
+}
+
+.minigame-pose__card strong { color: var(--px-ink-sub); font-family: var(--font-body); font-size: var(--fs-body); line-height: var(--lh-tight); }
+.minigame-pose__card [hidden] { display: none; }
+.minigame-pose__card span { font-family: var(--font-display); font-size: var(--fs-display); font-weight: 700; line-height: var(--lh-tight); }

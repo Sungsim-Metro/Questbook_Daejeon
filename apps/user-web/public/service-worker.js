@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261224-login-2";
+const RELEASE_VERSION = "20261224-login-3";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -134,7 +134,7 @@ const STATIC_ASSETS = [
   "../src/companion-talk.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
-  ...["index", "art", "badges", "bakery", "blocks", "cards", "daejeon-art", "demo", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "sound", "spa", "strings", "tashu"]
+  ...["index", "art", "badges", "bakery", "bites", "blocks", "camera-art", "cards", "daejeon-art", "demo", "drums", "face-cam", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "poser", "poses", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "soft-art", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
   ...["ar", "booth", "booth-art", "camera", "camera-icons", "document", "face-filters", "face-filter-sizes", "face-pose", "face-tracker", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]

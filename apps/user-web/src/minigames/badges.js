@@ -1,8 +1,10 @@
 // 게임 뱃지 그림: 도감 뱃지의 테두리를 그대로 쓰고 가운데에 게임마다 다른 그림을 얹습니다.
+import { loadPoser } from "./poser.js";
 import { FAMILY_REFS, getSprite, loadFriend, loadImage, makeCanvas, oval, rect } from "./art.js";
 
 const LINE = "#3d2b6b";
 const SIZE = 64;
+const DEFAULT_REF = "/assets/ggumdori/default-1.gif";
 
 /** 가운데 그림입니다. 32×32 칸에 그리고, 한 점은 2px입니다. */
 const EMBLEMS = {
@@ -24,6 +26,14 @@ const EMBLEMS = {
   tashu(c) {
     [[6, 22], [26, 22]].forEach(([x, y]) => { oval(c, LINE, x, y, 6, 6); oval(c, "#ffffff", x, y, 4, 4); rect(c, LINE, x - 1, y - 1, 2, 2); });
     [[8, 8, 6, 2], [10, 10, 2, 6], [6, 18, 10, 2], [10, 14, 12, 2], [16, 16, 2, 4], [18, 16, 2, 2], [20, 8, 2, 8], [22, 16, 2, 4], [24, 20, 2, 2], [6, 18, 2, 4], [20, 6, 6, 2]].forEach(([x, y, w, h]) => rect(c, "#2f9e7e", x, y, w, h));
+  },
+  async bites(c) { c.drawImage((await loadPoser(DEFAULT_REF)).faceOpen, 0, 2, 30, 30); c.drawImage(getSprite("bread"), 12, 0, 20, 20); },
+  async poses(c) {
+    c.drawImage((await loadPoser(DEFAULT_REF)).faceTilt, 2, 2, 28, 28);
+    [[0, 0, 1, 1], [32, 0, -1, 1], [0, 32, 1, -1], [32, 32, -1, -1]].forEach(([x, y, dx, dy]) => {
+      rect(c, LINE, dx > 0 ? x : x - 8, dy > 0 ? y : y - 2, 8, 2);
+      rect(c, LINE, dx > 0 ? x : x - 2, dy > 0 ? y : y - 8, 2, 8);
+    });
   },
   spa(c) { c.drawImage(getSprite("duck"), 0, 0, getSprite("duck").width, getSprite("duck").height, 0, 0, 32, 32); },
   blocks(c) {
