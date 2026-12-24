@@ -76,13 +76,16 @@ export const DEFAULT_GGUMDORI_IMAGE = "/assets/ggumdori/default-1.svg";
 
 export const DEFAULT_GGUMDORI_ANIMATED_IMAGE = "/assets/ggumdori/default-1.gif";
 
-// 인증 5종의 표시 이름입니다. (명세 §4.3)
+// 인증 5종의 표시 이름입니다. (명세 §4.3) 뒤의 세 가지는 색다른 퀘스트의 종류입니다.
 export const QUEST_TYPE_LABELS = {
   visit: "방문형",
   move: "이동형",
   activity: "활동형",
   spend: "소비형",
   theme: "테마형",
+  quiz: "퀴즈형",
+  time: "시간형",
+  walk: "걷기형",
 };
 
 // 난이도 3종의 표시 이름입니다. 보상 단계가 아닙니다. (명세 §4.2)

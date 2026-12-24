@@ -27,7 +27,10 @@ from questbook_api.domain.receipt import RECEIPT_VERIFICATION_TYPE
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
-from questbook_api.domain.place_facts import is_closed_on
+from questbook_api.domain.place_facts import is_closed_on, visit_info
+from questbook_api.domain.special_quests import (
+    QUEST_KINDS, SPECIAL_QUESTS_BY_ID, SpecialQuest, Stop, is_correct_answer, special_quest_fields, text_in, visited_moment,
+)
 from questbook_api.domain.store_branches import missing_branches
 from questbook_api.domain.traveler import STYLE_THEMES, build_traveler, parse_traveler
 from questbook_api.infrastructure.cache import TourPlaceRedisCache, utc_now
@@ -44,6 +47,9 @@ MIN_STYLE_CANDIDATES = 3
 # 변수 의미: 야경 명소를 앞에 보여 줄 마지막 시와, 그 밖의 시간에 뺄 점수다. 시작하는 시는 코스 계산과 같이 쓴다.
 NIGHTVIEW_LAST_HOUR = 22
 NIGHTVIEW_DAYTIME_PENALTY = 40
+# 변수 의미: 기본 추천에 더하는 특별한 퀘스트의 종류별 최대 수와, 일반 장소에 묻히지 않게 더하는 점수다.
+MAX_SPECIAL_PER_KIND = 2
+SPECIAL_QUEST_BONUS = 30
 # 변수 의미: 사용자와 무관한 대전 전체 후보를 함께 쓰기 위한 캐시 소유자 이름이다.
 # 게스트마다 계정이 따로 생겨도 같은 목록을 TourAPI에 다시 요청하지 않게 한다.
 SHARED_CACHE_OWNER = "shared"
@@ -416,11 +422,13 @@ class BaselineQuestbookService:
         visit_date: str = "",
         place_id: str = "",
         course_theme: str = "",
+        kinds: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 추천 기준 좌표, 카테고리, 반경, 새로고침 여부, nearby 또는 planning 모드,
               반경 밖 대전 전체에서도 고를지 여부, 쉼표로 이은 도감 테마 코드(비우면 전체), 가는 날(YYYY-MM-DD, 비우면 오늘),
-              이 장소의 퀘스트만 받을 contentId(비우면 전체), 추천 코스의 여행 테마 코드(비우면 전체).
+              이 장소의 퀘스트만 받을 contentId(비우면 전체), 추천 코스의 여행 테마 코드(비우면 전체),
+              쉼표로 이은 특별한 퀘스트 종류(quiz, time, walk). 고르면 시간과 거리에 상관없이 그 종류만 모두 준다.
         출력: 추천 관광지와 사용자별 퀘스트 후보 응답.
         역할: 라이브 관광지에 저장 퀘스트를 결합하고 점수와 사용자 인스턴스를 준비한다.
               include_city면 걸어갈 곳, 버스·택시로 갈 곳, 멀리 갈 곳을 섞고 진행 중인 퀘스트를 항상 넣는다.
@@ -434,6 +442,10 @@ class BaselineQuestbookService:
         themes = {code for code in theme.split(",") if code}
         if not themes <= set(THEME_CODES):
             raise ValueError("theme is not supported.")
+        # 변수 의미: 따로 모아 볼 특별한 퀘스트 종류다. 비어 있으면 일반 추천이다.
+        special_kinds = {kind for kind in kinds.split(",") if kind}
+        if not special_kinds <= set(QUEST_KINDS):
+            raise ValueError("kind is not supported.")
         if course_theme and course_theme not in THEME_PLACES:
             raise ValueError("course theme is not supported.")
         if not math.isfinite(latitude) or not -90 <= latitude <= 90:
@@ -489,6 +501,9 @@ class BaselineQuestbookService:
                 merged = {place.content_id: place for place in [*city_entry.places, *nearby_places]}
                 candidate_places = with_distances(list(merged.values()), latitude, longitude)
                 is_fallback = False
+        if special_kinds:
+            # 직접 정리한 곳만 쓰므로 관광공사 목록을 못 받았어도 보여 줄 수 있다.
+            candidate_places, is_fallback = [], False
         # 변수 의미: 라이브 후보의 사전 저장 승인 퀘스트를 일괄 조회한 결과다.
         catalog_quests = (
             {} if is_fallback else self.repository.get_catalog_quests(
@@ -501,6 +516,13 @@ class BaselineQuestbookService:
                 place for place in with_distances(list(self.local_places), latitude, longitude)
                 if include_city or place.distance_meters <= radius_meters
             ]
+            if special_kinds:
+                local_places = [
+                    place for place in local_places
+                    if place.content_id in SPECIAL_QUESTS_BY_ID and SPECIAL_QUESTS_BY_ID[place.content_id].kind in special_kinds
+                ]
+            elif not place_id:
+                local_places = self._pick_special_places(local_places, is_now=mode == "nearby" and not visit_date)
             candidate_places = [*candidate_places, *local_places]
             for place in local_places:
                 quest_data = build_local_quest(place)
@@ -532,10 +554,17 @@ class BaselineQuestbookService:
             (self._score_place(place, preferred_categories, recommendation_profile, mode), place, None)
             for place in eligible_places
         ]
+        # 변수 의미: 특별한 퀘스트다. 개수를 이미 골랐으므로 거리 구간의 자리를 두고 일반 장소와 다투지 않는다.
+        special_picks = [
+            (score + SPECIAL_QUEST_BONUS, place, travel_info(latitude, longitude, place) if include_city else None)
+            for score, place, _travel in picks if place.content_id in SPECIAL_QUESTS_BY_ID
+        ]
+        picks = [pick for pick in picks if pick[1].content_id not in SPECIAL_QUESTS_BY_ID]
         if include_city:
             picks = mix_by_distance(
                 [(score - self._distance_score(place), place) for score, place, _travel in picks], latitude, longitude,
             )
+        picks += special_picks
         for score, place, travel in picks:
             if is_fallback:
                 # 변수 의미: 기존 예시 장소에 적용할 퀘스트 템플릿이다.
@@ -571,8 +600,9 @@ class BaselineQuestbookService:
                 )
 
         recommendations.sort(key=lambda item: item["score"], reverse=True)
-        if include_city:
+        if include_city and not special_kinds:
             recommendations = self._with_open_quests(user_id, recommendations, latitude, longitude)
+        self._attach_special_fields(recommendations)
         if place_id:
             recommendations = [item for item in recommendations if item["place"]["contentId"] == place_id]
         return {
@@ -757,11 +787,17 @@ class BaselineQuestbookService:
         if instance["status"] == "completed":
             return {"ok": False, "reason": "already_completed", "retryable": False}
 
+        # 변수 의미: 퀴즈, 시간, 걷기 퀘스트의 조건이다. 일반 퀘스트면 None이다.
+        special = SPECIAL_QUESTS_BY_ID.get(str(instance["place_content_id"]))
+        # 변수 의미: 걷기 퀘스트에서 아직 도장을 받지 않은 곳이다. 도장을 다 받고도 끝나지 않았으면 어느 곳에서든 마칠 수 있다.
+        stops_left = (self._stops_left(special, instance_id) or list(special.stops)) if special else []
         # 변수 의미: 인증 결과와 측정 거리 km다.
         verification_result, distance_km = (
             ({"method": instance["verification_type"], "decision": "approved", "decisionBasis": "review_location"}, 0.0)
-            if at_place else self._verify_completion(user_id, instance, payload)
+            if at_place else self._verify_completion(user_id, instance, payload, special, stops_left)
         )
+        if special and verification_result["decision"] == "approved":
+            self._check_special_quest(special, instance, payload, verification_result, stops_left, at_place)
         if (
             verification_result["decision"] == "approved"
             and instance["verification_type"] == RECEIPT_VERIFICATION_TYPE
@@ -780,6 +816,63 @@ class BaselineQuestbookService:
         if completion is None:
             return {"ok": False, "reason": "already_completed", "retryable": False}
         return {"ok": True, "verification": verification_result, "completion": completion}
+
+    def _stops_left(self, special: SpecialQuest, instance_id: str) -> list[Stop]:
+        """
+        입력: 특별한 퀘스트와 퀘스트 인스턴스 ID.
+        출력: 아직 도장을 받지 않은 곳. 걷기 퀘스트가 아니면 빈 목록.
+        역할: 이미 받은 곳을 빼고 다음에 갈 곳만 확인하게 한다.
+        호출 예시: stops = self._stops_left(special, "uqi_x")
+        """
+        if not special.stops:
+            return []
+        stamped = self.repository.get_quest_stamps([instance_id]).get(instance_id, {})
+        return [stop for stop in special.stops if stop.stop_id not in stamped]
+
+    def _check_special_quest(
+        self,
+        special: SpecialQuest,
+        instance: dict[str, Any],
+        payload: dict[str, Any],
+        verification_result: dict[str, Any],
+        stops_left: list[Stop],
+        at_place: bool,
+    ) -> None:
+        """
+        입력: 특별한 퀘스트, 퀘스트 인스턴스, 인증 요청, 위치를 통과한 인증 결과, 남은 도장 자리, 심사용 계정인지 여부.
+        출력: 없음. 조건이 맞지 않으면 인증 결과를 거절로 바꾼다.
+        역할: 시간, 정답, 도장을 확인한다. 심사용 계정은 시간을 기다리지 않고, 누를 때마다 다음 도장을 받는다.
+        호출 예시: self._check_special_quest(special, instance, payload, verification_result, stops_left, False)
+        """
+        language = str(payload.get("lang") or "kor")
+        if special.quiz:
+            if not is_correct_answer(special, payload.get("quizAnswer")):
+                is_blank = payload.get("quizAnswer") is None
+                verification_result.update(decision="rejected", reason="answer_required" if is_blank else "wrong_answer")
+                return
+            verification_result["quizExplanation"] = text_in(special.quiz.explanation, language)
+        if not at_place and not special.is_open_at(visited_moment(payload.get("visitedAt"), utc_now())):
+            verification_result.update(
+                decision="rejected", reason="outside_time", startTime=special.start_time, endTime=special.end_time,
+            )
+            return
+        if stops_left:
+            if instance["status"] not in {"accepted", "in_progress"}:
+                verification_result.update(decision="rejected", reason="quest_not_started")
+                return
+            # 변수 의미: 이번에 도장을 받는 곳이다. 위치 확인에서 고른 곳이고, 심사용 계정이면 다음 차례다.
+            stop = next(
+                (stop for stop in stops_left if stop.stop_id == verification_result.get("stopId")), stops_left[0],
+            )
+            self.repository.add_quest_stamp(instance["instance_id"], stop.stop_id)
+            left = self._stops_left(special, instance["instance_id"])
+            verification_result.update(stopId=stop.stop_id, stopName=text_in(stop.name, language), stopsLeft=len(left))
+            if left:
+                stamped = self.repository.get_quest_stamps([instance["instance_id"]])[instance["instance_id"]]
+                verification_result.update(
+                    decision="stamped", reason="stops_left",
+                    stamps=special_quest_fields(special.place.content_id, stamped, language)["stamps"],
+                )
 
     def update_note_entry(
         self,
@@ -866,6 +959,44 @@ class BaselineQuestbookService:
         return build_template_quest(place, template, created_for_user_id=user_id)
 
     @staticmethod
+    def _pick_special_places(places: list[TourPlaceCandidate], is_now: bool) -> list[TourPlaceCandidate]:
+        """
+        입력: 거리를 채운 직접 정리한 장소와, 지금 바로 갈 곳을 찾는지 여부.
+        출력: 축제 자리와 타슈 대여소 전부에, 특별한 퀘스트는 종류마다 가까운 곳 몇 개만 남긴 목록.
+        역할: 특별한 퀘스트가 추천을 다 채우지 않게 하고, 한낮에 밤 산책을 권하지 않는다.
+        호출 예시: places = self._pick_special_places(local_places, is_now=True)
+        """
+        now = utc_now()
+        picked: list[TourPlaceCandidate] = []
+        counts = dict.fromkeys(QUEST_KINDS, 0)
+        for place in sorted(places, key=lambda item: item.distance_meters or 0):
+            special = SPECIAL_QUESTS_BY_ID.get(place.content_id)
+            if special is not None:
+                if counts[special.kind] >= MAX_SPECIAL_PER_KIND or (is_now and not special.is_open_soon(now)):
+                    continue
+                counts[special.kind] += 1
+            picked.append(place)
+        return picked
+
+    def _attach_special_fields(self, recommendations: list[dict[str, Any]]) -> None:
+        """
+        입력: 추천 항목.
+        출력: 없음. 특별한 퀘스트에 문제, 시간, 도장판을 더한다.
+        역할: 도장은 한 번에 읽어 추천마다 따로 조회하지 않는다.
+        호출 예시: self._attach_special_fields(recommendations)
+        """
+        special_items = [item for item in recommendations if item["place"]["contentId"] in SPECIAL_QUESTS_BY_ID]
+        if not special_items:
+            return
+        stamps = self.repository.get_quest_stamps(item["quest"]["instanceId"] for item in special_items)
+        for item in special_items:
+            place, quest = item["place"], item["quest"]
+            # 변수 의미: 지도와 기사님이 알아보는 실제 장소 이름이다. "동춘당 현장 퀴즈"로는 길을 찾을 수 없다.
+            spot = SPECIAL_QUESTS_BY_ID[place["contentId"]].spot
+            place.update(titleKo=spot, visitInfo=visit_info(spot))
+            quest.update(special_quest_fields(place["contentId"], stamps.get(quest["instanceId"], {})))
+
+    @staticmethod
     def _distance_score(place: TourPlaceCandidate) -> int:
         """
         입력: 거리를 채운 장소 후보.
@@ -948,11 +1079,13 @@ class BaselineQuestbookService:
         user_id: str,
         instance: dict[str, Any],
         payload: dict[str, Any],
+        special: SpecialQuest | None = None,
+        stops_left: Collection[Stop] = (),
     ) -> tuple[dict[str, Any], float]:
         """
-        입력: 사용자 ID, 퀘스트 인스턴스, 인증 요청 페이로드.
+        입력: 사용자 ID, 퀘스트 인스턴스, 인증 요청 페이로드, 특별한 퀘스트의 조건, 걷기 퀘스트에서 남은 곳.
         출력: 인증 결과와 이동 거리 km.
-        역할: baseline GPS 정확도와 반경 조건을 확인한다.
+        역할: baseline GPS 정확도와 반경 조건을 확인한다. 걷기 퀘스트는 남은 곳 가운데 가장 가까운 곳을 기준으로 본다.
         호출 예시: verification, distance_km = self._verify_completion(user_id, instance, payload)
         """
         try:
@@ -999,6 +1132,16 @@ class BaselineQuestbookService:
             target_latitude, target_longitude = place.latitude, place.longitude
             allowed_radius_meters = 50
 
+        # 변수 의미: 걷기 퀘스트에서 이번에 확인할 곳이다. 반경 안에 들어온 정도로 골라 넓은 곳이 불리하지 않게 한다.
+        stop = min(
+            stops_left, default=None,
+            key=lambda each: haversine_meters(latitude, longitude, each.latitude, each.longitude) - each.radius_meters,
+        )
+        if stop is not None:
+            target_latitude, target_longitude, allowed_radius_meters = stop.latitude, stop.longitude, stop.radius_meters
+        elif special is not None:
+            allowed_radius_meters = special.radius_meters
+
         # 변수 의미: 제출 좌표와 장소 좌표 사이 거리다.
         distance_meters = haversine_meters(latitude, longitude, target_latitude, target_longitude)
         if distance_meters > allowed_radius_meters:
@@ -1009,6 +1152,7 @@ class BaselineQuestbookService:
                 "distanceMeters": round(distance_meters, 1),
                 "allowedRadiusMeters": allowed_radius_meters,
                 "accuracyMeters": accuracy_meters,
+                **({"stopId": stop.stop_id, "stopName": text_in(stop.name, str(payload.get("lang") or "kor"))} if stop else {}),
             }, round(distance_meters / 1000, 3)
 
         # 변수 의미: 퀘스트 인증 방식이다.
@@ -1060,6 +1204,8 @@ class BaselineQuestbookService:
             "allowedRadiusMeters": allowed_radius_meters,
             "accuracyMeters": accuracy_meters,
         }
+        if stop is not None:
+            verification_result["stopId"] = stop.stop_id
         if optional_checks:
             verification_result["optionalChecks"] = optional_checks
         return verification_result, round(distance_meters / 1000, 3)
