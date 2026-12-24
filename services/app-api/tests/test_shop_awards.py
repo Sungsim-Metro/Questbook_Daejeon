@@ -4,8 +4,10 @@ from __future__ import annotations
 import pytest
 
 from questbook_api import catalog_sync
+from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.domain.shop_awards import (
-    AwardEntry, address_text, clean_title, is_similar_store, link_places, load_bundled_entries, merge_entries,
+    AwardEntry, address_text, clean_title, is_similar_store, link_places, link_spots, load_bundled_entries,
+    load_bundled_spots, merge_entries,
 )
 from questbook_api.integrations.naver_maps.geocode import GeocodeError
 from questbook_api.integrations.ontong.client import OntongApiError
@@ -78,6 +80,36 @@ def test_links_only_the_same_shop_in_the_tour_list() -> None:
     assert {shop.title: shop.place_content_id for shop in shops} == {"성심당": "sungsim", "플라잉팬": None}
 
 
+def spot_place(content_id: str, title: str, latitude: float, longitude: float, category: str = "nature", kind: str = ""):
+    return TourPlaceCandidate(content_id, title, latitude, longitude, category, "", "", None, "tourapi", place_kind=kind)
+
+
+def test_bundled_spots_say_who_recommends_what() -> None:
+    spots = {spot.title: spot for spot in load_bundled_spots()}
+    assert len(spots) == len({spot.shop_id for spot in spots.values()}) == 97
+    assert all(36.18 < spot.latitude < 36.51 and 127.24 < spot.longitude < 127.56 for spot in spots.values())
+    counts = {award: sum(award in spot.awards for spot in spots.values()) for award in ("nightdj", "guidebook", "anytime", "wondomap")}
+    assert counts == {"nightdj": 10, "guidebook": 86, "anytime": 22, "wondomap": 6}
+    known = {"nightdj": {"night"}, "guidebook": {"must", "science", "culture", "nature"},
+             "anytime": {"science", "nature", "downtown"}, "wondomap": {"downtown"}}
+    for spot in spots.values():
+        assert spot.awards and all(set(detail["concepts"]) <= known[award] for award, detail in spot.awards.items())
+        assert spot.to_candidate().category_name
+    assert spots["한밭수목원"].awards["guidebook"] == {"asOf": "2025-09", "concepts": ["must", "nature"]}
+
+
+def test_links_spots_to_the_tour_list_without_duplicates() -> None:
+    spots = load_bundled_spots()
+    link_spots(spots, [
+        spot_place("oworld", "대전 오월드", 36.2885, 127.3975), spot_place("dosan", "도산서원(대전)", 36.3420, 127.3930, "downtown"),
+        spot_place("soongs", "숭현서원지", 36.3890, 127.3840, "downtown"), spot_place("clay", "계족산 황톳길", 36.4066, 127.4384),
+        spot_place("arboretum-cafe", "수통골가든", 36.3453, 127.2885, "market", "food"),
+        spot_place("far", "유림공원", 36.4500, 127.4500), spot_place("camp", "상소동산림욕장", 36.2312, 127.4710, "nature", "stay"),
+    ])
+    linked = {spot.title: spot.place_content_id for spot in spots if spot.place_content_id}
+    assert linked == {"대전오월드": "oworld", "도산서원": "dosan", "숭현서원": "soongs", "계족산 황톳길": "clay"}
+
+
 def test_reads_only_daejeon_food_rows() -> None:
     assert read_century_shop({"업체명": "진로집", "업체주소": "대전 중구 중교로 45-5(대흥동)"}).title == "진로집"
     for name, address in (("동신위생도기", "대전 대덕구 비래동 119-1"), ("서울이용원", "대전 동구 대전로 805"),
@@ -126,6 +158,7 @@ def test_sync_keeps_last_result_when_an_api_fails(repository, monkeypatch) -> No
     shops = {shop.title: shop for shop in repository.list_award_shops()}
     assert len(saved) == len(shops_by_id(repository)) > 300 and "길 잃은 집" not in shops
     assert set(shops["백년집"].awards) == {"century", "goodprice"}
+    assert shops["장태산자연휴양림"].category_code == "nature" and shops["백년집"].category_code == "market"
 
     # 다음 날에는 이미 물어본 주소를 다시 묻지 않고, 실패한 자료만 지난 결과로 채운다.
     def fail(award: str, *_args):

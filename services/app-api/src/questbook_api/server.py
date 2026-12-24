@@ -290,7 +290,7 @@ def attach_place_awards(payload: dict[str, Any], repository: QuestbookRepository
     """
     입력: 추천 또는 코스 응답 딕셔너리, 저장소.
     출력: 없음. payload를 제자리에서 수정한다.
-    역할: 대전시 책자의 추천과 백년가게 등의 인증을 장소에 붙인다. awards는 종류별 기준일, 컨셉, 대표 메뉴이고 없으면 빈 객체다.
+    역할: 대전관광공사와 대전시 책자의 추천, 백년가게 등의 인증을 장소에 붙인다. awards는 종류별 기준일, 컨셉, 대표 메뉴이고 없으면 빈 객체다.
     호출 예시: attach_place_awards(payload, state.repository)
     """
     places = [

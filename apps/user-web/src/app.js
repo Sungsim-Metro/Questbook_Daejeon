@@ -35,8 +35,8 @@ import { splitSentences } from "./readable-text.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
-  createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isWorthPinning,
-  rankAwardShops, readAwards, withAwardPin, withNearSpots,
+  createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isAwardSight,
+  isWorthPinning, rankAwardPlaces, readAwards, withAwardPin, withNearSpots,
 } from "./award-shops.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
@@ -862,7 +862,7 @@ const state = {
   questsPayment: [],
   // 고른 추천·인증(대전시 추천, 백년가게 등)과 그 가게 목록을 펼쳤는지입니다.
   questsAward: [],
-  isAwardListOpen: false,
+  openAwardLists: [],
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -5603,11 +5603,11 @@ function renderRecommendations() {
       resetButton.addEventListener("click", resetQuestFilters);
       empty.append(resetButton);
     }
-    list.append(...createAwardShops(), empty, ...createNearbyShops());
+    list.append(...createAwardPlaces(), empty, ...createNearbyShops());
     return;
   }
 
-  list.append(...createAwardShops());
+  list.append(...createAwardPlaces());
 
   // 추천 순에서는 거리별로 묶어, 가까운 곳에 밀려 먼 곳이 안 보이는 일을 막습니다.
   if (state.questsSort === "recommended") {
@@ -5630,37 +5630,37 @@ function renderRecommendations() {
 
 /**
  * 입력: 없음.
- * 출력: 추천이나 인증을 받은 가게. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 빈 목록.
- * 역할: 고른 종류와 상품권, 인증에 맞는 가게를 가까운 관광지 순서로 놓는다.
- * 호출 예시: const shops = getAwardShops()
+ * 출력: 추천이나 인증을 받은 관광지와 가게. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 빈 목록.
+ * 역할: 고른 종류와 상품권, 인증에 맞는 곳을 권할 순서로 놓는다.
+ * 호출 예시: const places = getAwardPlaces()
  */
-function getAwardShops() {
+function getAwardPlaces() {
   if (state.isLocalOnly || countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
     return [];
   }
   const { lat, lng } = getRecommendationLocation();
   const places = state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
-  return rankAwardShops(filterPayment(places, state.questsPayment), { latitude: lat, longitude: lng }, state.questsAward);
+  return rankAwardPlaces(filterPayment(places, state.questsPayment), { latitude: lat, longitude: lng }, state.questsAward);
 }
 
 /**
  * 입력: 없음.
  * 출력: 지금 조건에서 퀘스트 탭에 나오는 곳의 수.
- * 역할: 인증을 고르면 퀘스트가 아닌 가게도 함께 세어, 필터 시트의 "{count}곳 보기"가 0으로 보이지 않게 한다.
+ * 역할: 인증을 고르면 퀘스트가 아닌 곳도 함께 세어, 필터 시트의 "{count}곳 보기"가 0으로 보이지 않게 한다.
  * 호출 예시: const count = countVisiblePlaces()
  */
 function countVisiblePlaces() {
-  const places = state.questsAward.length > 0 ? [...getVisibleQuests(), ...getAwardShops()] : getVisibleQuests();
+  const places = state.questsAward.length > 0 ? [...getVisibleQuests(), ...getAwardPlaces()] : getVisibleQuests();
   return new Set(places.map((place) => place.placeContentId || place.instanceId)).size;
 }
 
 /**
  * 입력: 없음.
- * 출력: "대전시와 나라가 고른 가게" 칸 하나. 보여 줄 것이 없으면 빈 목록.
- * 역할: 책자와 인증 자료의 가게를 퀘스트보다 먼저 보여 준다. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 뺀다.
- * 호출 예시: list.append(...createAwardShops())
+ * 출력: "공식 추천과 인증을 받은 곳" 칸 하나. 보여 줄 것이 없으면 빈 목록.
+ * 역할: 책자와 인증 자료의 관광지와 가게를 퀘스트보다 먼저 보여 준다. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 뺀다.
+ * 호출 예시: list.append(...createAwardPlaces())
  */
-function createAwardShops() {
+function createAwardPlaces() {
   const places = state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
   const filters = getAwardFilters(places, state.questsAward);
   if (filters.length === 0 || state.isLocalOnly || countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
@@ -5668,11 +5668,14 @@ function createAwardShops() {
   }
   const { lat, lng } = getRecommendationLocation();
   const origin = { latitude: lat, longitude: lng };
+  const chosen = getAwardPlaces();
   return [createAwardSection({
-    shops: getAwardShops(),
+    lists: [
+      { key: "sight", title: "관광지", places: chosen.filter(isAwardSight), isOpen: state.openAwardLists.includes("sight") },
+      { key: "shop", title: "가게", places: chosen.filter((place) => !isAwardSight(place)), isOpen: state.openAwardLists.includes("shop") },
+    ],
     filters,
     selected: state.questsAward,
-    isOpen: state.isAwardListOpen,
     t: message,
     onToggle: (key) => {
       state.questsAward = key === "all" ? [] : toggleItem(state.questsAward, key);
@@ -5680,8 +5683,8 @@ function createAwardShops() {
       // 목록을 다시 그려도 누르던 칩에 초점을 남깁니다.
       select(`[data-award-filter="${key}"]`)?.focus({ preventScroll: true });
     },
-    onOpen: () => {
-      state.isAwardListOpen = true;
+    onOpen: (listKey) => {
+      state.openAwardLists = [...state.openAwardLists, listKey];
       renderRecommendations();
     },
     createRow: (place) => {
@@ -5764,7 +5767,7 @@ async function loadNearbyShops() {
  */
 function getQuestEmptyMessage() {
   if (state.questsAward.length > 0) {
-    return "고른 추천·인증을 받은 퀘스트는 없어요. 위의 가게 목록을 봐 주세요.";
+    return "고른 추천·인증을 받은 퀘스트는 없어요. 위의 목록을 봐 주세요.";
   }
   if (state.questsPayment.length > 0) {
     return "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.";

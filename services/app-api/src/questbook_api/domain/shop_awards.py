@@ -1,6 +1,7 @@
-"""대전시 책자가 추천하거나 정부·지자체가 인증한 가게를 한 목록으로 묶는다.
+"""대전관광공사와 대전시 책자가 추천하거나 정부·지자체가 인증한 가게와 관광지를 한 목록으로 묶는다.
 
 책자(대전의 맛, 빵산책, 누들이야기)와 동구 모범음식점은 data/award_shops.csv에 이름, 주소, 좌표, 컨셉만 옮겨 적었다.
+책자에 실린 관광지는 data/award_spots.csv에 한 곳을 한 줄로 적었다. 연구소처럼 들어가 볼 수 없는 기관은 뺐다.
 사진과 소개 글은 저작권이 있어 옮기지 않는다. 백년가게와 착한가격업소는 일일 배치가 공공데이터포털 API로 받는다.
 """
 from __future__ import annotations
@@ -23,11 +24,21 @@ from questbook_api.domain.place_kind import classify_place_kind
 
 # 변수 의미: 책자와 동구 모범음식점을 옮겨 적은 자료다. 한 줄이 가게 한 곳의 추천·인증 하나다.
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "award_shops.csv"
+# 변수 의미: 관광 책자와 대전관광공사 누리집에 실린 관광지다. 자료 이름의 열에는 그 자료가 소개한 컨셉을 |로 이어 적는다.
+SPOTS_FILE = DATA_FILE.with_name("award_spots.csv")
 
 # 변수 의미: 파일에 넣어 둔 자료의 기준 시점이다. 책자는 펴낸 달까지만 알 수 있다.
 BUNDLED_AS_OF = {"taste": "2026-10", "breadwalk": "2025-08", "noodle": "2024-09", "model": "2025-08-14"}
+# 변수 의미: 관광지 자료의 기준 시점이다. 대전관광공사 야간명소 쪽에는 날짜가 없어 확인한 날을 적는다.
+SPOT_AS_OF = {"nightdj": "2026-12-24", "guidebook": "2025-09", "anytime": "2026-08", "wondomap": "2026-06"}
 # 변수 의미: 이름을 고를 때 앞선 자료를 먼저 믿는 순서다. 공공데이터에는 법인명으로 적힌 가게가 있다.
 AWARD_ORDER = ("taste", "breadwalk", "noodle", "model", "goodprice", "century")
+
+# 변수 의미: 관광공사 목록에 없는 가게와 관광지에 붙일 분류 이름이다. 관광공사 장소와 같은 말을 쓴다.
+CATEGORY_NAMES = {
+    "market": "지역 상권", "nature": "자연 관찰", "science": "과학 문화", "downtown": "원도심 걷기", "mobility": "이동형",
+    "nightview": "야경 기록",
+}
 
 # 변수 의미: 식별자 앞부분이다. 관광공사 contentId와 섞이지 않게 한다.
 SHOP_ID_PREFIX = "award-"
@@ -39,6 +50,12 @@ NON_FOOD_PATTERN = re.compile(
 SAME_NAME_METERS = 200
 # 변수 의미: 같은 건물에서 "동원칼국수"와 "동원손칼국수"처럼 조금 다르게 적은 이름을 같은 가게로 보는 닮은 정도다.
 SIMILAR_NAME_RATIO = 0.6
+# 변수 의미: 산과 공원은 자료마다 입구와 정상을 다르게 적으므로, 이름이 같으면 이 거리(m)까지 같은 관광지로 본다.
+SAME_SPOT_METERS = 3_000
+# 변수 의미: "식장산"과 "식장산 문화공원"처럼 한쪽 이름으로 시작하는 곳을 같은 관광지로 보는 거리(m)다.
+NEAR_SPOT_METERS = 1_000
+# 변수 의미: 관광지 이름 앞에 붙거나 빠지는 지역 이름이다.
+CITY_PREFIX_PATTERN = re.compile(r"^대전(?:광역시)?(?=.{3})")
 
 
 @dataclass(frozen=True)
@@ -64,7 +81,7 @@ class AwardShop:
     """
     입력: 대표 상호와 주소, 좌표, 세부 종류, 받은 추천·인증, 같은 가게인 관광공사 장소.
     출력: 가게 한 곳.
-    역할: 여러 자료에 나온 가게를 하나로 모아 지도에 두 번 나오지 않게 한다.
+    역할: 여러 자료에 나온 가게를 하나로 모아 지도에 두 번 나오지 않게 한다. 관광지는 분류와 다른 이름도 함께 갖는다.
     호출 예시: shop.awards["century"]["asOf"]
     """
 
@@ -75,6 +92,8 @@ class AwardShop:
     place_kind: str
     awards: dict[str, dict[str, Any]]
     place_content_id: str | None = None
+    category_code: str = "market"
+    aliases: tuple[str, ...] = ()
 
     @property
     def shop_id(self) -> str:
@@ -95,7 +114,8 @@ class AwardShop:
         호출 예시: shop.to_candidate().to_public_dict()
         """
         return TourPlaceCandidate(
-            self.shop_id, self.title, self.latitude, self.longitude, "market", "지역 상권", "", None, "award-list",
+            self.shop_id, self.title, self.latitude, self.longitude, self.category_code,
+            CATEGORY_NAMES[self.category_code], "", None, "award-list",
             address=self.address, place_kind=self.place_kind,
         )
 
@@ -175,6 +195,35 @@ def load_bundled_entries() -> tuple[AwardEntry, ...]:
         )
 
 
+@lru_cache(maxsize=1)
+def _read_spot_rows() -> tuple[dict[str, str], ...]:
+    """
+    입력: 없음.
+    출력: 관광지 파일의 줄.
+    역할: 바뀌지 않는 파일을 한 번만 읽는다.
+    호출 예시: rows = _read_spot_rows()
+    """
+    with SPOTS_FILE.open(encoding="utf-8", newline="") as source:
+        return tuple(csv.DictReader(source))
+
+
+def load_bundled_spots() -> list[AwardShop]:
+    """
+    입력: 없음.
+    출력: 대전관광공사와 대전시 책자가 소개한 관광지. 부를 때마다 새로 만들므로 연결 결과를 적어도 된다.
+    역할: 자료마다 다른 컨셉을 한 곳에 모은다. 한 책자가 두 주제로 소개한 곳은 컨셉이 둘이다.
+    호출 예시: spots = load_bundled_spots()
+    """
+    return [
+        AwardShop(
+            row["title"], row["address"], float(row["latitude"]), float(row["longitude"]), row["place_kind"],
+            {award: {"asOf": as_of, "concepts": row[award].split("|")} for award, as_of in SPOT_AS_OF.items() if row[award]},
+            category_code=row["category"], aliases=tuple(filter(None, row["aliases"].split("|"))),
+        )
+        for row in _read_spot_rows()
+    ]
+
+
 def merge_entries(entries: Iterable[AwardEntry]) -> list[AwardShop]:
     """
     입력: 여러 자료의 가게. 좌표가 없는 것은 뺀다.
@@ -221,6 +270,47 @@ def link_places(shops: list[AwardShop], places: Iterable[TourPlaceCandidate]) ->
             (item for item in by_name.get(normalize_store_name(shop.title), []) if meters_between(item, shop) <= SAME_NAME_METERS), None,
         )
         shop.place_content_id = place.content_id if place is not None else None
+
+
+def normalize_spot_name(name: str) -> str:
+    """
+    입력: 관광지 이름.
+    출력: 괄호, 공백, 기호와 앞의 "대전"을 뗀 비교용 이름.
+    역할: "대전 오월드"와 "오월드", "도산서원(대전)"과 "도산서원"을 같은 글자로 만든다.
+    호출 예시: normalize_spot_name("대전 오월드") == "오월드"
+    """
+    return CITY_PREFIX_PATTERN.sub("", normalize_store_name(name))
+
+
+def link_spots(spots: list[AwardShop], places: Iterable[TourPlaceCandidate]) -> None:
+    """
+    입력: 책자에 실린 관광지, 관광공사 장소 전체.
+    출력: 없음. 같은 곳이면 관광지에 관광공사 contentId를 적는다.
+    역할: 이미 있는 관광지에는 표시만 붙인다. 이름이 같은 곳을 먼저 찾고, 없으면 한쪽 이름으로 시작하는 가까운 곳을 찾는다.
+          "장태산 가든"처럼 이름만 빌린 음식점과 가게는 이름이 똑같을 때만 잇고, 숙소와 축제는 잇지 않는다.
+    호출 예시: link_spots(spots, places)
+    """
+    candidates = [
+        (normalize_spot_name(place.title), place) for place in places if place.place_kind not in ("stay", "festival")
+    ]
+    # 변수 의미: 이름이 똑같은 관광지에 먼저 이어진 장소다. 이름만 비슷한 다른 관광지가 가져가지 않게 한다.
+    taken: set[str] = set()
+    names = {spot.shop_id: [normalize_spot_name(name) for name in (spot.title, *spot.aliases)] for spot in spots}
+    for spot in spots:
+        same = [place for name, place in candidates if name in names[spot.shop_id] and meters_between(place, spot) <= SAME_SPOT_METERS]
+        nearest = min(same, key=lambda place: meters_between(place, spot), default=None)
+        spot.place_content_id = nearest.content_id if nearest else None
+        taken.update(place.content_id for place in same)
+    for spot in spots:
+        if spot.place_content_id is None:
+            similar = [
+                place for name, place in candidates
+                if place.content_id not in taken and place.category_code != "market" and len(name) >= 3
+                and meters_between(place, spot) <= NEAR_SPOT_METERS
+                and any(name.startswith(own) or own.startswith(name) for own in names[spot.shop_id])
+            ]
+            nearest = min(similar, key=lambda place: meters_between(place, spot), default=None)
+            spot.place_content_id = nearest.content_id if nearest else None
 
 
 def split_awards(shops: Iterable[AwardShop], award: str) -> list[AwardEntry]:

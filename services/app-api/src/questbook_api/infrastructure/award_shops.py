@@ -1,4 +1,4 @@
-# 대전시가 추천하거나 인증받은 가게와, 그 주소의 좌표를 저장하고 읽는다.
+# 대전관광공사와 대전시가 추천하거나 인증받은 가게와 관광지, 그 주소의 좌표를 저장하고 읽는다.
 from __future__ import annotations
 
 from typing import Any
@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS award_shops (
   longitude DOUBLE PRECISION NOT NULL,
   place_kind TEXT NOT NULL,
   awards JSONB NOT NULL,
-  place_content_id TEXT
+  place_content_id TEXT,
+  category_code TEXT NOT NULL DEFAULT 'market'
 );
 CREATE INDEX IF NOT EXISTS award_shops_place_idx ON award_shops(place_content_id);
 CREATE TABLE IF NOT EXISTS award_geocodes (
@@ -39,7 +40,7 @@ def _to_shop(row: dict[str, Any]) -> AwardShop:
     """
     return AwardShop(
         row["title"], row["address"], row["latitude"], row["longitude"], row["place_kind"], row["awards"],
-        row["place_content_id"],
+        row["place_content_id"], row["category_code"],
     )
 
 
@@ -62,11 +63,11 @@ class AwardShopsRepositoryMixin:
             cursor.execute("DELETE FROM award_shops")
             cursor.executemany(
                 """INSERT INTO award_shops(
-                     shop_id, title, address, latitude, longitude, place_kind, awards, place_content_id
-                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (shop_id) DO NOTHING""",
+                     shop_id, title, address, latitude, longitude, place_kind, awards, place_content_id, category_code
+                   ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (shop_id) DO NOTHING""",
                 [(
                     shop.shop_id, shop.title, shop.address, shop.latitude, shop.longitude, shop.place_kind,
-                    Jsonb(shop.awards), shop.place_content_id,
+                    Jsonb(shop.awards), shop.place_content_id, shop.category_code,
                 ) for shop in shops],
             )
 

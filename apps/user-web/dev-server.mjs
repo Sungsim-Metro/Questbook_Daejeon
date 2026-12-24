@@ -229,16 +229,23 @@ http
           contentId, title, titleKo: title, address, latitude, longitude, categoryCode, placeKind, contentTypeId: "39", environment: "indoor", imageUrl: "", awards,
         } });
         const taste = (concept) => ({ asOf: "2026-10", concept });
+        const nightdj = { asOf: "2026-12-24", concepts: ["night"] };
+        const guidebook = (...concepts) => ({ asOf: "2025-09", concepts });
+        const anytime = (...concepts) => ({ asOf: "2026-08", concepts });
         return json(200, { recommendations: [
           place("mock-sungsim", "성심당", "대전광역시 중구 대종로480번길 15", 36.3277, 127.4272, "market", "bread", { taste: taste("bread"), breadwalk: { asOf: "2025-08", concept: "bread" }, century: { asOf: "2026-08-20" } }),
           place("mock-sungsim-culture", "성심당문화원", "대전광역시 중구 중교로73번길 11", 36.3271, 127.4274, "downtown", "culture"),
           place("branch-sungsimdang-dcc", "성심당 DCC점", "대전광역시 유성구 엑스포로 107 대전컨벤션센터 1층", 36.375, 127.3917, "market", "bread"),
           place("branch-sungsimdang-lotte", "성심당 롯데백화점 대전점", "대전광역시 서구 계룡로 598 롯데백화점 1층", 36.3406, 127.3895, "market", "bread"),
           place("branch-sungsimdang-station", "성심당 대전역점", "대전광역시 동구 중앙로 215 대전역", 36.3324, 127.4342, "market", "bread"),
-          place("mock-arboretum", "한밭수목원", "대전광역시 서구 둔산대로 169", 36.3671, 127.3882, "nature"),
-          place("mock-science", "국립중앙과학관", "대전광역시 유성구 대덕대로 481", 36.3762, 127.3745, "science"),
+          place("mock-arboretum", "한밭수목원", "대전광역시 서구 둔산대로 169", 36.3671, 127.3882, "nature", "", { nightdj, guidebook: guidebook("must", "nature"), anytime: anytime("nature") }),
+          place("mock-science", "국립중앙과학관", "대전광역시 유성구 대덕대로 481", 36.3762, 127.3745, "science", "", { guidebook: guidebook("science"), anytime: anytime("science") }),
           place("mock-market", "대전중앙시장", "대전광역시 동구 대전로 783", 36.329, 127.4315, "market", "market"),
-          // 대전시 책자와 인증 자료로 더한 가게입니다.
+          // 책자와 인증 자료로 더한 관광지와 가게입니다.
+          place("award-mock-bridge", "목척교", "대전광역시 동구 중동", 36.3304, 127.4298, "downtown", "", { nightdj, anytime: anytime("downtown") }),
+          place("award-mock-heredium", "헤레디움", "대전광역시 동구 대전로 735", 36.3266, 127.4347, "downtown", "culture", { guidebook: guidebook("culture"), anytime: anytime("downtown"), wondomap: { asOf: "2026-06", concepts: ["downtown"] } }),
+          place("award-mock-temi", "테미오래", "대전광역시 중구 보문로205번길 27", 36.3211, 127.4224, "downtown", "culture", { guidebook: guidebook("must"), anytime: anytime("downtown") }),
+          place("award-mock-daedong", "대동하늘공원", "대전광역시 동구 동대전로110번길 182", 36.3317, 127.4516, "nature", "", { nightdj, guidebook: guidebook("must", "nature") }),
           place("award-mock-jinro", "진로집", "대전광역시 중구 중교로 45-5", 36.3262, 127.4256, "market", "food", { taste: taste("kalguksu"), noodle: { asOf: "2024-09", concept: "noodle" }, century: { asOf: "2026-08-20" } }),
           place("award-mock-taehwajang", "태화장", "대전광역시 동구 중앙로203번길 78", 36.3336, 127.4312, "market", "food", { noodle: { asOf: "2024-09", concept: "noodle" }, century: { asOf: "2026-08-20" }, model: { asOf: "2025-08-14" } }),
           place("award-mock-sinchon", "신촌설렁탕", "대전광역시 서구 대덕대로 390", 36.3676, 127.3829, "market", "food", { taste: taste("seolleongtang") }),

@@ -1,12 +1,33 @@
-// 대전시 책자가 추천하거나 나라와 구청이 인증한 가게의 표시, 안내, 필터, 목록 순서를 만듭니다.
-// 어느 가게가 받았는지는 서버가 공식 자료로 정합니다. 여기서는 받은 값만 보여 줍니다.
+// 대전관광공사와 대전시 책자가 추천하거나 나라와 구청이 인증한 관광지와 가게의 표시, 안내, 필터, 목록 순서를 만듭니다.
+// 어느 곳이 받았는지는 서버가 공식 자료로 정합니다. 여기서는 받은 값만 보여 줍니다.
 import { straightMeters } from "./travel-estimate.js";
 
 /**
  * 추천·인증 목록입니다. 화면에 나오는 순서이기도 합니다.
  * key는 place.awards의 열쇠, group은 필터에서 함께 묶이는 이름, mark는 태그와 핀에 쓰는 한 글자입니다.
+ * isSight는 먹으러 가는 가게가 아니라 구경하러 가는 관광지에 붙는 추천입니다.
  */
 export const AWARDS = [
+  {
+    key: "nightdj", group: "djto", mark: "밤", tag: "대전관광공사 추천", isSight: true,
+    about: "대전관광공사가 밤에 가기 좋은 야간명소로 고른 곳이에요.",
+    source: "대전관광공사 누리집 「밤이 멋진 대전」을 {date}에 확인했어요.",
+  },
+  {
+    key: "guidebook", group: "city", mark: "관", tag: "대전시 추천 관광지", isSight: true,
+    about: "대전시가 공식 관광안내책자에 실은 곳이에요.",
+    source: "대전광역시 「대전관광안내책자」 {date} 기준이에요.",
+  },
+  {
+    key: "anytime", group: "city", mark: "여", tag: "대전시 추천 여행지", isSight: true,
+    about: "대전시가 주제별 여행 책자에서 소개한 곳이에요.",
+    source: "대전광역시 「언제든 대전」 책자 {date} 기준이에요.",
+  },
+  {
+    key: "wondomap", group: "city", mark: "원", tag: "대전시 추천 원도심", isSight: true,
+    about: "원도심에서 활동하는 사람들이 고르고 대전시가 지도에 실은 볼거리예요.",
+    source: "대전광역시 「대전원도맵」 지도 {date} 기준이에요.",
+  },
   {
     key: "taste", group: "city", mark: "맛", tag: "대전시 추천 맛집",
     about: "대전시민이 추천하고 대전시가 맛집 책자에 실은 가게예요.",
@@ -41,14 +62,16 @@ export const AWARDS = [
 
 // 필터에서 고르는 이름입니다.
 const AWARD_GROUPS = [
+  { key: "djto", label: "대전관광공사 추천" },
   { key: "city", label: "대전시 추천" },
   { key: "century", label: "백년가게" },
   { key: "model", label: "모범음식점" },
   { key: "goodprice", label: "착한가격업소" },
 ];
 
-// 어떤 음식으로 추천받았는지 알리는 해시태그입니다. 열쇠는 서버의 concept 값입니다.
+// 어떤 주제나 음식으로 추천받았는지 알리는 해시태그입니다. 열쇠는 서버의 concept, concepts 값입니다.
 const CONCEPT_TAGS = {
+  night: "#야경", must: "#꼭 가볼 곳", science: "#과학", culture: "#문화·역사", nature: "#자연·생태", downtown: "#원도심",
   bread: "#빵", kalguksu: "#칼국수·두부두루치기", noodle: "#면 요리", muk: "#도토리묵", gukbap: "#국밥",
   naengmyeon: "#냉면", jjamppong: "#짬뽕", maeuntang: "#민물매운탕", dolsot: "#돌솥밥", samgyetang: "#삼계탕",
   seolleongtang: "#설렁탕",
@@ -56,16 +79,18 @@ const CONCEPT_TAGS = {
 
 // 책자처럼 펴낸 달까지만 아는 자료도 있습니다.
 const DATE_PATTERN = /^\d{4}-\d{2}(-\d{2})?$/;
-// 관광공사 목록에 없어 직접 더한 가게의 식별자 앞부분입니다.
+// 관광공사 목록에 없어 직접 더한 곳의 식별자 앞부분입니다.
 const ADDED_SHOP_PREFIX = "award-";
 // 여행자가 걸어서 이어 갈 만한 명소까지의 직선거리(m)입니다.
 const NEAR_SPOT_METERS = 700;
 // 밥집에서 이어 갈 명소로 권할 분류입니다.
 const SPOT_CATEGORIES = ["nature", "science", "heritage", "culture", "spa"];
+// 여행자가 일부러 찾아갈 만한 추천·인증 묶음입니다.
+const CHOSEN_GROUPS = ["djto", "city", "century"];
 // 목록 순서에서 여행자가 찾아갈 이유가 큰 가게를 앞당기는 거리(m)입니다.
 const CHOSEN_BONUS_METERS = 800;
 const NEAR_SPOT_BONUS_METERS = 500;
-// 처음에 보여 줄 줄 수와 펼쳤을 때의 줄 수입니다. 더 먼 가게는 지도와 검색에서 찾습니다.
+// 처음에 보여 줄 줄 수와 펼쳤을 때의 줄 수입니다. 더 먼 곳은 지도와 검색에서 찾습니다.
 export const AWARD_ROWS = { closed: 3, open: 30 };
 
 /**
@@ -115,8 +140,28 @@ export function getAwards(place) {
 
 /**
  * 입력: 장소.
- * 출력: 관광공사 목록에 없어 직접 더한 가게인지 여부.
- * 역할: 퀘스트와 관광공사 소개가 없는 가게를 구분한다.
+ * 출력: 관광 책자나 대전관광공사가 추천한 관광지인지 여부.
+ * 역할: 관광지와 가게를 나눠 보여 주고 안내 문장을 다르게 쓴다.
+ * 호출 예시: places.filter(isAwardSight)
+ */
+export function isAwardSight(place) {
+  return getAwards(place).some(({ isSight }) => isSight);
+}
+
+/**
+ * 입력: 장소.
+ * 출력: 맛집으로 추천받거나 인증받은 가게인지 여부.
+ * 역할: 가게에만 함께 들를 명소를 붙인다.
+ * 호출 예시: isAwardShop(place) === true
+ */
+function isAwardShop(place) {
+  return getAwards(place).some(({ isSight }) => !isSight);
+}
+
+/**
+ * 입력: 장소.
+ * 출력: 관광공사 목록에 없어 직접 더한 곳인지 여부.
+ * 역할: 퀘스트와 관광공사 소개가 없는 곳을 구분한다.
  * 호출 예시: isAddedShop(place) === true
  */
 export function isAddedShop(place) {
@@ -150,9 +195,9 @@ export function getAwardFilters(places, selected) {
  * 호출 예시: state.mapPlaces = withNearSpots(places)
  */
 export function withNearSpots(places) {
-  const spots = places.filter((place) => SPOT_CATEGORIES.includes(place.category) && getAwards(place).length === 0);
+  const spots = places.filter((place) => SPOT_CATEGORIES.includes(place.category) && !isAwardShop(place));
   return places.map((place) => {
-    if (getAwards(place).length === 0) {
+    if (!isAwardShop(place)) {
       return place;
     }
     let nearest = null;
@@ -178,18 +223,18 @@ export function isWorthPinning(place, isFoodPicked) {
   if (!isAddedShop(place) || isFoodPicked || place.nearSpot) {
     return true;
   }
-  return getAwards(place).some(({ group }) => group === "city" || group === "century");
+  return getAwards(place).some(({ group }) => CHOSEN_GROUPS.includes(group));
 }
 
 /**
  * 입력: 장소 목록, 기준 위치 { latitude, longitude }, 고른 필터 값.
- * 출력: 권할 순서로 놓은 추천·인증 가게.
- * 역할: 가까운 순서를 바탕으로, 대전시 추천과 백년가게, 명소 옆 가게를 조금 앞에 놓는다.
- * 호출 예시: rankAwardShops(state.mapPlaces, { latitude: 36.33, longitude: 127.43 }, [])
+ * 출력: 권할 순서로 놓은 추천·인증 장소.
+ * 역할: 가까운 순서를 바탕으로, 대전관광공사와 대전시 추천, 백년가게, 명소 옆 가게를 조금 앞에 놓는다.
+ * 호출 예시: rankAwardPlaces(state.mapPlaces, { latitude: 36.33, longitude: 127.43 }, [])
  */
-export function rankAwardShops(places, origin, groups) {
+export function rankAwardPlaces(places, origin, groups) {
   const rank = (place) => {
-    const isChosen = getAwards(place).some(({ group }) => group === "city" || group === "century");
+    const isChosen = getAwards(place).some(({ group }) => CHOSEN_GROUPS.includes(group));
     return straightMeters(origin, toPoint(place))
       - (isChosen ? CHOSEN_BONUS_METERS : 0) - (place.nearSpot ? NEAR_SPOT_BONUS_METERS : 0);
   };
@@ -200,13 +245,16 @@ export function rankAwardShops(places, origin, groups) {
 }
 
 /**
- * 입력: 장소.
- * 출력: 어떤 음식으로 추천받았는지 알리는 해시태그 목록.
- * 역할: 책자 두 권에 같은 음식으로 실린 가게도 한 번만 적는다.
+ * 입력: 장소, 볼 추천·인증 목록. 비우면 받은 것 전부.
+ * 출력: 어떤 주제나 음식으로 추천받았는지 알리는 해시태그 목록.
+ * 역할: 책자 두 권에 같은 주제로 실린 곳도 한 번만 적는다. 한 책자가 여러 주제로 소개한 곳은 모두 적는다.
  * 호출 예시: getConceptTags(place)[0] === "#빵"
  */
-export function getConceptTags(place) {
-  const tags = getAwards(place).map(({ key }) => CONCEPT_TAGS[place.awards[key].concept]).filter(Boolean);
+export function getConceptTags(place, awards = getAwards(place)) {
+  const tags = awards.flatMap(({ key }) => {
+    const { concept, concepts } = place.awards[key];
+    return Array.isArray(concepts) ? concepts : [concept];
+  }).map((concept) => CONCEPT_TAGS[concept]).filter(Boolean);
   // "#칼국수"가 있으면 "#면 요리"는 같은 말입니다.
   const isNoodleKnown = tags.some((tag) => tag === CONCEPT_TAGS.kalguksu || tag === CONCEPT_TAGS.naengmyeon);
   return [...new Set(tags)].filter((tag) => !(isNoodleKnown && tag === CONCEPT_TAGS.noodle));
@@ -239,7 +287,7 @@ function createAwardTag(award) {
 /**
  * 입력: 장소.
  * 출력: 카드에 붙일 태그와 해시태그 묶음. 받은 것이 없으면 null.
- * 역할: 누가 어떤 음식으로 추천한 가게인지 목록에서 바로 알아보게 한다.
+ * 역할: 누가 무엇으로 추천한 곳인지 목록에서 바로 알아보게 한다. 대전시 책자 여러 권에 실린 관광지는 태그 하나로 줄인다.
  * 호출 예시: const tags = createAwardTags(place)
  */
 export function createAwardTags(place) {
@@ -249,7 +297,8 @@ export function createAwardTags(place) {
   }
   const tags = element("span", "award-tags");
   tags.append(
-    ...awards.map(createAwardTag),
+    ...awards.filter((award, index) => !award.isSight
+      || awards.findIndex(({ isSight, group }) => isSight && group === award.group) === index).map(createAwardTag),
     ...getConceptTags(place).map((text) => element("span", "award-concept", text)),
   );
   return tags;
@@ -266,9 +315,11 @@ export function createAwardPanel(place, t) {
   if (!awards.length) {
     return null;
   }
+  const isSight = isAwardSight(place);
   const panel = element("section", "px-panel award-panel");
-  panel.append(element("h3", "section-title", "이 가게를 추천하는 이유"));
-  const concepts = getConceptTags(place);
+  panel.append(element("h3", "section-title", isSight ? "이곳을 추천하는 이유" : "이 가게를 추천하는 이유"));
+  // 관광지는 책자마다 주제가 달라 추천한 곳 옆에 따로 적습니다.
+  const concepts = isSight ? [] : getConceptTags(place);
   if (concepts.length) {
     const row = element("p", "award-tags");
     row.append(...concepts.map((text) => element("span", "award-concept award-concept--chip", text)));
@@ -281,7 +332,13 @@ export function createAwardPanel(place, t) {
     const mark = createMark(award);
     mark.classList.add("award-mark--large");
     const body = element("div", "award-reason__body");
-    body.append(element("strong", "award-reason__name", award.tag), element("p", "award-reason__about", award.about));
+    body.append(element("strong", "award-reason__name", award.tag));
+    if (isSight) {
+      const topics = element("p", "award-tags");
+      topics.append(...getConceptTags(place, [award]).map((text) => element("span", "award-concept award-concept--chip", text)));
+      body.append(topics);
+    }
+    body.append(element("p", "award-reason__about", award.about));
     if (menu && Number(price) > 0) {
       body.append(element("p", "award-price", t("{menu} {price}원", { menu, price: Number(price).toLocaleString("ko-KR") })));
     }
@@ -290,7 +347,9 @@ export function createAwardPanel(place, t) {
     list.append(row);
   }
   panel.append(list);
-  panel.append(element("p", "data-note", "그 뒤로 문을 닫았거나 값이 바뀌었을 수 있으니 가기 전에 확인해 주세요."));
+  panel.append(element("p", "data-note", isSight
+    ? "여는 시간과 쉬는 날이 바뀌었을 수 있으니 가기 전에 확인해 주세요."
+    : "그 뒤로 문을 닫았거나 값이 바뀌었을 수 있으니 가기 전에 확인해 주세요."));
   return panel;
 }
 
@@ -324,14 +383,14 @@ export function createAwardPin(place) {
 
 /**
  * 입력: {
- *   shops: 순서대로 놓은 가게, filters: [{ key, label }], selected: 고른 필터, isOpen: 더 펼쳤는지,
- *   onToggle(key), onOpen(): 더 보기, createRow(place): 가게 한 줄, t: 문장 틀 번역 함수,
+ *   lists: [{ key, title, places: 순서대로 놓은 곳, isOpen: 더 펼쳤는지 }], filters: [{ key, label }], selected: 고른 필터,
+ *   onToggle(key), onOpen(listKey): 더 보기, createRow(place): 한 줄, t: 문장 틀 번역 함수,
  * }.
- * 출력: 제목, 인증별 칩, 가게 줄, 더 보기 단추를 담은 칸.
- * 역할: 필터 시트를 열지 않아도 인증별로 바로 골라 보게 한다.
- * 호출 예시: list.append(createAwardSection({ shops, filters, selected, ... }))
+ * 출력: 제목, 추천·인증별 칩, 관광지와 가게 줄, 더 보기 단추를 담은 칸.
+ * 역할: 필터 시트를 열지 않아도 추천·인증별로 바로 골라 보게 한다.
+ * 호출 예시: list.append(createAwardSection({ lists, filters, selected, ... }))
  */
-export function createAwardSection({ shops, filters, selected, isOpen, onToggle, onOpen, createRow, t }) {
+export function createAwardSection({ lists, filters, selected, onToggle, onOpen, createRow, t }) {
   const section = element("section", "award-section");
   const chips = element("div", "chip-row chip-row--scroll");
   chips.setAttribute("role", "group");
@@ -349,7 +408,7 @@ export function createAwardSection({ shops, filters, selected, isOpen, onToggle,
     chip.addEventListener("click", () => onToggle(key));
     return chip;
   }));
-  section.append(element("h3", "quest-cards__title", "대전시와 나라가 고른 가게"), chips);
+  section.append(element("h3", "quest-cards__title", "공식 추천과 인증을 받은 곳"), chips);
   // 고른 칩이 줄 밖에 있으면 화면에 붙은 뒤 보이는 자리로 넘깁니다.
   requestAnimationFrame(() => {
     const active = chips.querySelector(".is-active");
@@ -358,18 +417,21 @@ export function createAwardSection({ shops, filters, selected, isOpen, onToggle,
     }
   });
 
-  const shown = isOpen ? AWARD_ROWS.open : AWARD_ROWS.closed;
-  section.append(...shops.slice(0, shown).map(createRow));
-  if (shops.length === 0) {
-    section.append(element("p", "data-note", "고른 조건에 맞는 가게가 없어요."));
+  const filled = lists.filter(({ places }) => places.length > 0);
+  if (filled.length === 0) {
+    section.append(element("p", "data-note", "고른 조건에 맞는 곳이 없어요."));
   }
-  if (!isOpen && shops.length > shown) {
-    const more = element("button", "px-button px-button--ghost award-section__more", t("{count}곳 더 보기", {
-      count: Math.min(shops.length, AWARD_ROWS.open) - shown,
-    }));
-    more.type = "button";
-    more.addEventListener("click", onOpen);
-    section.append(more);
-  }
+  filled.forEach(({ key, title, places, isOpen }) => {
+    const shown = isOpen ? AWARD_ROWS.open : AWARD_ROWS.closed;
+    section.append(element("h4", "award-section__title", title), ...places.slice(0, shown).map(createRow));
+    if (!isOpen && places.length > shown) {
+      const more = element("button", "px-button px-button--ghost award-section__more", t("{count}곳 더 보기", {
+        count: Math.min(places.length, AWARD_ROWS.open) - shown,
+      }));
+      more.type = "button";
+      more.addEventListener("click", () => onOpen(key));
+      section.append(more);
+    }
+  });
   return section;
 }

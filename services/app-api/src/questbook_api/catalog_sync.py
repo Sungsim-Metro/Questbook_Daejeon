@@ -14,7 +14,8 @@ from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.domain.onnuri import load_onnuri_directory
 from questbook_api.domain.ontong import load_ontong_directory
 from questbook_api.domain.shop_awards import (
-    AwardEntry, AwardShop, address_text, link_places, load_bundled_entries, locate, merge_entries, split_awards,
+    AwardEntry, AwardShop, address_text, link_places, link_spots, load_bundled_entries, load_bundled_spots, locate,
+    merge_entries, split_awards,
 )
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.naver_maps.geocode import GeocodeClient, GeocodeError
@@ -285,7 +286,7 @@ def sync_award_shops(
 ) -> list[AwardShop]:
     """
     입력: 저장소, 이번 관측의 전체 장소, 공공데이터포털 서비스 키, 좌표 클라이언트, 종료 이벤트.
-    출력: 저장한 추천·인증 가게.
+    출력: 저장한 추천·인증 가게와 관광지.
     역할: 앱에 넣어 둔 책자 자료와 API로 받은 백년가게, 착한가격업소를 묶어 저장한다.
           API가 실패하거나 키가 없으면 그 인증만 지난 결과를 그대로 쓴다.
     호출 예시: shops = sync_award_shops(repository, places, service_key, geocoder)
@@ -303,6 +304,9 @@ def sync_award_shops(
                        else find_award_coordinates(repository, geocoder, fetched, stop_event))
     shops = merge_entries(entries)
     link_places(shops, places)
+    spots = load_bundled_spots()
+    link_spots(spots, places)
+    shops.extend(spots)
     repository.replace_award_shops(shops)
     return shops
 
@@ -371,7 +375,7 @@ def run_catalog_sync(
                         sync_place_images(repository, PlacePhotoClient(client.service_key), places)
                     except Exception:
                         _raise_if_database_unavailable(repository)
-                    # 변수 의미: 대전시 책자와 정부·지자체가 고른 가게다. 실패하면 지난 목록이 그대로 남는다.
+                    # 변수 의미: 대전관광공사와 대전시가 추천하거나 정부·지자체가 인증한 가게와 관광지다. 실패하면 지난 목록이 그대로 남는다.
                     award_shops: list[AwardShop] = []
                     try:
                         award_shops = sync_award_shops(repository, places, ontong_service_key, geocoder, stop_event)
