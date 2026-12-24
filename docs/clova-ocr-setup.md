@@ -45,7 +45,7 @@ sudo bash infra/ncp/single/setup-server.sh
 
 `QUESTBOOK_REVIEW_LOGIN_ID`와 `QUESTBOOK_REVIEW_LOGIN_PASSWORD`를 모두 넣으면 로그인 화면에서 그 아이디와 비밀번호로도 같은 계정이 열린다. 공모전 등록란에는 이 값을 적는다. 처음 쓰는 기기에서는 필수 동의를 한 번 받는다.
 
-서버의 저장소 폴더에서 아래를 실행하면 두 값을 새로 만들어 `.env`에 넣고 화면에 보여 준다. 다시 실행하면 값이 바뀐다.
+서버의 저장소 폴더에서 아래를 실행하면 두 값을 새로 만들어 `.env`에 넣고 화면에 보여 준다. 다시 실행하면 값이 바뀐다. 등록란이 아이디와 비밀번호 형식을 정해 두었으면 새로 만들지 말고 그 값을 적는다. 등록한 뒤에는 바꾸지 않는다.
 
 ```bash
 sudo sed -i '/^QUESTBOOK_REVIEW_LOGIN_/d' .env

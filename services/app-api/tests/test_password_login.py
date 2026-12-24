@@ -177,6 +177,18 @@ def test_attempts_on_one_id_are_counted_across_clients() -> None:
     assert all(taken[:-1]) and not taken[-1]
 
 
+def test_others_cannot_lock_judges_out(server, monkeypatch) -> None:
+    monkeypatch.setattr("questbook_api.server.LOGIN_ATTEMPTS_PER_ID", 5)
+    call, _repository = server
+    call("/api/auth/signup", {**MEMBER, **CONSENTS})
+    # 여러 곳에서 한도를 넘게 틀리면 보통 아이디는 잠시 막히고, 심사용 아이디는 막히지 않는다.
+    for number in range(5):
+        for account in (MEMBER, JUDGE):
+            call("/api/auth/login", {**account, "password": "wrong-guess"}, client=f"198.51.100.{number}")
+    assert call("/api/auth/login", MEMBER)["reason"] == "too_many_attempts"
+    assert call("/api/auth/login", {**JUDGE, **CONSENTS})["ok"]
+
+
 def test_login_stops_when_attempts_cannot_be_counted() -> None:
     with pytest.raises(RuntimeError):
         SessionStore("redis://127.0.0.1:1/0").take_attempts({"id:x": 1})
