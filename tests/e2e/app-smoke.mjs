@@ -74,6 +74,8 @@ try {
     if (!await tab.isVisible()) await page.locator("#tabs-handle").click();
     await tab.click();
     await page.locator(`[data-view-panel="${viewId}"]`).waitFor({ state: "visible" });
+    // 안내는 화면을 옮긴 다음 프레임에 뜨므로, 그 프레임이 지난 뒤에 떴는지 봅니다.
+    await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
     const tip = page.locator("#view-tutorial-layer:not([hidden]) button").last();
     if (await tip.isVisible().catch(() => false)) await tip.click();
   };
