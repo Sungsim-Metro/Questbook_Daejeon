@@ -1897,4 +1897,8 @@ export const UI_STRINGS_EN = {
   "채널김 브런치": "Channel Kim (Brunch)",
   "보는 방식과 내 정보": "View mode and my page",
   "회원 탈퇴는 준비하고 있어요. 이 기기의 기록은 아래 ‘이 기기의 기록’에서 지금 지울 수 있어요.": "Account deletion is on its way. You can erase the records on this device now under \"Records on this device\" below.",
+  "건강 정보를 쓰는 데 동의합니다. (선택)": "I agree to the use of my health information. (Optional)",
+  "휠체어, 임신 중, 오래 걷기 힘듦은 건강과 관련된 정보예요. 코스를 맞추는 데만 쓰고, 선택을 풀고 저장하면 지워요. 고르지 않아도 코스를 만들 수 있어요.": "Wheelchair use, pregnancy and trouble walking far are health-related information. We use them only to fit your course, and erase them when you unselect them and save. You can make a course without them.",
+  "동의하거나 선택을 풀어 주세요": "Agree or unselect to go on",
+  "개인정보 수집·이용 내용 보기": "View how personal data is collected and used",
 };

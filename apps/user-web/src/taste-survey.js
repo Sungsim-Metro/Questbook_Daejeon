@@ -43,13 +43,14 @@ export const TASTE_AGES = [
 ];
 
 // 걷는 거리와 쉬는 간격을 줄이는 이유입니다. 여러 개를 고르면 서버가 가장 여유로운 쪽에 맞춥니다.
+// isHealth는 건강을 알 수 있는 항목이라, 따로 동의를 받아야 서버가 저장합니다.
 export const TASTE_NEEDS = [
   { code: "senior", category: "culture", sign: "cane", label: "어르신과 함께" },
   { code: "child", category: "festival", sign: "child", label: "어린이와 함께" },
   { code: "stroller", category: "spa", sign: "stroller", label: "유모차" },
-  { code: "wheelchair", category: "science", sign: "wheelchair", label: "휠체어" },
-  { code: "pregnant", category: "noodle", sign: "pregnant", label: "임신 중" },
-  { code: "knee", category: "nature", sign: "knee", label: "오래 걷기 힘들어요" },
+  { code: "wheelchair", category: "science", sign: "wheelchair", label: "휠체어", isHealth: true },
+  { code: "pregnant", category: "noodle", sign: "pregnant", label: "임신 중", isHealth: true },
+  { code: "knee", category: "nature", sign: "knee", label: "오래 걷기 힘들어요", isHealth: true },
 ];
 
 // 여행 속도입니다. code는 서버가 저장하는 값이고, stops는 하루에 도는 곳의 수를 점으로 보여 줍니다.
@@ -261,7 +262,43 @@ function createTravelMinutes(picked, onPick) {
 }
 
 /**
- * 입력: 조사 상태(step, isFirst, styles, transport, maxTravelMinutes, ageGroup, needs, pace, isSaving, error)와
+ * 입력: 고른 배려 항목 코드 목록.
+ * 출력: 건강을 알 수 있는 항목이 들어 있는지 여부.
+ * 역할: 따로 동의를 받아야 하는지 정한다.
+ * 호출 예시: hasHealthNeed(["child", "knee"]) // true
+ */
+export function hasHealthNeed(needs) {
+  return TASTE_NEEDS.some(({ code, isHealth }) => isHealth && needs.includes(code));
+}
+
+/**
+ * 입력: 이미 동의했는지, 체크를 바꿨을 때 할 일.
+ * 출력: 건강 정보 동의 칸.
+ * 역할: 무엇을, 왜, 언제까지 쓰는지와 고르지 않아도 된다는 것을 체크하기 전에 알린다.
+ * 호출 예시: panel.append(createHealthConsent(false, onChange))
+ */
+function createHealthConsent(isAgreed, onChange) {
+  const box = element("div", "taste-consent");
+  const row = element("div", "consent-row");
+  const label = element("label", "consent-check");
+  const input = element("input");
+  input.type = "checkbox";
+  input.checked = isAgreed;
+  input.setAttribute("aria-describedby", "taste-consent-copy");
+  input.addEventListener("change", () => onChange(input.checked));
+  label.append(input, element("span", "", "건강 정보를 쓰는 데 동의합니다. (선택)"));
+  const link = element("a", "consent-row__view", "보기");
+  Object.assign(link, { href: "/policy/privacy.html", target: "_blank", rel: "noopener" });
+  link.setAttribute("aria-label", "개인정보 처리방침 보기");
+  row.append(label, link);
+  const copy = element("p", "taste-consent__copy", "휠체어, 임신 중, 오래 걷기 힘듦은 건강과 관련된 정보예요. 코스를 맞추는 데만 쓰고, 선택을 풀고 저장하면 지워요. 고르지 않아도 코스를 만들 수 있어요.");
+  copy.id = "taste-consent-copy";
+  box.append(copy, row);
+  return box;
+}
+
+/**
+ * 입력: 조사 상태(step, isFirst, styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace, isSaving, error)와
  *       고르기·단계 이동·건너뛰기 동작, 문장 틀 번역 함수.
  * 출력: 조사 화면 패널.
  * 역할: 한 화면에 질문 하나만 두고 그림을 눌러 답하게 한다.
@@ -310,6 +347,8 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
     return panel;
   }
 
+  const needsConsent = () => name === "needs" && hasHealthNeed(survey.needs) && !survey.healthConsent;
+  const isBlocked = () => needsConsent() || (name === "styles" && survey.styles.length === 0);
   // 답하지 않아도 되는 질문은 아무것도 고르지 않았을 때 넘어가는 말을 다르게 보여 줍니다.
   const getNextLabel = () => {
     if (name === "needs" && survey.needs.length === 0) {
@@ -319,10 +358,24 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
     if (name === "styles" && survey.styles.length === 0) {
       return "하나 이상 골라 주세요";
     }
+    if (needsConsent()) {
+      return "동의하거나 선택을 풀어 주세요";
+    }
     return name === "age" && !survey.ageGroup ? "말하지 않을래요" : "다음";
   };
   const next = button("primary-action taste-survey__next", getNextLabel(), () => onStep(step + 1));
-  next.disabled = name === "styles" && survey.styles.length === 0;
+  next.disabled = isBlocked();
+  const consent = createHealthConsent(survey.healthConsent, (isAgreed) => {
+    onPick("healthConsent", isAgreed);
+    syncNext();
+  });
+  // 이미 번역된 버튼의 글자를 바꾸는 것이라 여기서 화면 언어로 옮깁니다.
+  const syncNext = () => {
+    next.disabled = isBlocked();
+    next.textContent = t(getNextLabel());
+    consent.hidden = name !== "needs" || !hasHealthNeed(survey.needs);
+  };
+  consent.hidden = name !== "needs" || !hasHealthNeed(survey.needs);
   const tiles = element("div", "taste-survey__tiles");
   tiles.dataset.step = name;
   tiles.setAttribute("role", "group");
@@ -331,13 +384,16 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
     name, answers: survey, onPick, onMinutes,
     onToggle: (field, code) => {
       const isPicked = onToggle(field, code);
-      next.disabled = name === "styles" && survey.styles.length === 0;
-      // 이미 번역된 버튼의 글자를 바꾸는 것이라 여기서 화면 언어로 옮깁니다.
-      next.textContent = t(getNextLabel());
+      // 건강과 관련된 항목을 모두 풀면 동의도 거둡니다. 다시 고르면 새로 묻습니다.
+      if (field === "needs" && !hasHealthNeed(survey.needs) && survey.healthConsent) {
+        onPick("healthConsent", false);
+        consent.querySelector("input").checked = false;
+      }
+      syncNext();
       return isPicked;
     },
   }));
-  panel.append(tiles);
+  panel.append(tiles, ...(name === "needs" ? [consent] : []));
   if (name === "stay") {
     // 일정을 정하지 못했으면 반나절 코스부터 보여 줍니다. 시간은 코스 화면에서 언제든 바꿉니다.
     panel.append(button("px-button px-button--ghost", "아직 몰라요", () => onMinutes(240)));

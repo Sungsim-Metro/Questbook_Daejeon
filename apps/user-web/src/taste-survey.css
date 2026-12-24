@@ -57,6 +57,10 @@
 
 .taste-survey__privacy { margin: 0; color: var(--px-ink-sub); font-size: var(--fs-sub); line-height: var(--lh-body); text-align: center; word-break: keep-all; }
 
+.taste-consent { padding: var(--u3); background: var(--px-panel); border: 2px solid var(--px-outline); }
+.taste-consent[hidden] { display: none; }
+.taste-consent__copy { margin: 0 0 var(--u2); font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; }
+
 .taste-survey__tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u3); }
 .taste-survey__tiles[data-step="pace"] { grid-template-columns: 1fr; }
 

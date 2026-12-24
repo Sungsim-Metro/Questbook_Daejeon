@@ -10,7 +10,7 @@ from questbook_api.application.course_planner import CourseConditions, _untangle
 from questbook_api.application.day_rhythm import place_style
 from questbook_api.application.quest_generation import estimated_stay_minutes
 from questbook_api.application.weather_fit import hourly_situations
-from questbook_api.domain.traveler import AGE_GROUPS, NEED_LIMITS, STYLE_CATEGORIES, Traveler, parse_traveler
+from questbook_api.domain.traveler import AGE_GROUPS, HEALTH_NEEDS, NEED_LIMITS, STYLE_CATEGORIES, Traveler, parse_traveler
 from questbook_api.integrations.weather.client import KST, WeatherClient
 from test_planning_service import service  # noqa: F401
 from test_tourist_features import ORIGIN, make_item
@@ -171,12 +171,27 @@ def test_hourly_forecast_reads_rain_and_is_stricter_for_careful_people() -> None
 
 def test_traveler_answers_are_checked_and_kept(service: Any) -> None:  # noqa: F811
     answers = {"styles": ["food", "spa"], "ageGroup": "senior", "needs": ["knee"], "transport": "car", "maxTravelMinutes": 30}
-    saved = service.update_preferences("alice", {"categories": ["market", "mobility"], "traveler": answers})
+    saved = service.update_preferences("alice", {"categories": ["market", "mobility"], "traveler": {**answers, "healthConsent": True}})
+    answers["healthConsentAt"] = saved["traveler"]["healthConsentAt"]
     assert saved["traveler"] == answers
     assert service.update_preferences("alice", {"categories": ["mobility", "market"]})["traveler"] == answers
     # 관심사만 바꾸면 어긋난 스타일은 지우고 나이와 이동 조건은 남긴다.
     assert service.update_preferences("alice", {"categories": ["science"]})["traveler"] == {**answers, "styles": []}
     assert set(STYLE_CATEGORIES.values()) == {"market", "nature", "science", "downtown", "mobility", "nightview"}
+
+
+def test_health_needs_are_saved_only_with_consent(service: Any) -> None:  # noqa: F811
+    for need in HEALTH_NEEDS:
+        for consent in ({}, {"healthConsent": False}, {"healthConsent": "true"}):
+            with pytest.raises(ValueError):
+                parse_traveler({"needs": [need], **consent})
+        assert parse_traveler({"needs": [need], "healthConsent": True})["healthConsentAt"]
+    # 건강과 관련 없는 항목은 동의 없이 받고, 동의한 시각도 남기지 않는다.
+    assert "healthConsentAt" not in parse_traveler({"needs": ["child", "stroller", "senior"], "healthConsent": True})
+    # 선택을 풀고 저장하면 앞서 고른 값과 동의한 시각이 함께 지워진다.
+    service.update_preferences("alice", {"categories": [], "traveler": {"needs": ["knee"], "healthConsent": True}})
+    cleared = service.update_preferences("alice", {"categories": [], "traveler": {"needs": []}})["traveler"]
+    assert cleared["needs"] == [] and "healthConsentAt" not in cleared
 
 
 @pytest.mark.parametrize("payload", [

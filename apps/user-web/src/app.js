@@ -10118,6 +10118,8 @@ function openTasteSurvey() {
     maxTravelMinutes: traveler.maxTravelMinutes || 0,
     ageGroup: traveler.ageGroup || "",
     needs: [...(traveler.needs || [])],
+    // 앞서 동의했으면 다시 묻지 않습니다. 동의를 받기 전에 저장한 답이면 이어 가기 전에 묻습니다.
+    healthConsent: Boolean(traveler.healthConsentAt),
     // 처음에는 서버 기본값을 고른 것처럼 보이지 않게 비워 둡니다.
     pace: state.preference.isConfigured ? state.preference.pace : "",
     isSaving: false,
@@ -10212,9 +10214,9 @@ async function skipTasteSurvey() {
     return;
   }
   const isCurrentSession = captureSession();
-  const { step, styles, transport, maxTravelMinutes, ageGroup, needs, pace } = state.tasteSurvey;
+  const { step, styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace } = state.tasteSurvey;
   // 지금 보던 질문에서 고르다 만 답은 저장하지 않습니다. 처음에는 좋아하는 것과 머무는 시간만 묻습니다.
-  const answers = getTasteAnswers({ styles: step > 0 ? styles : [], transport, maxTravelMinutes, ageGroup, needs, pace });
+  const answers = getTasteAnswers({ styles: step > 0 ? styles : [], transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace });
   closeTasteSurvey();
   state.preference.isConfigured = true;
   maybeShowViewTutorial(state.activeView);
@@ -10238,11 +10240,11 @@ async function skipTasteSurvey() {
  * 역할: 화면 상태와 저장 형식을 잇는다. 속도를 고르지 않았으면 빼서 저장된 값을 그대로 둔다.
  * 호출 예시: saveTasteSurvey(getTasteAnswers(state.tasteSurvey), 240)
  */
-function getTasteAnswers({ styles, transport, maxTravelMinutes, ageGroup, needs, pace }) {
+function getTasteAnswers({ styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace }) {
   return {
     categories: getStyleCategories(styles),
     ...(pace ? { pace } : {}),
-    traveler: { styles, transport, maxTravelMinutes, ageGroup, needs },
+    traveler: { styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent },
   };
 }
 

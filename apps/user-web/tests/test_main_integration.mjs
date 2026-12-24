@@ -697,10 +697,10 @@ test("기기 시계가 빨라도 서버 시계로 로그인 만료를 가린다"
 
 test("고른 스타일을 6개 관심사로 바꾸고, 이동과 배려 답을 함께 저장한다", () => {
   const app = createApp();
-  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); Object.assign(state.tasteSurvey, { styles: ['food', 'cafe', 'spa'], transport: 'car', maxTravelMinutes: 30, ageGroup: 'senior', needs: ['knee'] });");
+  app.run("renderTasteSurvey = () => {}; openTasteSurvey(); Object.assign(state.tasteSurvey, { styles: ['food', 'cafe', 'spa'], transport: 'car', maxTravelMinutes: 30, ageGroup: 'senior', needs: ['knee'], healthConsent: true });");
   assert.deepEqual(JSON.parse(app.run("JSON.stringify(getTasteAnswers(state.tasteSurvey))")), {
     categories: ["market", "mobility"],
-    traveler: { styles: ["food", "cafe", "spa"], transport: "car", maxTravelMinutes: 30, ageGroup: "senior", needs: ["knee"] },
+    traveler: { styles: ["food", "cafe", "spa"], transport: "car", maxTravelMinutes: 30, ageGroup: "senior", needs: ["knee"], healthConsent: true },
   });
   // 자세한 스타일을 묻기 전에 답한 계정은 관심사에 속한 스타일을 모두 골라 둡니다.
   app.run("state.preference = { categories: ['science'], pace: '보통', isConfigured: true, traveler: {} }; openTasteSurvey();");
