@@ -7138,6 +7138,7 @@ function buildServerCatalog() {
       description: item.description,
       completedCount: item.completedCount,
       requiredCount: item.requiredCount,
+      questCategory: item.questTheme ? normalizeCategory(item.questTheme) : "",
       catalogOrder: index,
     });
   });
@@ -7936,7 +7937,7 @@ function renderCharacterSheet() {
     notifyCompanion("dance");
   });
   const earned = state.catalog.entries.filter((entry) => entry.state === "earned");
-  const isFamily = (entry) => entry.category === "family" || entry.category === "default";
+  const isFamily = (entry) => ["family", "outfit", "default"].includes(entry.category);
   [
     ["꿈씨패밀리", earned.filter(isFamily)],
     ["모은 꿈돌이", earned.filter((entry) => !isFamily(entry))],
@@ -8120,6 +8121,8 @@ function renderCatalogSheet() {
     body.append(questPanel);
   }
 
+  // 테마 단계와 다른 기준으로 만나는 캐릭터입니다.
+  const isExtra = entry.category === "outfit" || entry.category === "special";
   // 아직이면 만나는 방법을, 만났으면 서버에 기록된 날을 보여 줍니다.
   const conditionPanel = createElement("section", "px-panel");
   conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "만난 날" : "만나는 방법"));
@@ -8129,14 +8132,17 @@ function renderCatalogSheet() {
       "px-body",
       isEarned
         ? entry.unlockedAt
-          ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
+          ? message(entry.category === "outfit" ? "{date}에 만났어요" : "{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
           : (entry.category === "family" && entry.description) || "이미 만난 꿈돌이예요."
         : entry.unlockDescription,
     ),
   );
   body.append(conditionPanel);
-  if (entry.requiredCount > 0) {
-    conditionPanel.append(createElement("p", "px-body", message(entry.category === "game" ? "게임 뱃지 {done}개 · {total}개면 만나요" : "이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
+  if (isExtra && entry.description) {
+    conditionPanel.append(createElement("p", "px-body", entry.description));
+  }
+  if (entry.requiredCount > 0 && !(isExtra && isEarned)) {
+    conditionPanel.append(createElement("p", "px-body", message(entry.category === "game" ? "게임 뱃지 {done}개 · {total}개면 만나요" : isExtra ? "지금까지 {done}회 · {total}회면 만나요" : "이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
   }
 
   // 대표 설정 결과 등을 알리는 문구입니다.
@@ -8190,16 +8196,28 @@ function renderCatalogSheet() {
       setActiveView("games");
     });
     footer.append(gameButton);
+  } else if (entry.category === "special") {
+    const findButton = createElement("button", "px-button px-button--primary", "퀘스트 찾으러 가기");
+    findButton.type = "button";
+    findButton.addEventListener("click", () => {
+      closeCatalogSheet();
+      openQuestSegment("find");
+      setCategories([]);
+    });
+    footer.append(findButton);
   } else {
-    footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
-    if (SERVER_THEMES[entry.category]) {
+    const questCategory = entry.questCategory || entry.category;
+    if (!isExtra) {
+      footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
+    }
+    if (SERVER_THEMES[questCategory]) {
       // 같은 종류의 퀘스트를 끝내면 만날 수 있으므로 그 목록으로 이어 줍니다.
       const listButton = createElement("button", "px-button px-button--primary", "같은 종류 퀘스트 보기");
       listButton.type = "button";
       listButton.addEventListener("click", () => {
         closeCatalogSheet();
         openQuestSegment("find");
-        setCategories([entry.category]);
+        setCategories([questCategory]);
       });
       footer.append(listButton);
     }
@@ -14299,6 +14317,8 @@ function resolveCompletionReward(actionResult) {
     ggumdoriId: ggumdori.id || ggumdori.variantId || "",
     ggumdoriName: ggumdori.name || ggumdori.variantName || "",
     ggumdoriImageRef: ggumdori.imageRef || ggumdori.image_ref || "",
+    // 한 번에 여럿을 만나면 나머지는 이름만 알립니다.
+    otherNames: unlocked.slice(1).map((item) => item.name).filter(Boolean),
     rewardXp: toNumber(completion.earnedXp, 0),
     level: toNumber(state.user.level, 0),
     levelProgressPercent: getProgressPercent(state.user.xp, state.user.nextLevelXp),
@@ -14387,6 +14407,10 @@ function renderActionDialog() {
   // GPS 인증 성공 연출입니다. 노드를 붙이는 순간 뱃지가 한 번 튀어 오릅니다.
   if (state.actionDialog.reward) {
     dialog.prepend(createRewardFx(state.actionDialog.reward));
+    const { otherNames } = state.actionDialog.reward;
+    if (otherNames?.length) {
+      detailList.before(createElement("p", "data-note", message("함께 도감에 온 친구: {names}", { names: otherNames.map((name) => message(name)).join(", ") })));
+    }
 
     // 보상 화면에는 도감에서 보기를 함께 둡니다. (명세 §10 S08)
     const rewardActions = createElement("div", "reward-actions");
@@ -15522,11 +15546,11 @@ function bindEvents() {
     }
   });
 
-  select("#collection-categories")?.append(...["all", "default", "family", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
+  select("#collection-categories")?.append(...["all", "default", "family", "outfit", "special", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
     const tile = createCategoryTile(category, CATEGORY_TILE_LABELS[category] || CATEGORY_LABELS[category]);
     tile.dataset.collectionCategory = category;
     // 장소 카테고리가 아닌 묶음은 별 대신 그 꿈돌이의 얼굴을 보여 줍니다.
-    const face = { default: "default-1", family: "family_kkumsuni", game: "game_lv1" }[category];
+    const face = { default: "default-1", family: "family_kkumsuni", outfit: "family_kkumsuni_bread", special: "explorer_lv3", game: "game_lv1" }[category];
     if (face) {
       tile.querySelector("img").src = `/assets/ggumdori/face/${face}.png`;
     }

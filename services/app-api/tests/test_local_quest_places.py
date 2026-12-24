@@ -63,7 +63,8 @@ def test_empty_categories_have_quests_that_unlock_every_tier(local_service: Any,
         done = local_service.complete_quest("alice", instance_id, {
             "latitude": place["latitude"], "longitude": place["longitude"], "accuracyMeters": 10,
         })
-        assert [(row["theme_category"], row["tier"]) for row in done["completion"]["unlockedGgumdori"]] == [(theme, tier)]
+        assert [(row["theme_category"], row["tier"]) for row in done["completion"]["unlockedGgumdori"]
+                if row["theme_category"] not in {"outfit", "special"}] == [(theme, tier)]
 
 
 def test_local_quests_survive_the_daily_catalog_sync(local_service: Any) -> None:

@@ -1,6 +1,7 @@
 // 화면 문구의 중국어 간체 사전입니다. 키는 국문 원문이고, 빠진 문구는 영문으로 보여 줍니다.
 // 장소명·퀘스트 문구처럼 장소명이 끼워지는 글은 서버가 번역합니다(lang 파라미터).
 import { GAME_STRINGS_ZH } from "../minigames/strings.js";
+import { CHARACTER_STRINGS_ZH } from "./character-strings.js";
 
 export const UI_STRINGS_ZH = {
   // 가고 싶은 곳과 일정
@@ -1017,6 +1018,8 @@ export const UI_STRINGS_ZH = {
   "동선 다시 보기": "重看路线",
   // 미니 게임
   ...GAME_STRINGS_ZH,
+  // 퀘스트로 만나는 꿈씨패밀리 옷차림과 특별 꿈돌이
+  ...CHARACTER_STRINGS_ZH,
   // 가게의 영업 상태와 메뉴입니다.
   "영업 정보와 메뉴": "营业信息与菜单",
   "대표 메뉴": "招牌菜",

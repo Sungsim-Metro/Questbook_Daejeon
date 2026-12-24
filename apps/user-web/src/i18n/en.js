@@ -1,6 +1,7 @@
 // 화면 문구의 영문 사전입니다. 키는 국문 원문이고, {이름} 자리는 formatMessage()가 채웁니다.
 // 장소명·퀘스트 문구처럼 장소명이 끼워지는 글은 서버가 번역합니다(lang 파라미터).
 import { GAME_STRINGS_EN } from "../minigames/strings.js";
+import { CHARACTER_STRINGS_EN } from "./character-strings.js";
 
 export const UI_STRINGS_EN = {
   // 가고 싶은 곳과 일정
@@ -1072,6 +1073,8 @@ export const UI_STRINGS_EN = {
   "동선 다시 보기": "Replay the route",
   // 미니 게임
   ...GAME_STRINGS_EN,
+  // 퀘스트로 만나는 꿈씨패밀리 옷차림과 특별 꿈돌이
+  ...CHARACTER_STRINGS_EN,
   // 가게의 영업 상태와 메뉴입니다.
   "영업 정보와 메뉴": "Hours and menu",
   "대표 메뉴": "Signature menu",
