@@ -55,7 +55,14 @@ export const CATEGORY_ORDER = [
 ];
 
 // 좁은 단추에서 두 줄로 넘치는 이름만 짧게 씁니다. 그림이 뜻을 함께 알립니다.
-export const CATEGORY_TILE_LABELS = { family: "패밀리", outfit: "옷차림", special: "특별" };
+export const CATEGORY_TILE_LABELS = { family: "패밀리", special: "특별" };
+
+// 테마 퀘스트로 만나지 않는 특별 꿈돌이도 그림에 어울리는 도감 칸에 넣습니다. 여기에 없으면 "특별" 칸에 남습니다.
+export const SPECIAL_SHELVES = {
+  ggumdori_donggu_lv1: "heritage", ggumdori_yuseong_lv1: "science", ggumdori_quiz_lv1: "science",
+  ggumdori_junggu_lv1: "nature", ggumdori_seogu_lv1: "nature", ggumdori_daedeok_lv1: "nature",
+  ggumdori_spring_lv1: "nature", ggumdori_summer_lv1: "nature", ggumdori_autumn_lv1: "nature", ggumdori_winter_lv1: "nature",
+};
 
 // 홈 지도와 퀘스트 화면의 카테고리 단추입니다. 카드에도 data-category가 있어 단추만 가리킵니다.
 export const CATEGORY_TILES = "[data-category-tiles] .category-tile";
@@ -264,7 +271,7 @@ export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [
   { art: "/assets/signs/map.svg", title: "대전을 다니며 퀘스트를 해요", copy: "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 지도에서 보여 드려요." },
-  { art: "/assets/signs/stamp.svg", title: "도착하면 인증해요", copy: "위치나 영수증으로 확인해요. 퀴즈를 풀거나 도장을 모으는 퀘스트도 있어요." },
+  { art: "/assets/signs/stamp.svg", title: "도착하면 인증해요", copy: "장소에서 100m 안에 들어가면 인증할 수 있어요. 영수증, 퀴즈, 도장으로 하는 퀘스트도 있어요." },
   { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이와 친구들을 모아요", copy: "퀘스트를 끝내며 도감을 채우고, 만난 친구와 함께 사진도 찍어요." },
 ];
 

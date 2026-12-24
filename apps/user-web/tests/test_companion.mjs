@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { normalizeCatalogEntry, normalizeCategory } from "../src/api-data.js";
 
 import { lineUp, pickSpot, placeBubble } from "../src/companion-actor.js";
 import { getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "../src/companion-friends.js";
@@ -100,4 +101,20 @@ test("새로 만나는 캐릭터는 그림, 이름, 번역, 옷에 맞는 말을
   });
   // 옷을 갈아입어도 같은 식구로 이야기한다.
   assert.equal(getVoice("/assets/ggumdori/family_kkumsuni_bread_128.gif"), "family_kkumsuni");
+});
+
+test("새 캐릭터는 옷과 그림에 맞는 도감 칸에 들어가고, 어울리는 칸이 없는 것만 특별 칸에 남는다", () => {
+  const { entries } = JSON.parse(readFileSync(new URL("../public/assets/ggumdori/manifest.json", import.meta.url), "utf8"));
+  const shelves = {};
+  entries.filter((entry) => ["outfit", "special"].includes(entry.category)).forEach(({ category, variantId }) => {
+    const theme = category === "outfit" ? variantId.split("_").at(-1) : "";
+    const { shelf } = normalizeCatalogEntry({ ggumdoriId: variantId, category, questCategory: theme && normalizeCategory(theme) });
+    (shelves[shelf] ||= []).push(variantId);
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(shelves).map(([shelf, ids]) => [shelf, ids.length])), {
+    science: 4, bread: 2, noodle: 2, nature: 9, sport: 2, heritage: 3, culture: 2, market: 2, tashu: 2, spa: 2, festival: 2, special: 6,
+  });
+  assert.ok(shelves.bread.includes("family_kkumsuni_bread"));
+  assert.equal(normalizeCatalogEntry({ ggumdoriId: "ggumdori_bread_1", category: "bread" }).shelf, "bread");
+  assert.equal(normalizeCatalogEntry({ ggumdoriId: "family_kkumsuni", category: "family" }).shelf, "family");
 });
