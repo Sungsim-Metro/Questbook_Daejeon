@@ -1,6 +1,6 @@
 # NCP Object Storage 사진 증빙 저장 준비
 
-이 문서는 영수증 OCR 사진, 퀘스트 인증 사진, 사용자 인증 사진을 Naver Cloud Platform Object Storage에 저장하기 위한 준비 절차를 정의한다.
+이 문서는 퀘스트 인증 사진, 사용자 인증 사진을 Naver Cloud Platform Object Storage에 저장하기 위한 준비 절차를 정의한다.
 
 ## 구현 상태
 
@@ -63,7 +63,7 @@ NCP_OBJECT_STORAGE_MAX_UPLOAD_BYTES=10485760
 NCP_OBJECT_STORAGE_ADDRESSING_STYLE=path
 ```
 
-`NCP_OBJECT_STORAGE_MAX_UPLOAD_BYTES=10485760`은 사진 1장 최대 10MiB 정책값이며 presigned URL 응답에 함께 내려간다. presigned PUT 자체가 파일 크기를 대신 검사하지는 않으므로 프런트엔드 업로드 전 검증과 업로드 완료 후 서버 검증을 추가해야 한다. OCR용 영수증 사진은 원본을 그대로 무제한 저장하지 않고, 필요하면 업로드 전 클라이언트에서 리사이즈하는 정책을 별도로 정한다.
+`NCP_OBJECT_STORAGE_MAX_UPLOAD_BYTES=10485760`은 사진 1장 최대 10MiB 정책값이며 presigned URL 응답에 함께 내려간다. presigned PUT 자체가 파일 크기를 대신 검사하지는 않으므로 프런트엔드 업로드 전 검증과 업로드 완료 후 서버 검증을 추가해야 한다. 영수증 사진은 여기에 저장하지 않고 글자 인식으로 바로 보낸다(`docs/clova-ocr-setup.md`).
 
 ## 연결 확인
 

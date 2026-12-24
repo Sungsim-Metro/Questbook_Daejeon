@@ -1,6 +1,7 @@
 # NCP CLOVA OCR 호출과 응답 텍스트 정규화를 담당한다.
 from __future__ import annotations
 
+import base64
 import json
 import time
 from typing import Any
@@ -13,38 +14,11 @@ from questbook_api.settings import AppSettings
 
 # 변수 의미: Questbook OCR 연동에 필요한 환경 변수 이름 목록이다.
 REQUIRED_OCR_ENV = ["NCP_CLOVA_OCR_INVOKE_URL", "NCP_CLOVA_OCR_SECRET_KEY"]
-# 변수 의미: 파일 확장자나 Content-Type에서 OCR API format으로 변환할 값이다.
-OCR_IMAGE_FORMAT_ALIASES = {
-    "jpeg": "jpg",
-    "jpg": "jpg",
-    "png": "png",
-    "webp": "webp",
-    "heic": "heic",
-    "heif": "heif",
-}
-
-
-def normalize_ocr_image_format(value: str, fallback: str = "jpg") -> str:
-    """
-    입력: 이미지 Content-Type, 파일 확장자, 또는 객체 키.
-    출력: CLOVA OCR images.format 값.
-    역할: 브라우저 업로드 메타데이터를 OCR 요청 형식에 맞춘다.
-    호출 예시: image_format = normalize_ocr_image_format("image/jpeg")
-    """
-    # 변수 의미: 입력값에서 format 후보만 뽑기 위한 소문자 문자열이다.
-    normalized = value.strip().lower()
-    if "/" in normalized:
-        normalized = normalized.rsplit("/", 1)[-1]
-    if "." in normalized:
-        normalized = normalized.rsplit(".", 1)[-1]
-    return OCR_IMAGE_FORMAT_ALIASES.get(normalized, fallback)
-
-
 def extract_text_lines(ocr_payload: dict[str, Any]) -> list[str]:
     """
     입력: CLOVA OCR 원본 응답 JSON.
     출력: 인식된 텍스트 라인 목록.
-    역할: images[].fields[].inferText 구조에서 비교 가능한 텍스트만 추출한다.
+    역할: images[].fields[].inferText 낱말을 lineBreak까지 한 줄로 이어, "합계"와 금액을 같은 줄에 둔다.
     호출 예시: lines = extract_text_lines(payload)
     """
     # 변수 의미: 추출한 OCR 텍스트 라인 목록이다.
@@ -52,21 +26,24 @@ def extract_text_lines(ocr_payload: dict[str, Any]) -> list[str]:
     for image in ocr_payload.get("images", []):
         if not isinstance(image, dict):
             continue
+        # 변수 의미: 아직 줄이 끝나지 않은 낱말 목록이다.
+        words: list[str] = []
         for field in image.get("fields", []):
             if not isinstance(field, dict):
                 continue
-            # 변수 의미: OCR 필드의 추론 텍스트다.
-            infer_text = str(field.get("inferText") or "").strip()
-            if infer_text:
-                lines.append(infer_text)
-    return lines
+            words.append(str(field.get("inferText") or "").strip())
+            if field.get("lineBreak", True):
+                lines.append(" ".join(filter(None, words)))
+                words = []
+        lines.append(" ".join(filter(None, words)))
+    return list(filter(None, lines))
 
 
 class OcrClient:
     """
     입력: 앱 설정.
     출력: NCP CLOVA OCR 호출 클라이언트.
-    역할: OCR secret을 서버에만 보관하고 사진 URL에서 텍스트를 추출한다.
+    역할: OCR secret을 서버에만 보관하고 사진에서 텍스트를 추출한다.
     호출 예시: client = OcrClient(settings)
     """
 
@@ -116,18 +93,16 @@ class OcrClient:
             "missingEnv": missing_env,
         }
 
-    def extract_text_from_url(self, image_url: str, image_format: str = "jpg", image_name: str = "quest_evidence") -> dict[str, Any]:
+    def extract_text(self, image: bytes, image_format: str) -> str:
         """
-        입력: OCR에서 접근 가능한 이미지 URL, 이미지 format, 이미지 이름.
-        출력: OCR 원문 응답과 추출 텍스트.
-        역할: presigned download URL을 CLOVA OCR에 전달하고 영수증 텍스트를 얻는다.
-        호출 예시: result = client.extract_text_from_url(download_url, "jpg", "receipt")
+        입력: 이미지 바이트, 형식("jpg" 또는 "png").
+        출력: 줄바꿈으로 이은 인식 글자. 못 읽었으면 빈 문자열.
+        역할: 사진을 저장소에 남기지 않고 CLOVA OCR에 바로 보내 글자를 읽는다.
+        호출 예시: text = client.extract_text(image, "jpg")
         """
         if not self.is_configured():
             raise RuntimeError("NCP CLOVA OCR is not configured.")
 
-        # 변수 의미: OCR 요청 이미지 format이다.
-        normalized_format = normalize_ocr_image_format(image_format)
         # 변수 의미: CLOVA OCR JSON 요청 본문이다.
         request_payload = {
             "version": "V2",
@@ -135,11 +110,7 @@ class OcrClient:
             "timestamp": int(time.time() * 1000),
             "lang": self.settings.ocr_language,
             "images": [
-                {
-                    "format": normalized_format,
-                    "name": image_name,
-                    "url": image_url,
-                }
+                {"format": image_format, "name": "quest_receipt", "data": base64.b64encode(image).decode("ascii")}
             ],
         }
         # 변수 의미: OCR 상위 요청 객체다.
@@ -157,8 +128,6 @@ class OcrClient:
             with urlopen(request, timeout=self.settings.ocr_timeout_seconds) as response:
                 # 변수 의미: OCR API 응답 JSON 바이트다.
                 response_body = response.read()
-                # 변수 의미: OCR API 응답 HTTP 상태 코드다.
-                status_code = response.status
         except HTTPError as error:
             # 변수 의미: OCR API가 반환한 안전한 HTTP 상태 코드다.
             raise RuntimeError(f"OCR upstream returned HTTP {error.code}.") from error
@@ -171,14 +140,4 @@ class OcrClient:
         except json.JSONDecodeError as error:
             raise RuntimeError("OCR upstream returned invalid JSON.") from error
 
-        # 변수 의미: OCR 응답에서 추출한 텍스트 라인 목록이다.
-        lines = extract_text_lines(ocr_payload)
-        return {
-            "ok": True,
-            "statusCode": status_code,
-            "provider": "ncp_clova_ocr",
-            "imageFormat": normalized_format,
-            "lines": lines,
-            "text": "\n".join(lines),
-            "raw": ocr_payload,
-        }
+        return "\n".join(extract_text_lines(ocr_payload))

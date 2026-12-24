@@ -13,7 +13,7 @@ from unittest.mock import patch
 APP_API_SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(APP_API_SRC))
 
-from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format  # noqa: E402
+from questbook_api.integrations.ocr.client import OcrClient  # noqa: E402
 from questbook_api.settings import AppSettings  # noqa: E402
 
 
@@ -100,29 +100,20 @@ class OcrClientTest(unittest.TestCase):
             ocr_secret_key="ocr-secret",
         )
 
-    def test_normalizes_image_format(self) -> None:
-        """
-        입력: 없음.
-        출력: 없음.
-        역할: Content-Type과 객체 키에서 OCR format 값을 정규화한다.
-        호출 예시: self.test_normalizes_image_format()
-        """
-        self.assertEqual(normalize_ocr_image_format("image/jpeg"), "jpg")
-        self.assertEqual(normalize_ocr_image_format("users/u/receipt.PNG"), "png")
-
-    def test_extract_text_from_url_uses_clova_request_shape(self) -> None:
+    def test_extract_text_sends_image_and_joins_words_by_line(self) -> None:
         """
         입력: 없음.
         출력: 없음.
         역할: OCR 요청 헤더와 본문, 응답 텍스트 추출을 확인한다.
-        호출 예시: self.test_extract_text_from_url_uses_clova_request_shape()
+        호출 예시: self.test_extract_text_sends_image_and_joins_words_by_line()
         """
         # 변수 의미: OCR API가 반환할 테스트 응답이다.
         response_payload = {
             "images": [
                 {
                     "fields": [
-                        {"inferText": "성심당 본점"},
+                        {"inferText": "성심당", "lineBreak": False},
+                        {"inferText": "본점", "lineBreak": True},
                         {"inferText": "튀김 소보로"},
                     ]
                 }
@@ -145,10 +136,13 @@ class OcrClientTest(unittest.TestCase):
             # 변수 의미: 테스트 대상 OCR 클라이언트다.
             client = OcrClient(self._settings())
             # 변수 의미: OCR 텍스트 추출 결과다.
-            result = client.extract_text_from_url("https://example.com/private.jpg", "image/jpeg")
+            result = client.extract_text(b"receipt", "jpg")
 
-        self.assertEqual(result["text"], "성심당 본점\n튀김 소보로")
-        self.assertEqual(result["lines"], ["성심당 본점", "튀김 소보로"])
+        self.assertEqual(result, "성심당 본점\n튀김 소보로")
+        self.assertEqual(
+            json.loads(captured_requests[0][0].data)["images"],
+            [{"format": "jpg", "name": "quest_receipt", "data": "cmVjZWlwdA=="}],
+        )
         self.assertEqual(captured_requests[0][1], 8)
         self.assertEqual(captured_requests[0][0].headers["X-ocr-secret"], "ocr-secret")
 

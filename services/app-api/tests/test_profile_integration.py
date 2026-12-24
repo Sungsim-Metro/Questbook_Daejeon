@@ -1,10 +1,14 @@
 # 인증 사용자 프로필, 닉네임, 대표 꿈돌이 저장 계약을 검증한다.
 from __future__ import annotations
 
-import json
+import base64
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
+import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 from threading import Thread
 import unittest
 from urllib.error import HTTPError
@@ -163,6 +167,59 @@ class ProfileIntegrationTest(unittest.TestCase):
         호출 예시: token = self.token("alice")
         """
         return create_access_token(user_id, provider, TEST_JWT_SECRET)
+
+    def test_review_account_verifies_receipt_and_completes_from_anywhere(self) -> None:
+        """
+        입력: 심사용 코드, 성심당이 아닌 영수증과 맞는 영수증, 대전 밖 위치.
+        출력: 심사용 계정의 완료 기록. 원래 계정은 그대로다.
+        역할: 심사하는 사람이 대전 밖에서도 실제 글자 인식 결과로 완료하고, 일반 계정은 거리 제한을 그대로 받는지 확인한다.
+        호출 예시: self.test_review_account_verifies_receipt_and_completes_from_anywhere()
+        """
+        # 글자 인식은 사진 대신 넣은 글자를 그대로 돌려줍니다.
+        self.server.RequestHandlerClass = create_handler(replace(
+            self.app_state,
+            settings=replace(self.app_state.settings, review_account_code="judge-code"),
+            ocr=SimpleNamespace(is_configured=lambda: True, extract_text=lambda image, _format: image[4:].decode()),
+        ))
+        photo = lambda text: base64.b64encode(b"\xff\xd8\xff\xe0" + text.encode()).decode()
+
+        def open_quest(token: str) -> tuple[str, str]:
+            _status, found = request_json(self.url("/api/recommendations?lat=36.327&lng=127.427&category=market&radiusMeters=20000"), token=token)
+            item = found["recommendations"][0]
+            request_json(self.url(f"/api/quests/{item['quest']['instanceId']}/accept"), method="POST", payload={}, token=token)
+            return item["quest"]["instanceId"], item["place"]["title"]
+
+        def send_receipt(token: str, instance_id: str, text: str) -> dict[str, object]:
+            return request_json(
+                self.url("/api/ocr/receipt"), method="POST", payload={"questInstanceId": instance_id, "imageData": photo(text)}, token=token,
+            )[1]
+
+        alice = self.token("alice")
+        _status, switched = request_json(self.url("/api/me/nickname"), method="POST", payload={"nickname": "judge-code"}, token=alice)
+        judge = switched["accessToken"]
+        # 주소로 들어온 사람도 같은 계정을 받고, 틀린 코드는 닉네임을 바꾸지 않습니다.
+        enter = lambda code: request_json(self.url("/api/auth/review"), method="POST", payload={"code": code}, token=alice)
+        self.assertEqual(enter("judge-code")[1]["user"]["id"], switched["user"]["id"])
+        self.assertEqual(enter("wrong")[0], 400)
+        self.assertTrue(request_json(self.url("/api/me"), token=judge)[1]["user"]["isReviewAccount"])
+        self.assertFalse(request_json(self.url("/api/me"), token=alice)[1]["user"]["isReviewAccount"])
+
+        paid = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M")
+        seoul = {"latitude": 37.5665, "longitude": 126.978, "accuracyMeters": 10}
+        proofs = {}
+        for token in (judge, alice):
+            instance_id, title = open_quest(token)
+            wrong = send_receipt(token, instance_id, f"다른 가게\n{paid}\n합계 5,000")
+            self.assertEqual((wrong["requirementCheck"]["passed"], wrong["receiptProof"]), (False, ""))
+            proofs[token] = (instance_id, send_receipt(token, instance_id, f"{title}\n{paid}\n합계 5,000")["receiptProof"])
+        complete = lambda token, proof: request_json(
+            self.url(f"/api/quests/{proofs[token][0]}/complete"), method="POST", payload={**seoul, "receiptProof": proof}, token=token,
+        )[1]
+        self.assertEqual(complete(judge, "")["verification"]["reason"], "receipt_required")
+        self.assertEqual(complete(judge, proofs[alice][1])["verification"]["reason"], "receipt_required")
+        self.assertTrue(complete(judge, proofs[judge][1])["ok"])
+        self.assertEqual(complete(alice, proofs[alice][1])["verification"]["reason"], "outside_radius")
+        self.assertEqual(self.repository.get_user("alice")["stats"]["completedQuestCount"], 0)
 
     def test_get_me_preserves_existing_summary_and_exposes_social_profile(self) -> None:
         """

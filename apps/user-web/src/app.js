@@ -38,6 +38,7 @@ import {
   createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isAwardSight,
   isWorthPinning, rankAwardPlaces, readAwards, withAwardPin, withNearSpots,
 } from "./award-shops.js";
+import { drawSampleReceipt, encodeReceipt, getReceiptProblems, getSampleReceiptLines } from "./receipt-check.js";
 import { createShopInfoPanel, createShopSummary, withoutShopAmenities } from "./shop-info.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
@@ -671,6 +672,9 @@ const DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 // 백엔드 없이 배포한 디자인 초안을 바로 확인할 때 사용하는 명시적 미리보기 모드입니다.
 const IS_DESIGN_PREVIEW = new URLSearchParams(window.location.search).has("prototype");
 
+// 심사하는 사람에게만 알린 주소(?review=코드)로 들어왔을 때의 코드입니다.
+const REVIEW_CODE = new URLSearchParams(window.location.search).get("review") || "";
+
 // 정적 Sites 배포에서는 별도 앱 API 없이 로컬 체험 세션을 사용한다.
 const IS_HOSTED_STATIC_PREVIEW = window.location.hostname.endsWith(".chatgpt.site");
 // 수첩 기록 제목의 최대 글자 수입니다.
@@ -734,6 +738,9 @@ const state = {
   questStatuses: readStoredQuestStatuses(),
   pendingQuestActions: {},
   evidenceUploads: {},
+  // 서버에 켜져 있는 인증 기능입니다. 영수증 확인이 꺼져 있으면 소비 퀘스트도 위치만 봅니다.
+  receiptCheckReady: false,
+  photoUploadReady: false,
   actionDialog: null,
   selectedGgumdoriId: readSelectedGgumdoriId(),
   // 드로어를 열기 직전에 포커스가 있던 요소입니다. 닫을 때 되돌립니다.
@@ -1843,8 +1850,10 @@ async function handleDemoLogin() {
     }
     setConsentMessage("");
     await loadInitialData();
+    // 심사용 주소로 들어왔으면 이름을 묻지 않고 심사용 계정으로 바꿉니다. 코드가 틀리면 평소처럼 진행합니다.
+    const isReview = await enterReviewAccount();
     // 쓰던 체험 계정으로 돌아온 사람에게는 이름을 다시 묻지 않습니다.
-    if (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME) {
+    if (isReview || (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME)) {
       setConsentPanelVisible(false);
       renderAll();
       continueFirstVisit();
@@ -4012,92 +4021,45 @@ function renderRecommendationMeta() {
 
 /**
  * 입력: 추천 항목.
- * 출력: Object Storage 업로드 목적.
- * 역할: 퀘스트 인증 방식에 맞춰 영수증 또는 일반 사진 업로드 경로를 고른다.
- * 호출 예시: const purpose = getEvidencePurpose(recommendation)
+ * 출력: 영수증을 내야 완료되는 퀘스트인지 여부.
+ * 역할: 서버의 완료 조건과 화면 안내를 맞춘다.
+ * 호출 예시: if (needsReceipt(quest)) { ... }
  */
-function getEvidencePurpose(recommendation) {
-  // 퀘스트 인증 방식 표시 문자열입니다.
-  const verificationType = String(recommendation?.verificationType || "").toLowerCase();
-  if (verificationType.includes("receipt") || verificationType.includes("영수증") || recommendation?.category === "market") {
-    return "quest_receipt";
-  }
-  return "quest_photo";
+function needsReceipt(recommendation) {
+  return state.receiptCheckReady && recommendation?.questType === "spend";
 }
 
 /**
- * 입력: 업로드 목적.
- * 출력: 사용자에게 보여줄 증빙 이름.
- * 역할: 카드 안 사진 제출 컨트롤의 문구를 정한다.
- * 호출 예시: const label = getEvidenceLabel("quest_receipt")
- */
-function getEvidenceLabel(purpose) {
-  return purpose === "quest_receipt" ? "영수증 사진" : "인증 사진";
-}
-
-/**
- * 입력: OCR 요구사항 대조 결과.
- * 출력: 카드에 표시할 OCR 요약 문구.
- * 역할: 영수증 상호명, 품목, 시간 대조 결과를 짧게 보여준다.
- * 호출 예시: const text = getReceiptRequirementText(check)
- */
-function getReceiptRequirementText(requirementCheck) {
-  if (!requirementCheck) {
-    return "";
-  }
-
-  if (requirementCheck.passed) {
-    return "영수증 확인: 가게 이름·품목·시간이 맞아요.";
-  }
-
-  // 변수 의미: 누락된 구매 품목 목록입니다.
-  const missingItems = requirementCheck.missingItems || [];
-  if (missingItems.length > 0) {
-    return message("영수증에서 찾지 못한 품목: {items}", { items: missingItems.join(", ") });
-  }
-
-  return "영수증 확인: 맞지 않는 항목이 있어요.";
-}
-
-/**
- * 입력: 증빙 업로드 상태.
+ * 입력: 증빙 업로드 상태, 영수증인지 여부.
  * 출력: 카드에 표시할 상태 문구.
- * 역할: 업로드, OCR, 실패 상태를 한 줄로 정리한다.
- * 호출 예시: const text = getEvidenceStatusText(evidence)
+ * 역할: 사진 업로드와 영수증 확인의 진행과 결과를 한 줄로 정리한다.
+ * 호출 예시: const text = getEvidenceStatusText(evidence, true)
  */
-function getEvidenceStatusText(evidence) {
+function getEvidenceStatusText(evidence, isReceipt) {
   if (!evidence) {
-    return "사진을 제출하면 완료 요청에 함께 첨부됩니다.";
+    return isReceipt ? "가게 이름, 결제 시간, 합계가 보이게 찍어 주세요." : "사진을 제출하면 완료 요청에 함께 첨부됩니다.";
   }
   if (evidence.status === "uploading") {
-    return "사진 업로드 중";
+    return isReceipt ? "영수증을 확인하고 있어요." : "사진 업로드 중";
   }
   if (evidence.status === "failed") {
     return evidence.message || "사진 업로드 실패";
   }
-  if (evidence.ocrStatus === "running") {
-    return "사진을 올렸어요. 영수증을 확인하는 중이에요.";
-  }
-  if (evidence.ocrStatus === "failed") {
-    return "사진은 올렸지만 영수증을 읽지 못했어요.";
-  }
-  if (evidence.ocrStatus === "done") {
-    return getReceiptRequirementText(evidence.requirementCheck) || "업로드 완료";
-  }
-  return `${evidence.fileName || "사진"} 업로드 완료`;
+  return isReceipt ? "영수증을 확인했어요. 이제 완료 인증을 눌러 주세요." : `${evidence.fileName || "사진"} 업로드 완료`;
 }
 
 /**
  * 입력: 추천 항목, 액션 진행 여부.
  * 출력: 증빙 업로드 패널 HTMLElement.
- * 역할: 퀘스트 카드에서 사진 또는 영수증 사진을 선택하고 업로드하게 한다.
+ * 역할: 소비 퀘스트에서는 영수증을, 나머지 퀘스트에서는 인증 사진을 고르게 한다.
  * 호출 예시: panel = createEvidencePanel(recommendation, false)
  */
 function createEvidencePanel(recommendation, isActionPending) {
-  // 현재 추천 항목의 증빙 업로드 목적입니다.
-  const purpose = getEvidencePurpose(recommendation);
+  const isReceipt = needsReceipt(recommendation);
+  const submit = isReceipt ? handleReceipt : handleQuestEvidenceUpload;
   // 현재 추천 항목의 증빙 업로드 상태입니다.
   const evidence = state.evidenceUploads[recommendation.instanceId];
+  const isBusy = isActionPending || evidence?.status === "uploading";
   // 증빙 패널 요소입니다.
   const panel = createElement("div", "evidence-panel");
   // 파일 선택 라벨 요소입니다.
@@ -4106,18 +4068,31 @@ function createEvidencePanel(recommendation, isActionPending) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
-  input.disabled = isActionPending || evidence?.status === "uploading" || evidence?.ocrStatus === "running";
+  input.disabled = isBusy;
   input.addEventListener("change", () => {
     // 변수 의미: 사용자가 선택한 첫 번째 이미지 파일입니다.
     const file = input.files?.[0];
     if (file) {
-      handleQuestEvidenceUpload(recommendation, file);
+      submit(recommendation, file);
     }
     input.value = "";
   });
 
-  label.append(createElement("span", "", getEvidenceLabel(purpose)), input);
-  panel.append(label, createElement("p", "evidence-status", getEvidenceStatusText(evidence)));
+  label.append(createElement("span", "", isReceipt ? "영수증 사진" : "인증 사진"), input);
+  const status = createElement("p", "evidence-status", getEvidenceStatusText(evidence, isReceipt));
+  status.setAttribute("role", "status");
+  panel.append(label, status);
+  if (isReceipt && state.user.isReviewAccount) {
+    // 대전에 오지 않은 심사하는 사람은 이 장소의 영수증을 구할 수 없으므로 예시 영수증을 만들어 줍니다.
+    const sample = createElement("button", "px-button px-button--ghost", "심사용 예시 영수증으로 시험하기");
+    sample.type = "button";
+    sample.disabled = isBusy;
+    sample.addEventListener("click", () => submit(recommendation, drawSampleReceipt(getSampleReceiptLines({
+      name: recommendation.placeNameKo || recommendation.placeName,
+      address: recommendation.roadAddress,
+    }, new Date()))));
+    panel.append(sample);
+  }
   return panel;
 }
 
@@ -4987,20 +4962,21 @@ function createQuestTaskPanel(quest, questStatus) {
   panel.append(steps);
 
   const work = createElement("div", "quest-task__work");
-  work.append(createElement("p", "quest-task__how", getVerificationGuide(quest.questType)));
+  work.append(createElement("p", "quest-task__how", getVerificationGuide(quest)));
   // 이동형은 경로를 저장하지 않는다는 사실을, 소비형은 영수증 개인정보 고지를 명시합니다. (명세 §10 S07)
   const notes = [
     quest.questType === "move" ? "이동 중 위치를 계속 추적하지 않아요." : "",
-    quest.questType === "spend" ? "금액·카드번호·승인번호는 저장하지 않습니다." : "",
+    needsReceipt(quest) ? "영수증 사진과 읽은 글자는 확인한 뒤 저장하지 않아요." : "",
+    state.user.isReviewAccount ? "심사용 위치: 심사용 계정이라 이 장소에 도착한 것으로 확인해요." : "",
     // 계획 좌표로는 완료할 수 없습니다. (명세 §19)
-    state.explorationMode === "planned" ? "계획 모드입니다. 완료 인증은 현장의 실제 위치에서만 할 수 있어요." : "",
+    state.explorationMode === "planned" && !state.user.isReviewAccount ? "계획 모드입니다. 완료 인증은 현장의 실제 위치에서만 할 수 있어요." : "",
   ].filter(Boolean);
   work.append(...notes.map((note) => createElement("p", "data-note", note)));
 
-  if (!isDone) {
+  if (!isDone && (needsReceipt(quest) ? isActive : state.photoUploadReady)) {
     const evidence = createEvidencePanel(quest, Boolean(state.pendingQuestActions[quest.instanceId]));
-    // 사진이 꼭 필요한 활동형만 바로 보여 주고, 나머지는 접어 둡니다.
-    if (quest.questType === "activity" || state.evidenceUploads[quest.instanceId]) {
+    // 영수증과 활동형 사진만 바로 보여 주고, 나머지는 접어 둡니다.
+    if (needsReceipt(quest) || quest.questType === "activity" || state.evidenceUploads[quest.instanceId]) {
       work.append(evidence);
     } else {
       const optional = createElement("details", "quest-task__optional");
@@ -5216,22 +5192,28 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
 }
 
 /**
- * 입력: 인증 5종 키.
- * 출력: 인증 방법 안내 문장.
- * 역할: 인증 방식별로 사용자가 무엇을 해야 하는지 한 줄로 설명한다. (명세 §4.3)
- * 호출 예시: getVerificationGuide("spend")
+ * 입력: 퀘스트.
+ * 출력: 인증 방법 안내 문구.
+ * 역할: 서버가 실제로 확인하는 조건만 안내한다.
+ * 호출 예시: getVerificationGuide(quest)
  */
-function getVerificationGuide(questType) {
+function getVerificationGuide(quest) {
   // 인증 5종별 안내 문구입니다.
   const guides = {
     visit: "장소에 도착해서 완료 인증을 누르면 현재 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
-    spend: "가게에 도착해서 완료 인증을 누르면 현재 위치로 확인해요. 사진은 내지 않아도 돼요.",
+    spend: needsReceipt(quest)
+      ? "가게에서 결제한 영수증을 올리고 완료 인증을 눌러 주세요. 가게 이름, 결제 시간, 금액과 현재 위치를 확인해요."
+      : "가게에 도착해서 완료 인증을 누르면 현재 위치로 확인해요. 사진은 내지 않아도 돼요.",
     theme: "이어진 퀘스트를 모두 마치면 완료돼요.",
   };
 
-  return guides[questType] || guides.visit;
+  // 사진을 받을 수 없는 서버에서는 활동형도 위치로만 확인합니다.
+  if (quest.questType === "activity" && !state.photoUploadReady) {
+    return guides.visit;
+  }
+  return guides[quest.questType] || guides.visit;
 }
 
 /**
@@ -9151,6 +9133,48 @@ async function confirmNickname() {
 }
 
 /**
+ * 입력: 서버가 준 다른 계정의 토큰과 사용자.
+ * 출력: 새 계정의 자료를 다시 불러오는 Promise.
+ * 역할: 테스트 계정이나 심사용 계정으로 세션을 바꾼다.
+ * 호출 예시: await switchAccount(payload)
+ */
+async function switchAccount(payload) {
+  state.sessionVersion += 1;
+  state.accessToken = payload.accessToken;
+  writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
+  state.user = { ...state.user, nickname: payload.user.nickname };
+  state.accountMessage = payload.user.isReviewAccount ? "심사용 계정으로 전환했어요." : "테스트 계정으로 전환했어요.";
+  await loadInitialData(true);
+}
+
+/**
+ * 입력: 없음. 로그인한 뒤에 부른다.
+ * 출력: 심사용 계정인지 여부 Promise.
+ * 역할: 심사용 주소로 들어온 사람을 빈 도감의 심사용 계정으로 바꾼다. 코드가 틀리면 지금 계정을 그대로 쓴다.
+ * 호출 예시: if (await enterReviewAccount()) { ... }
+ */
+async function enterReviewAccount() {
+  if (!REVIEW_CODE || state.user.isReviewAccount) {
+    return state.user.isReviewAccount === true;
+  }
+  const isCurrentSession = captureSession();
+  try {
+    const payload = await fetchJson("/api/auth/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: REVIEW_CODE }),
+    });
+    if (!isCurrentSession()) {
+      return false;
+    }
+    await switchAccount(payload);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
  * 입력: 닉네임 문자열.
  * 출력: 현재 세션의 저장 성공 여부 Promise.
  * 역할: 서버가 저장을 확인한 뒤 닉네임과 성공 안내를 갱신합니다.
@@ -9183,12 +9207,7 @@ async function saveNickname(nickname) {
     // 그 계정의 도감·뱃지를 다시 불러옵니다.
     if (payload.accessToken) {
       state.nicknamePending = false;
-      state.sessionVersion += 1;
-      state.accessToken = payload.accessToken;
-      writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
-      state.user = { ...state.user, nickname: payload.user.nickname };
-      state.accountMessage = "테스트 계정으로 전환했어요.";
-      await loadInitialData(true);
+      await switchAccount(payload);
       return true;
     }
     state.requestVersions.user += 1;
@@ -13929,9 +13948,9 @@ function getEvidenceUploadFailureMessage(error) {
     return "로그인이 풀려 사진을 올리지 못했어요.";
   }
   if (Number(error?.status) === 503) {
-    return error?.payload?.message || "지금은 사진 인증을 쓸 수 없어요.";
+    return "지금은 사진을 확인할 수 없어요. 잠시 뒤 다시 올려 주세요.";
   }
-  return error?.message || "사진 업로드에 실패했습니다.";
+  return error?.payload?.message || error?.message || "사진 업로드에 실패했습니다.";
 }
 
 /**
@@ -13954,62 +13973,53 @@ async function uploadEvidenceFile(upload, file) {
 }
 
 /**
- * 입력: 추천 항목과 업로드된 증빙 상태.
- * 출력: OCR 요청 Promise.
- * 역할: 영수증 사진을 OCR로 읽고 퀘스트 요구사항 대조 결과를 상태에 저장한다.
- * 호출 예시: await runReceiptOcr(recommendation, evidence)
+ * 입력: 추천 항목, 영수증 사진 파일 또는 심사용 예시 영수증.
+ * 출력: 확인 처리 Promise.
+ * 역할: 영수증을 저장소에 올리지 않고 서버로 보내 대조하고, 맞으면 완료 요청에 붙일 확인 서명을 보관한다.
+ * 호출 예시: await handleReceipt(recommendation, file)
  */
-async function runReceiptOcr(recommendation, evidence) {
-  // 이전 계정의 OCR 결과를 새 세션에 반영하지 않습니다.
+async function handleReceipt(recommendation, source) {
+  if (!ensureSessionReady()) {
+    return;
+  }
+  // 이전 계정의 확인 결과를 새 세션에 반영하지 않습니다.
   const isCurrentSession = captureSession();
-  // 변수 의미: OCR 대상 퀘스트 인스턴스 ID입니다.
   const instanceId = recommendation.instanceId;
-  state.evidenceUploads[instanceId] = { ...evidence, ocrStatus: "running" };
-  renderAll();
-
-  try {
-    // OCR API 응답입니다.
-    const payload = await fetchJson("/api/ocr/receipt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        questInstanceId: instanceId,
-        objectKey: evidence.objectKey,
-        contentType: evidence.contentType,
-      }),
-    });
-    if (!isCurrentSession()) {
-      return;
-    }
-    state.evidenceUploads[instanceId] = {
-      ...evidence,
-      ocrStatus: "done",
-      ocrText: payload.ocr?.text || "",
-      ocrLines: payload.ocr?.lines || [],
-      requirementCheck: payload.requirementCheck || null,
-    };
-    updateSystemStatus(true, getReceiptRequirementText(payload.requirementCheck) || "영수증을 확인했어요.");
-  } catch (error) {
-    if (!isCurrentSession()) {
-      return;
-    }
-    state.evidenceUploads[instanceId] = {
-      ...evidence,
-      ocrStatus: "failed",
-      message: getEvidenceUploadFailureMessage(error),
-    };
-    updateSystemStatus(state.apiHealthy, "사진은 올렸지만 영수증을 읽지 못했어요.");
-  } finally {
+  const show = (evidence) => {
     if (isCurrentSession()) {
+      state.evidenceUploads[instanceId] = evidence;
       renderAll();
     }
+  };
+  show({ status: "uploading" });
+  let imageData;
+  try {
+    imageData = await encodeReceipt(source);
+  } catch (error) {
+    show({ status: "failed", message: "이 사진은 열 수 없어요. JPG나 PNG 사진으로 다시 올려 주세요." });
+    return;
+  }
+  if (!isCurrentSession()) {
+    return;
+  }
+  try {
+    const { requirementCheck, receiptProof } = await fetchJson("/api/ocr/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questInstanceId: instanceId, imageData }),
+    });
+    show(receiptProof
+      ? { status: "uploaded", receiptProof }
+      : { status: "failed", message: getReceiptProblems(requirementCheck).map((text) => message(text)).join(" ") });
+  } catch (error) {
+    show({ status: "failed", message: getEvidenceUploadFailureMessage(error) });
   }
 }
 
 /**
  * 입력: 추천 항목과 사용자가 선택한 이미지 파일.
  * 출력: 업로드 처리 Promise.
- * 역할: presigned URL 발급, Object Storage 직접 업로드, 선택적 OCR 확인을 순서대로 수행한다.
+ * 역할: presigned URL 발급, Object Storage 직접 업로드, 업로드 완료 표시를 순서대로 수행한다.
  * 호출 예시: await handleQuestEvidenceUpload(recommendation, file)
  */
 async function handleQuestEvidenceUpload(recommendation, file) {
@@ -14017,13 +14027,13 @@ async function handleQuestEvidenceUpload(recommendation, file) {
     return;
   }
 
-  // URL 발급·업로드·OCR 각 단계 사이에 같은 계정인지 확인합니다.
+  // URL 발급과 업로드 각 단계 사이에 같은 계정인지 확인합니다.
   const isCurrentSession = captureSession();
 
   // 변수 의미: 업로드 대상 퀘스트 인스턴스 ID입니다.
   const instanceId = recommendation.instanceId;
   // 변수 의미: 업로드 목적입니다.
-  const purpose = getEvidencePurpose(recommendation);
+  const purpose = "quest_photo";
   // 변수 의미: 브라우저가 제공한 이미지 Content-Type입니다.
   const contentType = file.type || "image/jpeg";
 
@@ -14081,13 +14091,8 @@ async function handleQuestEvidenceUpload(recommendation, file) {
       uploadedAt: new Date().toISOString(),
     };
     state.evidenceUploads[instanceId] = evidence;
-    updateSystemStatus(true, `${getEvidenceLabel(purpose)} 업로드 완료`);
-
-    if (purpose === "quest_receipt") {
-      await runReceiptOcr(recommendation, evidence);
-    } else {
-      renderAll();
-    }
+    updateSystemStatus(true, "인증 사진 업로드 완료");
+    renderAll();
   } catch (error) {
     if (!isCurrentSession()) {
       return;
@@ -14113,6 +14118,10 @@ async function handleQuestEvidenceUpload(recommendation, file) {
 async function buildCompletionBody(recommendation) {
   // GPS 대기 중 계정이 바뀌면 위치와 인증 증빙을 새 세션에서 읽지 않습니다.
   const isCurrentSession = captureSession();
+  if (state.user.isReviewAccount) {
+    // 서버가 고른 장소에 도착한 것으로 처리하므로 실제 위치를 묻지 않습니다.
+    return { receiptProof: state.evidenceUploads[recommendation?.instanceId || ""]?.receiptProof || "" };
+  }
   updateSystemStatus(state.apiHealthy, "현재 위치 확인 중");
 
   // 완료 버튼을 누른 순간의 실측 위치입니다.
@@ -14155,8 +14164,7 @@ async function buildCompletionBody(recommendation) {
     photoRef: objectKey,
     objectKey,
     contentType: evidence?.contentType || "",
-    ocrText: evidence?.ocrText || "",
-    storeName: "",
+    receiptProof: evidence?.receiptProof || "",
     checklistComplete: true,
     targetPlaceName: recommendation?.placeName || "",
   };
@@ -14178,6 +14186,7 @@ function getActionFailureMessage(action, actionResult) {
     low_gps_accuracy: "위치가 정확하지 않아 인증하지 못했어요. 하늘이 보이는 곳에서 다시 눌러 주세요.",
     place_cache_missing: "장소 위치를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
     outside_radius: "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.",
+    receipt_required: "영수증을 먼저 확인해야 해요. 퀘스트를 열어 영수증 사진을 올려 주세요.",
     already_completed: "이미 완료된 퀘스트입니다.",
     quest_not_found: "퀘스트를 찾을 수 없습니다.",
   };
@@ -14235,18 +14244,22 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
   const details = questTitle.includes(placeName) ? [questTitle] : [questTitle, placeName];
 
   if (isComplete && actionResult?.verification) {
-    details.push(message("위치 확인 완료"));
+    // 심사용 계정은 실제 위치를 확인하지 않았다는 사실을 그대로 보여 줍니다.
+    if (succeeded) {
+      details.push(message(
+        actionResult.verification.decisionBasis === "review_location" ? "심사용 위치로 확인" : "위치 확인 완료",
+      ));
+    }
+    if (actionResult.verification.receiptPassed) {
+      details.push(message("영수증 확인 완료"));
+    }
     if (actionResult.verification.distanceMeters !== undefined) {
       details.push(message("장소까지 {meters}m", { meters: actionResult.verification.distanceMeters }));
     }
   }
 
   if (evidence?.objectKey) {
-    details.push(message("{name} 첨부 완료", { name: message(getEvidenceLabel(evidence.purpose)) }));
-  }
-
-  if (evidence?.requirementCheck) {
-    details.push(getReceiptRequirementText(evidence.requirementCheck));
+    details.push(message("{name} 첨부 완료", { name: message("인증 사진") }));
   }
 
   // 추가 방문은 이미 공통 보상을 받았다는 점을 완료 후에도 알립니다. (명세 §11.2)
@@ -14674,7 +14687,7 @@ async function handleQuestAction(instanceId, action) {
     const successMessage = additionalVisit
       ? "추가 방문으로 기록했어요"
       : action === "complete"
-        ? "위치 인증 완료"
+        ? state.user.isReviewAccount ? "심사용 인증 완료" : needsReceipt(recommendation) ? "위치와 영수증 인증 완료" : "위치 인증 완료"
         : "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.";
     updateSystemStatus(true, successMessage);
     // 시작은 짧은 알림이면 충분합니다. 보상이 있는 완료만 확인 창을 띄웁니다.
@@ -14838,6 +14851,7 @@ async function loadUser() {
       accountType: user.accountType === "social" ? "social" : "demo",
       email: String(user.email || ""),
       provider: String(user.provider || ""),
+      isReviewAccount: user.isReviewAccount === true,
     };
     state.selectedGgumdoriId = String(user.selectedGgumdoriId || state.selectedGgumdoriId || "");
     state.preference = normalizePreference(user.preference || user.preferences || {});
@@ -14993,8 +15007,10 @@ async function loadMapConfig() {
  */
 async function loadHealth() {
   try {
-    await fetchJson("/api/health");
+    const health = await fetchJson("/api/health");
     state.apiHealthy = true;
+    state.receiptCheckReady = health?.externalApis?.ocr?.configured === true;
+    state.photoUploadReady = health?.externalApis?.objectStorage?.configured === true;
   } catch (error) {
     state.apiHealthy = false;
   }
@@ -15849,7 +15865,7 @@ function initializeApp() {
   }
   startBackgroundMusic();
   if (!oauthRedirectPending && ensureSessionReady()) {
-    loadInitialData();
+    loadInitialData().then(enterReviewAccount);
   }
 }
 

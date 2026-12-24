@@ -58,6 +58,7 @@ const STATIC_ASSETS = [
   "../src/travel-estimate.js",
   "../src/ontong.js",
   "../src/award-shops.js",
+  "../src/receipt-check.js",
   "../src/shop-info.js",
   "../src/map-places.js",
   `../src/map-places.css?v=${RELEASE_VERSION}`,

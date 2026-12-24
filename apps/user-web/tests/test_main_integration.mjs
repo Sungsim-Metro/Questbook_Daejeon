@@ -11,6 +11,7 @@ import * as readableText from "../src/readable-text.js";
 import * as placeShorts from "../src/place-shorts.js";
 import * as ontong from "../src/ontong.js";
 import * as awardShops from "../src/award-shops.js";
+import * as receiptCheck from "../src/receipt-check.js";
 import * as todayRoute from "../src/today-route.js";
 import * as savedPlaces from "../src/saved-places.js";
 import * as todayPlan from "../src/today-plan.js";
@@ -80,7 +81,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
-    ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...receiptCheck, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
@@ -416,11 +417,36 @@ test("기록 저장 실패와 이전 계정의 응답은 현재 기록을 바꾸
   assert.equal(app.run("state.recordMessage"), "B의 화면");
 });
 
-test("소비 퀘스트는 실제 판정대로 위치로 확인한다고 안내한다", () => {
+test("인증 안내는 서버에 켜진 확인 방법만 말한다", () => {
   const app = createApp();
-  const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }).questType)`);
+  const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }))`);
   assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*현재 위치로 확인해요\. 사진은 내지 않아도 돼요/);
   assert.match(guide("gps"), /장소에 도착해서 .*현재 위치로 확인해요/);
+  app.run("state.receiptCheckReady = true");
+  assert.match(guide("receipt_or_sign_photo"), /영수증을 올리고 .*가게 이름, 결제 시간, 금액/);
+  assert.match(guide("gps"), /장소에 도착해서/);
+});
+
+test("영수증이 맞으면 확인 서명을 완료 요청에 붙이고, 틀리면 고칠 점을 알려 준다", async () => {
+  const app = createApp();
+  let reply = { requirementCheck: { checks: [{ passed: false, reason: "store_not_matched" }, { passed: true, reason: "" }] }, receiptProof: "" };
+  app.context.fetch = async () => ({ ok: true, json: async () => reply });
+  app.run("encodeReceipt = async () => 'AAAA'; readCurrentPosition = async () => ({ coords: { latitude: 36.35, longitude: 127.38, accuracy: 5 } })");
+  await app.run("handleReceipt({instanceId:'q'}, {})");
+  assert.equal(app.run("state.evidenceUploads.q.status"), "failed");
+  assert.match(app.run("state.evidenceUploads.q.message"), /이 장소의 영수증인지/);
+  assert.equal((await app.run("buildCompletionBody({instanceId:'q'})")).receiptProof, "");
+  reply = { requirementCheck: { checks: [] }, receiptProof: "signed" };
+  await app.run("handleReceipt({instanceId:'q'}, {})");
+  assert.equal((await app.run("buildCompletionBody({instanceId:'q'})")).receiptProof, "signed");
+});
+
+test("심사용 계정은 위치를 묻지 않고 완료를 요청한다", async () => {
+  const app = createApp();
+  app.run("var asked = 0; readCurrentPosition = async () => { asked += 1; throw new Error('위치'); }; state.user = { ...state.user, isReviewAccount: true }");
+  const body = await app.run("buildCompletionBody({instanceId:'q'})");
+  assert.equal(app.run("asked"), 0);
+  assert.equal("latitude" in body, false);
 });
 
 test("사진 URL 발급 중 계정이 바뀌면 업로드와 OCR을 시작하지 않는다", async () => {

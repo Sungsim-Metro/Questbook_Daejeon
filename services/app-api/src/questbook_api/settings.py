@@ -218,6 +218,9 @@ class AppSettings:
     # 변수 의미: 닉네임 단계에서 이 값을 입력하면 모든 꿈돌이·뱃지가 해금된 격리 테스트 계정으로
     # 전환한다. 비어 있으면 기능이 꺼진다. 저장소에 올라가지 않는 서버 .env에만 둔다.
     test_account_nickname: str = ""
+    # 변수 의미: 닉네임 단계에서 입력하거나 주소에 ?review=로 붙이면 심사용 계정으로 전환하는 값이다.
+    # 이 계정은 빈 도감으로 시작하고, 고른 장소에 도착한 것으로 처리된다. 비어 있으면 기능이 꺼진다.
+    review_account_code: str = ""
 
     @classmethod
     def from_env(cls) -> "AppSettings":
@@ -311,4 +314,5 @@ class AppSettings:
             kakao_rest_api_key=get_env("KAKAO_REST_API_KEY"),
             tashu_api_token=get_env("TASHU_API_TOKEN"),
             test_account_nickname=get_env("QUESTBOOK_TEST_ACCOUNT_NICKNAME"),
+            review_account_code=get_env("QUESTBOOK_REVIEW_ACCOUNT_CODE"),
         )

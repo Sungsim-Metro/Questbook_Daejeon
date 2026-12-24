@@ -1,14 +1,18 @@
 # Questbook baseline 앱 API HTTP 서버를 제공한다.
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+import base64
+import binascii
 import hashlib
 import hmac
 import json
 import math
 import re
 import secrets
+from threading import Lock
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -27,6 +31,7 @@ from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.domain.ontong import parse_road_address
+from questbook_api.domain.receipt import check_receipt
 from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
@@ -37,7 +42,7 @@ from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
 from questbook_api.integrations.kakao_local.client import KakaoPlaceClient
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient
 from questbook_api.integrations.naver_search.local import NaverLocalSearchClient
-from questbook_api.integrations.ocr.client import OcrClient, normalize_ocr_image_format
+from questbook_api.integrations.ocr.client import OcrClient
 from questbook_api.integrations.oauth import client as oauth_client
 from questbook_api.integrations.tourapi.client import TourApiClient
 from questbook_api.integrations.tashu.client import TashuClient
@@ -381,6 +386,105 @@ def is_test_account_nickname(candidate: Any, secret: str) -> bool:
     return hmac.compare_digest(candidate.strip().encode("utf-8"), secret.strip().encode("utf-8"))
 
 
+# 변수 의미: 심사용 계정 ID의 앞부분과 화면에 보일 이름이다. 일반 계정 ID는 "usr_"로 시작해 겹치지 않는다.
+REVIEW_ACCOUNT_PREFIX = "review-"
+REVIEW_ACCOUNT_DISPLAY_NICKNAME = "심사용 계정"
+
+
+def review_account_id(user_id: str) -> str:
+    """
+    입력: 심사용 코드를 입력한 사용자 ID.
+    출력: 그 사용자의 심사용 계정 ID.
+    역할: 심사하는 사람마다 도감을 따로 두고, 같은 기기에서 다시 들어오면 이어서 보게 한다.
+    호출 예시: review_account_id("usr_x").startswith("review-")
+    """
+    return f"{REVIEW_ACCOUNT_PREFIX}{hashlib.sha256(user_id.encode('utf-8')).hexdigest()[:32]}"
+
+
+def is_review_account(user_id: str) -> bool:
+    """
+    입력: 토큰에서 검증한 사용자 ID.
+    출력: 심사용 계정인지 여부.
+    역할: 이 계정만 고른 장소에 도착한 것으로 처리한다.
+    호출 예시: is_review_account("usr_x") is False
+    """
+    return user_id.startswith(REVIEW_ACCOUNT_PREFIX)
+
+
+# 변수 의미: 받는 영수증 사진의 최대 크기(바이트)다. 화면에서 줄여 보내므로 보통 1MB보다 작다.
+MAX_RECEIPT_IMAGE_BYTES = 5 * 1024 * 1024
+# 변수 의미: 하루에 한 사람과 서버 전체가 글자 인식을 부를 수 있는 횟수다. 요금이 갑자기 늘지 않게 한다.
+RECEIPT_CHECKS_PER_USER = 20
+RECEIPT_CHECKS_PER_DAY = 500
+
+
+class DailyQuota:
+    """
+    입력: 한 사람의 하루 한도, 전체의 하루 한도.
+    출력: 사용 횟수를 세는 객체.
+    역할: 요금이 드는 호출을 하루 단위로 막는다. 서버가 한 대라 메모리에만 센다.
+    호출 예시: DailyQuota(20, 500).take("usr_x") is True
+    """
+
+    def __init__(self, per_user: int, total: int) -> None:
+        """
+        입력: 한 사람의 하루 한도, 전체의 하루 한도.
+        출력: 없음.
+        역할: 빈 횟수로 시작한다.
+        호출 예시: quota = DailyQuota(20, 500)
+        """
+        self._per_user, self._total = per_user, total
+        self._day, self._used = "", Counter()
+        self._lock = Lock()
+
+    def take(self, user_id: str) -> bool:
+        """
+        입력: 사용자 ID.
+        출력: 한 번 더 써도 되는지 여부. 되면 한 번 쓴 것으로 센다.
+        역할: 한국 날짜가 바뀌면 처음부터 다시 센다.
+        호출 예시: if not quota.take(user_id): ...
+        """
+        today = datetime.now(KST).date().isoformat()
+        with self._lock:
+            if today != self._day:
+                self._day, self._used = today, Counter()
+            if self._used[user_id] >= self._per_user or self._used.total() >= self._total:
+                return False
+            self._used[user_id] += 1
+            return True
+
+
+def decode_receipt_image(value: Any) -> tuple[bytes, str]:
+    """
+    입력: 요청 본문의 imageData.
+    출력: (이미지 바이트, "jpg" 또는 "png").
+    역할: 글자 인식이 받는 형식과 크기인지 첫 바이트로 확인하고, 아니면 ValueError를 낸다.
+    호출 예시: image, image_format = decode_receipt_image(payload.get("imageData"))
+    """
+    encoded = value if isinstance(value, str) else ""
+    if len(encoded) > MAX_RECEIPT_IMAGE_BYTES * 4 // 3 + 4:
+        raise ValueError("사진이 너무 커요. 영수증만 나오게 다시 찍어 주세요.")
+    try:
+        image = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        image = b""
+    if image.startswith(b"\xff\xd8\xff"):
+        return image, "jpg"
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        return image, "png"
+    raise ValueError("JPG나 PNG 사진만 올릴 수 있어요.")
+
+
+def sign_receipt(user_id: str, instance_id: str, secret: str) -> str:
+    """
+    입력: 사용자 ID, 퀘스트 인스턴스 ID, 서버 서명 키.
+    출력: 그 퀘스트의 영수증을 서버가 확인했다는 서명.
+    역할: 영수증을 저장하지 않고도, 화면이 확인 결과를 지어내지 못하게 한다.
+    호출 예시: proof = sign_receipt("usr_x", "uqi_x", state.settings.jwt_secret)
+    """
+    return hmac.new(secret.encode("utf-8"), f"receipt|{user_id}|{instance_id}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def is_safe_oauth_nonce(value: str) -> bool:
     """
     입력: 브라우저가 생성한 OAuth nonce 후보.
@@ -530,6 +634,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
     호출 예시: handler_class = create_handler(state)
     """
 
+    # 변수 의미: 요청마다 핸들러가 새로 생기므로, 하루 사용 횟수는 핸들러 밖에 하나만 둔다.
+    receipt_quota = DailyQuota(RECEIPT_CHECKS_PER_USER, RECEIPT_CHECKS_PER_DAY)
+
     class QuestbookApiHandler(BaseHTTPRequestHandler):
         """
         입력: HTTP 요청.
@@ -579,7 +686,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 if path == "/api/me":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()
-                    self._send_json(HTTPStatus.OK, {"user": state.service.bootstrap_user(user_id)})
+                    self._send_json(HTTPStatus.OK, {
+                        "user": {**state.service.bootstrap_user(user_id), "isReviewAccount": is_review_account(user_id)},
+                    })
                     return
                 if path == "/api/recommendations":
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
@@ -785,6 +894,13 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     payload = self._read_json_body()
                     self._send_json(HTTPStatus.OK, self._handle_oauth_code_redeem(payload))
                     return
+                if path_parts == ["api", "auth", "review"]:
+                    # 변수 의미: 토큰에서 검증한 사용자 ID다.
+                    user_id = self._required_user_id()
+                    if not is_test_account_nickname(self._read_json_body().get("code"), state.settings.review_account_code):
+                        raise ValueError("심사용 코드가 맞지 않아요.")
+                    self._send_json(HTTPStatus.OK, self._switch_to_review_account(user_id))
+                    return
                 if path_parts == ["api", "me", "nickname"]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()
@@ -793,6 +909,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     # 비밀 닉네임이면 지금 계정의 닉네임은 바꾸지 않고 격리 테스트 계정으로 전환한다.
                     if is_test_account_nickname(payload.get("nickname"), state.settings.test_account_nickname):
                         self._send_json(HTTPStatus.OK, self._switch_to_test_account())
+                        return
+                    if is_test_account_nickname(payload.get("nickname"), state.settings.review_account_code):
+                        self._send_json(HTTPStatus.OK, self._switch_to_review_account(user_id))
                         return
                     self._send_json(
                         HTTPStatus.OK,
@@ -846,9 +965,18 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     if action == "complete":
                         # 변수 의미: JSON 요청 본문이다.
                         payload = self._read_json_body()
-                        # 변수 의미: 사진 객체가 있으면 가능한 경우 OCR 결과를 보강한 완료 요청 본문이다.
-                        payload = self._with_optional_receipt_ocr(user_id, instance_id, payload)
-                        self._send_json(HTTPStatus.OK, state.service.complete_quest(user_id, instance_id, payload))
+                        # 변수 의미: 앞서 영수증을 확인했는지 여부다. 글자 인식을 켜지 않았으면 위치만 본다.
+                        receipt_passed = (
+                            hmac.compare_digest(
+                                str(payload.get("receiptProof") or "").encode("utf-8"),
+                                sign_receipt(user_id, instance_id, state.settings.jwt_secret).encode("ascii"),
+                            )
+                            if self._ocr_client().is_configured() else None
+                        )
+                        self._send_json(HTTPStatus.OK, state.service.complete_quest(
+                            user_id, instance_id, payload,
+                            at_place=is_review_account(user_id), receipt_passed=receipt_passed,
+                        ))
                         return
             except PermissionError as error:
                 self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "unauthorized", "message": str(error)})
@@ -1082,6 +1210,32 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "user": user,
             }
 
+        def _switch_to_review_account(self, user_id: str) -> dict[str, Any]:
+            """
+            입력: 지금 로그인한 사용자 ID. 호출 전에 심사용 코드가 맞는지 확인했어야 한다.
+            출력: 심사용 계정 access token과 사용자 상태.
+            역할: 기기마다 빈 도감으로 시작하는 심사용 계정을 준다. 같은 기기는 쓰던 심사용 계정으로 돌아간다.
+            호출 예시: response = self._switch_to_review_account("usr_x")
+            """
+            review_id = user_id if is_review_account(user_id) else review_account_id(user_id)
+            state.repository.ensure_user(review_id)
+            state.repository.record_user_consent(
+                user_id=review_id,
+                age_confirmed=True,
+                privacy_consent=True,
+                location_consent=True,
+                consent_version="baseline-2026-07",
+            )
+            return {
+                "accessToken": create_access_token(review_id, "review-account", state.settings.jwt_secret),
+                "tokenType": "Bearer",
+                "provider": "review-account",
+                "user": {
+                    **state.repository.update_nickname(review_id, REVIEW_ACCOUNT_DISPLAY_NICKNAME),
+                    "isReviewAccount": True,
+                },
+            }
+
         def _provider_credentials(self, provider: str) -> tuple[str, str]:
             """
             입력: provider 이름.
@@ -1266,78 +1420,27 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _handle_receipt_ocr(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
             """
-            입력: 사용자 ID와 OCR 요청 본문.
-            출력: OCR 텍스트와 퀘스트 요구사항 보조 검증 결과.
-            역할: Object Storage의 영수증 사진을 OCR로 읽고 품목·상호명·시간을 대조한다.
+            입력: 사용자 ID, {"questInstanceId", "imageData"(Base64로 바꾼 JPEG 또는 PNG)}.
+            출력: 항목별 대조 결과와, 모두 맞았을 때 완료 요청에 붙일 receiptProof.
+            역할: 영수증의 상호명, 결제 시간, 금액을 퀘스트 장소와 대조한다. 사진과 읽은 글자는 저장하지 않는다.
             호출 예시: response = self._handle_receipt_ocr("usr_x", payload)
             """
-            # 변수 의미: OCR 대상 사용자별 퀘스트 인스턴스 ID다.
-            quest_instance_id = str(payload.get("questInstanceId") or "").strip()
-            # 변수 의미: OCR 대상 Object Storage 객체 키다.
-            object_key = str(payload.get("objectKey") or payload.get("photoRef") or "").strip()
-            if not quest_instance_id:
-                raise ValueError("questInstanceId is required.")
-            if not object_key:
-                raise ValueError("objectKey is required.")
-
-            # 변수 의미: 현재 사용자 prefix를 검증한 presigned 다운로드 정보다.
-            download = self._object_storage_client().create_presigned_download(user_id, object_key)
-            # 변수 의미: OCR 요청에 사용할 이미지 format이다.
-            image_format = normalize_ocr_image_format(str(payload.get("contentType") or object_key))
-            # 변수 의미: OCR API 호출 결과다.
-            ocr_result = self._ocr_client().extract_text_from_url(download["url"], image_format, "quest_receipt")
-            # 변수 의미: OCR 결과와 퀘스트 요구사항 대조 결과다.
-            requirement_result = state.service.evaluate_receipt_ocr(user_id, quest_instance_id, ocr_result["text"])
-            if not requirement_result.get("ok"):
-                raise ValueError(str(requirement_result.get("reason") or "quest_not_found"))
+            instance_id = str(payload.get("questInstanceId") or "").strip()
+            image, image_format = decode_receipt_image(payload.get("imageData"))
+            instance = state.service.find_receipt_quest(user_id, instance_id)
+            if not receipt_quota.take(user_id):
+                raise ValueError("오늘은 영수증을 더 확인할 수 없어요. 내일 다시 올려 주세요.")
+            requirement_check = check_receipt(
+                instance["place_name"],
+                (instance.get("place_snapshot") or {}).get("address", ""),
+                self._ocr_client().extract_text(image, image_format),
+            )
             return {
-                "ocr": {
-                    "ok": True,
-                    "provider": ocr_result["provider"],
-                    "imageFormat": ocr_result["imageFormat"],
-                    "lines": ocr_result["lines"],
-                    "text": ocr_result["text"],
-                },
-                "requirementCheck": requirement_result.get("requirementCheck"),
-                "quest": requirement_result.get("quest"),
+                "requirementCheck": requirement_check,
+                "receiptProof": (
+                    sign_receipt(user_id, instance_id, state.settings.jwt_secret) if requirement_check["passed"] else ""
+                ),
             }
-
-        def _with_optional_receipt_ocr(
-            self,
-            user_id: str,
-            instance_id: str,
-            payload: dict[str, Any],
-        ) -> dict[str, Any]:
-            """
-            입력: 사용자 ID, 퀘스트 인스턴스 ID, 완료 요청 본문.
-            출력: 가능한 경우 OCR 텍스트가 보강된 완료 요청 본문.
-            역할: GPS 완료 판정을 막지 않고 Object Storage 사진에서 OCR 보조 결과를 자동 첨부한다.
-            호출 예시: payload = self._with_optional_receipt_ocr("usr_x", "uqi_x", payload)
-            """
-            if payload.get("ocrText") or not self._ocr_client().is_configured():
-                return payload
-
-            # 변수 의미: 완료 요청에 포함된 사진 객체 키다.
-            object_key = str(payload.get("photoRef") or payload.get("objectKey") or "").strip()
-            if not object_key:
-                return payload
-
-            try:
-                # 변수 의미: OCR API가 읽을 수 있는 짧은 다운로드 URL이다.
-                download = self._object_storage_client().create_presigned_download(user_id, object_key)
-                # 변수 의미: OCR 요청 이미지 format이다.
-                image_format = normalize_ocr_image_format(str(payload.get("contentType") or object_key))
-                # 변수 의미: OCR API 호출 결과다.
-                ocr_result = self._ocr_client().extract_text_from_url(download["url"], image_format, "quest_receipt")
-            except Exception:
-                return payload
-
-            # 변수 의미: OCR 텍스트를 보강한 완료 요청 본문이다.
-            enriched_payload = dict(payload)
-            enriched_payload["ocrText"] = ocr_result["text"]
-            enriched_payload["ocrProvider"] = ocr_result["provider"]
-            enriched_payload["ocrQuestInstanceId"] = instance_id
-            return enriched_payload
 
         def _safe_error_code(self, error: Exception) -> str:
             """
