@@ -24,6 +24,7 @@ import * as travelEstimate from "../src/travel-estimate.js";
 import * as tasteSurvey from "../src/taste-survey.js";
 import * as touristTools from "../src/tourist-tools.js";
 import * as travelHelp from "../src/travel-help.js";
+import { REVIEW_STEPS } from "../src/review-guide.js";
 import * as eventPopup from "../src/event-popup.js";
 import * as tashuStations from "../src/tashu-stations.js";
 import * as locationWalker from "../src/location-walker.js";
@@ -480,6 +481,42 @@ test("심사용 계정은 위치를 묻지 않고 완료를 요청한다", async
   const body = await app.run("buildCompletionBody({instanceId:'q'})");
   assert.equal(app.run("asked"), 0);
   assert.equal("latitude" in body, false);
+});
+
+test("심사용 계정에는 취향 조사와 화면 안내 대신 심사 둘러보기를 한 번만 띄운다", () => {
+  const app = createApp();
+  app.run(`var opened = [], shown = [], saved = {}; readStorageValue = (key) => saved[key] || ""; writeStorageValue = (key, value) => { saved[key] = value; };
+    select = () => document.createElement("div");
+    openReviewGuide = () => opened.push("guide"); openTasteSurvey = () => opened.push("survey"); viewTour.start = (id) => shown.push(id);
+    state.areViewsOpen = true; state.accessToken = "token"; state.userLoadState = "ready";
+    state.user = { ...state.user, id: "review-a", isReviewAccount: true }; continueFirstVisit();`);
+  assert.deepEqual([...app.run("opened")], ["guide"]);
+  app.run("hideReviewGuide(); continueFirstVisit();");
+  assert.deepEqual([...app.run("opened")], ["guide"]);
+  assert.equal(app.run("shown.length"), 0);
+  // 보통 계정에는 뜨지 않습니다.
+  app.run("state.user = { ...state.user, id: 'usr_a', isReviewAccount: false }; continueFirstVisit();");
+  assert.deepEqual([...app.run("opened")], ["guide", "survey"]);
+});
+
+test("심사 둘러보기의 단추는 모두 여는 화면이 있다", () => {
+  const app = createApp();
+  app.run(`var opened = []; select = () => document.createElement("div"); state.recommendations = [];
+    setActiveView = openQuestSegment = openPlanSheet = openRecordSheet = (...args) => opened.push(args);
+    setExplorationMode = () => {}; handleUiLanguageChange = async () => opened.push("english");`);
+  REVIEW_STEPS.flatMap(({ actions }) => actions).forEach(({ id }) => {
+    app.run(`opened = []; openReviewStep(${JSON.stringify(id)})`);
+    assert.ok(app.run("opened.length") > 0, id);
+  });
+});
+
+test("처음으로 되돌릴 때 로그인은 남기고 다른 기록만 지운다", () => {
+  const values = { "questbook:a": "1", "questbook:token": "2", "other": "3" };
+  const storage = Object.defineProperties({ ...values }, {
+    removeItem: { value(key) { delete this[key]; } },
+  });
+  deviceData.eraseDeviceData([storage], ["questbook:token"]);
+  assert.deepEqual(Object.keys(storage), ["questbook:token", "other"]);
 });
 
 test("사진 URL 발급 중 계정이 바뀌면 업로드와 OCR을 시작하지 않는다", async () => {

@@ -1328,6 +1328,46 @@ class QuestbookRepository(
             "completedAt": completed_at,
         }
 
+    def complete_sample_quests(self, user_id: str, samples: list[tuple[dict[str, Any], TourPlaceCandidate]]) -> bool:
+        """
+        입력: 심사용 계정 ID, (공용 퀘스트 데이터, 장소) 목록.
+        출력: 이번에 채웠으면 True. 완료 기록이 하나라도 있으면 그대로 두고 False.
+        역할: 심사하는 사람이 처음부터 레벨과 도감, 완료 이력을 볼 수 있게 예시 완료 기록을 한 번만 넣는다.
+        호출 예시: repository.complete_sample_quests("review-x", [(build_local_quest(place), place)])
+        """
+        with self._lock, self._connection.transaction():
+            # 같은 계정으로 동시에 로그인해도 두 번 채우지 않게 한다.
+            self._connection.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (user_id,))
+            if self._connection.execute(
+                "SELECT 1 FROM quest_completions WHERE user_id = %s LIMIT 1", (user_id,),
+            ).fetchone() is not None:
+                return False
+            for quest_data, place in samples:
+                quest = self.get_or_create_reusable_quest(user_id, quest_data)
+                instance = self.get_or_create_user_quest_instance(user_id, quest["id"], now_iso(), place=place)
+                self.complete_quest(
+                    user_id, {**quest, "instance_id": instance["id"]},
+                    {"method": quest["verification_type"], "decision": "approved", "decisionBasis": "review_sample"}, 0.0,
+                )
+            return True
+
+    def reset_user_records(self, user_id: str) -> None:
+        """
+        입력: 처음으로 되돌릴 사용자 ID.
+        출력: 없음.
+        역할: 퀘스트, 레벨, 도감, 뱃지, 취향을 지운다. 계정과 동의, 여럿이 함께 쓰는 공용 퀘스트는 남긴다.
+        호출 예시: repository.reset_user_records("review-team-x")
+        """
+        with self._lock, self._connection.transaction():
+            self._connection.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (user_id,))
+            # 앞의 표가 뒤의 표를 가리키므로 이 순서로 지운다.
+            for table in (
+                "adventure_notes", "quest_completions", "user_quest_instances", "user_badges", "game_wins",
+                "ggumdori_selection", "user_ggumdori", "level_progress", "preferences",
+            ):
+                self._connection.execute(f"DELETE FROM {table} WHERE user_id = %s", (user_id,))
+            self.ensure_user(user_id)
+
     def _update_level_progress(self, user_id: str, earned_xp: int) -> dict[str, Any]:
         """
         입력: 사용자 ID와 획득 XP.
@@ -1581,7 +1621,8 @@ class QuestbookRepository(
                        an.entry_type, an.entry_title, an.entry_body, an.entry_rating,
                        an.entry_updated_at, an.created_at,
                        COALESCE(uqi.quest_snapshot_json->>'title', rq.title) AS quest_title,
-                       qc.earned_xp, qc.completed_at, qc.photo_ref
+                       qc.earned_xp, qc.completed_at, qc.photo_ref,
+                       qc.verification_result_json->>'decisionBasis' = 'review_sample' AS is_sample
                 FROM adventure_notes an
                 JOIN quest_completions qc
                   ON qc.id = an.quest_completion_id AND qc.user_id = an.user_id
@@ -1633,7 +1674,8 @@ class QuestbookRepository(
                        an.entry_type, an.entry_title, an.entry_body, an.entry_rating,
                        an.entry_updated_at, an.created_at,
                        COALESCE(uqi.quest_snapshot_json->>'title', rq.title) AS quest_title,
-                       qc.earned_xp, qc.completed_at, qc.photo_ref
+                       qc.earned_xp, qc.completed_at, qc.photo_ref,
+                       qc.verification_result_json->>'decisionBasis' = 'review_sample' AS is_sample
                 FROM updated_note an
                 JOIN quest_completions qc
                   ON qc.id = an.quest_completion_id AND qc.user_id = an.user_id
@@ -1663,6 +1705,7 @@ class QuestbookRepository(
             "badges": row["badges_json"],
             "distanceKm": row["distance_km"],
             "photoRef": row["photo_ref"],
+            "isSample": bool(row["is_sample"]),
             "shareImageUrl": row["share_image_url"],
             "completedAt": row["completed_at"],
             "createdAt": row["created_at"],

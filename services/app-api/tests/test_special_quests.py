@@ -15,6 +15,7 @@ from questbook_api.application.baseline_service import BaselineQuestbookService
 from questbook_api.application.quest_generation import build_catalog_quest, build_local_quest, build_localized_quest_text
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES_BY_ID
+from questbook_api.domain.ggumdori_rewards import completion_theme  # noqa: E402
 from questbook_api.domain.special_quests import (
     KOREA_TIMEZONE, SPECIAL_QUEST_PLACES, SPECIAL_QUESTS, SPECIAL_QUESTS_BY_ID, is_correct_answer, special_quest_fields,
     visited_moment,
@@ -238,3 +239,10 @@ def test_definitions_are_complete_and_answers_are_spread_out() -> None:
 def test_every_place_is_verified_within_at_least_100_meters() -> None:
     for quest in SPECIAL_QUESTS_BY_ID.values():
         assert min([quest.radius_meters, *(stop.radius_meters for stop in quest.stops)]) >= 100
+
+
+def test_foot_bath_quizzes_grow_hotspring_ggumdori() -> None:
+    # 온천은 갈 곳이 적어, 관광공사 장소와 함께 세 곳을 채우려면 이 두 퀴즈가 온천으로 세어져야 한다.
+    for content_id in ("quiz-yuseong-spa", "quiz-yuseong-herbal-spa"):
+        place = SPECIAL_QUESTS_BY_ID[content_id].place
+        assert completion_theme(place.category_code, place.title) == "hotspring"

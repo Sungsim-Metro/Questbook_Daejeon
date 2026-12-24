@@ -4,10 +4,13 @@
 - 퀴즈의 사실: 한국관광공사 TourAPI 장소 소개
   (동춘당 231937, 남간정사 1955668, 대전근현대사전시관 1964617, 헤레디움 3085034, 테미오래 2663239, 둔산선사유적지 250279,
   대전전통나래관 2605913, 유성온천공원 2760707, 숭현서원 1058971, 천연기념물센터 1906578, 도산서원 1955818)
+- 유성온천 한방족욕장(무료, 연중무휴 08~22시, 체질별로 온도를 맞춘 족욕장): 유성구청 https://www.yuseong.go.kr/tour/sub01_03.do,
+  대전관광 누리집 https://daejeontour.co.kr/subway_djt/11
 - 대전시민천문대의 개관: https://ktriptips.com/kor/tourspot/128344
 - 스카이로드 운영 시간(4~9월 19~23시, 10~3월 18~22시): 대전광역시 누리집 menuSeq=5825. 두 계절에 모두 켜지는 시간만 쓴다.
 - 늘 여는 곳: 대동하늘공원 https://ktriptips.com/kor/tourspot/2612261, 유림공원 https://ktriptips.com/kor/tourspot/2674960
 좌표는 앱에 실린 책자 자료(data/award_spots.csv)와 관광공사 자료의 같은 장소 좌표다.
+유성온천공원 안의 두 곳은 자료마다 좌표가 200m쯤 달라, 공원 어디에 있어도 되게 반경을 넓혔다.
 """
 from __future__ import annotations
 
@@ -220,7 +223,7 @@ QUIZ_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("quiz", "유성온천 족욕체험장", _place(
         "quiz-yuseong-spa", "유성온천 족욕체험장 현장 퀴즈", 36.354834, 127.347805, "downtown", "대전광역시 유성구 온천로 89",
         "발을 담그고 쉴 수 있는 유성온천 족욕체험장에서 푸는 한 문제 퀴즈예요.",
-    ), QUIZ_MINUTES, quiz=Quiz(
+    ), QUIZ_MINUTES, radius_meters=300, quiz=Quiz(
         ("새 도읍 후보지를 보러 계룡산에 왔다가 유성온천에서 목욕했다고 전하는 임금은 누구일까요?",
          "Which king is said to have bathed at Yuseong hot springs while visiting Gyeryongsan to look for a new capital?",
          "新しい都の候補地を見に鶏龍山を訪れ、儒城温泉に入ったと伝わる王は誰でしょう？",
@@ -231,6 +234,21 @@ QUIZ_QUESTS: tuple[SpecialQuest, ...] = (
          "It was King Taejo, the founder of Joseon. The story goes back to the days when he was choosing his capital.",
          "朝鮮を建てた太祖 李成桂です。都を決めるころの話として伝わっています。",
          "是建立朝鲜王朝的太祖李成桂。这是他选定都城时期流传下来的故事。"),
+    )),
+    SpecialQuest("quiz", "유성온천 한방족욕장", _place(
+        "quiz-yuseong-herbal-spa", "유성온천 한방족욕장 현장 퀴즈", 36.355151, 127.344633, "downtown", "대전광역시 유성구 봉명동 574",
+        "유성온천공원 안에서 무료로 발을 담그는 한방족욕장에서 푸는 한 문제 퀴즈예요.",
+    ), QUIZ_MINUTES, radius_meters=300, quiz=Quiz(
+        ("한방족욕장은 무엇에 따라 족욕탕의 온도를 다르게 맞출까요?",
+         "What does the herbal foot bath use to set a different temperature for each tub?",
+         "韓方足湯では、何に合わせて足湯の温度を変えているでしょう？",
+         "韩方足浴场根据什么来设定不同的水温？"),
+        (("사람의 체질", "Body constitution type", "人の体質", "人的体质"), ("태어난 띠", "Zodiac animal", "生まれた干支", "生肖"),
+         ("혈액형", "Blood type", "血液型", "血型"), ("신발 크기", "Shoe size", "靴のサイズ", "鞋码")),
+        ("사람을 네 가지 체질로 나누는 사상체질에 맞췄어요. 열이 많은 태양인을 위한 탕이 보통 가장 덜 뜨거워요.",
+         "It follows Sasang, a Korean medicine theory of four body types. The tub for the warmest type, Taeyang, is usually the coolest.",
+         "人を四つの体質に分ける「四象体質」に合わせています。熱の多い太陽人のための湯が、ふつう一番ぬるめです。",
+         "依据的是将人分为四种体质的“四象体质”。为体热较多的太阳人准备的池子，水温通常最低。"),
     )),
     SpecialQuest("quiz", "숭현서원", _place(
         "quiz-sunghyeon", "숭현서원 현장 퀴즈", 36.379612, 127.404361, "downtown", "대전광역시 유성구 엑스포로251번길 36",

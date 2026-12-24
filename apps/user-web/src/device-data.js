@@ -53,13 +53,13 @@ function listKeys(storage) {
 }
 
 /**
- * 입력: 저장소 목록.
+ * 입력: 저장소 목록, 남겨 둘 저장 이름.
  * 출력: 없음.
  * 역할: 여러 사람이 쓰는 기기에서 이 앱이 남긴 것을 모두 지운다.
  * 호출 예시: eraseDeviceData([localStorage, sessionStorage])
  */
-export function eraseDeviceData(storages) {
-  storages.forEach((storage) => listKeys(storage).forEach((key) => storage.removeItem(key)));
+export function eraseDeviceData(storages, kept = []) {
+  storages.forEach((storage) => listKeys(storage).filter((key) => !kept.includes(key)).forEach((key) => storage.removeItem(key)));
 }
 
 /**

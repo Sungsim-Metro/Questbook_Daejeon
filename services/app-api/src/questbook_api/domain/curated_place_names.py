@@ -41,6 +41,7 @@ CURATED_PLACE_NAMES: dict[str, tuple[str, str, str, str]] = {
     "quiz-dunsan-prehistoric": ("둔산선사유적지 현장 퀴즈", "Dunsan Prehistoric Site Quiz", "屯山先史遺跡クイズ", "屯山史前遗址问答"),
     "quiz-narae-hall": ("대전전통나래관 현장 퀴즈", "Daejeon Tradition Center Quiz", "大田伝統ナレ館クイズ", "大田传统Narae馆问答"),
     "quiz-yuseong-spa": ("유성온천 족욕체험장 현장 퀴즈", "Yuseong Foot Bath Quiz", "儒城温泉足湯クイズ", "儒城温泉足浴场问答"),
+    "quiz-yuseong-herbal-spa": ("유성온천 한방족욕장 현장 퀴즈", "Yuseong Herbal Foot Bath Quiz", "儒城温泉韓方足湯クイズ", "儒城温泉韩方足浴场问答"),
     "quiz-sunghyeon": ("숭현서원 현장 퀴즈", "Sunghyeonseowon Academy Quiz", "崇賢書院クイズ", "崇贤书院问答"),
     "quiz-natural-heritage": ("천연기념물센터 현장 퀴즈", "Natural Heritage Center Quiz", "天然記念物センタークイズ", "天然纪念物中心问答"),
     "quiz-observatory": ("대전시민천문대 현장 퀴즈", "Daejeon Observatory Quiz", "大田市民天文台クイズ", "大田市民天文台问答"),

@@ -24,7 +24,7 @@ from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.receipt import RECEIPT_VERIFICATION_TYPE
-from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES_BY_ID, LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import VERIFICATION_RADIUS_METERS, QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on, visit_info
@@ -50,6 +50,15 @@ NIGHTVIEW_DAYTIME_PENALTY = 40
 # 변수 의미: 기본 추천에 더하는 특별한 퀘스트의 종류별 최대 수와, 일반 장소에 묻히지 않게 더하는 점수다.
 MAX_SPECIAL_PER_KIND = 2
 SPECIAL_QUEST_BONUS = 30
+# 변수 의미: 심사용 계정에 미리 끝내 둘 퀘스트의 장소다. 관광공사 응답이 없어도 채울 수 있는 곳만 쓰고,
+# 빵·온천·밥·쇼핑·야구는 심사하는 사람이 직접 채우게 비워 둔다.
+REVIEW_SAMPLE_PLACES: tuple[TourPlaceCandidate, ...] = (
+    LOCAL_QUEST_PLACES_BY_ID["tashu-ST1067"],
+    LOCAL_QUEST_PLACES_BY_ID["tashu-ST0398"],
+    LOCAL_QUEST_PLACES_BY_ID["festival-science"],
+    SPECIAL_QUESTS_BY_ID["quiz-observatory"].place,
+    SPECIAL_QUESTS_BY_ID["quiz-heredium"].place,
+)
 # 변수 의미: 사용자와 무관한 대전 전체 후보를 함께 쓰기 위한 캐시 소유자 이름이다.
 # 게스트마다 계정이 따로 생겨도 같은 목록을 TourAPI에 다시 요청하지 않게 한다.
 SHARED_CACHE_OWNER = "shared"
@@ -146,6 +155,15 @@ class BaselineQuestbookService:
         호출 예시: user = service.bootstrap_user(\"demo-user\")
         """
         return self.repository.ensure_user(user_id)
+
+    def fill_review_account(self, user_id: str) -> None:
+        """
+        입력: 심사용 계정 ID.
+        출력: 없음.
+        역할: 완료 기록이 없는 심사용 계정에 예시 완료 기록을 넣는다. 레벨과 꿈돌이, 뱃지는 실제 완료와 같은 규칙으로 받는다.
+        호출 예시: service.fill_review_account("review-x")
+        """
+        self.repository.complete_sample_quests(user_id, [(build_local_quest(place), place) for place in REVIEW_SAMPLE_PLACES])
 
     def update_preferences(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """

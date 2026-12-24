@@ -311,6 +311,8 @@ export const PLAN_CONTEXT_KEY = "questbook:user-web:plan-context";
 
 // 서버가 발급한 게스트 ID 키입니다. 이 값으로 같은 기기가 자기 체험 계정으로 돌아옵니다. (명세 §9.3)
 // 값을 아는 사람은 그 계정에 들어갈 수 있으므로 화면이나 로그에 남기지 않습니다.
+// 심사 둘러보기를 이미 본 심사용 계정의 id입니다.
+export const REVIEW_GUIDE_SEEN_KEY = "questbook:user-web:review-guide-seen";
 export const GUEST_ID_KEY = "questbook:user-web:guest-id";
 
 // 서버가 새 체험 계정에 붙여 두는 닉네임입니다. 아직 이름을 정하지 않았다는 뜻입니다.

@@ -225,6 +225,9 @@ class AppSettings:
     # 둘 가운데 하나라도 비어 있으면 기능이 꺼진다.
     review_login_id: str = ""
     review_login_password: str = ""
+    # 변수 의미: 팀원이 미리 써 보는 아이디와 비밀번호다. 심사용 계정과 똑같이 움직이고 기록만 따로 남는다.
+    team_login_id: str = ""
+    team_login_password: str = ""
 
     @classmethod
     def from_env(cls) -> "AppSettings":
@@ -321,4 +324,6 @@ class AppSettings:
             review_account_code=get_env("QUESTBOOK_REVIEW_ACCOUNT_CODE"),
             review_login_id=get_env("QUESTBOOK_REVIEW_LOGIN_ID"),
             review_login_password=get_env("QUESTBOOK_REVIEW_LOGIN_PASSWORD"),
+            team_login_id=get_env("QUESTBOOK_TEAM_LOGIN_ID"),
+            team_login_password=get_env("QUESTBOOK_TEAM_LOGIN_PASSWORD"),
         )

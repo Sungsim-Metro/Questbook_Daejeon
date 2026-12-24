@@ -53,8 +53,20 @@ printf '\nQUESTBOOK_REVIEW_LOGIN_ID=judge%s\nQUESTBOOK_REVIEW_LOGIN_PASSWORD=%s\
 sudo bash infra/ncp/single/setup-server.sh
 ```
 
-- 기기마다 빈 도감으로 시작하고, 어디서든 고른 장소에 도착한 것으로 처리한다. 화면과 완료 기록에 심사용 위치라고 남는다.
+- 기기마다 따로 시작하고, 어디서든 고른 장소에 도착한 것으로 처리한다. 화면과 완료 기록에 심사용 위치라고 남는다.
+- 레벨, 도감, 완료 이력을 바로 볼 수 있게 퀘스트 다섯 개를 끝낸 상태로 시작한다. 이 기록에는 `심사용 예시`라고 적힌다. 완료 기록이 하나라도 있는 계정에는 넣지 않는다. 어떤 퀘스트인지는 `baseline_service.py`의 `REVIEW_SAMPLE_PLACES`가 정한다.
+- 로그인하면 취향 조사와 화면 안내 대신 `심사 둘러보기`가 한 번 뜬다. 메뉴와 내 정보에서 다시 연다. 순서와 글은 `apps/user-web/src/review-guide.js`에 있다.
 - 소비형 퀘스트는 심사용 계정도 영수증이 필요하다. `심사용 예시 영수증으로 시험하기`가 만든 그림도 실제 사진과 똑같이 글자 인식과 대조를 거친다.
+
+### 팀원용 계정
+
+팀원이 같은 화면을 미리 써 보는 아이디다. 심사용 계정과 똑같이 움직이고 기록만 따로 남는다. `내 정보`의 `계정과 로그인`에 `처음부터 다시` 단추가 있어, 처음 로그인한 상태를 몇 번이든 다시 볼 수 있다. 심사용 계정에는 이 단추가 없고 서버도 되돌리기를 거절한다. 아래 명령은 심사용 값을 건드리지 않는다.
+
+```bash
+sudo sed -i '/^QUESTBOOK_TEAM_LOGIN_/d' .env
+printf '\nQUESTBOOK_TEAM_LOGIN_ID=team%s\nQUESTBOOK_TEAM_LOGIN_PASSWORD=%s\n' "$(openssl rand -hex 2)" "$(openssl rand -hex 8)" | sudo tee -a .env
+sudo bash infra/ncp/single/setup-server.sh
+```
 
 ## 안 될 때
 
