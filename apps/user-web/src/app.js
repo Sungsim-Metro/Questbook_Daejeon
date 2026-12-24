@@ -7963,7 +7963,7 @@ async function chooseCharacter(entry) {
   }
   if (state.selectedGgumdoriId === entry.ggumdoriId) {
     closeCharacterSheet();
-    notifyCompanion("emote", { emotion: "excited", text: message("같이 여행해요!") });
+    notifyCompanion("emote", { emotion: "excited", text: message("같이 여행해유!") });
   } else if (state.isCharacterSheetOpen) {
     renderCharacterSheet();
   }

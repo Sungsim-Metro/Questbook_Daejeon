@@ -43,12 +43,12 @@ const QUIET_AFTER_MAP = 8 * 1000;
 
 // 화면을 처음 열 때 한 번씩만 건네는 말입니다.
 const GREETINGS = {
-  home: ["wave", "저를 누르면 여행을 도와드릴게요!"],
-  quests: ["surprised", "새 퀘스트가 있을까요?"],
-  today: ["think", "오늘 갈 곳을 적어 봐요"],
-  games: ["excited", "한 판 하고 갈까요?"],
-  collection: ["love", "친구들을 모아 봐요"],
-  me: ["happy", "여기까지 잘 왔어요"],
+  home: ["wave", "저를 누르면 여행을 도와드릴게유!"],
+  quests: ["surprised", "새 퀘스트가 있을까유?"],
+  today: ["think", "오늘 갈 데를 적어 봐유"],
+  games: ["excited", "한 판 하고 갈까유?"],
+  collection: ["love", "친구들을 모아 봐유"],
+  me: ["happy", "여기까지 잘 왔슈"],
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -71,6 +71,8 @@ function startCompanions(stage) {
   // app.js 가 알려 준 소식과, 소식마다 마지막으로 말한 시각입니다.
   let tips = [];
   const toldAt = new Map();
+  // 방금 소식을 말했으면 다음 차례에는 잡담을 합니다.
+  let isTold = false;
   let lastTouch = performance.now();
   let lastMapTouch = -Infinity;
 
@@ -131,7 +133,7 @@ function startCompanions(stage) {
         others().forEach((item) => item.actor.react("surprised"));
       },
       onDrop() {
-        member.actor.react("happy", phrase("여기가 좋아요!"));
+        member.actor.react("happy", phrase("여기가 좋구먼유!"));
         member.actor.rest(STAY_AFTER_MOVE);
       },
       onIdle: () => stroll(member),
@@ -247,12 +249,13 @@ function startCompanions(stage) {
     return true;
   }
 
-  // 쓸모 있는 소식부터 말하고, 전할 것이 없을 때만 잡담을 합니다. 앱을 만지지 않거나 대화 중이면 조용합니다.
+  // 쓸모 있는 소식과 잡담을 번갈아 말합니다. 전할 소식이 없으면 잡담만 합니다. 앱을 만지지 않거나 대화 중이면 조용합니다.
   function act() {
     const isQuiet = Boolean(body.dataset.talkOpen) || document.hidden || isStill() || isCalm() || isAsleep() || !isAppOpen();
     if (!isQuiet && cast.every((member) => member.actor.isFree())) {
       endScene();
-      if (tell()) {
+      isTold = !isTold && tell();
+      if (isTold) {
         // 소식을 말했으면 이번에는 잡담을 하지 않습니다.
       } else if (cast.length > 1 && Math.random() < 0.55) {
         talk();
