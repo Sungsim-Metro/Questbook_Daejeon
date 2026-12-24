@@ -54,10 +54,14 @@ const NEARBY_PER_KIND = 2;
 /**
  * 입력: 세부 종류, 카테고리, 실내 여부가 있는 장소.
  * 출력: 그 종류의 할 일 목록.
- * 역할: 전망대처럼 문화로 분류된 바깥 장소에 전시 관람을 권하지 않는다.
+ * 역할: 전망대처럼 문화로 분류된 바깥 장소에 전시 관람을, 축제가 없는 날에도 가는 축제 자리에 행사 먹거리를 권하지 않는다.
  * 호출 예시: getCommonActivities({ category: "culture", environment: "outdoor" })
  */
-function getCommonActivities({ placeKind, category, environment }) {
+function getCommonActivities({ placeContentId, placeKind, category, environment }) {
+  // 서버의 local_quest_places.py가 더하는 축제 자리입니다.
+  if (String(placeContentId || "").startsWith("festival-")) {
+    return DEFAULT_ACTIVITIES;
+  }
   // 음식 카테고리의 이름은 noodle이고 세부 종류의 이름은 food입니다.
   const kind = KIND_ACTIVITIES[placeKind] ? placeKind : category === "noodle" ? "food" : category;
   return KIND_ACTIVITIES[kind === "culture" && environment === "outdoor" ? "nature" : kind] || DEFAULT_ACTIVITIES;

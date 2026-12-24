@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 
 
@@ -78,8 +79,37 @@ ONNURI_QUEST_TEXTS: dict[str, tuple[str, str]] = {
     "jpn": ("{place_name}でオンヌリ商品券スポットめぐり", "伝統市場の商品券「オンヌリ商品券」が使える{place_name}に立ち寄り、訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。商品券がなくても参加できます。"),
     "chs": ("{place_name} 温努里商品券使用处探访", "到访可使用传统市场“温努里商品券”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有商品券也可以参加。"),
 }
-# 변수 의미: 결제 수단 퀘스트의 유형별 언어 문구다.
-PAYMENT_QUEST_TEXTS = {ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS}
+
+# 변수 의미: 축제가 열린 자리를 찾아가는 퀘스트의 유형 이름과 템플릿이다. 축제가 없는 계절에도 참여할 수 있다.
+FESTIVAL_QUEST_TYPE = "축제형"
+FESTIVAL_QUEST_TEMPLATE = QuestTemplate(
+    "downtown", FESTIVAL_QUEST_TYPE, "gps", 60,
+    "{place_name} 찾아가기",
+    "대전의 대표 축제가 열린 {place_name}에 들러 축제 현장을 미리 둘러봅니다. 축제 기간이 아니어도 참여할 수 있어요.",
+)
+FESTIVAL_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Find the {place_name}", "Drop by the {place_name}, where one of Daejeon's best-known festivals was held, and look around the festival grounds. You can join even when the festival is not on."),
+    "jpn": ("{place_name}を訪ねる", "大田を代表するお祭りが開かれた{place_name}に立ち寄り、会場をひと足先に見てまわりましょう。お祭りの期間でなくても参加できます。"),
+    "chs": ("寻访{place_name}", "到访举办过大田代表性庆典的{place_name}，提前逛逛庆典现场。非庆典期间也可以参加。"),
+}
+
+# 변수 의미: 관광지 옆 타슈 대여소를 찾아가는 퀘스트의 유형 이름과 템플릿이다. 위치로만 확인하므로 자전거를 빌리지 않아도 된다.
+TASHU_QUEST_TYPE = "타슈형"
+TASHU_QUEST_TEMPLATE = QuestTemplate(
+    "mobility", TASHU_QUEST_TYPE, "gps_distance", 70,
+    "{place_name}에서 출발하기",
+    "대전 공영자전거 타슈를 탈 수 있는 {place_name}에 들러 자전거 여행을 시작합니다. 자전거를 빌리지 않아도 참여할 수 있어요.",
+)
+TASHU_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Start from {place_name}", "Drop by {place_name}, where you can ride Tashu, Daejeon's public bikes, and start a bike trip. You can join without renting a bike."),
+    "jpn": ("{place_name}から出発", "大田の公共自転車「タシュ」に乗れる{place_name}に立ち寄り、自転車の旅を始めましょう。自転車を借りなくても参加できます。"),
+    "chs": ("从{place_name}出发", "到访可以骑大田公共自行车“Tashu”的{place_name}，开始骑行之旅。不租车也可以参加。"),
+}
+# 변수 의미: 카테고리 문구 대신 쓰는 퀘스트의 유형별 언어 문구다.
+TYPED_QUEST_TEXTS = {
+    ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS,
+    FESTIVAL_QUEST_TYPE: FESTIVAL_QUEST_TEXTS, TASHU_QUEST_TYPE: TASHU_QUEST_TEXTS,
+}
 
 # 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
 LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
@@ -124,8 +154,8 @@ def build_localized_quest_text(
     """
     # 변수 의미: 요청 언어의 카테고리별 템플릿이다. 모르는 언어는 영문으로 보여준다.
     templates = LOCALIZED_QUEST_TEMPLATE_TEXTS.get(language, QUEST_TEMPLATE_TEXT_EN)
-    if quest_type in PAYMENT_QUEST_TEXTS:
-        texts = PAYMENT_QUEST_TEXTS[quest_type]
+    if quest_type in TYPED_QUEST_TEXTS:
+        texts = TYPED_QUEST_TEXTS[quest_type]
         title_template, description_template = texts.get(language, texts["eng"])
     else:
         title_template, description_template = templates.get(category_code, templates["downtown"])
@@ -172,3 +202,14 @@ def build_catalog_quest(
     # 변수 의미: 관광지 카테고리에 정의된 생성 정책이다.
     template = QUEST_TEMPLATES.get(place.category_code)
     return build_template_quest(place, template) if template is not None else None
+
+
+def build_local_quest(place: TourPlaceCandidate, created_for_user_id: str | None = None) -> dict[str, Any]:
+    """
+    입력: 직접 정리한 축제 자리 또는 타슈 대여소, 선택적 최초 생성 사용자 ID.
+    출력: 공용 퀘스트 저장용 데이터.
+    역할: 관광공사 카탈로그가 관리하지 않는 퀘스트임을 출처로 남겨 매일 배치가 지우지 않게 한다.
+    호출 예시: quest = build_local_quest(LOCAL_QUEST_PLACES[0])
+    """
+    template = FESTIVAL_QUEST_TEMPLATE if place.place_kind == "festival" else TASHU_QUEST_TEMPLATE
+    return {**build_template_quest(place, template, created_for_user_id), "source": LOCAL_QUEST_SOURCE}

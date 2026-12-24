@@ -24,6 +24,7 @@ from questbook_api.application.weather_fit import weather_situation
 from questbook_api.domain.course_themes import THEME_START_HOURS
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.domain.ontong import parse_road_address
 from questbook_api.domain.store_search import search_stores
@@ -1859,7 +1860,7 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: TourAPI 조회 클라이언트다.
     tour_client = TourApiClient(settings.tourapi_service_key)
     # 변수 의미: baseline 유스케이스 서비스다.
-    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient())
+    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient(), LOCAL_QUEST_PLACES)
     # 변수 의미: OAuth 로그인 state 저장소다.
     oauth_state = OAuthStateStore(settings.redis_url)
     # 변수 의미: NCP Object Storage presigned URL 클라이언트다.

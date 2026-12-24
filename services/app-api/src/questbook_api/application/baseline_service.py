@@ -17,12 +17,14 @@ from questbook_api.application.day_rhythm import place_style
 from questbook_api.application.event_hours_reader import EventHoursReader
 from questbook_api.application.quest_generation import (
     QUEST_TEMPLATES,
+    build_local_quest,
     build_template_quest,
     estimated_stay_minutes,
 )
 from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on
@@ -262,9 +264,11 @@ class BaselineQuestbookService:
         cache: TourPlaceRedisCache,
         tour_client: TourApiClient,
         daejeon_tour: DaejeonTourClient | None = None,
+        local_places: Collection[TourPlaceCandidate] = (),
     ) -> None:
         """
-        입력: 저장소, 캐시, TourAPI 클라이언트, 대전관광 누리집 클라이언트(없으면 누리집 행사를 뺀다).
+        입력: 저장소, 캐시, TourAPI 클라이언트, 대전관광 누리집 클라이언트(없으면 누리집 행사를 뺀다),
+              직접 정리한 축제 자리와 타슈 대여소.
         출력: 없음.
         역할: baseline 서비스 의존성을 보관한다.
         호출 예시: service = BaselineQuestbookService(repository, cache, tour_client)
@@ -277,6 +281,8 @@ class BaselineQuestbookService:
         self.tour_client = tour_client
         # 변수 의미: 대전관광 누리집 행사 조회 클라이언트다.
         self.daejeon_tour = daejeon_tour
+        # 변수 의미: 관광공사 목록에 없어 직접 정리한 축제와 타슈 퀘스트의 장소다.
+        self.local_places = tuple(local_places)
         # 변수 의미: 행사별 운영 시간 보관소다.
         self.event_hours = EventHoursReader()
         # 변수 의미: 사용자별 직전 추천 캐시 키다.
@@ -647,6 +653,18 @@ class BaselineQuestbookService:
                 [place.content_id for place in candidate_places]
             )
         )
+        if not is_fallback:
+            # 변수 의미: 축제가 없는 계절에도 축제와 타슈 퀘스트가 나오게 더하는 장소다.
+            local_places = [
+                place for place in with_distances(list(self.local_places), latitude, longitude)
+                if include_city or place.distance_meters <= radius_meters
+            ]
+            candidate_places = [*candidate_places, *local_places]
+            for place in local_places:
+                quest_data = build_local_quest(place)
+                catalog_quests[place.content_id] = [
+                    {"category_code": quest_data["categoryCode"], "title": quest_data["title"]},
+                ]
         # 변수 의미: 축제가 열리는지 확인할 날이다.
         open_date = visit_date or korea_today()
         # 변수 의미: 카테고리와 반경 조건을 통과했고, 보여 줄 퀘스트가 있는 장소다.
@@ -684,6 +702,10 @@ class BaselineQuestbookService:
                 quest_data = self._build_quest_data(user_id, place, template)
                 # 변수 의미: 예시 대체 흐름의 단일 퀘스트다.
                 place_quests = [self.repository.get_or_create_reusable_quest(user_id, quest_data)]
+            elif place.source == LOCAL_QUEST_SOURCE:
+                place_quests = [
+                    self.repository.get_or_create_reusable_quest(user_id, build_local_quest(place, user_id)),
+                ]
             else:
                 # 변수 의미: 현재 라이브 장소와 카테고리가 일치하는 저장 퀘스트 목록이다.
                 place_quests = [
@@ -790,6 +812,8 @@ class BaselineQuestbookService:
             )
             for item in recommendations
             if item["quest"]["status"] != "completed" and item["place"]["contentId"] not in excluded_place_ids
+            # 빈 축제 자리와 자전거 대여소는 한나절 머물 곳이 아니라 코스에 넣지 않는다.
+            and item["place"]["source"] != LOCAL_QUEST_SOURCE
             and not is_closed_on(item["place"]["titleKo"], course_date)
         ]
         # 변수 의미: 야경 퀘스트를 넣을지 판단할 한국 시각의 출발 시다.
@@ -1082,11 +1106,11 @@ class BaselineQuestbookService:
 
         # 변수 의미: 수락 때 고정한 사용자 소유 장소 정보다.
         place_snapshot = instance.get("place_snapshot")
-        # 변수 의미: 라이브 관광지를 수락한 경우에만 사용하는 고정된 완료 인증 기준이다.
+        # 변수 의미: 라이브 관광지나 직접 정리한 장소를 수락한 경우에만 사용하는 고정된 완료 인증 기준이다.
         has_live_snapshot = (
             instance.get("status") in {"accepted", "in_progress"}
             and isinstance(place_snapshot, dict)
-            and place_snapshot.get("source") == "tourapi"
+            and place_snapshot.get("source") in {"tourapi", LOCAL_QUEST_SOURCE}
         )
         if has_live_snapshot:
             # 변수 의미: 일일 갱신과 관계없이 유지하는 수락 당시 장소 좌표다.

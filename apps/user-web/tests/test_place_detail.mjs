@@ -69,6 +69,12 @@ test("그곳에서만 할 수 있는 일을 먼저 권하고 같은 그림은 �
   assert.equal(getExtraTip({ placeNameKo: "성심당" }, "도움말"), "도움말");
 });
 
+test("축제가 없는 날에도 가는 축제 자리에는 행사 먹거리나 시간표를 권하지 않는다", () => {
+  const texts = (placeContentId) => getPlaceActivities({ placeContentId, placeKind: "festival", category: "festival" }).map(({ text }) => text);
+  assert.ok(texts("3420072").includes("행사장 먹거리 맛보기"));
+  assert.ok(!texts("festival-roots").some((text) => /행사|축제/.test(text)));
+});
+
 test("바깥에 있는 문화 장소에는 작품 관람을 권하지 않는다", () => {
   const texts = (environment) => getPlaceActivities({ placeNameKo: "보문산 전망대", category: "culture", environment }).map(({ text }) => text);
   assert.ok(texts("indoor").includes("마음에 드는 작품 하나 찾기"));
