@@ -706,6 +706,7 @@ html:not(:lang(ko)) .stat-cell__value--large { font-size: var(--fs-title); }
    ──────────────────────────────────────────────── */
 
 input[type="text"],
+input[type="password"],
 input[type="search"],
 input[type="date"],
 input[type="email"],

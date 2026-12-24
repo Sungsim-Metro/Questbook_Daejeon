@@ -4,8 +4,9 @@
 // 서버에서 내 정보를 받기 전의 기본값입니다. 받지 않은 레벨과 기록을 지어내지 않도록 처음 시작한 사람과 같습니다.
 export const FALLBACK_USER = {
   nickname: "대전 탐험가",
-  // demo | social. demo는 로그인 없이 시작한 사람마다 따로 생기는 체험 계정입니다.
+  // demo | member | social. member는 아이디로 가입한 계정이고, demo는 로그인 없이 시작한 사람마다 따로 생기는 체험 계정입니다.
   accountType: "demo",
+  loginId: "",
   // 소셜 사용자만 값이 있습니다. 마이페이지에서만 표시합니다. (명세 §9.4)
   email: "",
   provider: "",

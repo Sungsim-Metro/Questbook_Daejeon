@@ -27,6 +27,9 @@ from questbook_api.application.place_shorts import PlaceShortsService
 from questbook_api.application.quest_generation import LOCALIZED_QUEST_TEMPLATE_TEXTS, build_localized_quest_text
 from questbook_api.application.weather_fit import weather_situation
 from questbook_api.domain.course_themes import THEME_START_HOURS
+from questbook_api.domain.auth.passwords import (
+    hash_password, is_valid_login_id, is_valid_password, normalize_login_id, verify_password,
+)
 from questbook_api.domain.auth.tokens import create_access_token, verify_access_token
 from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES
@@ -37,7 +40,7 @@ from questbook_api.domain.special_quests import SPECIAL_QUEST_PLACES, special_qu
 from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
-from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.infrastructure.repository import QuestbookRepository, make_id
 from questbook_api.infrastructure.session_store import TRANSFER_TTL_SECONDS, SessionStore
 from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
@@ -418,6 +421,30 @@ def is_review_account(user_id: str) -> bool:
     호출 예시: is_review_account("usr_x") is False
     """
     return user_id.startswith(REVIEW_ACCOUNT_PREFIX)
+
+
+def is_review_login(login_id: str, password: Any, settings: AppSettings) -> bool:
+    """
+    입력: 소문자로 맞춘 아이디, 비밀번호, 앱 설정.
+    출력: 서버 .env에 적은 심사용 아이디와 비밀번호가 모두 맞는지 여부.
+    역할: 둘 다 설정했을 때만 켜지고, 비교 시간으로 값을 추측하지 못하게 한다.
+    호출 예시: is_review_login("judge", "비밀번호", state.settings)
+    """
+    expected_id = normalize_login_id(settings.review_login_id)
+    if not expected_id or not settings.review_login_password or not isinstance(password, str):
+        return False
+    is_id = hmac.compare_digest(login_id.encode("utf-8", "surrogatepass"), expected_id.encode("utf-8"))
+    is_password = hmac.compare_digest(password.encode("utf-8", "surrogatepass"), settings.review_login_password.encode("utf-8"))
+    return is_id and is_password
+
+
+# 변수 의미: 15분 동안 받아 주는 로그인 시도 횟수다. 한 곳에서 한 아이디로, 한 아이디로 모두, 한 곳에서 모두를 따로 센다.
+# 행사장처럼 여러 사람이 한 주소를 함께 쓰는 곳을 생각해 마지막 값은 넉넉하게 둔다.
+LOGIN_ATTEMPTS_PER_ID_AND_CLIENT = 10
+LOGIN_ATTEMPTS_PER_ID = 100
+LOGIN_ATTEMPTS_PER_CLIENT = 200
+# 변수 의미: 15분 동안 한 곳에서 받아 주는 가입 시도 횟수다.
+SIGNUP_ATTEMPTS_PER_CLIENT = 30
 
 
 # 변수 의미: 받는 영수증 사진의 최대 크기(바이트)다. 화면에서 줄여 보내므로 보통 1MB보다 작다.
@@ -908,6 +935,12 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 if path_parts == ["api", "auth", "logout"]:
                     self._send_json(HTTPStatus.OK, self._handle_logout(self._read_json_body()))
                     return
+                if path_parts == ["api", "auth", "signup"]:
+                    self._send_json(HTTPStatus.OK, self._handle_signup(self._read_json_body()))
+                    return
+                if path_parts == ["api", "auth", "login"]:
+                    self._send_json(HTTPStatus.OK, self._handle_password_login(self._read_json_body()))
+                    return
                 if path_parts == ["api", "auth", "transfer-code"]:
                     user_id = self._required_user_id()
                     self._send_json(HTTPStatus.OK, self._handle_transfer_code(user_id, self._read_json_body()))
@@ -1270,6 +1303,123 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "user": state.repository.get_user(user_id),
                 "consent": consent,
             }
+
+        def _client_address(self) -> str:
+            """
+            입력: 없음.
+            출력: 접속한 곳의 주소.
+            역할: 게이트웨이가 알려 준 주소로 시도 횟수를 나눠 센다. 앱 API는 게이트웨이만 부를 수 있다.
+            호출 예시: address = self._client_address()
+            """
+            return self.headers.get("X-Questbook-Client", "") or self.client_address[0]
+
+        @staticmethod
+        def _has_all_consents(payload: dict[str, Any]) -> bool:
+            """
+            입력: 요청 본문.
+            출력: 만 14세 이상, 개인정보, 위치정보에 모두 동의했는지 여부.
+            역할: 동의 없이 계정을 만들지 않게 한다.
+            호출 예시: self._has_all_consents(payload)
+            """
+            return all(payload.get(name) is True for name in ("ageConfirmed", "privacyConsent", "locationConsent"))
+
+        def _handle_signup(self, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 아이디, 비밀번호, 동의를 담은 본문. 체험 계정으로 들어와 있으면 그 토큰과 guestId도 받는다.
+            출력: access token과 사용자. 만들 수 없으면 ok=False와 이유.
+            역할: 아이디 계정을 만든다. 체험 계정이면 기록을 그대로 두고 아이디만 잇는다.
+            호출 예시: self._handle_signup({"loginId": "daejeon01", "password": "...", "ageConfirmed": True, ...})
+            """
+            # 변수 의미: 아이디를 이을 체험 계정이다. 로그인하지 않고 가입하면 빈 문자열이다.
+            guest_user_id = self._required_user_id() if self.headers.get("Authorization") else ""
+            if guest_user_id:
+                if is_review_account(guest_user_id) or guest_user_id == TEST_ACCOUNT_USER_ID:
+                    return {"ok": False, "reason": "not_available"}
+                if state.repository.get_user(guest_user_id)["accountType"] != "demo":
+                    return {"ok": False, "reason": "already_member"}
+            elif not self._has_all_consents(payload):
+                return {"ok": False, "reason": "consent_required"}
+            login_id = normalize_login_id(payload.get("loginId"))
+            password = payload.get("password")
+            if not is_valid_login_id(login_id):
+                return {"ok": False, "reason": "invalid_id"}
+            if not is_valid_password(password, login_id):
+                return {"ok": False, "reason": "invalid_password"}
+            if state.sessions is None:
+                raise RuntimeError("지금은 가입할 수 없어요.")
+            if not state.sessions.take_attempts({f"signup:{self._client_address()}": SIGNUP_ATTEMPTS_PER_CLIENT}):
+                return {"ok": False, "reason": "too_many_attempts"}
+            user_id = guest_user_id or make_id("usr")
+            # 심사용 아이디는 이미 쓰는 아이디와 똑같이 답한다.
+            if login_id == normalize_login_id(state.settings.review_login_id) or not state.repository.create_password_account(
+                user_id, login_id, hash_password(password),
+            ):
+                return {"ok": False, "reason": "id_taken"}
+            if guest_user_id:
+                # 이제 비밀번호로 들어오므로, 이 기기에서 "로그인 없이 시작"으로는 같은 계정이 열리지 않게 한다.
+                guest_id = payload.get("guestId")
+                if isinstance(guest_id, str) and GUEST_ID_PATTERN.fullmatch(guest_id):
+                    state.repository.unlink_identity(user_id, "demo-social", guest_identity_key(guest_id))
+            else:
+                state.repository.record_user_consent(user_id, True, True, True, "baseline-2026-07")
+            return self._password_session(user_id)
+
+        def _handle_password_login(self, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 아이디와 비밀번호를 담은 본문. 심사용 계정은 처음 쓰는 기기에서 동의와 guestId도 함께 받는다.
+            출력: access token과 사용자. 들어갈 수 없으면 ok=False와 이유.
+            역할: 아이디가 없는지 비밀번호가 틀렸는지 구분해 알리지 않고, 되풀이해 맞혀 보는 것을 막는다.
+            호출 예시: self._handle_password_login({"loginId": "daejeon01", "password": "..."})
+            """
+            if state.sessions is None:
+                raise RuntimeError("지금은 로그인할 수 없어요.")
+            login_id = normalize_login_id(payload.get("loginId"))
+            password = payload.get("password")
+            client = self._client_address()
+            # 변수 의미: 로그인에 성공하면 지울 횟수다. 한 곳에서 한 모든 시도는 지우지 않는다.
+            own_attempts = {
+                f"id-client:{login_id}:{client}": LOGIN_ATTEMPTS_PER_ID_AND_CLIENT,
+                f"id:{login_id}": LOGIN_ATTEMPTS_PER_ID,
+            }
+            if not state.sessions.take_attempts({**own_attempts, f"client:{client}": LOGIN_ATTEMPTS_PER_CLIENT}):
+                return {"ok": False, "reason": "too_many_attempts"}
+            if is_review_login(login_id, password, state.settings):
+                state.sessions.forget_attempts(list(own_attempts))
+                return self._open_review_login(payload)
+            account = state.repository.find_password_account(login_id)
+            if not verify_password(password, account[1] if account else None) or account is None:
+                return {"ok": False, "reason": "invalid_credentials"}
+            state.sessions.forget_attempts(list(own_attempts))
+            return self._password_session(account[0])
+
+        def _password_session(self, user_id: str) -> dict[str, Any]:
+            """
+            입력: 아이디와 비밀번호를 확인한 사용자 ID.
+            출력: access token과 사용자 상태.
+            역할: 가입과 로그인이 같은 모양으로 답하게 한다.
+            호출 예시: return self._password_session("usr_x")
+            """
+            return {
+                "ok": True,
+                "accessToken": create_access_token(user_id, "password", state.settings.jwt_secret),
+                "tokenType": "Bearer",
+                "provider": "password",
+                "user": state.repository.ensure_user(user_id),
+            }
+
+        def _open_review_login(self, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 심사용 아이디와 비밀번호가 맞은 로그인 본문.
+            출력: 심사용 계정 토큰과 이 기기를 알아볼 guestId. 이 기기에서 동의한 적이 없으면 ok=False.
+            역할: 여러 심사위원이 같은 아이디를 써도 기기마다 빈 도감으로 시작하고, 같은 기기는 이어서 보게 한다.
+            호출 예시: return self._open_review_login(payload)
+            """
+            guest_id = resolve_guest_id(payload.get("guestId"))
+            # 변수 의미: 심사용 계정을 정하는 값이다. 게스트 ID 원문 대신 해시를 쓴다.
+            device_key = guest_identity_key(guest_id)
+            if not self._has_all_consents(payload) and not state.repository.get_user_consent(review_account_id(device_key))["ready"]:
+                return {"ok": False, "reason": "consent_required"}
+            return {"ok": True, **self._switch_to_review_account(device_key), "guestId": guest_id}
 
         def _switch_to_test_account(self) -> dict[str, Any]:
             """

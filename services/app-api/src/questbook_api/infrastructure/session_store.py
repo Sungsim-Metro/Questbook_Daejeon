@@ -1,4 +1,4 @@
-# Questbook 로그아웃한 토큰과, 기록을 다른 기기로 옮기는 단회 코드를 Redis에 보관한다.
+# Questbook 로그아웃한 토큰, 기록을 다른 기기로 옮기는 단회 코드, 로그인 시도 횟수를 Redis에 보관한다.
 from __future__ import annotations
 
 import hashlib
@@ -23,6 +23,10 @@ TRANSFER_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 TRANSFER_CODE_LENGTH = 10
 # 변수 의미: 코드와 함께 옮길 기기 자료(일정, 저장한 곳)의 최대 바이트다.
 TRANSFER_MAX_BYTES = 200_000
+# 변수 의미: 로그인과 가입 시도 횟수 Redis 키 접두사다.
+ATTEMPT_KEY_PREFIX = "questbook:login_attempts"
+# 변수 의미: 시도 횟수를 세는 시간 초 단위 값이다. 첫 시도부터 이 시간이 지나면 다시 0부터 센다.
+ATTEMPT_WINDOW_SECONDS = 900
 
 
 class SessionStore:
@@ -117,3 +121,43 @@ class SessionStore:
         except redis.RedisError as error:
             raise RuntimeError("지금은 기록을 옮길 수 없어요.") from error
         return json.loads(raw_value) if raw_value else None
+
+    @staticmethod
+    def _attempt_key(name: str) -> str:
+        """
+        입력: 세는 대상의 이름.
+        출력: Redis 키 문자열.
+        역할: 아이디와 접속 주소를 그대로 남기지 않게 해시로 적는다.
+        호출 예시: key = SessionStore._attempt_key("id:daejeon01")
+        """
+        return f"{ATTEMPT_KEY_PREFIX}:{hashlib.sha256(name.encode('utf-8', 'surrogatepass')).hexdigest()}"
+
+    def take_attempts(self, limits: dict[str, int]) -> bool:
+        """
+        입력: 세는 대상의 이름과 그 한도.
+        출력: 모두 한도 안이라 시도해도 되는지 여부.
+        역할: 비밀번호를 확인하기 전에 먼저 세어, 한꺼번에 많이 보내도 한도를 넘지 못하게 한다.
+              Redis가 멈추면 무제한으로 맞혀 볼 수 있으므로 로그인을 잠시 막는다.
+        호출 예시: if not sessions.take_attempts({"id:daejeon01": 100}): ...
+        """
+        pipeline = self._client.pipeline(transaction=True)
+        for name in limits:
+            pipeline.set(self._attempt_key(name), 0, ex=ATTEMPT_WINDOW_SECONDS, nx=True)
+            pipeline.incr(self._attempt_key(name))
+        try:
+            counts = pipeline.execute()[1::2]
+        except redis.RedisError as error:
+            raise RuntimeError("지금은 로그인할 수 없어요.") from error
+        return all(count <= limit for count, limit in zip(counts, limits.values()))
+
+    def forget_attempts(self, names: list[str]) -> None:
+        """
+        입력: 세는 대상의 이름들.
+        출력: 없음.
+        역할: 맞게 로그인한 사람의 앞선 실수를 지운다.
+        호출 예시: sessions.forget_attempts(["id:daejeon01"])
+        """
+        try:
+            self._client.delete(*map(self._attempt_key, names))
+        except redis.RedisError:
+            pass
