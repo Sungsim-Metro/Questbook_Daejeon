@@ -225,18 +225,34 @@ http
       }
       // 대전 전체 장소 목업입니다. 검색, 지도, 분류 필터를 확인할 만큼만 둡니다.
       if (apiPath === "/api/places/map") {
-        const place = (contentId, title, address, latitude, longitude, categoryCode, placeKind = "") => ({ place: {
-          contentId, title, titleKo: title, address, latitude, longitude, categoryCode, placeKind, contentTypeId: "39", environment: "indoor", imageUrl: "",
+        const place = (contentId, title, address, latitude, longitude, categoryCode, placeKind = "", awards = {}, shopStatus = {}) => ({ place: {
+          contentId, title, titleKo: title, address, latitude, longitude, categoryCode, placeKind, contentTypeId: "39", environment: "indoor", imageUrl: "", awards, shopStatus,
         } });
+        const taste = (concept, details = {}) => ({ asOf: "2026-10", concept, ...details });
+        const nightdj = { asOf: "2026-12-24", concepts: ["night"] };
+        const guidebook = (...concepts) => ({ asOf: "2025-09", concepts });
+        const anytime = (...concepts) => ({ asOf: "2026-08", concepts });
         return json(200, { recommendations: [
-          place("mock-sungsim", "성심당", "대전광역시 중구 대종로480번길 15", 36.3277, 127.4272, "market", "bread"),
+          place("mock-sungsim", "성심당", "대전광역시 중구 대종로480번길 15", 36.3277, 127.4272, "market", "bread", { taste: taste("bread", { hours: "매일 08:00-22:00", menus: [{ name: "튀김소보로" }, { name: "튀소구마" }, { name: "판타롱부추빵" }] }), breadwalk: { asOf: "2025-08", concept: "bread" }, century: { asOf: "2026-08-20" } }),
           place("mock-sungsim-culture", "성심당문화원", "대전광역시 중구 중교로73번길 11", 36.3271, 127.4274, "downtown", "culture"),
           place("branch-sungsimdang-dcc", "성심당 DCC점", "대전광역시 유성구 엑스포로 107 대전컨벤션센터 1층", 36.375, 127.3917, "market", "bread"),
           place("branch-sungsimdang-lotte", "성심당 롯데백화점 대전점", "대전광역시 서구 계룡로 598 롯데백화점 1층", 36.3406, 127.3895, "market", "bread"),
           place("branch-sungsimdang-station", "성심당 대전역점", "대전광역시 동구 중앙로 215 대전역", 36.3324, 127.4342, "market", "bread"),
-          place("mock-arboretum", "한밭수목원", "대전광역시 서구 둔산대로 169", 36.3671, 127.3882, "nature"),
-          place("mock-science", "국립중앙과학관", "대전광역시 유성구 대덕대로 481", 36.3762, 127.3745, "science"),
+          place("mock-arboretum", "한밭수목원", "대전광역시 서구 둔산대로 169", 36.3671, 127.3882, "nature", "", { nightdj, guidebook: guidebook("must", "nature"), anytime: anytime("nature") }),
+          place("mock-science", "국립중앙과학관", "대전광역시 유성구 대덕대로 481", 36.3762, 127.3745, "science", "", { guidebook: guidebook("science"), anytime: anytime("science") }),
           place("mock-market", "대전중앙시장", "대전광역시 동구 대전로 783", 36.329, 127.4315, "market", "market"),
+          // 책자와 인증 자료로 더한 관광지와 가게입니다.
+          place("award-mock-bridge", "목척교", "대전광역시 동구 중동", 36.3304, 127.4298, "downtown", "", { nightdj, anytime: anytime("downtown") }),
+          place("award-mock-heredium", "헤레디움", "대전광역시 동구 대전로 735", 36.3266, 127.4347, "downtown", "culture", { guidebook: guidebook("culture"), anytime: anytime("downtown"), wondomap: { asOf: "2026-06", concepts: ["downtown"] } }),
+          place("award-mock-temi", "테미오래", "대전광역시 중구 보문로205번길 27", 36.3211, 127.4224, "downtown", "culture", { guidebook: guidebook("must"), anytime: anytime("downtown") }),
+          place("award-mock-daedong", "대동하늘공원", "대전광역시 동구 동대전로110번길 182", 36.3317, 127.4516, "nature", "", { nightdj, guidebook: guidebook("must", "nature") }),
+          place("award-mock-jinro", "진로집", "대전광역시 중구 중교로 45-5", 36.3262, 127.4256, "market", "food", { taste: taste("kalguksu", { hours: "수~월 10:00-22:00", closed: "화", menus: [{ name: "두부두루치기" }, { name: "수육" }] }), noodle: { asOf: "2024-09", concept: "noodle", hours: "수~월 11:30-22:00", break: "15:00-16:30", closed: "화", menus: [{ name: "칼국수", price: 5000 }, { name: "수육(소)", price: 18000 }, { name: "두부두루치기(소)", price: 13000 }] }, century: { asOf: "2026-08-20" } }, { code: "open", asOf: "2026-12-24" }),
+          place("award-mock-taehwajang", "태화장", "대전광역시 동구 중앙로203번길 78", 36.3336, 127.4312, "market", "food", { noodle: { asOf: "2024-09", concept: "noodle", hours: "매일 09:30-21:00", break: "14:00-17:00", closed: "1·3월", menus: [{ name: "유니짜장면", price: 10000 }] }, century: { asOf: "2026-08-20" }, model: { asOf: "2025-08-14" } }),
+          place("award-mock-sinchon", "신촌설렁탕", "대전광역시 서구 대덕대로 390", 36.3676, 127.3829, "market", "food", { taste: taste("seolleongtang", { hours: "매일 00:00-24:00", notes: ["명절 휴무"], menus: [{ name: "설렁탕" }, { name: "도가니탕" }] }) }),
+          place("award-mock-rice", "귀빈돌솥밥", "대전광역시 서구 만년로68번길 21", 36.3667, 127.3777, "market", "food", { taste: taste("dolsot", { hours: "매일 10:30-20:00", menus: [{ name: "돌솥밥" }, { name: "석갈비" }] }) }),
+          place("award-mock-moved", "옮긴국숫집", "대전광역시 서구 만년로 1", 36.3668, 127.3779, "market", "food", { century: { asOf: "2026-08-20" } }, { code: "moved", date: "2026-03-02", address: "대전광역시 서구 둔산로 100", asOf: "2026-12-24" }),
+          place("award-mock-price", "만년건강보리밥", "대전광역시 서구 만년남로11번길 43", 36.3661, 127.3756, "market", "food", { goodprice: { asOf: "2026-09-30", menus: [{ name: "보리밥", price: 6000 }, { name: "수제비", price: 6000 }] } }, { code: "open", asOf: "2026-12-24" }),
+          place("award-mock-far", "먼동네짜장", "대전광역시 대덕구 석봉로37번길 60", 36.4505, 127.4253, "market", "food", { goodprice: { asOf: "2026-09-30", menus: [{ name: "짜장면", price: 6000 }] } }),
         ] });
       }
       // 동네 가게 검색 목업입니다.

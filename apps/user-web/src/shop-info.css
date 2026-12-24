@@ -1,0 +1,36 @@
+/* 가게의 영업 상태와 메뉴입니다. 상태는 색과 글자를 함께 씁니다. */
+.shop-state {
+  display: inline-flex;
+  align-items: center;
+  inline-size: fit-content;
+  padding: 2px 8px;
+  border: 2px solid #2f2748;
+  color: #2f2748;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.shop-state--open { color: #1d4b3a; background: #c9f0d8; border-color: #1d4b3a; }
+.shop-state--rest { color: #5a3410; background: #fff4cc; border-color: #5a3410; }
+.shop-state--closed { color: #fff; background: #8c2f39; border-color: #5e1a22; }
+
+.shop-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-inline: 4px; }
+.shop-summary__menu { font-size: 14px; }
+
+.shop-info { display: grid; gap: 12px; }
+.shop-info > * { margin: 0; }
+.shop-info__state { display: grid; gap: 4px; }
+.shop-info__state .shop-state { font-size: 16px; padding: 4px 12px; }
+.shop-info__fact { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.shop-info__hours { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; font-size: 15px; }
+.shop-info__hours dt { color: var(--px-ink-sub); }
+.shop-info__hours dd { display: grid; gap: 2px; margin: 0; }
+.shop-info__title { font-size: 16px; }
+.shop-info__source { color: var(--px-ink-sub); font-size: 13px; word-break: keep-all; }
+.shop-info__link { justify-self: start; }
+
+.shop-menu { display: grid; gap: 0; padding: 0; list-style: none; }
+.shop-menu__row { display: flex; justify-content: space-between; gap: 12px; padding-block: 8px; font-size: 16px; }
+.shop-menu__row + .shop-menu__row { border-block-start: 2px dashed var(--px-panel-muted); }
+.shop-menu__price { flex: none; }

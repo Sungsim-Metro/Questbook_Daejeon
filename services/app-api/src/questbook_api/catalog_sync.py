@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -12,10 +13,18 @@ from typing import Any
 
 from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.domain.onnuri import load_onnuri_directory
-from questbook_api.domain.ontong import load_ontong_directory
+from questbook_api.domain.ontong import load_ontong_directory, parse_road_address
+from questbook_api.domain.shop_awards import (
+    AwardEntry, AwardShop, address_text, link_places, link_spots, load_bundled_entries, load_bundled_spots, locate,
+    merge_entries, split_awards,
+)
+from questbook_api.domain.shop_license import judge_shop
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.integrations.naver_maps.geocode import GeocodeClient, GeocodeError
 from questbook_api.integrations.onnuri.client import fetch_onnuri_directory
 from questbook_api.integrations.ontong.client import OntongApiError, fetch_ontong_directory
+from questbook_api.integrations.shop_awards.client import AWARD_DATASETS, fetch_award_entries
+from questbook_api.integrations.shop_license.client import ShopLicenseClient, ShopLicenseError, TooManyLicenses
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
 from questbook_api.integrations.tourapi.photos import PlacePhotoClient
@@ -39,6 +48,16 @@ IMAGE_RETRY_INTERVAL = timedelta(days=7)
 
 # 변수 의미: 한 번의 일일 실행에서 언어별로 기계번역할 최대 장소명 수다. 무료 번역 한도를 아낀다.
 MAX_MACHINE_NAMES_PER_RUN = 500
+# 변수 의미: 좌표를 못 찾은 주소를 다시 물어보기까지 기다리는 날수다.
+GEOCODE_RETRY_DAYS = 30
+# 변수 의미: 좌표 요청이 이만큼 잇달아 실패하면 한도나 장애로 보고 그날은 그만둔다.
+MAX_GEOCODE_FAILURES = 3
+# 변수 의미: 영업 상태를 확인할 세부 종류다. 관광공사 음식점(39)은 종류를 몰라도 확인한다.
+FOOD_PLACE_KINDS = frozenset({"food", "cafe", "bread"})
+# 변수 의미: 영업 허가를 함께 찾을 연결 수와, 그만두기까지 잇달아 실패해도 되는 횟수다.
+LICENSE_WORKERS = 6
+MAX_LICENSE_FAILURES = 12
+
 # 변수 의미: 영문 외에 장소명을 미리 확보하는 언어다.
 LOCALIZED_NAME_LANGUAGES = ("jpn", "chs")
 
@@ -238,6 +257,113 @@ def sync_onnuri_places(
     return {content_id for content_id, _match in rows}
 
 
+def find_award_coordinates(
+    repository: QuestbookRepository, geocoder: GeocodeClient | None, entries: list[AwardEntry],
+    stop_event: Event | None = None,
+) -> list[AwardEntry]:
+    """
+    입력: 저장소, 좌표 클라이언트(없을 수 있음), 좌표를 채울 가게, 종료 이벤트.
+    출력: 좌표를 채운 가게 목록. 끝내 못 찾은 곳은 좌표가 None이다.
+    역할: 한 번 찾은 주소는 저장해 두고 새 주소만 묻는다. 첫날에만 수백 번 부른다.
+    호출 예시: entries = find_award_coordinates(repository, geocoder, entries)
+    """
+    addresses = list(dict.fromkeys(address_text(entry.address) for entry in entries if entry.latitude is None))
+    known = repository.get_award_coordinates(addresses, GEOCODE_RETRY_DAYS)
+    failures = 0
+    if geocoder is not None and geocoder.is_configured():
+        for address in addresses:
+            if address in known:
+                continue
+            if failures >= MAX_GEOCODE_FAILURES or (stop_event is not None and stop_event.is_set()):
+                break
+            try:
+                known[address] = geocoder.find(address)
+            except GeocodeError:
+                failures += 1
+                continue
+            failures = 0
+            repository.save_award_coordinates(address, known[address])
+    if failures:
+        print(json.dumps({"status": "warning:award_geocode"}), flush=True)
+    return [entry if entry.latitude is not None else locate(entry, known) for entry in entries]
+
+
+def sync_award_shops(
+    repository: QuestbookRepository, places: list, service_key: str = "", geocoder: GeocodeClient | None = None,
+    stop_event: Event | None = None,
+) -> list[AwardShop]:
+    """
+    입력: 저장소, 이번 관측의 전체 장소, 공공데이터포털 서비스 키, 좌표 클라이언트, 종료 이벤트.
+    출력: 저장한 추천·인증 가게와 관광지.
+    역할: 앱에 넣어 둔 책자 자료와 API로 받은 백년가게, 착한가격업소를 묶어 저장한다.
+          API가 실패하거나 키가 없으면 그 인증만 지난 결과를 그대로 쓴다.
+    호출 예시: shops = sync_award_shops(repository, places, service_key, geocoder)
+    """
+    stored = repository.list_award_shops()
+    entries = list(load_bundled_entries())
+    for award in AWARD_DATASETS:
+        try:
+            fetched = fetch_award_entries(award, service_key, stop_event)
+        except OntongApiError as error:
+            # 요청 주소에는 키가 있으므로 고정된 문구만 남긴다.
+            print(json.dumps({"status": f"warning:{award}_api", "reason": str(error)}), flush=True)
+            fetched = None
+        entries.extend(split_awards(stored, award) if fetched is None
+                       else find_award_coordinates(repository, geocoder, fetched, stop_event))
+    shops = merge_entries(entries)
+    link_places(shops, places)
+    spots = load_bundled_spots()
+    link_spots(spots, places)
+    shops.extend(spots)
+    repository.replace_award_shops(shops)
+    return shops
+
+
+def sync_shop_statuses(
+    repository: QuestbookRepository, places: list, client: ShopLicenseClient, today: date, stop_event: Event | None = None,
+) -> int:
+    """
+    입력: 저장소, 관광공사 장소와 추천·인증 가게, 영업 허가 클라이언트, 오늘 날짜, 종료 이벤트.
+    출력: 이번에 확인한 가게 수.
+    역할: 먹을 곳마다 그 주소의 영업 허가를 확인하고, 영업 중인 허가가 없을 때만 이름으로 옮긴 곳을 찾는다.
+          활용신청을 하지 않았거나 서비스가 멈춰 계속 실패하면 그만두고 지난 결과를 남긴다.
+    호출 예시: checked = sync_shop_statuses(repository, places, ShopLicenseClient(key), date.today())
+    """
+    shops = [
+        place for place in places
+        if (place.content_type_id == "39" or place.place_kind in FOOD_PLACE_KINDS) and parse_road_address(place.address)
+    ]
+    if not shops or not client.is_configured():
+        return 0
+    failures = 0
+
+    def check(place) -> tuple[bool, dict | None]:
+        nonlocal failures
+        if failures >= MAX_LICENSE_FAILURES or (stop_event is not None and stop_event.is_set()):
+            return False, None
+        try:
+            address = address_text(place.address)
+            licenses = client.find_at(address)
+            status = judge_shop(place.title, address, licenses, today)
+            if status is None or status["code"] == "closed":
+                status = judge_shop(place.title, address, [*licenses, *client.find_named(place.title)], today)
+        except TooManyLicenses:
+            return False, None
+        except ShopLicenseError:
+            failures += 1
+            return False, None
+        failures = 0
+        return True, None if status is None else {**status, "asOf": today.isoformat()}
+
+    with ThreadPoolExecutor(LICENSE_WORKERS) as executor:
+        results = list(executor.map(check, shops))
+    found = {shop.content_id: status for shop, (is_checked, status) in zip(shops, results) if is_checked}
+    if len(found) < len(shops):
+        print(json.dumps({"status": "warning:shop_license_api", "missed": len(shops) - len(found)}), flush=True)
+    repository.save_shop_statuses(found)
+    return len(found)
+
+
 def run_catalog_sync(
     repository: QuestbookRepository,
     client: TourApiClient,
@@ -248,6 +374,7 @@ def run_catalog_sync(
     stop_event: Event | None = None,
     translation_client: TranslationClient | None = None,
     ontong_service_key: str = "",
+    geocoder: GeocodeClient | None = None,
 ) -> dict[str, Any]:
     """
     입력: 별도 연결의 저장소와 클라이언트, 관측 시각·누락 유예일·수동 강제·종료 이벤트.
@@ -301,16 +428,31 @@ def run_catalog_sync(
                         sync_place_images(repository, PlacePhotoClient(client.service_key), places)
                     except Exception:
                         _raise_if_database_unavailable(repository)
+                    # 변수 의미: 대전관광공사와 대전시가 추천하거나 정부·지자체가 인증한 가게와 관광지다. 실패하면 지난 목록이 그대로 남는다.
+                    award_shops: list[AwardShop] = []
+                    try:
+                        award_shops = sync_award_shops(repository, places, ontong_service_key, geocoder, stop_event)
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
+                    # 변수 의미: 상품권을 쓸 수 있는지 확인할 장소다. 관광공사에 없는 추천·인증 가게도 함께 본다.
+                    payable_places = [*places, *(shop.to_candidate() for shop in award_shops if not shop.place_content_id)]
+                    try:
+                        sync_shop_statuses(
+                            repository, payable_places, ShopLicenseClient(ontong_service_key),
+                            run_date, stop_event,
+                        )
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
                     # 변수 의미: 온통대전 가맹점 퀘스트로 바꿔 만들 장소 ID다. 실패하면 일반 퀘스트를 만든다.
                     ontong_ids: set[str] = set()
                     try:
-                        ontong_ids = sync_ontong_places(repository, places, ontong_service_key, stop_event)
+                        ontong_ids = sync_ontong_places(repository, payable_places, ontong_service_key, stop_event)
                     except Exception:
                         _raise_if_database_unavailable(repository)
                     # 변수 의미: 온누리상품권 사용처 퀘스트로 바꿔 만들 장소 ID다.
                     onnuri_ids: set[str] = set()
                     try:
-                        onnuri_ids = sync_onnuri_places(repository, places, ontong_service_key, stop_event)
+                        onnuri_ids = sync_onnuri_places(repository, payable_places, ontong_service_key, stop_event)
                     except Exception:
                         _raise_if_database_unavailable(repository)
                     # 변수 의미: 사용자를 지정하지 않는 공용 재사용 퀘스트 정의 목록이다.
@@ -329,6 +471,7 @@ def run_catalog_sync(
                     )
                     result["stats"]["ontong_places"] = len(ontong_ids)
                     result["stats"]["onnuri_places"] = len(onnuri_ids)
+                    result["stats"]["award_shops"] = len(award_shops)
             except Exception:
                 _raise_if_database_unavailable(repository)
                 # DB와 외부 예외에는 인증 정보가 들어갈 수 있으므로 원문을 출력하지 않는다.
@@ -354,6 +497,7 @@ def run_daily(
     clock: Callable[[], datetime] | None = None,
     translation_client: TranslationClient | None = None,
     ontong_service_key: str = "",
+    geocoder: GeocodeClient | None = None,
 ) -> None:
     """
     입력: 독립 저장소·클라이언트·유예일과 종료 이벤트, 선택적 시계, 선택적 번역 클라이언트.
@@ -377,7 +521,7 @@ def run_daily(
             result = run_catalog_sync(
                 repository, client, now=current_time,
                 missing_grace_days=missing_grace_days, stop_event=shutdown_event,
-                translation_client=translation_client, ontong_service_key=ontong_service_key,
+                translation_client=translation_client, ontong_service_key=ontong_service_key, geocoder=geocoder,
             )
             print(json.dumps(result, ensure_ascii=False, sort_keys=True), flush=True)
             checked_date = current_date
@@ -442,12 +586,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         ontong_service_key = os.getenv("TOURAPI_SERVICE_KEY", "")
         # 변수 의미: 장소명 영문화 배치가 쓸 번역 클라이언트다. 키가 없어도 TourAPI 영문
         # 매칭만으로 일부는 채워지므로, 미설정이어도 배치 자체는 계속 진행한다.
-        translation_client = TranslationClient(AppSettings.from_env())
+        settings = AppSettings.from_env()
+        translation_client = TranslationClient(settings)
+        # 변수 의미: 백년가게와 착한가격업소 주소의 좌표를 찾는 클라이언트다. 지도와 같은 키를 쓴다.
+        geocoder = GeocodeClient(settings.naver_maps_key_id, settings.naver_maps_key)
         if arguments.daily:
             run_daily(
                 repository, client, missing_grace_days=missing_grace_days,
                 stop_event=shutdown_event, translation_client=translation_client,
-                ontong_service_key=ontong_service_key,
+                ontong_service_key=ontong_service_key, geocoder=geocoder,
             )
             exit_code = 0
         else:
@@ -455,7 +602,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = run_catalog_sync(
                 repository, client, missing_grace_days=missing_grace_days,
                 force=arguments.force, stop_event=shutdown_event,
-                translation_client=translation_client, ontong_service_key=ontong_service_key,
+                translation_client=translation_client, ontong_service_key=ontong_service_key, geocoder=geocoder,
             )
             print(json.dumps(result, ensure_ascii=False, sort_keys=True), flush=True)
             exit_code = 0 if result["status"] in {

@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getPlaceTip } from "../src/course-themes.js";
 import { translateText } from "../src/i18n/index.js";
-import { mergePlacePhotos, splitDescription } from "../src/place-detail.js";
+import { mergePlacePhotos } from "../src/place-detail.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "../src/place-guide.js";
+import { groupDescription, splitEmphasis, splitSentences } from "../src/readable-text.js";
 
 test("대표 사진을 맨 앞에 두고 축소본과 겹치는 사진은 한 장으로 본다", () => {
   const cover = "https://t.kr/12_image3_1.jpg";
@@ -18,13 +19,44 @@ test("대표 사진을 맨 앞에 두고 축소본과 겹치는 사진은 한 �
   assert.deepEqual(mergePlacePhotos("", undefined), []);
 });
 
-test("설명은 첫 문장과 두 문장짜리 문단으로 나누고 날짜에서는 끊지 않는다", () => {
-  assert.deepEqual(splitDescription("1993. 8. 7. 문을 열었다. 둘째다. 셋째다!\n넷째다."), {
-    lead: "1993. 8. 7. 문을 열었다.",
-    paragraphs: ["둘째다. 셋째다!", "넷째다."],
+test("설명을 문장으로 나누고 날짜에서는 끊지 않는다", () => {
+  assert.deepEqual(splitSentences("1993. 8. 7. 문을 열었다. 둘째다. 셋째다!\n넷째다."), ["1993. 8. 7. 문을 열었다.", "둘째다.", "셋째다!", "넷째다."]);
+  assert.deepEqual(splitSentences("最初です。次です。"), ["最初です。", "次です。"]);
+  assert.deepEqual(splitSentences(null), []);
+});
+
+test("설명은 순서를 지키며 주제별로 묶고, 모르는 문장은 앞 주제를 따르며, 출처는 따로 뺀다", () => {
+  assert.deepEqual(groupDescription([
+    "박물관이다.", "조용하다.", "1997년에 개관했다.", "그 뒤 넓혔다.", "이름도 바꿨다.", "다양한 전시를 볼 수 있다.",
+    "대중교통은 노은역을 이용한다.", "주변에는 공원 등이 있다.", "(출처 : 대전광역시)",
+  ].join(" ").replace(" (출처", "\n(출처")), {
+    lead: "박물관이다.",
+    source: "(출처 : 대전광역시)",
+    groups: [
+      { topic: "", paragraphs: ["조용하다."] },
+      { topic: "history", paragraphs: ["1997년에 개관했다. 그 뒤 넓혔다.", "이름도 바꿨다."] },
+      { topic: "enjoy", paragraphs: ["다양한 전시를 볼 수 있다."] },
+      { topic: "way", paragraphs: ["대중교통은 노은역을 이용한다."] },
+      { topic: "around", paragraphs: ["주변에는 공원 등이 있다."] },
+    ],
   });
-  assert.deepEqual(splitDescription("最初です。次です。"), { lead: "最初です。", paragraphs: ["次です。"] });
-  assert.deepEqual(splitDescription(null), { lead: "", paragraphs: [] });
+  assert.deepEqual(groupDescription(null), { lead: "", source: "", groups: [] });
+});
+
+test("연도와 숫자, 따옴표 이름, 주변 장소만 강조하고 글은 바꾸지 않는다", () => {
+  const pick = (text) => {
+    const parts = splitEmphasis(text);
+    assert.equal(parts.map((part) => part.text).join(""), text);
+    return parts.filter(({ kind }) => kind).map((part) => part.text);
+  };
+  assert.deepEqual(pick("1989년 3월 18일 ‘숭현’으로 1000여 명이 5,383㎡를 채웠다."), ["1989년 3월 18일", "‘숭현’", "1000여 명", "5,383㎡"]);
+  assert.deepEqual(pick("주변에는 유등천, 보문산 등이 있다."), ["유등천", "보문산"]);
+  assert.deepEqual(pick("Nearby attractions include Eungubi History Park, Daejeon World Cup Stadium, and Children's Hall."),
+    ["Eungubi History Park", "Daejeon World Cup Stadium", "Children's Hall"]);
+  assert.deepEqual(pick("周辺にはウングビ歴史公園、大田子ども会館などがある。"), ["ウングビ歴史公園", "大田子ども会館"]);
+  assert.deepEqual(pick("附近景点包括历史公园、体育场和儿童会馆。"), ["历史公园", "体育场", "儿童会馆"]);
+  assert.deepEqual(pick("고속도로는 유성 IC가 가깝고 이 지역은 대전도시철도 1호선 노은역을 이용한다."), ["유성 IC", "1호선 노은역"]);
+  assert.deepEqual(pick("두께 10mm 제6호"), []);
 });
 
 test("그곳에서만 할 수 있는 일을 먼저 권하고 같은 그림은 되풀이하지 않는다", () => {

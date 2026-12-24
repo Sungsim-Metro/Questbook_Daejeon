@@ -7,8 +7,10 @@ import * as dayPlan from "../src/day-plan.js";
 import * as i18n from "../src/i18n/index.js";
 import * as naverTools from "../src/naver-tools.js";
 import * as placeDetail from "../src/place-detail.js";
+import * as readableText from "../src/readable-text.js";
 import * as placeShorts from "../src/place-shorts.js";
 import * as ontong from "../src/ontong.js";
+import * as awardShops from "../src/award-shops.js";
 import * as todayRoute from "../src/today-route.js";
 import * as savedPlaces from "../src/saved-places.js";
 import * as todayPlan from "../src/today-plan.js";
@@ -78,7 +80,7 @@ function createApp() {
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
-    ...naverTools, ...placeDetail, ...placeShorts, ...ontong, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
+    ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
@@ -170,7 +172,10 @@ test("카테고리는 서버의 테마 코드로 요청하고 퀘스트가 없�
   // 변수 의미: 카테고리 전환을 실행할 앱입니다.
   const app = createApp();
   app.context.fetch = async (url) => {
-    (url.startsWith("/api/places/nearby-shops") ? shopPaths : paths).push(url);
+    // 추천·인증 가게가 담긴 대전 전체 장소는 카테고리와 상관없이 한 번 받으므로 세지 않습니다.
+    if (!url.startsWith("/api/places/map")) {
+      (url.startsWith("/api/places/nearby-shops") ? shopPaths : paths).push(url);
+    }
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
   app.run("state.selectedCategories=['heritage']");

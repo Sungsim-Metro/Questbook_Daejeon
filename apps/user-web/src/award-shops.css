@@ -1,0 +1,64 @@
+/* 대전관광공사와 대전시 추천, 인증 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
+.award-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; justify-self: start; }
+
+.px-tag.award-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  inline-size: fit-content;
+  color: #2f2748;
+  background: #fff;
+  border-color: #2f2748;
+}
+
+.award-concept { color: #5a3410; font-size: 13px; font-weight: 700; }
+
+.award-mark {
+  --award-ink: #5a3410;
+  --award-paper: #ffe2a8;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 2px solid var(--award-ink);
+  color: var(--award-ink);
+  background: var(--award-paper);
+  font: 700 11px/1 var(--font-display, sans-serif);
+}
+.award-mark--djto { --award-ink: #35236b; --award-paper: #dcd3ff; }
+.award-mark--century { --award-ink: #6b1f1f; --award-paper: #ffd0c2; }
+.award-mark--model { --award-ink: #1f3f7a; --award-paper: #cfe0ff; }
+.award-mark--goodprice { --award-ink: #1d4b3a; --award-paper: #c9f0d8; }
+
+/* 왼쪽 위는 상품권, 오른쪽 위는 순번과 가려진 수, 아래는 이름표 자리라 핀 왼쪽 아래에 걸칩니다. */
+.award-pin {
+  position: absolute;
+  inset-block-start: calc(var(--pin-height, 52px) - 24px);
+  inset-inline-start: -9px;
+  display: flex;
+  pointer-events: none;
+}
+
+.award-panel { display: grid; gap: 12px; }
+.award-panel > p, .award-panel > h3 { margin: 0; }
+.award-concept--chip { padding: 2px 8px; font-size: 15px; background: #fff4cc; }
+
+/* 추천한 곳마다 한 줄. 표식, 이름, 이유, 출처 순으로 크기를 줄입니다. */
+.award-panel__list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.award-reason { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.award-reason + .award-reason { padding-block-start: 12px; border-block-start: 2px dashed var(--px-panel-muted); }
+.award-reason__body { display: grid; justify-items: start; gap: 4px; }
+.award-reason__body > p { margin: 0; }
+.award-reason__name { font-size: 17px; }
+.award-reason__about { font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.award-reason__source { color: var(--px-ink-sub); font-size: 13px; word-break: keep-all; }
+.award-mark--large { inline-size: 36px; block-size: 36px; font-size: 18px; }
+
+.award-section { display: grid; gap: 14px; margin-block-end: 12px; min-inline-size: 0; }
+.award-section > * { min-inline-size: 0; }
+.award-section__title { margin: 0; font-size: 16px; }
+.award-section__more { justify-self: center; }
+.award-row { display: grid; gap: 6px; }
+.award-row .award-tags { padding-inline: 4px; }
