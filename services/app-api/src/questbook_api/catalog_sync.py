@@ -18,6 +18,7 @@ from questbook_api.integrations.onnuri.client import fetch_onnuri_directory
 from questbook_api.integrations.ontong.client import OntongApiError, fetch_ontong_directory
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
+from questbook_api.integrations.tourapi.photos import PlacePhotoClient
 from questbook_api.integrations.translation.client import TranslationClient
 from questbook_api.settings import AppSettings
 
@@ -33,6 +34,8 @@ SAFE_SOURCE_STATUSES = frozenset({
 })
 # 변수 의미: 한 번의 일일 실행에서 관광사진 정보를 조회할 최대 장소 수다. 개발계정 일일 한도를 아낀다.
 MAX_GALLERY_LOOKUPS_PER_RUN = 100
+# 변수 의미: 사진이 없던 장소를 다시 찾아보기까지 기다리는 기간이다. 관광공사 사진은 계속 늘어난다.
+IMAGE_RETRY_INTERVAL = timedelta(days=7)
 
 # 변수 의미: 한 번의 일일 실행에서 언어별로 기계번역할 최대 장소명 수다. 무료 번역 한도를 아낀다.
 MAX_MACHINE_NAMES_PER_RUN = 500
@@ -149,29 +152,33 @@ def sync_place_name_localizations(
 
 def sync_place_images(
     repository: QuestbookRepository,
-    client: TourApiClient,
+    photo_client: PlacePhotoClient,
     places: list,
     max_lookups: int = MAX_GALLERY_LOOKUPS_PER_RUN,
 ) -> None:
     """
-    입력: 저장소, TourAPI 클라이언트, 이번 관측의 전체 장소, 이번 실행의 최대 조회 수.
+    입력: 저장소, 장소 사진 클라이언트, 이번 관측의 전체 장소, 이번 실행의 최대 조회 수.
     출력: 없음. place_images 캐시를 갱신한다.
     역할: 대부분의 장소는 목록 응답의 대표 사진(firstimage)을 그대로 쓰므로 호출이 필요 없다.
-          대표 사진이 없고 아직 한 번도 찾아보지 않은 장소만 관광사진 정보에서 찾아 캐싱한다.
+          대표 사진이 없는 장소만 관광사진과 음식점 메뉴 사진에서 찾아 캐싱한다.
+          찾아봤지만 없던 장소는 IMAGE_RETRY_INTERVAL이 지나면 다시 찾는다.
           일일 호출 한도를 아끼려고 실행마다 max_lookups개까지만 찾고 나머지는 다음 날로 넘긴다.
           호출 자체가 실패한 장소는 캐싱하지 않아 다음 실행에서 다시 시도한다.
-    호출 예시: sync_place_images(repository, client, places)
+    호출 예시: sync_place_images(repository, PlacePhotoClient(service_key), places)
     """
     # 변수 의미: 대표 사진이 없어 관광사진으로 보충해야 하는 장소다.
     missing_places = [place for place in places if not place.image_url]
     if not missing_places:
         return
-    # 변수 의미: 이미 찾아본 장소(사진이 없던 경우 포함)는 다시 찾지 않기 위한 기존 캐시다.
-    existing = repository.get_place_images([place.content_id for place in missing_places])
+    # 변수 의미: 이미 찾았거나 최근에 찾아본 장소는 다시 찾지 않기 위한 기존 캐시다.
+    existing = repository.get_place_images(
+        [place.content_id for place in missing_places],
+        empty_since=datetime.now(timezone.utc) - IMAGE_RETRY_INTERVAL,
+    )
     # 변수 의미: 이번에 새로 찾은 (contentId, 사진 URL 또는 빈 문자열) 행이다.
     found_rows: list[tuple[str, str]] = []
     for place in [place for place in missing_places if place.content_id not in existing][:max_lookups]:
-        image_url = client.find_gallery_image(place.title)
+        image_url = photo_client.find_cover(place.content_id, place.title, place.content_type_id)
         if image_url is not None:
             found_rows.append((place.content_id, image_url))
     repository.upsert_place_images(found_rows)
@@ -291,7 +298,7 @@ def run_catalog_sync(
                     except Exception:
                         _raise_if_database_unavailable(repository)
                     try:
-                        sync_place_images(repository, client, places)
+                        sync_place_images(repository, PlacePhotoClient(client.service_key), places)
                     except Exception:
                         _raise_if_database_unavailable(repository)
                     # 변수 의미: 온통대전 가맹점 퀘스트로 바꿔 만들 장소 ID다. 실패하면 일반 퀘스트를 만든다.

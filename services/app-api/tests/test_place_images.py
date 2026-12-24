@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+from typing import Any
 import unittest
 
 
@@ -39,7 +40,7 @@ class FakeImageRepository:
         self.cached = dict(cached or {})
         self.requested_ids: list[list[str]] = []
 
-    def get_place_images(self, content_ids: list[str]) -> dict[str, str]:
+    def get_place_images(self, content_ids: list[str], empty_since: Any = None) -> dict[str, str]:
         self.requested_ids.append(list(content_ids))
         return {content_id: self.cached[content_id] for content_id in content_ids if content_id in self.cached}
 
@@ -47,19 +48,19 @@ class FakeImageRepository:
         self.cached.update(dict(rows))
 
 
-class FakeGalleryClient:
+class FakePhotoClient:
     """
     입력: 장소명별 관광사진 검색 결과(None이면 호출 실패).
-    출력: find_gallery_image만 흉내 내는 가짜 클라이언트.
+    출력: find_cover만 흉내 내는 가짜 클라이언트.
     역할: 외부 호출 없이 배치 보충 규칙을 검증한다.
-    호출 예시: client = FakeGalleryClient({"장소 1": "https://x/1.jpg"})
+    호출 예시: client = FakePhotoClient({"장소 1": "https://x/1.jpg"})
     """
 
     def __init__(self, results: dict[str, str | None]) -> None:
         self.results = results
         self.looked_up: list[str] = []
 
-    def find_gallery_image(self, place_title: str) -> str | None:
+    def find_cover(self, _content_id: str, place_title: str, _content_type_id: str) -> str | None:
         self.looked_up.append(place_title)
         return self.results.get(place_title, "")
 
@@ -80,7 +81,7 @@ class SyncPlaceImagesTest(unittest.TestCase):
         호출 예시: self.test_only_looks_up_places_without_firstimage_or_cache()
         """
         repository = FakeImageRepository({"2": ""})
-        client = FakeGalleryClient({"장소 3": "https://x/3.jpg"})
+        client = FakePhotoClient({"장소 3": "https://x/3.jpg"})
         places = [make_place("1", "https://x/1.jpg"), make_place("2"), make_place("3")]
         sync_place_images(repository, client, places)
         self.assertEqual(client.looked_up, ["장소 3"])
@@ -94,7 +95,7 @@ class SyncPlaceImagesTest(unittest.TestCase):
         호출 예시: self.test_caches_no_match_but_retries_after_failure()
         """
         repository = FakeImageRepository()
-        client = FakeGalleryClient({"장소 1": "", "장소 2": None})
+        client = FakePhotoClient({"장소 1": "", "장소 2": None})
         sync_place_images(repository, client, [make_place("1"), make_place("2")])
         self.assertEqual(repository.cached, {"1": ""})
 
@@ -106,7 +107,7 @@ class SyncPlaceImagesTest(unittest.TestCase):
         호출 예시: self.test_respects_per_run_lookup_limit()
         """
         repository = FakeImageRepository()
-        client = FakeGalleryClient({})
+        client = FakePhotoClient({})
         sync_place_images(repository, client, [make_place(str(index)) for index in range(5)], max_lookups=2)
         self.assertEqual(len(client.looked_up), 2)
 
@@ -118,7 +119,7 @@ class SyncPlaceImagesTest(unittest.TestCase):
         호출 예시: self.test_skips_database_when_every_place_has_firstimage()
         """
         repository = FakeImageRepository()
-        sync_place_images(repository, FakeGalleryClient({}), [make_place("1", "https://x/1.jpg")])
+        sync_place_images(repository, FakePhotoClient({}), [make_place("1", "https://x/1.jpg")])
         self.assertEqual(repository.requested_ids, [])
 
 

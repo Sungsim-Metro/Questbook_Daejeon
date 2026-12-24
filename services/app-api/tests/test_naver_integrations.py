@@ -8,6 +8,7 @@ import sys
 from threading import Thread
 from typing import Any
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from questbook_api.domain.auth.tokens import create_access_token  # noqa: E402
 from questbook_api.integrations.naver_maps.directions import MAX_PATH_POINTS, TaxiEstimateClient, thin_path  # noqa: E402
 from questbook_api.integrations.naver_search.client import NaverBlogReviewClient, is_about_place  # noqa: E402
+from questbook_api.integrations.naver_search.local import NaverLocalSearchClient  # noqa: E402
 from questbook_api.server import AppState, create_handler  # noqa: E402
 from questbook_api.settings import AppSettings  # noqa: E402
 
@@ -47,7 +49,7 @@ def blog_item(title: str, link: str = "https://blog.naver.com/a/1", description:
 
 
 class BlogReviewTest(unittest.TestCase):
-    def test_keeps_only_posts_about_the_place_as_plain_text(self) -> None:
+    def test_shows_results_as_received_in_plain_text(self) -> None:
         upstream = FakeUpstream({"items": [
             blog_item("<b>성심당</b> 튀김소보로 &amp; 부추빵"),
             blog_item("대전 칼국수 맛집"),
@@ -56,19 +58,28 @@ class BlogReviewTest(unittest.TestCase):
         ]})
         result = NaverBlogReviewClient("id", "secret", upstream).fetch_reviews("성심당 본점")
         self.assertTrue(result["available"])
-        self.assertEqual([item["title"] for item in result["items"]], ["성심당 튀김소보로 & 부추빵", "대전 여행"])
-        self.assertEqual([item["postedOn"] for item in result["items"]], ["2026-12-01", ""])
+        self.assertEqual([item["title"] for item in result["items"]], ["성심당 튀김소보로 & 부추빵", "대전 칼국수 맛집", "대전 여행"])
+        self.assertEqual([item["postedOn"] for item in result["items"]], ["2026-12-01", "2026-12-01", ""])
         base_url, path, params, headers = upstream.calls[0]
         self.assertEqual(base_url + path, "https://naverapihub.apigw.ntruss.com/search/v1/blog")
-        self.assertEqual(params["query"], "대전 성심당 본점 후기")
+        self.assertEqual((params["query"], params["display"]), ("대전 성심당 본점 후기", 5))
         self.assertEqual(headers["X-NCP-APIGW-API-KEY-ID"], "id")
 
-    def test_returns_at_most_five_and_reuses_the_result(self) -> None:
-        upstream = FakeUpstream({"items": [blog_item(f"한밭수목원 {index}") for index in range(9)]})
+    def test_hides_everything_when_most_posts_are_about_other_places(self) -> None:
+        upstream = FakeUpstream({"items": [blog_item("한밭수목원"), blog_item("엑스포다리")]})
+        self.assertEqual(NaverBlogReviewClient("id", "secret", upstream).fetch_reviews("한밭수목원")["reason"], "no_match")
+
+    def test_calls_every_time_but_pauses_after_the_quota_is_used_up(self) -> None:
+        upstream = FakeUpstream({"items": [blog_item("한밭수목원")]})
         client = NaverBlogReviewClient("id", "secret", upstream)
-        self.assertEqual(len(client.fetch_reviews("한밭수목원")["items"]), 5)
-        client.fetch_reviews(" 한밭수목원 ")
-        self.assertEqual(len(upstream.calls), 1)
+        client.fetch_reviews("한밭수목원")
+        client.fetch_reviews("한밭수목원")
+        self.assertEqual(len(upstream.calls), 2)
+        upstream.status = 429
+        client.fetch_reviews("한밭수목원")
+        upstream.status = 200
+        self.assertEqual(client.fetch_reviews("성심당")["reason"], "upstream_error")
+        self.assertEqual(len(upstream.calls), 3)
 
     def test_unavailable_reasons(self) -> None:
         self.assertEqual(NaverBlogReviewClient("", "", FakeUpstream({})).fetch_reviews("성심당")["reason"], "not_configured")
@@ -124,6 +135,44 @@ class TaxiEstimateTest(unittest.TestCase):
         self.assertEqual(len(upstream.calls), 1)
 
 
+def local_item(title: str, address: str = "대전광역시 서구 둔산중로 55", **fields: Any) -> dict[str, Any]:
+    return {"title": title, "roadAddress": address, "category": "교통,운수>지하철,전철", "mapx": "1273849000", "mapy": "363504000", **fields}
+
+
+class NaverLocalSearchClientTest(unittest.TestCase):
+    def test_searches_daejeon_first_and_drops_other_cities(self) -> None:
+        upstream = FakeUpstream({"items": [
+            local_item("<b>시청역</b> 대전1호선"), local_item("시청역 1호선", "서울특별시 중구 세종대로 101"),
+            local_item("좌표 없음", mapx=""),
+        ]})
+        places = NaverLocalSearchClient("id", "secret", upstream).search(" 시청역 ")
+        self.assertEqual([place["label"] for place in places], ["시청역 대전1호선"])
+        self.assertAlmostEqual(places[0]["x"], 127.3849)
+        self.assertAlmostEqual(places[0]["y"], 36.3504)
+        self.assertEqual([call[2]["query"] for call in upstream.calls], ["대전 시청역"])
+
+    def test_full_page_is_searched_again_for_matching_names_without_cache(self) -> None:
+        upstream = FakeUpstream({"items": [local_item(f"대전 가게 {index}") for index in range(5)]})
+        client = NaverLocalSearchClient("id", "secret", upstream)
+        self.assertEqual(len(client.search("대전 가게")), 5)
+        self.assertEqual([call[2]["sort"] for call in upstream.calls], ["random", "comment"])
+        client.search("대전 가게")
+        self.assertEqual(len(upstream.calls), 4)
+
+    def test_nearby_uses_the_neighborhood_and_skips_unsupported_themes(self) -> None:
+        upstream = FakeUpstream({"items": [local_item("동네 빵집")]})
+        client = NaverLocalSearchClient("id", "secret", upstream)
+        self.assertEqual(len(client.search_nearby("유성구 도룡동", ["bread", "nature"])), 1)
+        self.assertEqual([call[2]["query"] for call in upstream.calls], ["대전 유성구 도룡동 빵집"])
+        self.assertEqual(client.search_nearby("유성구 도룡동", ["nature"]), [])
+        self.assertEqual(client.search_nearby("", ["bread"]), [])
+
+    def test_missing_key_and_failures_are_empty(self) -> None:
+        self.assertEqual(NaverLocalSearchClient("", "", FakeUpstream({})).search("시청역"), [])
+        for upstream in (FakeUpstream({}, status=429), FakeUpstream(RuntimeError("down")), FakeUpstream([])):
+            self.assertEqual(NaverLocalSearchClient("id", "secret", upstream).search("시청역"), [])
+
+
 class NaverRouteTest(unittest.TestCase):
     SECRET = "naver-route-test-secret-longer-than-32-characters"
 
@@ -137,6 +186,7 @@ class NaverRouteTest(unittest.TestCase):
         state = AppState(
             settings=settings, repository=object(), cache=object(), service=object(), oauth_state=object(),
             blog_reviews=NaverBlogReviewClient("id", "secret", FakeUpstream({"items": [blog_item("성심당")]})),
+            naver_local=NaverLocalSearchClient("id", "secret", FakeUpstream({"items": [local_item("동네 빵집")]})),
             taxi_estimate=TaxiEstimateClient("", "", FakeUpstream({})),
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), create_handler(state))
@@ -152,6 +202,16 @@ class NaverRouteTest(unittest.TestCase):
         except HTTPError as error:
             with error:
                 return error.code, json.load(error)
+
+    def test_nearby_shops_and_place_search(self) -> None:
+        nearby = "/api/places/nearby-shops?lat=36.35&lng=127.38&theme=bread"
+        self.assertEqual(self.get(nearby, signed_in=False)[0], 401)
+        self.assertEqual(self.get("/api/places/nearby-shops?lat=x&lng=1")[0], 400)
+        # 지도 키가 없으면 동네를 알 수 없어 찾지 않는다.
+        self.assertEqual(self.get(nearby)[1], {"area": "", "shops": []})
+        with patch("questbook_api.server.find_daejeon_area", return_value="서구 둔산동"):
+            self.assertEqual(self.get(nearby)[1]["shops"][0]["label"], "동네 빵집")
+        self.assertEqual(self.get(f"/api/naver-map/geocode?query={quote('시청역')}")[1]["source"], "localSearch")
 
     def test_routes_require_login_and_valid_coordinates(self) -> None:
         reviews = f"/api/places/1/reviews?name={quote('성심당')}"

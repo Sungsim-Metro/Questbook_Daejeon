@@ -1,6 +1,8 @@
 // 하루 계획에 장소를 넣는 시트입니다. 저장한 곳, 종류별 장소, 이름 검색, 직접 적기를 한 화면에 모읍니다.
 // 어떤 장소가 있는지, 넣고 빼는 일은 app.js가 함수로 넘겨줍니다.
 
+import { dropKnownPlaces } from "./place-finder.js";
+import { createRemoteSearch } from "./place-search.js";
 import { createCategoryTile, createSavedTile, createSign } from "./pictures.js";
 
 /**
@@ -56,6 +58,7 @@ export function createAddButton({ name, isAdded, t, onClick }) {
  * 입력: {
  *   categories: [{ key, label }], hasSaved: 저장한 곳이 있는지,
  *   listPlaces({ groups, query }): groups는 함께 고른 종류이고 비면 전체, 보여 줄 장소와 안내 글 { places, note },
+ *   findMore(query): 네이버에서 더 찾은 장소의 Promise,
  *   countAdded(): 그날 담긴 장소 수, isAdded(place), onToggle(place), onWrite(글), onDone(),
  *   createThumb(place), describe(place), t: 문장 틀 번역 함수,
  * }.
@@ -64,10 +67,11 @@ export function createAddButton({ name, isAdded, t, onClick }) {
  * 호출 예시: openSheetPanel(sheet, title, id, createPlacePicker(options).body, close)
  */
 export function createPlacePicker(options) {
-  const { categories, hasSaved, listPlaces, countAdded, isAdded, onToggle, onWrite, onDone, createThumb, describe, t } = options;
+  const { categories, hasSaved, listPlaces, findMore, countAdded, isAdded, onToggle, onWrite, onDone, createThumb, describe, t } = options;
   // 저장한 곳이 있으면 그것부터 보여 줍니다.
   let groups = hasSaved ? ["saved"] : [];
   let query = "";
+  const remote = createRemoteSearch(findMore, () => renderResults());
 
   const body = element("div", "quest-sheet__body place-picker");
 
@@ -103,7 +107,7 @@ export function createPlacePicker(options) {
       !query && (tile.dataset.category === "all" ? groups.length === 0 : groups.includes(tile.dataset.category)),
     )));
     const { places, note } = listPlaces({ groups, query });
-    results.replaceChildren(...places.map((place) => {
+    const createRow = (place) => {
       const createButton = () => createAddButton({
         name: place.placeName, isAdded: isAdded(place), t,
         onClick: (event) => {
@@ -115,8 +119,16 @@ export function createPlacePicker(options) {
         },
       });
       return createPlaceRow({ name: place.placeName, thumb: createThumb(place), detail: describe(place), buttons: [createButton()] });
-    }));
+    };
+    results.replaceChildren(...places.map(createRow));
     if (query) {
+      const { status, found } = remote.result;
+      const shops = dropKnownPlaces(places, found || []);
+      if (status === "loading") {
+        results.append(element("p", "data-note", "찾는 중이에요."));
+      } else if (shops.length > 0) {
+        results.append(element("h3", "section-title", "네이버에서 찾은 곳"), ...shops.map(createRow));
+      }
       // 관광공사 자료에 없는 식당이나 숙소도 적어 둘 수 있습니다.
       const writeButton = element("button", "place-picker__write");
       writeButton.type = "button";
@@ -132,7 +144,8 @@ export function createPlacePicker(options) {
       });
       results.append(writeButton);
     }
-    if (note) {
+    // 관광지 목록에 없어도 네이버에서 찾았으면 "없는 이름"이라고 하지 않습니다.
+    if (note && !(places.length === 0 && results.querySelector(".place-row"))) {
       results.prepend(element("p", "data-note", note));
     }
   };
@@ -149,6 +162,7 @@ export function createPlacePicker(options) {
   tiles.append(...allTiles);
   input.addEventListener("input", () => {
     query = input.value.trim();
+    remote.type(query);
     renderResults();
   });
 

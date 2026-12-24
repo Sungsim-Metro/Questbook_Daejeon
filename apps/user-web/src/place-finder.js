@@ -2,13 +2,9 @@
 // 어떤 장소가 있는지, 고른 뒤의 일은 app.js가 함수로 넘겨줍니다.
 
 import { createPlaceRow } from "./place-picker.js";
-import { suggestPlaces, toSearchKey } from "./place-search.js";
+import { createRemoteSearch, suggestPlaces, toSearchKey } from "./place-search.js";
 import { createSign } from "./pictures.js";
 
-// 글자를 멈춘 뒤 서버에서 찾기까지 기다리는 시간(ms)입니다.
-const SEARCH_DELAY = 350;
-// 이보다 짧은 말은 결과가 너무 많아 서버에서 찾지 않습니다.
-const MIN_REMOTE_LENGTH = 2;
 // 이름이 같고 이만큼 가까우면 같은 곳으로 봅니다. 위도와 경도의 차이이며 약 100m입니다.
 const SAME_SPOT_DEGREES = 0.001;
 
@@ -38,12 +34,14 @@ function element(tagName, className = "", text = "") {
  * 호출 예시: [...places, ...dropKnownPlaces(places, found)]
  */
 export function dropKnownPlaces(places, found) {
+  // 관광공사는 "성심당", 네이버는 "성심당 본점"처럼 본점을 다르게 적습니다.
+  const nameOf = (place) => toSearchKey(place.placeNameKo).replace(/본점$/, "");
   const isSameSpot = (left, right) => (left.roadAddress && right.roadAddress && left.roadAddress.startsWith(right.roadAddress))
     || (Math.abs(left.placeLatitude - right.placeLatitude) < SAME_SPOT_DEGREES
       && Math.abs(left.placeLongitude - right.placeLongitude) < SAME_SPOT_DEGREES);
   return found.reduce((kept, place) => (
     [...places, ...kept].some((known) =>
-      toSearchKey(known.placeNameKo) === toSearchKey(place.placeNameKo) && isSameSpot(known, place))
+      nameOf(known) === nameOf(place) && isSameSpot(known, place))
       ? kept
       : [...kept, place]
   ), []);
@@ -53,7 +51,7 @@ export function dropKnownPlaces(places, found) {
  * 입력: {
  *   mode: "base" | "wish", onMode(mode): 쓰임이 바뀌었을 때 할 일,
  *   findPlaces(query): 받아 둔 장소에서 찾은 목록, allPlaces(): 비슷한 이름을 권할 때 볼 전체 장소,
- *   findMore(query): 서버에서 더 찾은 장소의 Promise, createIdle(mode): 아무것도 적지 않았을 때 보여 줄 요소,
+ *   findMore(query): 서버에서 더 찾은 { stores: 가맹점, shops: 네이버 결과 }의 Promise, createIdle(mode): 아무것도 적지 않았을 때 보여 줄 요소,
  *   onPick(place, mode): 줄을 눌렀을 때 할 일, createSaveButton(place): 하트 단추,
  *   createThumb(place), describe(place), t: 문장 틀 번역 함수,
  * }.
@@ -65,10 +63,7 @@ export function createPlaceFinder(options) {
   const { onMode, findPlaces, allPlaces, findMore, createIdle, onPick, createSaveButton, createThumb, describe, t } = options;
   let { mode } = options;
   let query = "";
-  // 서버에서 더 찾은 장소입니다. status는 "idle" | "loading" | "ready" | "failed"입니다.
-  let more = { status: "idle", places: [] };
-  let version = 0;
-  let timer = 0;
+  const remote = createRemoteSearch(findMore, () => render());
 
   const body = element("div", "quest-sheet__body place-finder");
   const tabs = element("div", "segments");
@@ -105,41 +100,33 @@ export function createPlaceFinder(options) {
       results.replaceChildren(createIdle(mode));
       return;
     }
+    const { status, found } = remote.result;
     const known = findPlaces(query);
-    const nodes = [...known, ...dropKnownPlaces(known, more.places)].map(createRow);
-    if (more.status === "loading" && nodes.length === 0) {
+    const stores = dropKnownPlaces(known, found?.stores || []);
+    // 네이버 결과는 약관에 따라 다른 결과와 섞지 않고 따로 묶어 받은 순서대로 보여 줍니다.
+    const shops = dropKnownPlaces(known, found?.shops || []);
+    const nodes = [...known, ...dropKnownPlaces(shops, stores)].map(createRow);
+    if (status === "loading") {
       nodes.push(element("p", "data-note", "찾는 중이에요."));
     }
-    // 이름이 맞는 관광지가 없으면, 가게나 주소를 찾았더라도 짐작되는 곳을 함께 권합니다.
-    if (known.length === 0 && more.status !== "loading") {
+    // 적은 말이 이름에 들어간 곳이 하나도 없으면 짐작되는 곳을 먼저 권합니다.
+    const key = toSearchKey(query);
+    const isFound = known.length > 0 || [...stores, ...shops].some((place) => toSearchKey(place.placeNameKo).includes(key));
+    if (!isFound && status !== "loading") {
       const suggestions = suggestPlaces(allPlaces(), query);
       if (suggestions.length > 0) {
         nodes.push(element("h3", "section-title", "혹시 이 장소를 찾으시나요?"), ...suggestions.map(createRow));
-      } else if (nodes.length === 0) {
-        nodes.push(element("p", "data-note", more.status === "failed"
-          ? "위치를 검색하지 못했어요. 다시 시도해주세요."
-          : "비슷한 이름도 찾지 못했어요. 주소로도 찾을 수 있어요."));
       }
+    }
+    if (shops.length > 0) {
+      nodes.push(element("h3", "section-title", "네이버에서 찾은 곳"), ...shops.map(createRow));
+    }
+    if (nodes.length === 0) {
+      nodes.push(element("p", "data-note", status === "failed"
+        ? "위치를 검색하지 못했어요. 다시 시도해주세요."
+        : "비슷한 이름도 찾지 못했어요. 주소로도 찾을 수 있어요."));
     }
     results.replaceChildren(...nodes);
-  };
-
-  const searchMore = async () => {
-    clearTimeout(timer);
-    const current = ++version;
-    try {
-      const places = await findMore(query);
-      if (current !== version) {
-        return;
-      }
-      more = { status: "ready", places };
-    } catch {
-      if (current !== version) {
-        return;
-      }
-      more = { status: "failed", places: [] };
-    }
-    render();
   };
 
   FINDER_MODES.forEach(({ key, label, sign }) => {
@@ -156,20 +143,13 @@ export function createPlaceFinder(options) {
   });
   input.addEventListener("input", () => {
     query = input.value.trim();
-    // 앞서 찾던 말의 결과가 늦게 와도 지금 적는 말과 섞이지 않게 합니다.
-    version += 1;
-    clearTimeout(timer);
-    const isLongEnough = toSearchKey(query).length >= MIN_REMOTE_LENGTH;
-    more = { status: isLongEnough ? "loading" : "idle", places: [] };
-    if (isLongEnough) {
-      timer = setTimeout(searchMore, SEARCH_DELAY);
-    }
+    remote.type(query);
     render();
   });
   input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing && toSearchKey(query).length >= MIN_REMOTE_LENGTH) {
+    if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      searchMore();
+      remote.searchNow(query);
     }
   });
 

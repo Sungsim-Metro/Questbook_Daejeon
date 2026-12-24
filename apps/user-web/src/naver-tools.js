@@ -57,12 +57,12 @@ export function directionsUrl({ name, latitude, longitude }) {
 }
 
 /**
- * 입력: 장소 ID, 국문 장소명, 블로그 후기 응답, 카카오맵 페이지 응답(아직 없으면 undefined), 카카오맵 후기를 열 때 할 일.
+ * 입력: 장소 ID, 국문 장소명, 블로그 후기 응답, 카카오맵 페이지 응답(아직 없으면 undefined), 칸이 처음 보일 때 할 일, 카카오맵 후기를 열 때 할 일.
  * 출력: 후기 칸.
  * 역할: 카카오맵 후기는 앱 안에서 열고, 블로그 후기는 카드로 보여 준다. 네이버 검색 결과에는 다른 내용을 끼워 넣지 않는다.
- * 호출 예시: body.append(createReviewPanel({ contentId, nameKo: "성심당 본점", reviews, kakaoPage, onOpenKakao }))
+ * 호출 예시: body.append(createReviewPanel({ contentId, nameKo: "성심당 본점", reviews, kakaoPage, onVisible, onOpenKakao }))
  */
-export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onOpenKakao }) {
+export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onVisible, onOpenKakao }) {
   const panel = element("section", "px-panel naver-reviews");
   // 응답이 오면 이 패널만 갈아 끼우는 데 씁니다. 시트를 다시 그리면 읽던 위치가 처음으로 돌아갑니다.
   panel.dataset.placeReviews = contentId;
@@ -94,7 +94,15 @@ export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onOpe
       row.append(link);
       list.append(row);
     });
-    panel.append(list, element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."));
+    panel.append(element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."), list);
+  } else if (!reviews) {
+    // 볼 때마다 네이버를 부르므로 후기 칸까지 내려온 사람에게만 부릅니다.
+    new IntersectionObserver((entries, observer) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        onVisible();
+      }
+    }).observe(panel);
   }
 
   panel.append(externalLink(naverMapSearchUrl(nameKo), "text-link", "네이버 지도에서 사진·리뷰 보기"));

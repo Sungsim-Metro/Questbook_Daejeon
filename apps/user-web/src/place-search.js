@@ -162,3 +162,69 @@ export function suggestPlaces(places, query) {
     .slice(0, SUGGESTION_LIMIT)
     .map(({ place }) => place);
 }
+
+// 네이버 지역 검색의 분류를 앱의 분류로 옮기는 표입니다. 위에서부터 처음 맞는 줄을 씁니다.
+const SHOP_KINDS = [
+  { pattern: /베이커리|제과/, category: "bread", placeKind: "bread" },
+  { pattern: /카페|디저트/, category: "noodle", placeKind: "cafe" },
+  { pattern: /음식|한식|중식|일식|양식|분식|아시아|뷔페|술집|치킨|먹자/, category: "noodle", placeKind: "food" },
+  { pattern: /숙박|호텔/, category: "stay", placeKind: "stay" },
+  { pattern: /쇼핑|유통|시장/, category: "market", placeKind: "market" },
+];
+
+/**
+ * 입력: 네이버 지역 검색의 분류. "음식점>카페,디저트>베이커리"처럼 온다.
+ * 출력: { category, placeKind }. 지하철역처럼 앱에 없는 분류는 "all"과 빈 문자열.
+ * 역할: 네이버에서 찾은 가게도 알맞은 그림으로 보이게 한다.
+ * 호출 예시: readShopKind("한식>국밥").placeKind === "food"
+ */
+export function readShopKind(text) {
+  const { category, placeKind } = SHOP_KINDS.find(({ pattern }) => pattern.test(String(text || ""))) || { category: "all", placeKind: "" };
+  return { category, placeKind };
+}
+
+// 글자를 멈춘 뒤 서버에서 찾기까지 기다리는 시간(ms)입니다.
+const SEARCH_DELAY = 350;
+// 이보다 짧은 말은 결과가 너무 많아 서버에서 찾지 않습니다.
+const MIN_REMOTE_LENGTH = 2;
+
+/**
+ * 입력: 검색어로 찾는 함수(Promise), 결과가 바뀌었을 때 할 일.
+ * 출력: { result, type(query), searchNow(query) }. result는 { status, found }이고
+ *       status는 "idle" | "loading" | "ready" | "failed"이다.
+ * 역할: 적는 동안 서버를 자주 부르지 않고, 늦게 온 옛 결과가 지금 검색어와 섞이지 않게 한다.
+ * 호출 예시: const remote = createRemoteSearch(findMore, render); input.oninput = () => remote.type(input.value)
+ */
+export function createRemoteSearch(find, onChange) {
+  let version = 0;
+  let timer = 0;
+  const remote = { result: { status: "idle", found: null } };
+  const isLongEnough = (query) => toSearchKey(query).length >= MIN_REMOTE_LENGTH;
+
+  remote.searchNow = async (query) => {
+    clearTimeout(timer);
+    if (!isLongEnough(query)) {
+      return;
+    }
+    const current = ++version;
+    let result;
+    try {
+      result = { status: "ready", found: await find(query) };
+    } catch {
+      result = { status: "failed", found: null };
+    }
+    if (current === version) {
+      remote.result = result;
+      onChange();
+    }
+  };
+  remote.type = (query) => {
+    version += 1;
+    clearTimeout(timer);
+    remote.result = { status: isLongEnough(query) ? "loading" : "idle", found: null };
+    if (isLongEnough(query)) {
+      timer = setTimeout(() => remote.searchNow(query), SEARCH_DELAY);
+    }
+  };
+  return remote;
+}

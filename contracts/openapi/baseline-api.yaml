@@ -536,6 +536,55 @@ paths:
                         market: { type: string }
         "401":
           description: 로그인이 필요하다.
+  /api/places/nearby-shops:
+    get:
+      summary: 기준 위치의 동네 가게를 네이버 지역 검색으로 찾는다.
+      description: 관광공사 목록에 없는 가게를 보탠다. 네이버 약관에 따라 결과를 저장하지 않고 부를 때마다 찾는다. 대전 밖이거나 키가 없거나 찾지 않는 분류면 shops가 빈 목록이다.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: theme
+          in: query
+          description: 쉼표로 구분한 분류. food, bread, market만 찾고, 비우면 food다.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: { type: string }
+      responses:
+        "200":
+          description: 동네 이름과 가게 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [area, shops]
+                properties:
+                  area: { type: string, example: 유성구 도룡동 }
+                  shops:
+                    type: array
+                    items:
+                      type: object
+                      required: [label, roadAddress, jibunAddress, category, x, y]
+                      properties:
+                        label: { type: string }
+                        roadAddress: { type: string }
+                        jibunAddress: { type: string }
+                        category: { type: string }
+                        x: { type: number, description: 경도 }
+                        y: { type: number, description: 위도 }
+        "400":
+          description: 좌표가 없거나 잘못됐다.
+        "401":
+          description: 로그인이 필요하다.
   /api/places/{contentId}/crowd:
     get:
       summary: 한국관광공사 집중률 예측으로 앞으로 7일의 한산함을 반환한다.

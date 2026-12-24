@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { buildPlanText, sharePlanText } from "../src/plan-share.js";
 import { dropKnownPlaces } from "../src/place-finder.js";
-import { searchPlaces, suggestPlaces } from "../src/place-search.js";
+import { createRemoteSearch, readShopKind, searchPlaces, suggestPlaces } from "../src/place-search.js";
 import { getStopTimes } from "../src/tourist-tools.js";
 
 const place = (placeName, placeKind = "", placeNameKo = placeName) => ({ placeName, placeNameKo, placeKind });
@@ -79,4 +79,34 @@ test("공유 기능이 없으면 복사하고, 사용자가 취소하면 복사�
   assert.deepEqual(copied, ["글"]);
   assert.equal(await sharePlanText("제목", "글", { share: async () => {} }), "shared");
   assert.equal(await sharePlanText("제목", "글", {}), "failed");
+});
+
+test("네이버 분류를 앱의 분류로 옮기고 지하철역은 분류 없이 둔다", () => {
+  assert.deepEqual(readShopKind("음식점>카페,디저트>베이커리"), { category: "bread", placeKind: "bread" });
+  assert.deepEqual(readShopKind("카페,디저트>카페"), { category: "noodle", placeKind: "cafe" });
+  assert.deepEqual(readShopKind("한식>국밥"), { category: "noodle", placeKind: "food" });
+  assert.deepEqual(readShopKind("교통,운수>지하철,전철"), { category: "all", placeKind: "" });
+  assert.deepEqual(readShopKind(undefined), { category: "all", placeKind: "" });
+});
+
+test("늦게 온 옛 검색 결과는 버리고 실패를 알린다", async () => {
+  const waiting = {};
+  const remote = createRemoteSearch((query) => new Promise((resolve, reject) => { waiting[query] = { resolve, reject }; }), () => {});
+  const first = remote.searchNow("시청역");
+  const second = remote.searchNow("갈마역");
+  waiting["갈마역"].resolve(["갈마역"]);
+  waiting["시청역"].resolve(["시청역"]);
+  await Promise.all([first, second]);
+  assert.deepEqual(remote.result, { status: "ready", found: ["갈마역"] });
+
+  const failed = remote.searchNow("반석역");
+  waiting["반석역"].reject(new Error("down"));
+  await failed;
+  assert.equal(remote.result.status, "failed");
+});
+
+test("관광공사의 성심당과 네이버의 성심당 본점을 같은 곳으로 본다", () => {
+  const place = (placeNameKo, placeLatitude) => ({ placeNameKo, placeLatitude, placeLongitude: 127.4273, roadAddress: "" });
+  const known = [place("성심당", 36.3277)];
+  assert.deepEqual(dropKnownPlaces(known, [place("성심당 본점", 36.3277), place("성심당 케익부띠끄", 36.3278)]).map((item) => item.placeNameKo), ["성심당 케익부띠끄"]);
 });
