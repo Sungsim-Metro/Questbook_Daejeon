@@ -2,6 +2,7 @@
 import { createIcon } from "./camera-icons.js";
 import { ADJUSTMENTS, applyLook, FILTERS, getDots, getLook, NO_ADJUST } from "./filters.js";
 import { listBoothWords } from "./booth.js";
+import { drawFaceSample, FACE_FILTERS } from "./face-filters.js";
 import { drawFrameSample, FRAME_GROUPS, FRAMES, getFrame } from "./frames.js";
 import {
   DATE_STYLES, drawCharacter, drawItem, drawSticker, STICKERS, TEXT_COLORS, TEXT_STYLES,
@@ -11,6 +12,7 @@ import { clamp, getBoothLayout, matchEmotion, reorderItem, SIZE_LIMITS } from ".
 export const TOOLS = [
   { id: "move", label: "옮기기" }, { id: "emotion", label: "표정" }, { id: "frame", label: "프레임" }, { id: "sticker", label: "스티커" },
   { id: "text", label: "글자" }, { id: "date", label: "날짜" }, { id: "filter", label: "필터" }, { id: "adjust", label: "보정" },
+  { id: "face", label: "얼굴 필터" },
 ];
 const PHRASES = ["대전 여행 중", "꿈돌이랑 한 컷", "오늘의 기록", "또 올게, 대전!"];
 const TEXT_MAX_LENGTH = 30;
@@ -181,6 +183,10 @@ export function createFramePicker({ selected, group, layout, heroes, onGroup, on
   box.append(groups, row);
   return box;
 }
+
+/** 얼굴 필터 고르기 줄입니다. 촬영 화면과 편집 화면에서 함께 씁니다. */
+export const createFacePicker = (selected, onPick) =>
+  pickRow("faces", FACE_FILTERS, selected, ({ id }) => onPick(id), (context, { id }, size) => drawFaceSample(context, id, size));
 
 /**
  * 입력: 고른 포토부스 프레임(다른 프레임이면 비어 있음), 여러 컷인지 여부.
@@ -395,6 +401,11 @@ const PANELS = {
   date: datePanel,
   filter: filterPanel,
   adjust: adjustPanel,
+  face({ doc, pickFace }) {
+    const box = element("div", "studio-panel");
+    box.append(createFacePicker(doc.face, pickFace));
+    return box;
+  },
   emotion({ castRow, emotions }) {
     const box = element("div", "studio-panel");
     box.append(castRow(), emotions());

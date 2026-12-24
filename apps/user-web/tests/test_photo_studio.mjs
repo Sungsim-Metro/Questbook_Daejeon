@@ -1,5 +1,6 @@
 // 사진 편집 상태, 되돌리기, 색 보정, AR 자리 계산을 검증합니다.
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { EYE_HEIGHT, findFloor, getCameraAxes, getTurn, project, standAt } from "../src/photo-studio/ar.js";
 import {
@@ -15,6 +16,9 @@ import { getIconRows, ICON_NAMES } from "../src/photo-studio/camera-icons.js";
 import { TOOLS } from "../src/photo-studio/panels.js";
 import { applyLook, FILTERS, getLook, NO_ADJUST } from "../src/photo-studio/filters.js";
 import { SCENES, SHAPES, WINDOWS } from "../src/photo-studio/frame-art.js";
+import { FACE_ART } from "../src/photo-studio/face-filter-sizes.js";
+import { FACE_FILTERS } from "../src/photo-studio/face-filters.js";
+import { getPose, settle } from "../src/photo-studio/face-pose.js";
 import { FRAME_GROUPS, FRAMES } from "../src/photo-studio/frames.js";
 import { formatSeconds, getClipSize, getClipType } from "../src/photo-studio/recorder.js";
 
@@ -206,4 +210,72 @@ test("카메라 단추 그림은 모두 12 x 12 도트이고, 편집 도구와 �
     rows.forEach((row) => assert.match(row, /^[.#]{12}$/, name));
   });
   [...TOOLS, ...BOOTH_LAYOUTS].forEach(({ id }) => assert.ok(ICON_NAMES.includes(id), id));
+});
+
+// 1920 x 1440 화면 가운데에 있는 정면 얼굴입니다. 값은 화면에 대한 비율이고, 적지 않은 점은 가운데에 둡니다.
+const makeFace = (moves = {}) => {
+  const points = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+  Object.assign(points, {
+    10: { x: 0.5, y: 0.35 }, 152: { x: 0.5, y: 0.65 }, 234: { x: 0.41, y: 0.5 }, 454: { x: 0.59, y: 0.5 },
+    33: { x: 0.45, y: 0.46 }, 133: { x: 0.47, y: 0.46 }, 263: { x: 0.55, y: 0.46 }, 362: { x: 0.53, y: 0.46 },
+    13: { x: 0.5, y: 0.58 }, 14: { x: 0.5, y: 0.581 }, ...moves,
+  });
+  return points;
+};
+const VIDEO = { width: 1920, height: 1440 };
+
+test("얼굴 자리는 화면에 보이는 가운데를 기준으로 하고, 앞 카메라에서도 왼쪽은 왼쪽이다", () => {
+  const plain = getPose(makeFace(), VIDEO, 0.75, false);
+  // 1440 높이의 3:4 화면은 너비 1080 이므로 얼굴 너비 0.18 * 1920 이 0.32 가 됩니다.
+  near(plain.size, (0.18 * 1920) / 1080, "크기");
+  near(plain.angle, 0, "기울기");
+  near(plain.spots.eyes.x, 0.5, "눈 가운데");
+  const shifted = makeFace().map(({ x, y }) => ({ x: x + 0.1, y }));
+  const [normal, mirrored] = [getPose(shifted, VIDEO, 0.75, false), getPose(shifted, VIDEO, 0.75, true)];
+  near(mirrored.spots.nose.x, 1 - normal.spots.nose.x, "반전");
+  [normal, mirrored].forEach(({ spots, angle }) => {
+    assert.ok(spots.leftEar.x < spots.rightEar.x && spots.leftEye.x < spots.eyes.x);
+    near(angle, 0, "반전 기울기");
+  });
+});
+
+test("고개를 돌려도 필터 크기는 그대로이고, 입을 벌린 것을 알아본다", () => {
+  const front = getPose(makeFace(), VIDEO, 0.75, false);
+  const side = getPose(makeFace({ 234: { x: 0.46, y: 0.5 }, 454: { x: 0.54, y: 0.5 } }), VIDEO, 0.75, false);
+  assert.ok(side.size > front.size * 0.9 && side.turn < 0.6);
+  assert.equal(front.isOpen, false);
+  assert.equal(getPose(makeFace({ 14: { x: 0.5, y: 0.63 } }), VIDEO, 0.75, false).isOpen, true);
+});
+
+test("얼굴 자리는 작은 떨림은 줄이고 크게 움직이면 바로 따라간다", () => {
+  const move = (dx) => getPose(makeFace().map(({ x, y }) => ({ x: x + dx, y })), VIDEO, 0.75, false);
+  const before = move(0);
+  const small = move(0.001);
+  assert.ok(settle(before, small).spots.nose.x < small.spots.nose.x);
+  const large = move(0.1);
+  assert.equal(settle(before, large), large);
+  assert.equal(settle(undefined, large), large);
+});
+
+test("얼굴 필터는 있는 자리와 그림만 쓰고, 이름과 안내가 세 언어로 번역되어 있다", () => {
+  const { spots } = getPose(makeFace(), VIDEO, 0.75, false);
+  const pictures = new URL("../public/assets/face-filters/", import.meta.url);
+  assert.equal(new Set(FACE_FILTERS.map(({ id }) => id)).size, FACE_FILTERS.length);
+  FACE_FILTERS.forEach(({ id, label, hint, parts }) => {
+    parts.forEach(({ art, spot }) => {
+      assert.ok(spots[spot], `${id} ${spot}`);
+      assert.ok(FACE_ART[art] && existsSync(new URL(`${art}.webp`, pictures)), `${id} ${art}`);
+    });
+    assert.ok(existsSync(new URL(`sample-${id}.webp`, pictures)), id);
+    [UI_STRINGS_EN, UI_STRINGS_JA, UI_STRINGS_ZH].forEach((strings) => [label, hint].filter(Boolean).forEach((text) => assert.ok(strings[text], text)));
+  });
+});
+
+test("얼굴을 찾는 도구는 밖으로 통계를 보내지 않는 판이다", () => {
+  const folder = new URL("../public/assets/face/", import.meta.url);
+  const [version, ...others] = readdirSync(folder);
+  assert.deepEqual(others, []);
+  assert.ok(readFileSync(new URL("../src/photo-studio/face-tracker.js", import.meta.url), "utf8").includes(`"/assets/face/${version}"`));
+  // MediaPipe 1.0 부터는 vision.mjs 가 구글 주소로 사용 통계를 보냅니다.
+  assert.doesNotMatch(readFileSync(new URL(`${version}/vision.mjs`, folder), "utf8"), /https?:\/\//);
 });

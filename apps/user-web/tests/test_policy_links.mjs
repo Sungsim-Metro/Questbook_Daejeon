@@ -16,9 +16,9 @@ test("정책 문서는 모두 /policy/ 아래 새 창으로 연다", () => {
   });
 });
 
-test("오픈소스 라이선스 문서와 그 안의 글꼴 라이선스가 있다", () => {
+test("오픈소스 라이선스 문서와 그 안의 글꼴, 얼굴 필터 라이선스가 있다", () => {
   const page = readFileSync(new URL("policy/oss.html", PUBLIC), "utf8");
   const files = Array.from(page.matchAll(/href="\/(assets\/[^"]+)"/g), ([, path]) => path);
-  assert.equal(files.length, 3);
+  assert.equal(files.length, 4);
   files.forEach((path) => assert.ok(existsSync(new URL(path, PUBLIC)), path));
 });

@@ -344,9 +344,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: var(--z-dia
   border: 0;
 }
 .studio-pick canvas { inline-size: 60px; block-size: 60px; background: var(--px-panel); border: 2px solid var(--px-outline); image-rendering: pixelated; }
-/* 프레임 없음은 빗금으로 알립니다. */
-.studio-pick[data-key^="frames-"][data-key$="-none"] { position: relative; }
-.studio-pick[data-key^="frames-"][data-key$="-none"]::after {
+/* 프레임과 얼굴 필터 없음은 빗금으로 알립니다. */
+.studio-pick:is([data-key^="frames-"], [data-key^="faces-"])[data-key$="-none"] { position: relative; }
+.studio-pick:is([data-key^="frames-"], [data-key^="faces-"])[data-key$="-none"]::after {
   content: "";
   position: absolute;
   inset: 4px;
@@ -357,6 +357,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: var(--z-dia
 .studio-figures { align-items: center; min-block-size: 70px; }
 .studio-figures .studio-hint { min-inline-size: 0; padding: 0; }
 .studio-divider { flex: none; inline-size: 2px; block-size: 40px; background: var(--body-shade); }
+
+/* 얼굴 필터는 부드러운 그림이라 도트로 키우지 않습니다. */
+.studio-pick[data-key^="faces-"] canvas { image-rendering: auto; }
 
 .studio-picks--booth .studio-pick { inline-size: 92px; }
 .studio-picks--booth .studio-pick canvas { inline-size: 88px; block-size: 88px; image-rendering: auto; }

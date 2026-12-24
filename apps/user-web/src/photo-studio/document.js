@@ -47,6 +47,10 @@ export function createDocument({ layout, ratio, items, date }) {
     heroes: [],
     cells: getCellRects({ layout }).map(() => ({ zoom: 1, panX: 0, panY: 0 })),
     frame: "none",
+    // 얼굴 필터와, 컷마다 찾은 얼굴 자리입니다. 아직 찾지 않은 컷은 null 입니다.
+    // 얼굴 자리는 고칠 수 있는 값이 아니라서, 찾으면 이 배열을 그 자리에서 채우고 되돌리기 기록과 함께 씁니다.
+    face: "none",
+    faces: getCellRects({ layout }).map(() => null),
     filter: "none",
     strength: 100,
     adjust: NO_ADJUST,

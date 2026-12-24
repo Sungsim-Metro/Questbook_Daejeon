@@ -1,5 +1,6 @@
 // 편집 상태를 캔버스 한 장으로 그립니다. 화면에 보이는 미리보기와 저장본이 모두 이 파일을 거칩니다.
 import { getBoothLayout, getCellRects, getCrop } from "./document.js";
+import { drawFaceFilter, isFaceFilterReady } from "./face-filters.js";
 import { applyLook, getDots, getLook } from "./filters.js";
 import { createFrameLayer, drawFramePaper, getFrame, paintLayer } from "./frames.js";
 import { SINGLE_WIDTH } from "./booth.js";
@@ -14,7 +15,7 @@ function makeCanvas(width, height) {
   return canvas;
 }
 
-function drawPhoto(shot, cell, view, doc) {
+function drawPhoto(shot, faces, cell, view, doc) {
   const { sx, sy, sw, sh } = getCrop(shot.width, shot.height, cell.w / cell.h, view);
   const dots = getDots(doc.filter, doc.strength);
   // 도트 필터는 작게 줄인 사진에 색을 입힌 뒤 번지지 않게 키웁니다.
@@ -23,6 +24,14 @@ function drawPhoto(shot, cell, view, doc) {
   const context = small.getContext("2d", { willReadFrequently: true });
   context.imageSmoothingQuality = "high";
   context.drawImage(shot, sx, sy, sw, sh, 0, 0, small.width, small.height);
+  if (faces) {
+    // 얼굴 자리는 자르기 전 사진을 기준으로 하므로, 사진을 확대하고 옮긴 만큼 필터도 함께 옮깁니다.
+    const scale = small.width / sw;
+    context.save();
+    context.translate(-sx * scale, -sy * scale);
+    drawFaceFilter(context, doc.face, faces, shot.width * scale, shot.height * scale);
+    context.restore();
+  }
   const look = getLook(doc.filter, doc.strength, doc.adjust);
   if (look) {
     const image = context.getImageData(0, 0, small.width, small.height);
@@ -73,9 +82,9 @@ export function createRenderer() {
     if (booth && !frame.booth) drawFramePaper(context, width, height, frame);
 
     cells.forEach((cell, i) => {
-      const keys = [shots[i], doc.cells[i], doc.filter, doc.strength, doc.adjust, cell.w, cell.h];
+      const keys = [shots[i], doc.cells[i], doc.face, isFaceFilterReady(doc.face), doc.faces[i], doc.filter, doc.strength, doc.adjust, cell.w, cell.h];
       if (!cached[i] || keys.some((key, k) => key !== cached[i].keys[k])) {
-        cached[i] = { keys, picture: drawPhoto(shots[i], cell, doc.cells[i], doc) };
+        cached[i] = { keys, picture: drawPhoto(shots[i], doc.faces[i], cell, doc.cells[i], doc) };
       }
       context.imageSmoothingEnabled = cached[i].picture.width === cell.w;
       context.drawImage(cached[i].picture, cell.x, cell.y, cell.w, cell.h);
