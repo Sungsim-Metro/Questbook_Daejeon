@@ -43,6 +43,8 @@ sudo bash infra/ncp/single/setup-server.sh
 
 `.env`의 `QUESTBOOK_REVIEW_ACCOUNT_CODE`에 20자 이내의 값을 넣으면 `https://주소/?review=값`으로 들어온 사람이 심사용 계정을 받는다. 닉네임 단계에서 그 값을 입력해도 된다.
 
+`QUESTBOOK_REVIEW_LOGIN_ID`와 `QUESTBOOK_REVIEW_LOGIN_PASSWORD`를 모두 넣으면 로그인 화면에서 그 아이디와 비밀번호로도 같은 계정이 열린다. 공모전 등록란에는 이 값을 적는다. 처음 쓰는 기기에서는 필수 동의를 한 번 받는다.
+
 - 기기마다 빈 도감으로 시작하고, 어디서든 고른 장소에 도착한 것으로 처리한다. 화면과 완료 기록에 심사용 위치라고 남는다.
 - 소비형 퀘스트는 심사용 계정도 영수증이 필요하다. `심사용 예시 영수증으로 시험하기`가 만든 그림도 실제 사진과 똑같이 글자 인식과 대조를 거친다.
 

@@ -70,6 +70,21 @@
 /* 마지막 동의 칸과 시작 단추가 붙어 잘못 누르는 일을 막습니다. */
 #demo-login-button { margin-block-start: var(--u3); }
 
+/* 아이디와 비밀번호 칸, 그 아래의 다른 시작 방법입니다. */
+.account-form { display: grid; gap: var(--u3); }
+.consent-check-list:not([hidden]) ~ #account-form-slot { margin-block-start: var(--u4); }
+.account-form [hidden], #consent-step > [hidden], .account-choices > [hidden] { display: none; }
+.account-form__field { display: grid; gap: var(--u1); }
+.account-form__field > label { color: var(--px-ink); font-weight: 700; font-size: var(--fs-sub); }
+.account-form__field > input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--touch-min); }
+.account-form p { margin: 0; }
+.account-form__show { display: flex; gap: var(--u2); align-items: center; min-block-size: var(--control-sm); color: var(--px-ink); font-size: var(--fs-sub); }
+.account-form__show > input { inline-size: 20px; block-size: 20px; min-block-size: 20px; }
+.account-form__message { color: var(--px-danger); font-weight: 700; word-break: keep-all; }
+.account-form__message:empty { display: none; }
+.account-choices { display: grid; gap: var(--u2); margin-block-start: var(--u4); }
+#open-login { inline-size: 100%; margin-block-start: var(--u4); }
+
 /* 시작 화면의 결과 안내는 아래로 내려 단추를 눌러도 보이게 화면 위에 붙입니다. */
 #consent-message:not(:empty) {
   position: sticky;

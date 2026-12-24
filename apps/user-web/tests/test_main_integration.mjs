@@ -44,6 +44,7 @@ import * as appConfig from "../src/app-config.js";
 import * as apiData from "../src/api-data.js";
 import * as browserStorage from "../src/browser-storage.js";
 import * as requestError from "../src/request-error.js";
+import * as accountForm from "../src/account-form.js";
 
 // 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
 await Promise.all(["eng", "jpn", "chs", "cht"].map(i18n.loadDictionary));
@@ -108,6 +109,7 @@ function createApp() {
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
     ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...specialQuests, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
+    ...accountForm, createAccountForm: () => ({ form: createNode(), setSignup() {}, clear() {} }),
     MAX_PHOTO_CAST: 5,
     history: { replaceState() {}, pushState() {}, back() {} },
     window: {
@@ -804,7 +806,7 @@ test("계정 연결을 취소하면 쓰던 체험 계정으로 돌아온다", as
   app.context.sessionStorage = createStorage();
   app.run(`
     writeStorageValue(ACCESS_TOKEN_KEY, "user-a");
-    state.user.accountType = "guest";
+    state.user.accountType = "demo";
     state.authProviders.naver = true;
     handleOAuthLogin = async () => { writeSessionValue(OAUTH_NONCE_KEY, "nonce"); };
     setConsentPanelVisible = () => {};

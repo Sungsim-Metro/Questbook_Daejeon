@@ -72,10 +72,24 @@ http
         .map((part) => Buffer.from(part).toString("base64url")).join(".");
       if (apiPath === "/api/health") return json(200, { ok: true });
       if (apiPath === "/api/auth/demo-login") return json(200, { accessToken: mockToken, guestId: "guest_dev-server" });
+      // 아이디 로그인 목업입니다. 비밀번호가 wrong으로 시작하면 틀린 것으로 답합니다.
+      if (["/api/auth/login", "/api/auth/signup"].includes(apiPath)) {
+        let raw = "";
+        req.on("data", (d) => (raw += d));
+        req.on("end", () => {
+          const { loginId, password } = JSON.parse(raw);
+          if (password.startsWith("wrong")) return json(200, { ok: false, reason: "invalid_credentials" });
+          MOCK.accountType = "member";
+          MOCK.loginId = loginId;
+          json(200, { ok: true, accessToken: mockToken, user: { nickname: apiPath.endsWith("signup") ? "꼬마 탐험가" : MOCK.nickname, loginId } });
+        });
+        return;
+      }
       if (apiPath === "/api/me" && req.method === "GET")
         return json(200, {
           nickname: MOCK.nickname,
           accountType: MOCK.accountType,
+          loginId: MOCK.loginId,
           email: MOCK.email,
           provider: MOCK.provider,
           currentLevel: 3,

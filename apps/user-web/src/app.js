@@ -63,6 +63,7 @@ import { bindInstallHint } from "./install-hint.js";
 import { keepCompletion, PENDING_COMPLETIONS_KEY, sendPendingCompletions } from "./completion-queue.js";
 import { countDeviceData, dropOldPlans, eraseDeviceData, packDeviceData, unpackDeviceData } from "./device-data.js";
 import { installErrorReport } from "./error-report.js";
+import { createAccountForm, getAccountFailureText, getTokenProvider } from "./account-form.js";
 import {
   CATEGORY_ART, createCategoryIcon, createCategoryTag, createCategoryTile, createFact, createSavedTile, createSectionTitle, createShortFact,
   createSign,
@@ -316,6 +317,10 @@ const state = {
   refreshPlaceFinder: null,
   // S02 계정 설정 단계입니다. consent | nickname. (명세 §10 S02)
   accountStep: "consent",
+  // 동의 단계에서 보여 줄 화면입니다. login 아이디 로그인 | signup 회원가입 | guest 로그인 없이, 네이버, 구글.
+  accountMode: "login",
+  // 로그인 화면에서도 동의 칸을 펼지 여부입니다. 심사용 아이디를 처음 쓰거나 쓰던 기록을 가져올 때만 폅니다.
+  isLoginConsentAsked: false,
   // 닉네임 입력 칸의 현재 값입니다. (명세 §9.4)
   nicknameDraft: "",
   // 지금 nicknameDraft가 suggestNickname()이 뽑아 둔 제안값 그대로인지 추적하는 인덱스입니다.
@@ -1013,7 +1018,8 @@ function rememberClockGap(response) {
  * 역할: 만료된 access token을 폐기하고 동의·로그인 화면으로 되돌린다.
  * 호출 예시: resetExpiredSession("로그인이 풀렸어요. 다시 시작해 주세요.")
  */
-function resetExpiredSession(message = "로그인이 풀렸어요. 동의하고 다시 시작해 주세요.") {
+function resetExpiredSession(message = "로그인이 풀렸어요. 다시 시작해 주세요.") {
+  state.accountMode = getStartMode(state.accessToken);
   state.accessToken = "";
   state.sessionVersion += 1;
   tashuStations.hide();
@@ -1262,7 +1268,9 @@ function showMissingConsent(text) {
  */
 function syncConsentReady() {
   const isReady = ["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"].every((selector) => select(selector)?.checked);
-  select("#consent-hint")?.toggleAttribute("hidden", isReady);
+  select("#consent-hint")?.toggleAttribute("hidden", isReady || select("#consent-list")?.hidden === true);
+  // 로그인에는 동의가 필요 없으므로 가입할 때만 흐리게 합니다.
+  select("#login-submit")?.setAttribute("aria-disabled", String(!isReady && state.accountMode === "signup"));
   ["#demo-login-button", "#naver-login-button", "#google-login-button"].forEach((selector) => {
     const button = select(selector);
     button?.setAttribute("aria-disabled", String(!isReady));
@@ -1408,6 +1416,157 @@ async function handleDemoLogin() {
 }
 
 /**
+ * 입력: 방금까지 쓰던 access token. 처음 온 사람은 비어 있다.
+ * 출력: 시작 화면의 종류.
+ * 역할: 쓰던 방법의 화면을 먼저 연다. 심사용 주소와 서버가 없는 미리보기는 로그인 없이 시작하는 화면을 연다.
+ * 호출 예시: state.accountMode = getStartMode(state.accessToken)
+ */
+function getStartMode(token) {
+  const isWithoutId = ["demo-social", "naver", "google"].includes(getTokenProvider(token));
+  return IS_STATIC_PREVIEW || REVIEW_CODE || isWithoutId ? "guest" : "login";
+}
+
+/**
+ * 입력: login | signup | guest.
+ * 출력: 없음.
+ * 역할: 시작 화면을 바꾸고 새 화면의 제목부터 읽게 한다.
+ * 호출 예시: openAccountMode("signup")
+ */
+function openAccountMode(mode) {
+  state.accountMode = mode;
+  state.isLoginConsentAsked = false;
+  setConsentMessage("");
+  renderAccountStep();
+  select("#consent-panel").scrollIntoView({ block: "start" });
+  select("#consent-title").tabIndex = -1;
+  select("#consent-title").focus({ preventScroll: true });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 동의, 아이디 칸, 다른 시작 방법 가운데 지금 화면에 필요한 것만 보여 준다.
+ * 호출 예시: renderAccountMode()
+ */
+function renderAccountMode() {
+  const mode = state.accountMode;
+  const needsConsent = mode !== "login" || state.isLoginConsentAsked;
+  select("#consent-list").hidden = !needsConsent;
+  select("#consent-kicker").hidden = !needsConsent;
+  select("#consent-copy").hidden = !needsConsent;
+  select("#account-form-slot").hidden = mode === "guest";
+  select("#login-choices").hidden = mode !== "login";
+  select("#guest-choices").hidden = mode !== "guest";
+  select("#open-login").hidden = mode === "login" || IS_STATIC_PREVIEW;
+  select("#consent-title").textContent = { login: "로그인", signup: "회원가입" }[mode] || "모험가 등록";
+  syncConsentReady();
+}
+
+/**
+ * 입력: 서버가 준 토큰과 사용자.
+ * 출력: 없음.
+ * 역할: 아이디로 들어온 계정으로 이 기기의 세션을 바꾼다.
+ * 호출 예시: adoptAccount(payload)
+ */
+function adoptAccount(payload) {
+  state.sessionVersion += 1;
+  state.accessToken = payload.accessToken;
+  writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
+  if (payload.guestId) {
+    // 심사용 계정은 기기마다 달라서, 다시 로그인했을 때 이 기기를 알아볼 값을 적어 둡니다.
+    writeStorageValue(GUEST_ID_KEY, payload.guestId);
+  }
+}
+
+/**
+ * 입력: 아이디와 비밀번호.
+ * 출력: 화면에 보일 실패 문구 Promise. 성공하면 빈 문자열.
+ * 역할: 시작 화면에서 로그인하거나 가입한다. 로그인은 바로 홈으로, 가입은 이름 정하기로 이어진다.
+ * 호출 예시: createAccountForm({ onSubmit: submitAccount, ... })
+ */
+async function submitAccount({ loginId, password }) {
+  const isSignup = state.accountMode === "signup";
+  const hasConsents = ["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"].every((selector) => select(selector).checked);
+  if (isSignup && !hasConsents) {
+    showMissingConsent("네 가지에 모두 동의하면 시작할 수 있어요.");
+    return "";
+  }
+  setConsentMessage("");
+  // 이름을 정하다 돌아와 가입하면 방금 만든 체험 계정에 아이디를 잇습니다.
+  const isGuestSignup = isSignup && Boolean(state.accessToken);
+  try {
+    const payload = await fetchJson(isSignup ? "/api/auth/signup" : "/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        loginId, password, guestId: readStorageValue(GUEST_ID_KEY) || undefined,
+        ageConfirmed: hasConsents, privacyConsent: hasConsents, locationConsent: hasConsents,
+      }),
+    });
+    if (payload.reason === "consent_required") {
+      state.isLoginConsentAsked = true;
+      renderAccountStep();
+      showMissingConsent("이 기기에서 처음 쓰는 계정이에요. 네 가지에 동의하고 다시 눌러 주세요.");
+      return "";
+    }
+    if (!payload.ok) {
+      return getAccountFailureText(payload.reason);
+    }
+    if (isGuestSignup) {
+      removeStorageValue(GUEST_ID_KEY);
+    }
+    adoptAccount(payload);
+    startAccountForm.clear();
+    state.isLoginConsentAsked = false;
+    void loadInitialData();
+    if (payload.user.nickname === DEFAULT_GUEST_NICKNAME) {
+      enterNicknameStep();
+      return "";
+    }
+    setConsentPanelVisible(false);
+    renderAll();
+    continueFirstVisit();
+    return "";
+  } catch (error) {
+    return getAccountFailureText("");
+  }
+}
+
+/**
+ * 입력: 아이디와 비밀번호.
+ * 출력: 화면에 보일 실패 문구 Promise. 성공하면 빈 문자열.
+ * 역할: 내 정보에서 쓰던 체험 계정에 아이디를 만든다. 기록은 그대로 남는다.
+ * 호출 예시: createAccountForm({ onSubmit: addLoginId, ... })
+ */
+async function addLoginId({ loginId, password }) {
+  const isCurrentSession = captureSession();
+  try {
+    const payload = await fetchJson("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loginId, password, guestId: readStorageValue(GUEST_ID_KEY) || undefined }),
+    });
+    if (!payload.ok || !isCurrentSession()) {
+      return payload.ok ? "" : getAccountFailureText(payload.reason);
+    }
+    // 이제 비밀번호로 들어옵니다. 서버도 이 게스트 ID의 연결을 끊었습니다.
+    removeStorageValue(GUEST_ID_KEY);
+    adoptAccount(payload);
+    memberForm.clear();
+    state.user = { ...state.user, accountType: "member", loginId: payload.user.loginId, provider: "password" };
+    state.accountMessage = "아이디를 만들었어요. 다른 기기에서도 이 아이디로 로그인하면 기록이 이어져요.";
+    renderAccountPanel();
+    return "";
+  } catch (error) {
+    return getAccountFailureText("");
+  }
+}
+
+// 시작 화면과 내 정보의 아이디 칸입니다. 내 정보를 다시 그려도 적던 글이 남게 한 번만 만듭니다.
+const startAccountForm = createAccountForm({ idPrefix: "login", isSignup: false, onSubmit: submitAccount });
+const memberForm = createAccountForm({ idPrefix: "member", isSignup: true, onSubmit: addLoginId });
+
+/**
  * 입력: 없음.
  * 출력: OAuth provider 설정 조회 Promise.
  * 역할: 서버에 설정된 로그인 방식만 활성화하고 준비되지 않은 버튼은 정확히 표시합니다.
@@ -1440,6 +1599,7 @@ async function loadAuthProviders() {
     button.textContent = configured ? message("{provider}로 시작", { provider: message(label) }) : message("{provider} 로그인 · 준비 중", { provider: message(label) });
     button.title = configured ? "" : "아직 준비 중인 로그인이에요.";
   });
+  select("#open-social")?.toggleAttribute("hidden", !state.authProviders.naver && !state.authProviders.google);
 }
 
 /**
@@ -8515,8 +8675,13 @@ function renderAccountStep() {
   consentStep.hidden = isNicknameStep || isIntroStep;
   nicknameStep.hidden = !isNicknameStep;
   // 앞 단계의 안내가 남으면 다음으로 넘어간 줄 모르므로 함께 감춥니다.
-  select("#consent-kicker").hidden = isNicknameStep || isIntroStep;
-  select("#consent-copy").hidden = isNicknameStep || isIntroStep;
+  startAccountForm.setSignup(state.accountMode === "signup");
+  renderAccountMode();
+  if (isNicknameStep || isIntroStep) {
+    select("#consent-kicker").hidden = true;
+    select("#consent-copy").hidden = true;
+    select("#consent-title").textContent = "모험가 등록";
+  }
   renderIntroStep(isIntroStep);
   if (isNicknameStep) {
     renderFirstSettings();
@@ -8730,7 +8895,7 @@ async function saveNickname(nickname) {
  * 호출 예시: await startAccountLink("naver")
  */
 async function startAccountLink(provider) {
-  if (state.user.accountType === "social" || !state.authProviders[provider]) {
+  if (state.user.accountType !== "demo" || !state.authProviders[provider]) {
     state.accountMessage = state.authProviders[provider]
       ? ""
       : "아직 준비 중인 로그인이에요.";
@@ -8787,7 +8952,11 @@ function renderAccountPanel(isForced = false) {
   }
 
   // 게스트 계정인지 여부입니다.
-  const isDemo = state.user.accountType !== "social";
+  const isDemo = state.user.accountType === "demo";
+  if (isDemo && panel.contains(memberForm.form) && memberForm.form.contains(document.activeElement)) {
+    // 아이디를 적는 중에 다시 그리면 키보드가 내려가므로 기다립니다.
+    return;
+  }
 
   panel.replaceChildren();
   const profilePanel = select("#me-profile-details");
@@ -8830,7 +8999,13 @@ function renderAccountPanel(isForced = false) {
   const accountRow = createElement("div", "account-field");
   accountRow.append(createElement("span", "account-field__label", "로그인 상태"));
 
-  if (isDemo) {
+  if (state.user.accountType === "member") {
+    accountRow.append(createElement("p", "px-body", message("아이디 {id}", { id: state.user.loginId })));
+    accountRow.append(createElement("p", "data-note", "다른 기기에서도 이 아이디로 로그인하면 기록이 이어져요."));
+  } else if (state.user.isReviewAccount) {
+    accountRow.append(createElement("p", "px-body", "심사용 계정"));
+    accountRow.append(createElement("p", "data-note", "로그아웃해도 이 기기에서 다시 시작하면 기록이 이어져요."));
+  } else if (isDemo) {
     accountRow.append(createElement("p", "px-body", "나만의 체험 계정"));
 
     // 기록이 어디에 남는지 알립니다. (명세 §9.3)
@@ -8845,9 +9020,12 @@ function renderAccountPanel(isForced = false) {
       createElement(
         "p",
         "data-note account-warning",
-        "브라우저 기록을 지우면 다시 찾을 수 없고, 소셜 계정으로 옮길 수도 없어요.",
+        "브라우저 기록을 지우면 다시 찾을 수 없어요. 아이디를 만들면 지금 기록을 그대로 두고 다른 기기에서도 이어 쓸 수 있어요.",
       ),
     );
+    if (!IS_STATIC_PREVIEW) {
+      accountRow.append(memberForm.form);
+    }
 
     // 연결 버튼입니다. 처리 중에는 잠급니다.
     const linkRow = createElement("div", "account-field__controls");
@@ -8901,7 +9079,7 @@ function renderDevicePanel() {
   }
   const { days, saved, bytes } = countDeviceData(localStorage);
   const summary = message("일정 {days}일, 저장한 곳 {saved}곳, 모두 {size}KB", { days, saved, size: Math.max(1, Math.round(bytes / 1024)) });
-  const isGuest = state.user.accountType !== "social";
+  const isGuest = state.user.accountType === "demo";
   panel.replaceChildren(
     createElement("p", "px-body", summary),
     createElement("p", "data-note", "일정, 저장한 곳, 화면 설정, 게임 기록은 이 기기에만 남아요. 완료한 퀘스트와 꿈돌이는 서버에 남아요."),
@@ -8995,6 +9173,9 @@ function bindTransferForm() {
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"].some((selector) => !select(selector)?.checked)) {
+      // 로그인 화면에서는 동의 칸이 접혀 있으므로 먼저 폅니다.
+      state.isLoginConsentAsked = true;
+      renderAccountStep();
       showMissingConsent("네 가지에 모두 동의하면 시작할 수 있어요.");
       return;
     }
@@ -9061,6 +9242,7 @@ function getProviderLabel(provider) {
  * 호출 예시: handleLogout()
  */
 function handleLogout() {
+  state.accountMode = getStartMode(state.accessToken);
   // 이미 새어 나갔을지 모를 토큰도 서버에서 끊습니다. 답을 기다리지 않습니다.
   void revokeSession();
   state.accessToken = "";
@@ -15274,7 +15456,8 @@ async function loadUser() {
       ),
       badgeCount: toNumber(user.badgeCount || stats.earnedBadgeCount, FALLBACK_USER.badgeCount),
       selectedGgumdoriName: user.selectedGgumdoriName || FALLBACK_USER.selectedGgumdoriName,
-      accountType: user.accountType === "social" ? "social" : "demo",
+      accountType: ["social", "member"].includes(user.accountType) ? user.accountType : "demo",
+      loginId: String(user.loginId || ""),
       email: String(user.email || ""),
       provider: String(user.provider || ""),
       isReviewAccount: user.isReviewAccount === true,
@@ -15800,6 +15983,10 @@ function bindEvents() {
     select("#consent-title").tabIndex = -1;
     select("#consent-title").focus();
   });
+  select("#account-form-slot")?.append(startAccountForm.form);
+  [["#open-login", "login"], ["#open-signup", "signup"], ["#open-guest", "guest"], ["#open-social", "guest"]].forEach(([selector, mode]) => {
+    select(selector)?.addEventListener("click", () => openAccountMode(mode));
+  });
   select("#intro-next")?.addEventListener("click", () => moveIntro(false));
   select("#intro-skip")?.addEventListener("click", () => moveIntro(true));
   select("#nickname-input")?.addEventListener("keydown", (event) => {
@@ -16286,6 +16473,7 @@ function initializeApp() {
     writeSessionValue(DEEP_LINK_KEY, window.location.hash);
   }
   // OAuth callback code를 token으로 교환 중인지 여부입니다.
+  state.accountMode = getStartMode(state.accessToken);
   const oauthRedirectPending = consumeOAuthRedirect();
   bindEvents();
   loadAuthProviders().finally(() => markStartScreenTaskDone("authProviders"));

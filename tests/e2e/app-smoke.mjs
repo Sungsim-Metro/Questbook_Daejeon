@@ -85,6 +85,13 @@ try {
   await page.locator("#start-screen-hint:not([hidden])").waitFor();
   await page.locator("#start-screen").click();
   await page.locator("#intro-skip").click();
+  // 아이디 칸이 먼저 나오고, 로그인에는 동의를 묻지 않는다. 틀리면 그 자리에서 알린다.
+  await page.locator("#login-id").fill("daejeon01");
+  await page.locator("#login-password").fill("wrong-password");
+  assert.equal(await page.locator("#consent-list").isVisible(), false, "로그인 화면에 동의 칸이 보입니다.");
+  await page.locator("#login-submit").click();
+  await page.locator(".account-form__message", { hasText: "맞지 않아요" }).waitFor();
+  await page.locator("#open-guest").click();
   await page.locator("#consent-all").check({ force: true });
   await page.locator("#demo-login-button").click();
   await page.locator("#nickname-confirm").waitFor({ state: "visible" });

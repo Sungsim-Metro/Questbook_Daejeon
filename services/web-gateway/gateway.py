@@ -468,6 +468,10 @@ class QuestbookGatewayHandler(BaseHTTPRequestHandler):
         headers = {"Content-Type": self.headers.get("Content-Type", "application/json")}
         if self.headers.get("Authorization"):
             headers["Authorization"] = self.headers["Authorization"]
+        # 로그인 시도를 사람마다 세도록 접속한 곳을 알린다. 맨 뒤 값은 바로 앞의 HTTPS 입구가 적은 것이라 이용자가 꾸밀 수 없다.
+        headers["X-Questbook-Client"] = (
+            self.headers.get("X-Forwarded-For", "").split(",")[-1].strip() or self.client_address[0]
+        )
         try:
             # 변수 의미: 앱 API 프록시 요청 객체다.
             request = Request(target_url, data=body, headers=headers, method=method)

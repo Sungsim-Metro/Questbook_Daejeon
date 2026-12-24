@@ -221,6 +221,10 @@ class AppSettings:
     # 변수 의미: 닉네임 단계에서 입력하거나 주소에 ?review=로 붙이면 심사용 계정으로 전환하는 값이다.
     # 이 계정은 빈 도감으로 시작하고, 고른 장소에 도착한 것으로 처리된다. 비어 있으면 기능이 꺼진다.
     review_account_code: str = ""
+    # 변수 의미: 공모전 등록란에 적어 심사하는 사람에게 주는 아이디와 비밀번호다. 이것으로 로그인하면 심사용 계정이 된다.
+    # 둘 가운데 하나라도 비어 있으면 기능이 꺼진다.
+    review_login_id: str = ""
+    review_login_password: str = ""
 
     @classmethod
     def from_env(cls) -> "AppSettings":
@@ -315,4 +319,6 @@ class AppSettings:
             tashu_api_token=get_env("TASHU_API_TOKEN"),
             test_account_nickname=get_env("QUESTBOOK_TEST_ACCOUNT_NICKNAME"),
             review_account_code=get_env("QUESTBOOK_REVIEW_ACCOUNT_CODE"),
+            review_login_id=get_env("QUESTBOOK_REVIEW_LOGIN_ID"),
+            review_login_password=get_env("QUESTBOOK_REVIEW_LOGIN_PASSWORD"),
         )

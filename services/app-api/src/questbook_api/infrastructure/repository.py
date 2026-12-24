@@ -16,6 +16,7 @@ from questbook_api.domain.ggumdori_rewards import (
 )
 from questbook_api.domain.quest_characters import completion_keys
 from questbook_api.infrastructure.game_wins import GAME_WINS_SCHEMA_SQL, GameWinsRepositoryMixin
+from questbook_api.infrastructure.password_accounts import PASSWORD_ACCOUNTS_SCHEMA_SQL, PasswordAccountsRepositoryMixin
 from questbook_api.infrastructure.quest_stamps import QUEST_STAMPS_SCHEMA_SQL, QuestStampsRepositoryMixin
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.award_shops import AWARD_SHOPS_SCHEMA_SQL, AwardShopsRepositoryMixin
@@ -374,6 +375,7 @@ class QuestbookRepository(
     QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin, AwardShopsRepositoryMixin, PlaceShortsRepositoryMixin,
     GameWinsRepositoryMixin,
     QuestStampsRepositoryMixin,
+    PasswordAccountsRepositoryMixin,
 ):
     """
     입력: PostgreSQL 데이터베이스 접속 URL.
@@ -438,6 +440,7 @@ class QuestbookRepository(
             self._connection.execute(PLACE_SHORTS_SCHEMA_SQL)
             self._connection.execute(GAME_WINS_SCHEMA_SQL)
             self._connection.execute(QUEST_STAMPS_SCHEMA_SQL)
+            self._connection.execute(PASSWORD_ACCOUNTS_SCHEMA_SQL)
             self._seed_reference_data()
 
     def close(self) -> None:
@@ -829,12 +832,17 @@ class QuestbookRepository(
             ).fetchone()
             # 변수 의미: 실제 OAuth provider만 소셜 계정으로 구분하기 위한 provider 값이다.
             provider = account_row["provider"] if account_row is not None else None
+            # 변수 의미: 아이디로 가입했을 때의 아이디다. 체험 계정에 아이디를 이은 사람은 아이디 계정으로 본다.
+            login_id = self._find_login_id(user_id)
+            if login_id is not None:
+                provider = "password"
             return {
                 "id": row["id"],
                 "nickname": row["nickname"],
                 "avatar": row["avatar"],
-                "accountType": "social" if provider in {"naver", "google"} else "demo",
+                "accountType": {"naver": "social", "google": "social", "password": "member"}.get(provider, "demo"),
                 "provider": provider,
+                "loginId": login_id,
                 "email": account_row["email"] if account_row is not None else None,
                 "selectedGgumdoriId": selection_row["selected_variant_id"]
                 if selection_row is not None and selection_row["selected_variant_id"] in ACTIVE_VARIANT_IDS
