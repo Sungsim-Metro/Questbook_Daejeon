@@ -344,9 +344,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: var(--z-dia
   border: 0;
 }
 .studio-pick canvas { inline-size: 60px; block-size: 60px; background: var(--px-panel); border: 2px solid var(--px-outline); image-rendering: pixelated; }
-/* 프레임 없음은 빗금으로 알립니다. */
-.studio-pick[data-key^="frames-"][data-key$="-none"] { position: relative; }
-.studio-pick[data-key^="frames-"][data-key$="-none"]::after {
+/* 프레임과 얼굴 필터 없음은 빗금으로 알립니다. */
+.studio-pick:is([data-key^="frames-"], [data-key^="faces-"])[data-key$="-none"] { position: relative; }
+.studio-pick:is([data-key^="frames-"], [data-key^="faces-"])[data-key$="-none"]::after {
   content: "";
   position: absolute;
   inset: 4px;

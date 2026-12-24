@@ -34,13 +34,14 @@ PROXY_TIMEOUT_SECONDS = 25
 # 변수 의미: 앱 API에서 브라우저까지 보존할 프록시 응답 헤더다.
 FORWARDED_RESPONSE_HEADERS = {"Cache-Control", "Content-Security-Policy", "Vary"}
 # 변수 의미: gzip으로 줄여 보낼 Content-Type 앞부분이다.
-COMPRESSIBLE_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml", "application/manifest+json")
+COMPRESSIBLE_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml", "application/manifest+json", "application/wasm")
 
 # 변수 의미: 화면이 부를 수 있는 곳의 목록이다. 끼어든 스크립트가 로그인 토큰을 읽어 밖으로 보내지 못하게 하려는 것이다.
 # 지금은 막지 않고 어긋난 곳만 /csp-report로 알리게 한다(Report-Only). 실제 지도와 영상에서 어긋남이 없으면 막는 것으로 바꾼다.
 CONTENT_SECURITY_POLICY = "; ".join([
     "default-src 'self'",
-    "script-src 'self' https://oapi.map.naver.com https://*.map.naver.com https://*.map.naver.net https://*.pstatic.net",
+    # 'wasm-unsafe-eval'은 얼굴 필터가 기기 안에서 얼굴을 찾는 WebAssembly만 허용한다. eval은 그대로 막힌다.
+    "script-src 'self' 'wasm-unsafe-eval' https://oapi.map.naver.com https://*.map.naver.com https://*.map.naver.net https://*.pstatic.net",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -66,6 +67,8 @@ REPORT_FIELDS = ("name", "where", "violated-directive", "blocked-uri")
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("text/javascript", ".mjs")
 
 
 def load_dotenv(path: Path) -> dict[str, str]:
@@ -184,7 +187,7 @@ def warm_static_cache() -> None:
     """
     for root in (USER_WEB_PUBLIC_ROOT, USER_WEB_SRC_ROOT):
         for file_path in root.rglob("*"):
-            if file_path.suffix in {".html", ".js", ".css", ".webmanifest"}:
+            if file_path.suffix in {".html", ".js", ".css", ".webmanifest", ".mjs", ".wasm"}:
                 read_static_body(str(file_path.resolve()), file_path.stat().st_mtime_ns, True)
 
 

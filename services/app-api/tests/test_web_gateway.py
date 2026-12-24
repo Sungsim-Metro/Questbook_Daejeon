@@ -107,6 +107,16 @@ def test_page_reports_policy_and_scripts_are_files(request_gateway) -> None:
     assert b"<script>" not in body and b" onload=" not in body and b" onclick=" not in body
 
 
+def test_face_filter_files_run_under_policy_and_are_compressed(request_gateway) -> None:
+    _status, headers, _body = request_gateway("/")
+    assert "'wasm-unsafe-eval'" in headers["Content-Security-Policy-Report-Only"]
+    # 형식이 다르면 브라우저가 스트리밍으로 읽지 못하거나 nosniff에 막힌다.
+    status, headers, _body = request_gateway("/assets/face/0.10.35/runtime.wasm", {"Accept-Encoding": "gzip"})
+    assert (status, headers["Content-Type"], headers["Content-Encoding"]) == (200, "application/wasm", "gzip")
+    status, headers, _body = request_gateway("/assets/face/0.10.35/vision.mjs")
+    assert status == 200 and headers["Content-Type"].startswith("text/javascript")
+
+
 def test_error_report_keeps_only_short_fields(request_gateway, capfd) -> None:
     body = '{"name": "TypeError", "where": "app.js:10?token=secret", "note": "private"}'
     assert request_gateway("/client-error", method="POST", body=body)[0] == 204

@@ -2,6 +2,7 @@
 //
 //   camera.js 카메라와 앨범 · ar.js 방향 센서 · gestures.js 손가락
 //   document.js 편집 상태와 되돌리기 · render.js 그리기 · filters.js / frames.js / items.js 재료
+//   face-tracker.js 얼굴 찾기 · face-pose.js 얼굴 자리 계산 · face-filters.js 얼굴 필터 그림
 //   recorder.js 동영상 녹화 · panels.js 편집 도구의 단추와 슬라이더
 import { PHOTO_EMOTIONS } from "../ggumdori-sprite.js";
 import { EYE_HEIGHT, findFloor, getTurn, standAt, watchOrientation } from "./ar.js";
@@ -11,11 +12,14 @@ import {
   BOOTH_LAYOUTS, clamp, createDocument, createHistory, createId, getAspect, getBoothLayout, getCellAspect, getCellRects, MAX_ITEMS, patchItem, placeInCell, RATIOS,
   SIZE_LIMITS, snap,
 } from "./document.js";
+import { drawFaceFilter, getFaceFilter } from "./face-filters.js";
+import { getPose, settle } from "./face-pose.js";
+import { openFaceTracker } from "./face-tracker.js";
 import { watchGestures } from "./gestures.js";
 import { canChangeEmotion, drawCharacter, drawItem, getBox, loadCharacter, loadFonts, toDateValue } from "./items.js";
 import { BOOTH_REFS, clearBoothSheets } from "./booth.js";
 import { createFrameLayer, getFrame, paintLayer } from "./frames.js";
-import { button, createFramePicker, createPanel, createToolTabs, element, emotionRow, iconButton, TOOLS } from "./panels.js";
+import { button, createFacePicker, createFramePicker, createPanel, createToolTabs, element, emotionRow, iconButton, TOOLS } from "./panels.js";
 import { formatSeconds, getClipSize, getClipType, MAX_CLIP_SECONDS, openMicrophone, startClip } from "./recorder.js";
 import { FILTERS } from "./filters.js";
 import { createRenderer, exportPhoto } from "./render.js";
@@ -34,6 +38,10 @@ const AR_HEIGHT = 0.9;
 const AR_DISTANCE = 2.4;
 // 사진에 올린 것 하나를 다루는 도구들입니다.
 const ITEM_TOOLS = ["move", "emotion", "sticker", "text", "date"];
+// 얼굴을 찾는 데 걸린 시간의 이만큼을 쉬고 다시 찾습니다. 느린 폰에서도 화면과 단추가 끊기지 않습니다.
+const FACE_REST = 1.6;
+// 얼굴이 이만큼(ms) 보이지 않으면 알려 줍니다.
+const FACE_WAIT_MS = 1500;
 const HANDLE = 15;
 const ROTATION_SNAP = 0.06;
 const POSITION_SNAP = 0.014;
@@ -87,6 +95,13 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       frameGroup: "booth",
       // 촬영 화면에서 표정 대신 프레임을 고르는 중인지입니다.
       isFraming: false,
+      // 얼굴 필터입니다. tracker 는 얼굴을 찾는 도구이고 필터를 처음 고를 때 받습니다. poses 는 지금 화면의 얼굴 자리입니다.
+      face: "none",
+      isMasking: false,
+      tracker: null,
+      poses: [],
+      nextFaceAt: 0,
+      lastFaceAt: 0,
       getFrameLayer: createFrameLayer(),
       timer: 0,
       hasGrid: false,
@@ -133,6 +148,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     stopCamera();
     stopAr();
     dropClip();
+    void session.tracker?.then((tracker) => tracker.close()).catch(() => {});
     session = null;
     root.hidden = true;
     root.replaceChildren();
@@ -318,6 +334,88 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     session.facing = session.facing === "user" ? "environment" : "user";
     stopAr();
     void startCamera();
+  }
+
+  // ── 얼굴 필터 ──
+
+  // 얼굴을 찾는 도구를 한 번만 받는다. 받지 못하면 다음에 고를 때 다시 받는다.
+  function loadTracker() {
+    if (!session.tracker) {
+      const current = session;
+      setStatus("얼굴 필터를 준비하는 중이에요. 처음 한 번만 7MB쯤 받아요.");
+      session.tracker = openFaceTracker();
+      session.tracker.then((tracker) => { current.readyTracker = tracker; }, () => { current.tracker = null; });
+    }
+    return session.tracker;
+  }
+
+  async function pickFace(id) {
+    const current = session;
+    if (session.mode === "edit") {
+      change({ ...getDoc(), face: id });
+    } else {
+      session.face = id;
+      session.poses = [];
+      setStatus("");
+    }
+    buildControls();
+    if (id === "none") return;
+    try {
+      if (session.mode === "edit") {
+        await findFaces();
+        return;
+      }
+      const tracker = await loadTracker();
+      if (session !== current || session.mode !== "camera") return;
+      await tracker.watch();
+      if (session !== current || session.mode !== "camera") return;
+      session.lastFaceAt = performance.now();
+      setStatus(getFaceFilter(session.face).hint || "");
+    } catch {
+      if (session === current) setStatus("얼굴 필터를 불러오지 못했어요. 연결을 확인하고 다시 골라 주세요.");
+    }
+  }
+
+  // 아직 얼굴을 찾지 않은 컷에서 얼굴을 찾아 채운다. 앨범에서 고른 사진과, 필터 없이 찍은 사진이 그렇다.
+  async function findFaces() {
+    const current = session;
+    const { shots } = session;
+    const { faces } = getDoc();
+    const isHere = () => session === current && session.shots === shots;
+    if (faces.includes(null)) {
+      const tracker = await loadTracker();
+      if (!isHere()) return;
+      setStatus("얼굴을 찾는 중이에요…");
+      for (const [i, shot] of shots.entries()) {
+        if (faces[i]) continue;
+        const found = await tracker.find(shot);
+        if (!isHere()) return;
+        faces[i] = found.map((points) => getPose(points, shot, shot.width / shot.height, false));
+      }
+      drawEdit();
+    }
+    setStatus(faces.some((poses) => poses.length > 0) ? "" : "얼굴을 찾지 못했어요. 얼굴이 크게 나온 사진에서 써 보세요.");
+  }
+
+  /** 지금 카메라 화면에서 얼굴 자리를 찾는다. 도구가 준비되지 않았으면 null 이다. */
+  function lookForFaces(video) {
+    if (!session.readyTracker || !video?.videoWidth) return null;
+    const size = { width: video.videoWidth, height: video.videoHeight };
+    return session.readyTracker.track(video).map((points) => getPose(points, size, getStageAspect(), session.facing === "user"));
+  }
+
+  function followFaces() {
+    const now = performance.now();
+    const hint = root.querySelector(".studio-seek");
+    const isOn = session.face !== "none" && Boolean(session.readyTracker);
+    if (isOn && now >= session.nextFaceAt) {
+      const found = lookForFaces(root.querySelector(".studio-video")) || [];
+      session.poses = found.map((pose, i) => settle(session.poses[i], pose));
+      const done = performance.now();
+      session.nextFaceAt = done + (done - now) * FACE_REST;
+      if (found.length > 0) session.lastFaceAt = done;
+    }
+    if (hint) hint.hidden = !isOn || Boolean(session.ar) || now - session.lastFaceAt < FACE_WAIT_MS;
   }
 
   // ── AR ──
@@ -552,6 +650,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     session.isCancelled = false;
     const originalCast = session.cast;
     const shots = [];
+    const faces = [];
     const groups = [];
     for (let cut = 0; cut < total; cut += 1) {
       session.cut = cut;
@@ -561,6 +660,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       const seconds = isMany ? Math.max(CUT_SECONDS, session.timer) : session.timer;
       const isReady = await countDown(seconds, isMany ? cut + 1 : 0);
       if (session !== current) return;
+      // 사진에 담는 바로 그 순간의 얼굴 자리를 다시 찾습니다.
+      const poses = isReady && session.stream && session.face !== "none" ? lookForFaces(video) : null;
       const shot = isReady && session.stream ? grabFrame(video, getStageAspect(), session.facing === "user") : null;
       if (!shot) {
         Object.assign(session, { countdown: null, cast: originalCast, cut: 0 });
@@ -568,12 +669,13 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
         return;
       }
       shots.push(shot);
+      faces.push(poses);
       groups.push(isInFrame() ? [] : session.cast.filter((item) => item.depth !== -1));
       flash();
     }
     session.cut = 0;
     session.countdown = null;
-    startEdit(shots, groups, new Date());
+    startEdit(shots, groups, new Date(), faces);
     if (!isMany) flash();
   }
 
@@ -619,9 +721,10 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
 
   // ── 편집 ──
 
-  function startEdit(shots, groups, takenAt) {
+  function startEdit(shots, groups, takenAt, faces) {
     const { layout, ratio } = session;
-    const doc = { ...createDocument({ layout, ratio, items: [], date: toDateValue(takenAt) }), frame: session.frame, heroes: getHeroes() };
+    const doc = { ...createDocument({ layout, ratio, items: [], date: toDateValue(takenAt) }), frame: session.frame, heroes: getHeroes(), face: session.face };
+    if (faces) doc.faces = faces;
     const cells = getCellRects(doc);
     doc.items = groups.flatMap((group, i) => group.map(({ depth, ...item }) => ({
       ...placeInCell(item, cells[i]), id: createId(),
@@ -633,6 +736,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       selectedId: layout === "single" ? doc.items[doc.items.length - 1]?.id || "" : "", status: "", render: createRenderer(),
     });
     build();
+    if (doc.face !== "none" && doc.faces.includes(null)) void pickFace(doc.face);
   }
 
   function retake() {
@@ -642,6 +746,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       .map((item, i) => ({ ...item, emotion: session.cast[i].isEmotionPicked ? session.cast[i].emotion : "idle", isEmotionPicked: session.cast[i].isEmotionPicked }));
     session.selectedId = session.cast[0].id;
     build();
+    if (session.face !== "none") void pickFace(session.face);
     if (!session.frameRequest) tick();
     void startCamera();
   }
@@ -812,6 +917,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const canvas = root.querySelector(".studio-stage canvas:not(.studio-live)");
     if (session.mode !== "camera" || !canvas?.width) return;
     if (session.ar) followWorld();
+    followFaces();
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, canvas.width, canvas.height);
     if (session.recording) {
@@ -830,6 +936,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   // 다른 프레임은 여러 컷을 다 찍은 뒤에 두르므로 포토부스에서는 촬영 중에 보여 주지 않습니다.
   function drawCast(context) {
     const { width, height } = context.canvas;
+    // 얼굴 필터는 사진의 일부라 프레임과 꿈돌이보다 먼저 그립니다.
+    drawFaceFilter(context, session.face, session.poses, width, height);
     const frame = getFrame(session.frame);
     const size = [width, height, frame, [{ x: 0, y: 0, w: width, h: height }], { layout: session.layout, heroes: getHeroes() }];
     if (isInFrame()) {
@@ -1061,7 +1169,9 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       turn.hidden = true;
       const time = element("p", "studio-record-time");
       time.hidden = true;
-      stage.append(count, turn, time);
+      const seek = element("p", "studio-turn studio-seek", "얼굴이 보이게 화면을 맞춰 주세요");
+      seek.hidden = true;
+      stage.append(count, turn, seek, time);
     }
     area.append(stage);
 
@@ -1143,8 +1253,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const frame = getFrame(doc ? doc.frame : session.frame);
     const selected = getSelected();
     const emotion = PHOTO_EMOTIONS.find(({ id }) => id === selected?.emotion);
-    const names = { frame: frame.label, filter: FILTERS.find(({ id }) => id === doc?.filter)?.label, emotion: emotion?.label };
-    const tool = doc ? session.tool : session.isFraming || isInFrame() ? "frame" : "emotion";
+    const names = { frame: frame.label, filter: FILTERS.find(({ id }) => id === doc?.filter)?.label, emotion: emotion?.label, face: getFaceFilter(doc ? doc.face : session.face).label };
+    const tool = doc ? session.tool : session.isMasking ? "face" : session.isFraming || isInFrame() ? "frame" : "emotion";
     put("studio-display__name", names[tool] || (doc ? TOOLS.find(({ id }) => id === tool).label : ""));
   }
 
@@ -1174,7 +1284,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     } else {
       options.append(ar);
     }
-    options.append(chip("frame", "프레임", session.isFraming, () => { session.isFraming = !session.isFraming; buildControls(); }, "frame"));
+    options.append(chip("frame", "프레임", session.isFraming, () => { session.isFraming = !session.isFraming; session.isMasking = false; buildControls(); }, "frame"));
     if (!isBooth()) {
       const next = RATIOS[(RATIOS.findIndex((item) => item.id === session.ratio) + 1) % RATIOS.length].id;
       options.append(chip("", message("비율 {ratio}", { ratio: session.ratio }), null, () => set({ ratio: next }), "ratio", session.ratio));
@@ -1183,6 +1293,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     options.append(
       chip("timer", session.timer ? message("타이머 {seconds}초", { seconds: session.timer }) : "타이머 끔", null, () => set({ timer: nextTimer }), "timer", session.timer ? `${session.timer}s` : ""),
       chip("grid", "격자", session.hasGrid, () => set({ hasGrid: !session.hasGrid }), "grid"),
+      chip("face", "얼굴 필터", session.isMasking, () => { session.isMasking = !session.isMasking; session.isFraming = false; buildControls(); }, "face"),
     );
     if (session.isVideo) options.append(chip(session.hasSound ? "sound" : "mute", session.hasSound ? "소리 켬" : "소리 끔", session.hasSound, () => set({ hasSound: !session.hasSound }), "sound"));
     if (isBooth()) options.append(ar);
@@ -1209,7 +1320,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const side = element("div", "studio-side");
     side.append(flip, pick);
     main.append(createDial(), shutter, side);
-    const choices = session.isFraming ? [createFramePicker({
+    const choices = session.isMasking ? [createFacePicker(session.face, pickFace)] : session.isFraming ? [createFramePicker({
       selected: session.frame, group: session.frameGroup, layout: session.layout, heroes: getHeroes(), onGroup: changeFrameGroup, onPick: pickFrame,
     })] : [createFigureRow()];
     return [options, ...choices, main];
@@ -1263,6 +1374,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     if (wasBooth !== isBooth()) {
       [session.frame, session.otherFrame] = [session.otherFrame, session.frame];
       session.isFraming = isBooth();
+      session.isMasking = false;
       session.frameGroup = getFrame(session.frame).group || "booth";
     }
     guideBooth();
@@ -1349,7 +1461,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const panel = createPanel(session.tool, {
       doc: getDoc(), item: getSelected(), cell: session.cell || 0, message,
       change, changeCell, patchSelected, addItem, removeItem, rebuild: buildControls,
-      castRow: createCastRow, emotions: createEmotions, frameGroup: session.frameGroup, changeFrameGroup,
+      castRow: createCastRow, emotions: createEmotions, pickFace, frameGroup: session.frameGroup, changeFrameGroup,
     });
     const tabs = createToolTabs(session.tool, (tool) => { session.tool = tool; drawEdit(); buildControls(); });
     const actions = element("div", "studio-actions");
