@@ -2,12 +2,12 @@
 // 화면을 처음 열 때 새로 온 사람에게 한두 줄씩 알려 주는 안내입니다. 한 번 본 화면에서는 다시 뜨지 않습니다.
 // 기능을 더하면 여기에 한 단계를 적습니다. 한 화면에 세 단계를 넘기지 않습니다.
 
-/** @typedef {{ target: string, title: string, text: string, foldsMenu?: boolean }} TourStep */
+/** @typedef {{ target: string, title: string, text: string, around?: string, foldsMenu?: boolean }} TourStep */
 
 /**
  * @type {Record<string, TourStep[]>}
  * 화면마다의 안내 단계입니다. target은 밝게 비출 곳이고, 화면에 없으면 그 단계는 건너뜁니다.
- * foldsMenu는 펼쳐진 메뉴에 가리는 곳을 비출 때 씁니다.
+ * around는 작은 표시를 담은 상자까지 넓혀 비출 때, foldsMenu는 펼쳐진 메뉴에 가리는 곳을 비출 때 씁니다.
  */
 export const VIEW_TOURS = {
   home: [
@@ -53,6 +53,12 @@ export const VIEW_TOURS = {
       title: "이기면 게임 뱃지를 받아요",
       text: "뱃지는 게임과 난이도마다 하나씩 있어요. 3개를 모으면 첫 게임 꿈돌이를 만나요.",
     },
+    {
+      target: ".minigame-card__badge--camera",
+      around: ".minigame-card__view",
+      title: "얼굴로 하는 게임도 있어요",
+      text: "카메라 표시가 있는 게임은 입과 고개를 움직여서 해요. 얼굴은 이 기기 안에서만 찾아요.",
+    },
   ],
   collection: [
     {
@@ -74,13 +80,16 @@ const PADDING = 8;
 const FOLLOW_MS = 150;
 
 /**
- * 입력: CSS 선택자.
- * 출력: 자리를 차지하고 있는 첫 요소. 없으면 null.
+ * 입력: 안내 단계.
+ * 출력: 비출 요소. 화면에 자리를 차지한 것이 없으면 null.
  * 역할: 숨은 요소를 비추지 않게 한다.
- * 호출 예시: findShown("#index-tabs")
+ * 호출 예시: findShown({ target: "#index-tabs" })
+ *
+ * @param {TourStep} step
  */
-function findShown(selector) {
-  return [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length > 0) || null;
+function findShown({ target, around }) {
+  const found = [...document.querySelectorAll(target)].find((element) => element.getClientRects().length > 0) || null;
+  return around ? found?.closest(around) || null : found;
 }
 
 /**
@@ -108,7 +117,7 @@ export function readSeen(text) {
  * 호출 예시: createViewTour({ layer, t, read, write, getActiveView, onClose, onTurnOff }).start("home")
  */
 export function createViewTour({ layer, t, read, write, getActiveView, onClose, onTurnOff }) {
-  /** @type {{ viewId: string, steps: TourStep[], index: number } | null} */
+  /** @type {{ viewId: string, steps: TourStep[], index: number, scrollY: number } | null} */
   let tour = null;
   let timer = 0;
 
@@ -119,7 +128,7 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
 
   /** 비춘 곳에 테두리를 맞추고, 글이 그곳을 덮지 않게 반대쪽에 놓습니다. */
   function follow() {
-    const target = tour && findShown(tour.steps[tour.index].target);
+    const target = tour && findShown(tour.steps[tour.index]);
     const highlight = layer.querySelector(".tutorial-highlight");
     if (!target || !highlight) {
       return;
@@ -152,7 +161,8 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
     if (step.foldsMenu) {
       document.dispatchEvent(new CustomEvent("questbook:fold-menu"));
     }
-    findShown(step.target)?.scrollIntoView({ block: "nearest" });
+    // 목록 아래쪽의 상자는 아래 메뉴에 가리지 않게 가운데로 옮깁니다.
+    findShown(step)?.scrollIntoView({ block: step.around ? "center" : "nearest" });
 
     // 배경을 어둡게 덮는 층입니다. 눌러도 다음과 같습니다.
     const scrim = document.createElement("div");
@@ -207,6 +217,10 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
 
   function finish(seen) {
     write(JSON.stringify(seen));
+    // 아래쪽을 비추느라 내린 화면을 보던 자리로 돌려놓습니다.
+    if (tour) {
+      window.scrollTo({ top: tour.scrollY });
+    }
     tour = null;
     window.clearInterval(timer);
     layer.hidden = true;
@@ -239,9 +253,9 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
         if (tour || getActiveView() !== viewId) {
           return;
         }
-        const steps = VIEW_TOURS[viewId].filter(({ target }) => findShown(target));
+        const steps = VIEW_TOURS[viewId].filter(findShown);
         if (steps.length > 0) {
-          tour = { viewId, steps, index: 0 };
+          tour = { viewId, steps, index: 0, scrollY: window.scrollY };
           render();
           timer = window.setInterval(follow, FOLLOW_MS);
         }
