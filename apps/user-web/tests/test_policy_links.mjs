@@ -10,6 +10,10 @@ test("정책 문서는 모두 /policy/ 아래 새 창으로 연다", () => {
   const links = HTML.match(/<a[^>]+href="\/policy\/[^>]+>/g) || [];
   assert.equal(links.length, 7);
   links.forEach((link) => assert.match(link, /target="_blank" rel="noopener"/));
+  links.forEach((link) => {
+    const [, path] = link.match(/href="\/(policy\/[^"]+)"/);
+    assert.ok(existsSync(new URL(path, PUBLIC)), path);
+  });
 });
 
 test("오픈소스 라이선스 문서와 그 안의 글꼴 라이선스가 있다", () => {
