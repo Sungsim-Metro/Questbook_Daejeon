@@ -6,6 +6,7 @@ import { readPayments } from "./ontong.js";
 import { readAwards } from "./award-shops.js";
 import { CATALOG_CATEGORY_LABELS, CATEGORY_LABELS, FALLBACK_LOCATION, INTEREST_CATEGORIES, LEGACY_CATEGORY_MAP, PLACE_KINDS, PLAUSIBLE_LOCATION_RADIUS_METERS, QUEST_TYPE_LABELS } from "./app-config.js";
 import { readShopKind } from "./place-search.js";
+import { readSpecialQuest } from "./special-quests.js";
 
 /**
  * 입력: ID 접두사 문자열.
@@ -157,7 +158,7 @@ export function normalizeRecommendation(rawItem) {
     // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
     difficulty: String(item.difficulty || quest.difficulty || "discover"),
     // 인증 5종 중 하나입니다. (명세 §4.3)
-    questType: normalizeQuestType(item.questType || quest.questType || item.verificationType || quest.verificationType),
+    questType: normalizeQuestType(quest.kind || item.questType || quest.questType || item.verificationType || quest.verificationType),
     distanceMeters: toNumber(item.distanceMeters || item.distance || place.distanceMeters, 0),
     estimatedMinutes: toNumber(item.estimatedMinutes || quest.estimatedMinutes, 0),
     questTitle: item.questTitle || quest.title || item.title || "방문 퀘스트",
@@ -178,6 +179,8 @@ export function normalizeRecommendation(rawItem) {
     // 수행 가능 기간입니다. YYYY-MM-DD 형식이며 없으면 상시 수행으로 봅니다. (명세 §16.1)
     availableFrom: normalizeDateKey(item.availableFrom || quest.availableFrom || place.eventStart),
     availableUntil: normalizeDateKey(item.availableUntil || quest.availableUntil || place.eventEnd),
+    // 현장 퀴즈, 시간 맞춰 가기, 도장 걷기의 문제와 도장판입니다. 일반 퀘스트면 kind가 비어 있습니다.
+    ...readSpecialQuest(quest),
     // 신뢰 가능한 운영시간입니다. 둘 다 있어야 지금 참여 가능을 판정합니다. (명세 §6.5)
     openTime: String(item.startTime || quest.startTime || ""),
     closeTime: String(item.endTime || quest.endTime || ""),

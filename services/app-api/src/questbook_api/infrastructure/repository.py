@@ -15,6 +15,7 @@ from questbook_api.domain.ggumdori_rewards import (
     ACTIVE_VARIANT_IDS, FREE_VARIANT_IDS, GGUMDORI_SEEDS, REQUIRED_COUNTS, THEMES, badge_artwork, completion_theme,
 )
 from questbook_api.infrastructure.game_wins import GAME_WINS_SCHEMA_SQL, GameWinsRepositoryMixin
+from questbook_api.infrastructure.quest_stamps import QUEST_STAMPS_SCHEMA_SQL, QuestStampsRepositoryMixin
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.award_shops import AWARD_SHOPS_SCHEMA_SQL, AwardShopsRepositoryMixin
 from questbook_api.infrastructure.onnuri_places import ONNURI_SCHEMA_SQL, OnnuriPlacesRepositoryMixin
@@ -369,6 +370,7 @@ FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
 class QuestbookRepository(
     QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin, AwardShopsRepositoryMixin, PlaceShortsRepositoryMixin,
     GameWinsRepositoryMixin,
+    QuestStampsRepositoryMixin,
 ):
     """
     입력: PostgreSQL 데이터베이스 접속 URL.
@@ -432,6 +434,7 @@ class QuestbookRepository(
             self._connection.execute(AWARD_SHOPS_SCHEMA_SQL)
             self._connection.execute(PLACE_SHORTS_SCHEMA_SQL)
             self._connection.execute(GAME_WINS_SCHEMA_SQL)
+            self._connection.execute(QUEST_STAMPS_SCHEMA_SQL)
             self._seed_reference_data()
 
     def close(self) -> None:
@@ -1193,11 +1196,11 @@ class QuestbookRepository(
         """
         입력: 사용자 ID와 사용자별 퀘스트 인스턴스 ID.
         출력: 진행 중이던 퀘스트를 되돌렸는지 여부.
-        역할: 끝낸 퀘스트와 남의 퀘스트는 건드리지 않고, 진행 중인 것만 추천 상태로 바꾼다.
+        역할: 끝낸 퀘스트와 남의 퀘스트는 건드리지 않고, 진행 중인 것만 추천 상태로 바꾼다. 모으던 도장도 지운다.
         호출 예시: repository.abandon_quest("demo-user", instance_id)
         """
         with self._lock, self._connection.transaction():
-            return self._connection.execute(
+            is_abandoned = self._connection.execute(
                 """
                 UPDATE user_quest_instances
                 SET status = 'recommended', accepted_at = NULL
@@ -1205,6 +1208,9 @@ class QuestbookRepository(
                 """,
                 (instance_id, user_id),
             ).rowcount == 1
+            if is_abandoned:
+                self._connection.execute("DELETE FROM quest_stamps WHERE instance_id = %s", (instance_id,))
+            return is_abandoned
 
     def complete_quest(
         self,

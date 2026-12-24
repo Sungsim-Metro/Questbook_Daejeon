@@ -33,6 +33,7 @@ from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.domain.ontong import parse_road_address
 from questbook_api.domain.receipt import check_receipt
+from questbook_api.domain.special_quests import SPECIAL_QUEST_PLACES, special_quest_fields
 from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
@@ -240,6 +241,10 @@ def translate_recommendation_texts(
             )
             quest["title"] = title
             quest["description"] = description
+            # 문제와 도장 이름도 직접 옮겨 둔 글로 바꾼다.
+            quest.update(special_quest_fields(
+                content_id, {stamp["id"]: stamp["stampedAt"] for stamp in quest.get("stamps", [])}, language,
+            ))
             place_reference = quest.get("placeReference")
             if isinstance(place_reference, dict):
                 place_reference["placeName"] = localized_place_name
@@ -730,6 +735,8 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                         theme=first_query_value(query, "theme"),
                         visit_date=parse_visit_date(first_query_value(query, "date")),
                         place_id=first_query_value(query, "placeId"),
+                        # kind가 있으면 현장 퀴즈(quiz), 시간 맞춰 가기(time), 도장 걷기(walk)만 모두 모은다.
+                        kinds=first_query_value(query, "kind"),
                     )
                     attach_place_images(recommendations_payload, state.repository)
                     attach_ontong_places(recommendations_payload, state.repository)
@@ -2043,7 +2050,7 @@ def build_state(settings: AppSettings) -> AppState:
     # 변수 의미: TourAPI 조회 클라이언트다.
     tour_client = TourApiClient(settings.tourapi_service_key)
     # 변수 의미: baseline 유스케이스 서비스다.
-    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient(), LOCAL_QUEST_PLACES)
+    service = BaselineQuestbookService(repository, cache, tour_client, DaejeonTourClient(), (*LOCAL_QUEST_PLACES, *SPECIAL_QUEST_PLACES))
     # 변수 의미: OAuth 로그인 state 저장소다.
     oauth_state = OAuthStateStore(settings.redis_url)
     # 변수 의미: NCP Object Storage presigned URL 클라이언트다.
