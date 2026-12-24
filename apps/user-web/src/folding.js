@@ -114,6 +114,8 @@ function startTabs(bar, handle, tabs, stage) {
   });
   // 이야기를 시작하면 말하는 캐릭터가 보이게 접습니다.
   document.addEventListener("questbook:talk", () => setOpen(false));
+  // 처음 안내가 메뉴에 가린 곳을 비출 차례입니다. (view-tour.js)
+  document.addEventListener("questbook:fold-menu", () => setOpen(false));
   const dock = () => {
     // 글을 적는 동안에는 자판 위로 올라와 칸을 가리지 않게 뺍니다.
     const isTyping = document.activeElement?.matches("input:not([type=checkbox], [type=range]), textarea");

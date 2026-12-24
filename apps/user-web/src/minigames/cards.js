@@ -1,5 +1,6 @@
 // 게임 목록의 카드 그림입니다. 168x92 한 장에 게임의 한 장면을 그립니다.
 import { paintQuizScene } from "./quiz-scenes.js";
+import { loadPoser } from "./poser.js";
 import { FAMILY_REFS, getSprite, loadFriend, loadRider, makeCanvas, oval, rect } from "./art.js";
 
 const WIDTH = 168;
@@ -67,6 +68,26 @@ const PAINTERS = {
       c.drawImage(getSprite("bathFront"), x - 45, 50, 90, Math.round(getSprite("bathFront").height * 0.75));
     });
     c.drawImage(getSprite("frame"), 6, 6, 80, 80);
+  },
+  async bites(c, figure) {
+    const friend = await loadPoser(figure);
+    rect(c, "#ffe6c8", 0, 0, WIDTH, HEIGHT);
+    for (let x = 0; x < WIDTH; x += 24) rect(c, "#fff0dc", x, 0, 12, HEIGHT);
+    c.drawImage(friend.open, 34, 6, 100, 100);
+    [["bread", 66, -4, 38], ["soboro", 14, 12, 34], ["bread", 122, 26, 34], ["pepper", 124, -8, 32]].forEach(([name, x, y, side]) => c.drawImage(getSprite(name), x, y, side, side));
+  },
+  async poses(c, figure) {
+    const friend = await loadFriend(figure, ["happy"]);
+    rect(c, "#aee0fb", 0, 0, WIDTH, HEIGHT);
+    rect(c, "#a9e2b4", 0, 68, WIDTH, 24);
+    c.drawImage(getSprite("hanbit"), -14, 4, 90, 81);
+    c.drawImage(getSprite("starDome"), 98, 18, 76, 65);
+    c.save();
+    c.translate(84, 54);
+    c.rotate(-0.3);
+    c.drawImage(friend.happy, -40, -42, 80, 80);
+    c.restore();
+    c.drawImage(getSprite("frame"), 42, 4, 84, 84);
   },
   shell(c) {
     rect(c, "#ffe9d4", 0, 0, WIDTH, HEIGHT);

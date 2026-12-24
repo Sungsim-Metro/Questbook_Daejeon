@@ -22,16 +22,18 @@ function toCanvas(source, sx, sy, sw, sh, isMirrored) {
 }
 
 /**
- * 입력: "environment"(뒤) 또는 "user"(앞).
+ * 입력: "environment"(뒤) 또는 "user"(앞), 받을 크기(없으면 사진으로 저장할 만큼 크게).
  * 출력: 카메라 스트림 Promise. 권한이 없으면 실패한다.
- * 역할: 사진으로 저장할 만큼 큰 화면을 요청한다.
+ * 역할: 사진으로 저장할 만큼 큰 화면을 요청한다. 저장하지 않는 미니 게임은 작은 크기를 넘긴다.
  * 호출 예시: const stream = await openCamera("environment")
  */
-export function openCamera(facing) {
+export function openCamera(facing, size = null) {
   if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error("camera-unsupported"));
   return navigator.mediaDevices.getUserMedia({
     // 메모리가 적은 폰에서는 미리보기가 끊기고 뜨거워지지 않게 작게 받습니다. 크롬 계열만 알려 줍니다.
-    video: navigator.deviceMemory <= 4
+    video: size
+      ? { facingMode: facing, width: { ideal: size.width }, height: { ideal: size.height } }
+      : navigator.deviceMemory <= 4
       ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }
       : { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
     audio: false,

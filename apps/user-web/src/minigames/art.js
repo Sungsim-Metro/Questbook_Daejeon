@@ -2,6 +2,7 @@
 // 도트 한 칸은 꿈돌이와 같은 CSS 1px 입니다.
 import { FAMILY_FIGURES } from "../family-figures.js";
 import { createGgumdoriSprite, getFaceRef } from "../ggumdori-sprite.js";
+import { CAMERA_ART } from "./camera-art.js";
 import { DRUM_ART } from "./drums.js";
 import { LANDMARK_ART } from "./landmarks.js";
 import { FOOD_ART, PLACE_ART } from "./daejeon-art.js";
@@ -217,7 +218,7 @@ const RECIPES = {
   cone: drawCone, barricade: drawBarricade, puddle: drawPuddle, rock: drawRock,
   cherry: () => drawTree("#f292b4", "#ffb3cb", "#ffd9e4"), tree: () => drawTree("#5fb884", "#82d19a", "#b4ebb0"),
   lamp: drawLamp, gate: drawGate, bathBack: () => drawBath("back"), bathFront: () => drawBath("front"), bathMask: drawHoleMask,
-  ...FOOD_ART, ...PLACE_ART, ...LANDMARK_ART, ...DRUM_ART,
+  ...FOOD_ART, ...PLACE_ART, ...LANDMARK_ART, ...DRUM_ART, ...CAMERA_ART,
 };
 const cache = new Map();
 

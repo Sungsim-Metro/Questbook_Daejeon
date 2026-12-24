@@ -1,7 +1,7 @@
 // 얼굴 필터 그림의 원본입니다. 얼굴 너비를 200, 이마와 턱의 한가운데를 (0, 0)으로 보고 그립니다.
 // build.mjs 가 브라우저로 그려 apps/user-web/public/assets/face-filters/ 에 넣습니다.
 
-const PEACH = { base: "#ffc592", light: "#fff0d9", shade: "#e88a5c", inner: "#ff9d93" };
+export const PEACH = { base: "#ffc592", light: "#fff0d9", shade: "#e88a5c", inner: "#ff9d93" };
 const PINK = { base: "#ffb3c9", light: "#fff0f5", shade: "#e8769b", inner: "#ff86a8" };
 const PURPLE = { base: "#968af0", light: "#dcd7ff", shade: "#5b4cc0", inner: "#c4bcff" };
 
@@ -12,7 +12,7 @@ const nextId = () => `n${(count += 1)}`;
  * 어떤 모양이든 폭신한 입체로 바꾸는 필터입니다. 왼쪽 위에서 빛이 오고 오른쪽 아래가 어두워집니다.
  * fuzz 는 가장자리 털의 길이, depth 는 둥글게 보이는 깊이입니다.
  */
-function soft({ light, shade }, { depth = 16, fuzz = 0, grain = 0.16, glow = 0.85, dark = 0.75 } = {}) {
+export function soft({ light, shade }, { depth = 16, fuzz = 0, grain = 0.16, glow = 0.85, dark = 0.75 } = {}) {
   const id = nextId();
   const def = `<filter id="${id}" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
     <feTurbulence type="fractalNoise" baseFrequency=".28" numOctaves="2" seed="4" result="fur"/>
@@ -27,7 +27,7 @@ function soft({ light, shade }, { depth = 16, fuzz = 0, grain = 0.16, glow = 0.8
   return { def, use: `filter="url(#${id})"` };
 }
 
-const blur = (amount) => { const id = nextId(); return { def: `<filter id="${id}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${amount}"/></filter>`, use: `filter="url(#${id})"` }; };
+export const blur = (amount) => { const id = nextId(); return { def: `<filter id="${id}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${amount}"/></filter>`, use: `filter="url(#${id})"` }; };
 
 const starPath = (r, inner = 0.52) => `M${Array.from({ length: 10 }, (_, i) => {
   const angle = (i * Math.PI) / 5 - Math.PI / 2;
@@ -63,9 +63,9 @@ function blush(color, isDotted = false) {
     <ellipse rx="38" ry="27" fill="url(#${id})"/>${isDotted ? "" : `<g stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"><path d="M-10 4l4-9M0 5l4-9"/></g>`}`;
 }
 
-const eye = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse rx="12" ry="19" fill="#2c2030"/><ellipse cy="8" rx="8" ry="8" fill="#6a4a5e" opacity=".7"/><ellipse cx="-3.5" cy="-8" rx="4.6" ry="6" fill="#fff"/><circle cx="4" cy="7" r="2.4" fill="#fff" opacity=".85"/></g>`;
+export const eye = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse rx="12" ry="19" fill="#2c2030"/><ellipse cy="8" rx="8" ry="8" fill="#6a4a5e" opacity=".7"/><ellipse cx="-3.5" cy="-8" rx="4.6" ry="6" fill="#fff"/><circle cx="4" cy="7" r="2.4" fill="#fff" opacity=".85"/></g>`;
 
-const cheek = (x, y, s, color) => { const b = blur(4); return `<defs>${b.def}</defs><ellipse cx="${x}" cy="${y}" rx="${17 * s}" ry="${11 * s}" fill="${color}" opacity=".8" ${b.use}/>`; };
+export const cheek = (x, y, s, color) => { const b = blur(4); return `<defs>${b.def}</defs><ellipse cx="${x}" cy="${y}" rx="${17 * s}" ry="${11 * s}" fill="${color}" opacity=".8" ${b.use}/>`; };
 
 /** 더듬이입니다. 뿌리가 (0, 0)이고 별은 왼쪽으로 휘어 매달립니다. */
 export function antenna(color, light, shade) {
@@ -74,10 +74,10 @@ export function antenna(color, light, shade) {
   return `<defs>${s.def}${glow.def}</defs><path d="M0 4C6-46-12-78-40-74C-52-72-58-64-60-54" fill="none" stroke="#a5604f" stroke-width="7" stroke-linecap="round" ${s.use}/>
     <circle cx="-62" cy="-36" r="26" fill="${color}" opacity=".55" ${glow.use}/><g transform="translate(-62 -36) rotate(-10)">${star(27, color, light, shade)}</g>`;
 }
-const BLUE_STAR = ["#6cb0ff", "#e2f1ff", "#2d6fd6"];
+export const BLUE_STAR = ["#6cb0ff", "#e2f1ff", "#2d6fd6"];
 const GOLD_STAR = ["#ffd447", "#fffbe0", "#ee9a1a"];
 
-function ear(x, y, angle, skin, size = 1) {
+export function ear(x, y, angle, skin, size = 1) {
   const s = soft(skin, { depth: 11, fuzz: 4 });
   const inner = soft({ light: skin.inner, shade: skin.shade }, { depth: 8, fuzz: 2, glow: 0.3 });
   return `<defs>${s.def}${inner.def}</defs><g transform="translate(${x} ${y}) rotate(${angle}) scale(${size})"><path d="M-30 26C-40-20-20-44 2-42C28-40 38-10 28 28Z" fill="${skin.base}" ${s.use}/><path d="M-15 20C-20-10-10-26 2-25C16-24 21-6 15 22Z" fill="${skin.inner}" ${inner.use}/></g>`;
@@ -104,7 +104,7 @@ function hood(skin, { rim, face }) {
     <path d="${HOOD}${HOLE}" fill="${skin.base}" fill-rule="evenodd" ${s.use}/>
     <path d="${HOLE}" fill="none" stroke="${rim}" stroke-width="17" ${r.use}/>${face}`;
 }
-const shine = (x, y, rx, ry, angle) => { const b = blur(5); return `<defs>${b.def}</defs><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${angle} ${x} ${y})" fill="#fff" opacity=".55" ${b.use}/>`; };
+export const shine = (x, y, rx, ry, angle) => { const b = blur(5); return `<defs>${b.def}</defs><ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${angle} ${x} ${y})" fill="#fff" opacity=".55" ${b.use}/>`; };
 const hoodFace = (skin, y = -178) => `${shine(-88, -222, 30, 11, -34)}${eye(-40, y, 1.05)}${eye(40, y, 1.05)}${cheek(-82, y + 24, 1.15, skin.inner)}${cheek(82, y + 24, 1.15, skin.inner)}
     <path d="M-10 ${y + 20}Q0 ${y + 31} 10 ${y + 20}" fill="none" stroke="#7a3b3b" stroke-width="4.5" stroke-linecap="round"/>`;
 
@@ -134,7 +134,7 @@ function band(color, light, shade, width = 17) {
 }
 
 // ── 소보로빵 ──
-function bun(rx, ry, { hasFace = true } = {}) {
+export function bun(rx, ry, { hasFace = true } = {}) {
   const crumb = nextId();
   const s = soft({ light: "#ffe9b0", shade: "#a3521a" }, { depth: ry * 0.42, grain: 0, glow: 0.55, dark: 0.8 });
   // 정해진 순서의 난수로 알갱이를 흩어, 다시 만들어도 같은 빵이 나옵니다.
@@ -192,7 +192,7 @@ function towel() {
     <path d="M-110 2C-74-16-36-24 0-24C36-24 74-16 110 2" fill="none" stroke="#ff9dbb" stroke-width="6" opacity=".85"/><path d="M-112-10C-74-28-36-36 0-36C36-36 74-28 112-10" fill="none" stroke="#ffc4d5" stroke-width="3"/>
     <text font-family="Jua, sans-serif" font-size="30" fill="#ee6f97" text-anchor="middle" y="-48">유성온천</text>${curl(-128, 1)}${curl(128, -1)}`;
 }
-const steam = () => { const b = blur(5); return `<defs>${b.def}</defs><g ${b.use} fill="none" stroke="#fff" stroke-linecap="round" opacity=".85"><path d="M-34 40C-56 16-14 0-34-34" stroke-width="13"/><path d="M4 34C-18 6 26-14 4-52" stroke-width="15"/><path d="M42 40C22 16 62 0 42-30" stroke-width="12"/></g>`; };
+export const steam = () => { const b = blur(5); return `<defs>${b.def}</defs><g ${b.use} fill="none" stroke="#fff" stroke-linecap="round" opacity=".85"><path d="M-34 40C-56 16-14 0-34-34" stroke-width="13"/><path d="M4 34C-18 6 26-14 4-52" stroke-width="15"/><path d="M42 40C22 16 62 0 42-30" stroke-width="12"/></g>`; };
 const bubble = (r) => { const id = nextId(); return `<defs><radialGradient id="${id}" cx=".36" cy=".3"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".6" stop-color="#e6f7ff" stop-opacity=".3"/><stop offset="1" stop-color="#8fd2ff" stop-opacity=".75"/></radialGradient></defs><circle r="${r}" fill="url(#${id})" stroke="#fff" stroke-width="1.5" stroke-opacity=".8"/><ellipse cx="${-r * 0.35}" cy="${-r * 0.42}" rx="${r * 0.24}" ry="${r * 0.15}" transform="rotate(-35 ${-r * 0.35} ${-r * 0.42})" fill="#fff"/>`; };
 function egg() {
   const s = soft({ light: "#ffffff", shade: "#c98f62" }, { depth: 13, grain: 0 });
