@@ -192,7 +192,7 @@ http
           reason: "",
           items: ["주말에 다녀온 후기", "아이와 함께 가기 좋은 곳", "사진 찍기 좋은 시간대"].map((title, index) => ({
             title: `${name} ${title}`,
-            snippet: "목업 글입니다. 실제 서버에서는 블로그 요약이 이 자리에 두세 줄로 나옵니다. 길면 말줄임표로 줄어듭니다.",
+            snippet: "목업 글입니다. 실제 서버에서는 블로그 요약이 이 자리에 두세 줄로 나옵니다.",
             url: `https://blog.naver.com/mock/${index}`,
             bloggerName: `목업 블로그 ${index + 1}`,
             postedOn: `2026-12-0${index + 1}`,

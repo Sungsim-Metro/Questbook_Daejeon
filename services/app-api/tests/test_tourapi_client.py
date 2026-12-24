@@ -721,43 +721,6 @@ class TourApiPlaceImageTest(unittest.TestCase):
         )
         self.assertEqual(places[0].to_public_dict()["imageUrl"], "https://tong.visitkorea.or.kr/1.jpg")
 
-    def test_find_gallery_image_only_accepts_matching_daejeon_photo(self) -> None:
-        """
-        입력: 이름이 다른 사진, 다른 지역 사진, 맞는 사진이 섞인 검색 결과.
-        출력: 없음.
-        역할: 관광사진은 contentId로 연결되지 않으므로 이름과 대전 촬영지로 맞는 사진만 고르는지 확인한다.
-        호출 예시: self.test_find_gallery_image_only_accepts_matching_daejeon_photo()
-        """
-        payload = gallery_payload({"item": [
-            {"galTitle": "제주 식물원", "galPhotographyLocation": "제주특별자치도", "galWebImageUrl": "http://a/1.jpg"},
-            {"galTitle": "수목원 산책", "galPhotographyLocation": "대전광역시 서구", "galWebImageUrl": "http://a/2.jpg"},
-            {"galTitle": "한밭 수목원 가을", "galPhotographyLocation": "대전광역시 서구", "galWebImageUrl": "http://a/3.jpg"},
-        ]})
-        with patch(
-            "questbook_api.integrations.tourapi.client.urlopen", return_value=FakeTourApiResponse(payload),
-        ) as mocked_urlopen:
-            image_url = TourApiClient("test-key").find_gallery_image("한밭수목원")
-        self.assertEqual(image_url, "https://a/3.jpg")
-        request_url = urlparse(mocked_urlopen.call_args.args[0])
-        self.assertEqual(request_url.path, "/B551011/PhotoGalleryService1/gallerySearchList1")
-        self.assertEqual(parse_qs(request_url.query)["keyword"], ["한밭수목원"])
-
-    def test_find_gallery_image_distinguishes_no_match_from_failure(self) -> None:
-        """
-        입력: 맞는 사진이 없는 응답, 네트워크 오류, 키 미설정.
-        출력: 없음.
-        역할: 없으면 ""(캐싱해서 다시 안 찾음), 실패면 None(다음 배치에서 재시도)으로 구분하는지 확인한다.
-        호출 예시: self.test_find_gallery_image_distinguishes_no_match_from_failure()
-        """
-        with patch(
-            "questbook_api.integrations.tourapi.client.urlopen",
-            return_value=FakeTourApiResponse(gallery_payload("")),
-        ):
-            self.assertEqual(TourApiClient("test-key").find_gallery_image("한밭수목원"), "")
-        with patch("questbook_api.integrations.tourapi.client.urlopen", side_effect=URLError("down")):
-            self.assertIsNone(TourApiClient("test-key").find_gallery_image("한밭수목원"))
-        self.assertEqual(TourApiClient("").find_gallery_image("한밭수목원"), "")
-
 
 if __name__ == "__main__":
     unittest.main()

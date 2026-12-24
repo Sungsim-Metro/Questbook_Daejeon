@@ -29,7 +29,7 @@ import { createReviewPanel, createTaxiEstimate, directionsUrl, externalLink, ope
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 import {
   createNearbyPanel, createPlaceActivities, createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos,
-  splitDescription,
+  openPhotoViewer, splitDescription,
 } from "./place-detail.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
@@ -4263,17 +4263,18 @@ function openQuestSheet(instanceId) {
 /**
  * 입력: 상세를 연 장소.
  * 출력: 없음.
- * 역할: 퀘스트 상세와 장소 상세가 같은 자료를 같은 때에 받게 한다. 영상은 칸이 보일 때 따로 받는다.
+ * 역할: 퀘스트 상세와 장소 상세가 같은 자료를 같은 때에 받게 한다. 영상과 블로그 후기는 칸이 보일 때 따로 받는다.
  * 호출 예시: loadPlaceExtras(getQuestSheetTarget())
  */
 function loadPlaceExtras(place) {
   if (!place) {
     return;
   }
+  // 네이버 약관이 검색 결과 보관을 막으므로 상세를 열 때마다 비우고 새로 받습니다.
+  state.naverReviews = {};
   loadPlaceDetail(place);
   loadPlacePhotos(place);
   loadCrowdForecast(place);
-  loadNaverReviews(place);
   loadKakaoPage(place);
   // 근처 명소를 고를 대전 전체 장소입니다.
   loadMapPlaces();
@@ -4291,6 +4292,7 @@ function closeQuestSheet() {
   }
 
   stopVoiceGuide();
+  state.naverReviews = {};
   state.questSheetId = "";
   state.questSheetMessage = "";
   renderQuestSheet();
@@ -4417,6 +4419,7 @@ function closePlaceDetailSheet() {
   }
   stopVoiceGuide();
   state.placeDetailSheet = null;
+  state.naverReviews = {};
   renderPlaceDetailSheet();
 
   const target = state.placeDetailReturnFocus;
@@ -9825,7 +9828,8 @@ async function loadTaxiEstimate(place) {
 /**
  * 입력: 추천 항목.
  * 출력: 블로그 후기 로드 Promise.
- * 역할: 상세를 연 장소의 후기만 한 번 받고, 열려 있는 후기 패널만 갈아 끼운다.
+ * 역할: 후기 칸이 보일 때 받아 그 칸만 갈아 끼운다. 결과는 상세가 열려 있는 동안만 들고 있어
+ *       같은 화면에서 다시 부르지 않고, 닫으면 버린다.
  * 호출 예시: loadNaverReviews(quest)
  */
 async function loadNaverReviews(place) {
@@ -9833,16 +9837,20 @@ async function loadNaverReviews(place) {
   if (!contentId || !place.placeNameKo || !state.accessToken || state.naverReviews[contentId]) {
     return;
   }
-  state.naverReviews[contentId] = "loading";
+  // 기다리는 동안 상세를 닫았거나 다른 곳을 열었으면 state.naverReviews가 새 객체라 결과를 버립니다.
+  const opened = state.naverReviews;
+  opened[contentId] = "loading";
   const query = new URLSearchParams({ name: place.placeNameKo });
   try {
-    state.naverReviews[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/reviews?${query}`);
+    opened[contentId] = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/reviews?${query}`);
   } catch (error) {
     // 지우면 다음에 상세를 열 때 다시 받습니다.
-    delete state.naverReviews[contentId];
+    delete opened[contentId];
     return;
   }
-  refreshReviewPanels(place);
+  if (state.naverReviews === opened) {
+    refreshReviewPanels(place);
+  }
 }
 
 /**
@@ -9896,7 +9904,7 @@ async function loadPlacePhotos(place) {
     return;
   }
   state.placePhotos[contentId] = [];
-  const query = new URLSearchParams({ name: place.placeNameKo });
+  const query = new URLSearchParams({ name: place.placeNameKo, type: place.placeContentTypeId || "" });
   try {
     const payload = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/photos?${query}`);
     state.placePhotos[contentId] = payload.photos.filter((photo) => toSafeImageUrl(photo.url));
@@ -9922,15 +9930,29 @@ async function loadPlacePhotos(place) {
  * 호출 예시: body.append(createPlacePhotoSlot(quest))
  */
 function createPlacePhotoSlot(place) {
-  return createPlacePhotos({
+  const photos = mergePlacePhotos(place.placeImageUrl, state.placePhotos[place.placeContentId]);
+  const alt = message("{name} 사진", { name: place.placeName });
+  const slot = createPlacePhotos({
     contentId: place.placeContentId || "",
-    photos: mergePlacePhotos(place.placeImageUrl, state.placePhotos[place.placeContentId]),
-    alt: `${place.placeName} 사진`,
+    photos,
+    alt,
     autoAdvance: !state.reducedMotion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     t: message,
     category: place.category,
     createArt: () => createPlaceArt(place, "icon"),
+    onOpen: (index) => openPhotoViewer({
+      photos,
+      index,
+      alt,
+      t: message,
+      onClose: (lastIndex) => {
+        // 크게 보던 사진을 상세에서도 이어서 보여 줍니다.
+        const track = slot.querySelector(".place-photos__track");
+        track?.scrollTo({ left: lastIndex * track.clientWidth });
+      },
+    }),
   });
+  return slot;
 }
 
 /**
@@ -9946,6 +9968,7 @@ function createPlaceReviewPanel(place) {
     nameKo: place.placeNameKo || place.placeName,
     reviews: state.naverReviews[place.placeContentId],
     kakaoPage,
+    onVisible: () => loadNaverReviews(place),
     onOpenKakao: () => {
       stopVoiceGuide();
       pauseBackgroundMusic();

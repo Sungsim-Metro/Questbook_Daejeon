@@ -240,7 +240,7 @@ def attach_place_images(payload: dict[str, Any], repository: QuestbookRepository
     입력: 추천 응답 딕셔너리, 저장소.
     출력: 없음. payload를 제자리에서 수정한다.
     역할: 대부분의 장소는 TourAPI 목록 응답의 대표 사진(imageUrl)이 이미 들어 있다. 비어 있는
-          장소만 매일 배치(catalog_sync.sync_place_images)가 관광사진 정보에서 채워 둔
+          장소만 매일 배치(catalog_sync.sync_place_images)가 관광사진과 메뉴 사진에서 채워 둔
           place_images 캐시로 보충한다 — 요청 경로에서는 외부 호출이 전혀 없다.
     호출 예시: attach_place_images(payload, state.repository)
     """
@@ -1575,14 +1575,14 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
 
         def _handle_place_photos(self, content_id: str, query: dict[str, list[str]]) -> None:
             """
-            입력: TourAPI contentId와 국문 장소명(name)이 담긴 쿼리.
+            입력: TourAPI contentId, 국문 장소명(name)과 콘텐츠 유형(type)이 담긴 쿼리.
             출력: 없음. 장소 사진 목록 JSON을 직접 전송한다.
             역할: 관광공사 호출 한도를 아무나 쓰지 못하게 로그인한 사용자에게만 준다.
-            호출 예시: GET /api/places/126508/photos?name=한밭수목원
+            호출 예시: GET /api/places/126508/photos?name=한밭수목원&type=12
             """
             self._required_user_id()
             photos = [] if state.place_photos is None else state.place_photos.fetch_photos(
-                content_id, first_query_value(query, "name"),
+                content_id, first_query_value(query, "name"), first_query_value(query, "type"),
             )
             self._send_json(HTTPStatus.OK, {"photos": photos})
 

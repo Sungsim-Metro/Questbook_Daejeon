@@ -501,10 +501,11 @@ class QuestCatalogRepositoryMixin:
                  for content_id, name_kor, name_local, source in rows],
             )
 
-    def get_place_images(self, content_ids: list[str]) -> dict[str, str]:
+    def get_place_images(self, content_ids: list[str], empty_since: datetime | None = None) -> dict[str, str]:
         """
-        입력: 조회할 장소 contentId 목록.
-        출력: contentId별 캐시된 관광사진 URL. 찾아봤지만 없던 장소는 빈 문자열이다.
+        입력: 조회할 장소 contentId 목록, 사진이 없다는 기록을 믿을 가장 오래된 시각.
+        출력: contentId별 캐시된 사진 URL. 찾아봤지만 없던 장소는 빈 문자열이다. empty_since보다
+              먼저 찾아본 빈 기록은 다시 찾게 빠진다.
         역할: 배치가 미리 채워 둔 관광사진 캐시를 한 번의 쿼리로 읽는다.
         호출 예시: images = repository.get_place_images(["126508"])
         """
@@ -512,8 +513,9 @@ class QuestCatalogRepositoryMixin:
             return {}
         with self._lock:
             rows = self._connection.execute(
-                "SELECT content_id, image_url FROM place_images WHERE content_id = ANY(%s)",
-                (content_ids,),
+                """SELECT content_id, image_url FROM place_images
+                   WHERE content_id = ANY(%s) AND (image_url <> '' OR fetched_at >= COALESCE(%s, '-infinity'::timestamptz))""",
+                (content_ids, empty_since),
             ).fetchall()
         return {row["content_id"]: row["image_url"] for row in rows}
 
@@ -521,7 +523,7 @@ class QuestCatalogRepositoryMixin:
         """
         입력: (contentId, 사진 URL 또는 빈 문자열) 목록.
         출력: 없음.
-        역할: 배치가 관광사진 정보에서 찾은 결과를 영구 캐시에 반영한다.
+        역할: 배치가 관광공사 자료에서 찾은 결과를 영구 캐시에 반영한다.
         호출 예시: repository.upsert_place_images([("126508", "https://tong.visitkorea.or.kr/a.jpg")])
         """
         if not rows:
