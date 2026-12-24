@@ -5,6 +5,7 @@ from typing import Any
 
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
+from questbook_api.domain.special_quests import QUEST_KINDS, SPECIAL_QUESTS_BY_ID
 
 
 # 변수 의미: baseline 카테고리별 템플릿 기반 퀘스트 생성 정책이다.
@@ -105,10 +106,36 @@ TASHU_QUEST_TEXTS: dict[str, tuple[str, str]] = {
     "jpn": ("{place_name}から出発", "大田の公共自転車「タシュ」に乗れる{place_name}に立ち寄り、自転車の旅を始めましょう。自転車を借りなくても参加できます。"),
     "chs": ("从{place_name}出发", "到访可以骑大田公共自行车“Tashu”的{place_name}，开始骑行之旅。不租车也可以参加。"),
 }
+
+# 변수 의미: 현장 퀴즈, 시간 맞춰 가기, 도장 걷기 퀘스트의 (유형 이름, 경험치, 제목, 설명)이다. 카테고리는 장소를 따른다.
+SPECIAL_QUEST_STYLES: dict[str, tuple[str, int, str, str]] = {
+    "quiz": ("퀴즈형", 70, "{place_name}: 둘러보고 문제 맞히기",
+             "그곳에 도착해 문제 하나를 맞히면 완료돼요. 틀려도 다시 고를 수 있고, 건물에 들어가지 않아도 참여할 수 있어요."),
+    "time": ("시간형", 70, "{place_name}: 정해진 시간에 찾아가기",
+             "정해진 시간에 찾아가야 완료돼요. 그 시간에만 만나는 풍경을 즐겨 보세요."),
+    "walk": ("걷기형", 120, "{place_name}: 도장 모두 모으기",
+             "들를 곳마다 도착해서 도장을 찍어요. 순서는 상관없고, 다른 날에 이어서 걸어도 돼요."),
+}
+QUIZ_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("{place_name}: Look Around and Answer", "Get there and answer one question to finish. You can try again if you miss, and you don't need to go inside."),
+    "jpn": ("{place_name}: 見てまわってクイズに答える", "現地に着いて問題に一つ答えると完了です。間違えても選び直せて、建物に入らなくても参加できます。"),
+    "chs": ("{place_name}: 逛一逛再答题", "到达现场并答对一道题即可完成。答错可以重选，不进入建筑也能参加。"),
+}
+TIME_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("{place_name}: Visit at the Right Time", "Visit within the set hours to finish, and enjoy a view you only get at that time of day."),
+    "jpn": ("{place_name}: 決まった時間に訪ねる", "決まった時間に訪ねると完了です。その時間だけの風景を楽しみましょう。"),
+    "chs": ("{place_name}: 在指定时间到访", "在指定时间内到访即可完成，欣赏只有这个时段才有的风景。"),
+}
+WALK_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("{place_name}: Collect Every Stamp", "Collect a stamp at each stop. Go in any order, and finish on another day if you like."),
+    "jpn": ("{place_name}: スタンプを全部集める", "立ち寄り先に着くたびにスタンプを押します。順番は自由で、別の日に続きを歩いてもかまいません。"),
+    "chs": ("{place_name}: 集齐所有印章", "每到一处就盖一个章。顺序不限，也可以改天接着走。"),
+}
 # 변수 의미: 카테고리 문구 대신 쓰는 퀘스트의 유형별 언어 문구다.
 TYPED_QUEST_TEXTS = {
     ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS,
     FESTIVAL_QUEST_TYPE: FESTIVAL_QUEST_TEXTS, TASHU_QUEST_TYPE: TASHU_QUEST_TEXTS,
+    "퀴즈형": QUIZ_QUEST_TEXTS, "시간형": TIME_QUEST_TEXTS, "걷기형": WALK_QUEST_TEXTS,
 }
 
 # 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
@@ -206,10 +233,15 @@ def build_catalog_quest(
 
 def build_local_quest(place: TourPlaceCandidate, created_for_user_id: str | None = None) -> dict[str, Any]:
     """
-    입력: 직접 정리한 축제 자리 또는 타슈 대여소, 선택적 최초 생성 사용자 ID.
+    입력: 직접 정리한 축제 자리, 타슈 대여소, 특별한 퀘스트의 장소 가운데 하나와 선택적 최초 생성 사용자 ID.
     출력: 공용 퀘스트 저장용 데이터.
     역할: 관광공사 카탈로그가 관리하지 않는 퀘스트임을 출처로 남겨 매일 배치가 지우지 않게 한다.
     호출 예시: quest = build_local_quest(LOCAL_QUEST_PLACES[0])
     """
-    template = FESTIVAL_QUEST_TEMPLATE if place.place_kind == "festival" else TASHU_QUEST_TEMPLATE
+    special = SPECIAL_QUESTS_BY_ID.get(place.content_id)
+    if special is not None:
+        quest_type, reward_xp, title, description = SPECIAL_QUEST_STYLES[special.kind]
+        template = QuestTemplate(place.category_code, quest_type, QUEST_KINDS[special.kind], reward_xp, title, description)
+    else:
+        template = FESTIVAL_QUEST_TEMPLATE if place.place_kind == "festival" else TASHU_QUEST_TEMPLATE
     return {**build_template_quest(place, template, created_for_user_id), "source": LOCAL_QUEST_SOURCE}

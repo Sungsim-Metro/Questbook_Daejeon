@@ -225,6 +225,50 @@ const OUTFIT_LINES = {
   ],
 };
 
+// 테마와 다른 기준으로 만나는 특별 꿈돌이의 말입니다. 열쇠는 그림 이름의 앞부분입니다.
+Object.assign(OUTFIT_LINES, {
+  donggu: [["wave", "대전역에 잘 오셨어요!", "Welcome to Daejeon Station!", "大田駅へようこそ!", "欢迎来到大田站！"]],
+  junggu: [["stretch", "보문산 바람이 시원해요", "The Bomunsan breeze is cool", "宝文山の風が涼しい", "宝文山的风真凉爽"]],
+  seogu: [["float", "숲에서 천천히 걸어요", "Let's walk slowly in the woods", "森をゆっくり歩こう", "在森林里慢慢走"]],
+  yuseong: [["excited", "한빛탑이 제 단짝이에요", "Hanbit Tower is my best pal", "ハンビッ塔は大親友です", "韩光塔是我的好搭档"]],
+  daedeok: [["giggle", "황토가 발가락 사이로 쏙!", "Clay squishes between my toes!", "黄土が足の指にむにゅっ!", "黄土从脚趾缝冒出来！"]],
+  spring: [["love", "벚꽃 보러 갈까요?", "Shall we see the blossoms?", "桜を見に行く?", "去看樱花吗？"]],
+  summer: [["cheer", "풍덩! 더위야 가라!", "Splash! Goodbye, heat!", "ざぶん!暑さよさらば!", "扑通！暑气走开！"]],
+  autumn: [["sing", "바스락바스락, 가을 소리", "Crunch, crunch, sounds of fall", "カサカサ、秋の音", "沙沙沙，秋天的声音"]],
+  winter: [["shake", "으, 추워도 눈은 좋아요", "Brr! Cold, but I love snow", "うう、寒いけど雪は好き", "好冷，但我爱雪"]],
+  morning: [["stretch", "일찍 나오니 상쾌해요", "An early start feels great", "早起きは気持ちいい", "早起真清爽"]],
+  night: [["sleepy", "달이 길을 밝혀 줘요", "The moon lights our way", "月が道を照らしてくれる", "月亮照亮了路"]],
+  quiz: [["think", "문제 하나 내 볼까요?", "Shall I ask you a question?", "問題を一つ出そうか?", "我来出个题吧？"]],
+  walk: [["excited", "만 보쯤은 거뜬해요!", "Ten thousand steps? Easy!", "一万歩なんて楽勝!", "一万步轻轻松松！"]],
+  explorer: [["cool", "아직 못 가 본 곳이 있나요?", "Any place we haven't been?", "まだ行っていない所は?", "还有没去过的地方吗？"]],
+});
+
+// 옷을 갈아입은 꿈씨패밀리는 자기 말에 이 말을 앞세웁니다. 열쇠는 그림 이름에서 family_ 를 뺀 것입니다.
+const FAMILY_OUTFIT_LINES = {
+  kkumbichi_science: [["think", "이 색은 왜 변했을까?", "Why did this one change color?", "どうして色が変わったの?", "这个颜色为什么变了？"]],
+  nebeu_science: [["think", "저 별이 제 고향이에요", "That star is my home", "あの星がふるさとです", "那颗星是我的故乡"]],
+  kkumsuni_bread: [["love", "빵 나왔어, 하나 먹을래?", "Fresh bread! Want one?", "パンが焼けたよ、食べる?", "面包出炉啦，来一个？"]],
+  twins_bread: [["giggle", "모자 먹어도 돼? 안 돼!", "Can we eat the hat? No!", "帽子食べていい?だめ!", "能吃帽子吗？不行！"]],
+  eunsuni_food: [["love", "식기 전에 어서 들어요", "Eat up while it's warm", "冷めないうちにどうぞ", "趁热快吃吧"]],
+  doreu_food: [["cheer", "뒤집는다, 하나 둘 셋!", "Flipping it, one, two, three!", "ひっくり返すよ、せーの!", "要翻面啦，一二三！"]],
+  kkumgyeol_nature: [["float", "…오늘 조금 자랐어", "…It grew a little today", "…今日すこし伸びたよ", "…今天长高了一点"]],
+  mongmong_nature: [["excited", "멍! 행운을 찾았어요", "Woof! I found good luck", "ワン!幸運を見つけた", "汪！找到好运啦"]],
+  geumdori_sport: [["cheer", "자, 목청껏 응원하자!", "Come on, cheer out loud!", "さあ、大声で応援だ!", "来，放声加油！"]],
+  twins_sport: [["excited", "내가 던질게! 내가 칠게!", "I'll pitch! I'll bat!", "ぼくが投げる!ぼくが打つ!", "我来投！我来打！"]],
+  eunsuni_downtown: [["wink", "이 족두리, 곱지요?", "Isn't this jokduri lovely?", "この冠、きれいでしょう?", "这顶头冠好看吧？"]],
+  geumdori_downtown: [["cool", "에헴, 양반걸음이로다", "Ahem, behold my noble stride", "えへん、品のある歩きだろう", "咳咳，看我的方步"]],
+  kkumdongi_culture: [["sleepy", "꿈에서 본 색이에요…", "A color from my dream…", "夢で見た色です…", "这是梦里的颜色…"]],
+  kkumgyeol_culture: [["think", "…다음 장이 궁금해", "…I wonder what's next", "…次のページが気になる", "…好想看下一页"]],
+  doreu_market: [["giggle", "덤까지 받아 버렸지!", "They even gave me extras!", "おまけまでもらっちゃった!", "还多送了我一些！"]],
+  kkumsuni_market: [["sing", "골목마다 구경거리네", "Something to see in every alley", "どの路地も楽しいな", "每条巷子都好逛"]],
+  kkumnuri_mobility: [["excited", "바람 가르며 달려 볼까!", "Let's ride with the wind!", "風を切って走ろう!", "迎着风骑起来！"]],
+  kkumbichi_mobility: [["wave", "왜 멈추냐고? 빨간불!", "Why stop? It's a red light!", "なぜ止まる?赤信号だよ!", "为什么停？红灯呀！"]],
+  kkumdongi_hotspring: [["sleepy", "좋은 꿈이 올 온도예요…", "Perfect heat for good dreams…", "いい夢を見られる温度です…", "适合做好梦的温度…"]],
+  nebeu_hotspring: [["float", "지구의 물은 따뜻하네요", "Earth's water is so warm", "地球の水は温かいですね", "地球的水真暖和"]],
+  mongmong_festival: [["dance", "멍멍! 잔치다, 잔치!", "Woof! It's a party!", "ワンワン!お祝いだ!", "汪汪！开派对啦！"]],
+  kkumnuri_festival: [["cheer", "풍선 하나 줄까? 받아!", "Want a balloon? Here!", "風船ほしい?はい!", "要气球吗？给你！"]],
+};
+
 // 서로 특별한 사이가 나란히 있을 때 주고받는 말입니다. [먼저 말하는 이, 대답하는 이, 첫마디, 대답]
 const PAIR_TALKS = [
   ["default-1", "family_kkumsuni",
@@ -290,7 +334,9 @@ export function getVoice(ref) {
  */
 export function getLines(ref) {
   const { taps, idle } = FAMILY_LINES[getVoice(ref)];
-  const outfit = OUTFIT_LINES[String(ref || "").match(/\/([a-z]+)_lv\d/)?.[1]] || [];
+  const name = String(ref || "");
+  const outfit = OUTFIT_LINES[name.match(/\/([a-z]+)_lv\d/)?.[1]]
+    || FAMILY_OUTFIT_LINES[name.match(/\/family_([a-z]+_[a-z]+)/)?.[1]] || [];
   return { taps: [...outfit, ...taps], idle: [...outfit, ...idle] };
 }
 
@@ -331,6 +377,7 @@ export const ALL_LINES = [
   SHOW_LINE,
   ...Object.values(FAMILY_LINES).flatMap(({ taps, idle }) => [...taps, ...idle]),
   ...Object.values(OUTFIT_LINES).flat(),
+  ...Object.values(FAMILY_OUTFIT_LINES).flat(),
   ...PAIR_TALKS.flatMap(([, , first, reply]) => [first, reply]),
   ...COMMON_TALKS.flat(),
 ];

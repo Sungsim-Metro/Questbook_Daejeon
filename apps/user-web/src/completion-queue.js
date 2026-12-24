@@ -42,13 +42,13 @@ function writePendingCompletions(storage, items) {
 }
 
 /**
- * 입력: 저장소, { instanceId, body, title }, 지금 시각.
+ * 입력: 저장소, { instanceId, body, title, isStamp }, 지금 시각.
  * 출력: 저장했는지 여부. 저장 공간이 막혔으면 false라 "보관했어요"라고 말하지 않게 한다.
- * 역할: 같은 퀘스트를 여러 번 눌러도 마지막 것 하나만 남긴다.
+ * 역할: 같은 퀘스트를 여러 번 눌러도 마지막 것 하나만 남긴다. 도장은 누른 곳이 저마다 다르므로 모두 남긴다.
  * 호출 예시: keepCompletion(localStorage, { instanceId, body, title }, Date.now())
  */
 export function keepCompletion(storage, item, now) {
-  const others = readPendingCompletions(storage, now).filter(({ instanceId }) => instanceId !== item.instanceId);
+  const others = readPendingCompletions(storage, now).filter(({ instanceId }) => item.isStamp || instanceId !== item.instanceId);
   return writePendingCompletions(storage, [...others, { ...item, savedAt: now }]);
 }
 
@@ -69,7 +69,9 @@ export async function sendPendingCompletions({ storage, now, send, onAnswer }) {
       }
       answer = { ok: false, reason: "rejected" };
     }
-    writePendingCompletions(storage, readPendingCompletions(storage, now).filter(({ instanceId }) => instanceId !== item.instanceId));
+    writePendingCompletions(storage, readPendingCompletions(storage, now).filter(
+      ({ instanceId, savedAt }) => instanceId !== item.instanceId || savedAt !== item.savedAt,
+    ));
     onAnswer(item, answer);
   }
   return readPendingCompletions(storage, now).length;

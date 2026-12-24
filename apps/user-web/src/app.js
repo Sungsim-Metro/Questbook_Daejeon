@@ -58,6 +58,7 @@ import { getPlaceTip } from "./course-themes.js";
 import { createGuideTalk } from "./companion-talk.js";
 import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
 import { filterQuests, groupByBand, isLocalShop, stripPlaceName, TRAVEL_BANDS } from "./quest-view.js";
+import { createQuizPanel, createSpecialSection, createStampPanel, describeSpecialQuest, SPECIAL_KINDS } from "./special-quests.js";
 import { bindInstallHint } from "./install-hint.js";
 import { keepCompletion, PENDING_COMPLETIONS_KEY, sendPendingCompletions } from "./completion-queue.js";
 import { countDeviceData, dropOldPlans, eraseDeviceData, packDeviceData, unpackDeviceData } from "./device-data.js";
@@ -86,7 +87,7 @@ import {
   CATEGORY_TILES, CATEGORY_TILE_LABELS, CLOCK_GAP_KEY, DAEJEON_RADIUS_METERS, DAEJEON_STATION_LOCATION, DEEP_LINK_KEY,
   DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES, DEFAULT_GGUMDORI_ANIMATED_IMAGE, DEFAULT_GGUMDORI_IMAGE, DEFAULT_GUEST_NICKNAME,
   DIFFICULTY_LABELS, DRAG_SCROLL_EDGE, EMOTION_OPTIONS, ENVIRONMENT_LABELS, EVENTS_MUTED_KEY, FALLBACK_LOCATION,
-  FALLBACK_USER, FESTIVAL_SELECTION_KEY, FESTIVAL_VISIT_KEY, FEW_QUESTS, GUEST_ID_KEY, GUEST_TOKEN_KEY, INSTALL_OFFERED_KEY,
+  FALLBACK_USER, FESTIVAL_SELECTION_KEY, FESTIVAL_VISIT_KEY, FEW_QUESTS, GUEST_ID_KEY, GUEST_TOKEN_KEY, INSTALL_OFFERED_KEY, MOBILE_HINT_CLOSED_KEY,
   GUIDE_PARTY_KEY, HERE_LIMIT_METERS, HOME_CARD_LIMIT, INTRO_CARDS, INTRO_SEEN_KEY, LATE_DISMISSED_KEY,
   LEGACY_VIEW_MAP, NAVER_MAPS_SDK_URL, NAVER_MAP_DEFAULT_ZOOM, NAVIGATION_ITEMS, NICKNAME_NOUNS, NICKNAME_NOUNS_EN,
   NICKNAME_PREFIXES, NICKNAME_PREFIXES_EN, NOTE_DRAFTS_KEY, NOTE_ENTRY_BODY_MAX_LENGTH, NOTE_ENTRY_TITLE_MAX_LENGTH,
@@ -233,7 +234,7 @@ const state = {
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0, nearbyShops: 0, mapQuest: 0, events: 0, language: 0, photoStudio: 0,
+    mapPlaces: 0, nearbyShops: 0, mapQuest: 0, events: 0, language: 0, photoStudio: 0, special: 0,
   },
 
   badges: [],
@@ -378,6 +379,13 @@ const state = {
   questsPayment: [],
   // 고른 추천·인증(대전시 추천, 백년가게 등)과 그 가게 목록을 펼쳤는지입니다.
   questsAward: [],
+  // "색다른 퀘스트" 칸입니다. 펼쳤을 때만 받고, 위치나 언어가 바뀌면 다시 받습니다. 상태는 idle | loading | ready | failed입니다.
+  isSpecialOpen: false,
+  specialKind: "",
+  specialQuests: [],
+  specialStatus: "idle",
+  // 현장 퀴즈에서 고른 보기 번호입니다. 열쇠는 퀘스트 인스턴스입니다.
+  quizAnswers: {},
   openAwardLists: [],
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: QUEST_SORT_LABELS[readStorageValue(QUEST_SORT_KEY)] ? readStorageValue(QUEST_SORT_KEY) : "distance",
@@ -1133,6 +1141,10 @@ function clearAccountActions() {
   state.recommendations = [];
   state.recommendationState = "loading";
   state.openedQuest = null;
+  state.specialQuests = [];
+  state.specialStatus = "idle";
+  state.isSpecialOpen = false;
+  state.quizAnswers = {};
   state.nearbyShops = [];
   state.nicknamePending = false;
   // 다음 사람의 이름 칸에 앞사람이 지은 이름이 남지 않게 합니다.
@@ -3410,6 +3422,7 @@ function createRecommendationCard(recommendation, options = {}) {
     createAwardTags(recommendation),
     createOntongTag(recommendation),
     ...[
+      describeSpecialQuest(recommendation, message),
       getEventStatusLabel(recommendation),
       recommendation.isCommonFestival && availability.code !== "event_ended" ? formatFestivalTargetNote(recommendation) : "",
       isAdventure && recommendation.startedAt ? formatStartTime(recommendation.startedAt) : "",
@@ -3506,6 +3519,11 @@ function openQuestSheet(instanceId) {
   // 시트를 열기 전 포커스가 있던 요소입니다. 닫을 때 되돌립니다.
   state.questSheetReturnFocus = document.activeElement;
   state.questSheetId = instanceId;
+  // "색다른 퀘스트" 칸에서 고른 것도 시작하면 진행 중 목록에 나와야 하므로 추천에 함께 담습니다.
+  const special = state.specialQuests.find((item) => item.instanceId === instanceId);
+  if (special && !state.recommendations.some((item) => item.instanceId === instanceId)) {
+    state.recommendations.push(special);
+  }
   state.openedQuest = findQuest(instanceId);
   state.questSheetMessage = "";
   stopVoiceGuide();
@@ -3619,7 +3637,7 @@ function closeQuestSheet() {
  */
 function findQuest(instanceId) {
   const inCourse = (state.courseSheet?.days || []).flatMap((day) => day.stops || []).map((stop) => stop.quest);
-  return [...state.recommendations, ...inCourse, state.openedQuest].find((item) => item?.instanceId === instanceId) || null;
+  return [...state.recommendations, ...inCourse, ...state.specialQuests, state.openedQuest].find((item) => item?.instanceId === instanceId) || null;
 }
 
 /**
@@ -4309,7 +4327,7 @@ function createQuestTaskPanel(quest, questStatus) {
   [
     ["quest", "퀘스트 시작"],
     ["pin", "도착하기"],
-    [{ move: "walk", activity: "camera" }[quest.questType] || "pin", "완료 인증"],
+    [{ move: "walk", activity: "camera", quiz: "pencil", time: "clock", walk: "stamp" }[quest.questType] || "pin", { quiz: "문제 풀기", walk: "도장 모으기" }[quest.questType] || "완료 인증"],
   ].forEach(([sign, label], index) => {
     const step = createElement("li", "task-steps__step");
     step.classList.toggle("is-done", index < currentStep);
@@ -4327,6 +4345,23 @@ function createQuestTaskPanel(quest, questStatus) {
 
   const work = createElement("div", "quest-task__work");
   work.append(createElement("p", "quest-task__how", getVerificationGuide(quest)));
+  if (quest.quiz && isActive) {
+    work.append(createQuizPanel({
+      quiz: quest.quiz,
+      name: quest.instanceId,
+      selected: state.quizAnswers[quest.instanceId],
+      isLocked: Boolean(state.pendingQuestActions[quest.instanceId]),
+      onPick: (index) => { state.quizAnswers[quest.instanceId] = index; },
+    }));
+  }
+  if (quest.stamps?.length > 0) {
+    work.append(createStampPanel({
+      // 다 모은 뒤에는 서버가 도장을 따로 보내지 않아도 모두 찍힌 것으로 보여 줍니다.
+      stamps: quest.stamps.map((stamp) => (isDone ? { ...stamp, stampedAt: stamp.stampedAt || "done" } : stamp)),
+      t: message,
+      createRoute: (stamp) => createDirectionsLink(toStopPlace(stamp), "stamp-panel__route"),
+    }));
+  }
   // 이동형은 경로를 저장하지 않는다는 사실을, 소비형은 영수증 개인정보 고지를 명시합니다. (명세 §10 S07)
   const notes = [
     quest.questType === "move" ? "이동 중 위치를 계속 추적하지 않아요." : "",
@@ -4604,11 +4639,14 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
  * 호출 예시: getVerificationGuide(quest)
  */
 function getVerificationGuide(quest) {
-  // 인증 5종별 안내 문구입니다.
+  // 인증 종류별 안내 문구입니다.
   const guides = {
     visit: "장소에 도착해서 완료 인증을 누르면 내 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
+    quiz: "그곳에 도착하면 문제를 풀 수 있어요. 틀려도 다시 고를 수 있어요.",
+    time: message("{start}부터 {end} 사이에 그곳에서 완료 인증을 눌러 주세요.", { start: quest.openTime, end: quest.closeTime }),
+    walk: "들를 곳에 도착할 때마다 도장 찍기를 눌러 주세요. 어디부터 가도 돼요.",
     spend: needsReceipt(quest)
       ? "가게에서 결제한 영수증을 올리고 완료 인증을 눌러 주세요. 가게 이름, 결제 시간, 금액과 내 위치를 확인해요."
       : "가게에 도착해서 완료 인증을 누르면 내 위치로 확인해요. 사진은 내지 않아도 돼요.",
@@ -4696,6 +4734,9 @@ function getQuestGoal({ questType, rewardXp }) {
     activity: "가서 찍은 사진을 올리면 경험치를 {xp} 받아요.",
     move: "출발한 곳과 도착한 곳에서 인증하면 경험치를 {xp} 받아요.",
     theme: "이어진 퀘스트를 모두 마치면 경험치를 {xp} 받아요.",
+    quiz: "가서 문제를 맞히면 경험치를 {xp} 받아요.",
+    time: "정해진 시간에 가서 인증하면 경험치를 {xp} 받아요.",
+    walk: "도장을 모두 모으면 경험치를 {xp} 받아요.",
   };
   return message(goals[questType] || "가서 완료 인증을 누르면 경험치를 {xp} 받아요.", { xp: rewardXp });
 }
@@ -4718,7 +4759,7 @@ function getQuestCta(questStatus, availability = null, quest = null) {
   }
 
   if (questStatus === "accepted" || questStatus === "in_progress") {
-    return { label: "완료 인증", action: "complete" };
+    return { label: { quiz: "정답 확인", walk: "도장 찍기" }[quest?.questType] || "완료 인증", action: "complete" };
   }
 
   // 아직 시작하지 않았는데 기간을 벗어난 퀘스트는 시작할 수 없습니다. (명세 §10 S05)
@@ -5163,6 +5204,33 @@ function createFindLinks() {
     events.addEventListener("click", () => openEventSheet());
     row.append(events);
   }
+  const special = createElement("button", "find-link");
+  special.type = "button";
+  special.dataset.specialOpen = "";
+  special.setAttribute("aria-expanded", String(state.isSpecialOpen));
+  special.append(createSign("quest"), createElement("span", "", "색다른 퀘스트"), createElement("span", "fold-arrow"));
+  special.addEventListener("click", () => {
+    state.isSpecialOpen = !state.isSpecialOpen;
+    renderRecommendations();
+    select("[data-special-open]")?.focus({ preventScroll: true });
+    if (state.isSpecialOpen && state.specialStatus !== "ready") {
+      void loadSpecialQuests();
+    }
+  });
+  row.append(special);
+  const specialSection = state.isSpecialOpen ? [createSpecialSection({
+    quests: state.specialQuests,
+    selected: state.specialKind,
+    status: state.specialStatus,
+    createCard: (quest) => createRecommendationCard(quest, { variant: "special" }),
+    onSelect: (kind) => {
+      state.specialKind = kind;
+      renderRecommendations();
+      // 목록을 다시 그려도 누르던 칩에 초점을 남깁니다.
+      select(`[data-special-kind="${kind || "all"}"]`)?.focus({ preventScroll: true });
+    },
+    onRetry: () => { void loadSpecialQuests(); },
+  })] : [];
   const section = createAwardPlaces();
   if (section.length > 0) {
     const isOpen = state.isAwardListOpen || state.questsAward.length > 0;
@@ -5180,9 +5248,53 @@ function createFindLinks() {
       select("[data-award-open]")?.focus({ preventScroll: true });
     });
     row.append(awards);
-    return [row, ...(isOpen ? section : [])];
+    return [row, ...specialSection, ...(isOpen ? section : [])];
   }
-  return row.childElementCount > 0 ? [row] : [];
+  return [row, ...specialSection];
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 색다른 퀘스트 로드 Promise.
+ * 역할: 현장 퀴즈, 시간 맞춰 가기, 도장 걷기를 대전 전체에서 모두 받는다. 기본 추천에는 가까운 몇 개만 나온다.
+ * 호출 예시: void loadSpecialQuests()
+ */
+async function loadSpecialQuests() {
+  const requestId = ++state.requestVersions.special;
+  const { sessionVersion } = state;
+  const { lat, lng } = getRecommendationLocation();
+  state.specialStatus = "loading";
+  renderRecommendations();
+  const query = new URLSearchParams({
+    lat: String(lat), lng: String(lng), category: "all", mode: getApiRecommendationMode(),
+    lang: getLanguageMeta(state.uiLanguage).api, reach: "city", kind: SPECIAL_KINDS.map(({ key }) => key).join(","),
+  });
+  try {
+    const payload = await fetchJson(`/api/recommendations?${query}`, { signal: replaceRequest("special") });
+    if (!isCurrentRequest("special", requestId, sessionVersion)) {
+      return;
+    }
+    // 가까운 곳부터 보여 줍니다.
+    state.specialQuests = unwrapList(payload).map(normalizeRecommendation)
+      .sort((left, right) => compareNumbers(left.distanceMeters, right.distanceMeters));
+    state.specialStatus = "ready";
+  } catch {
+    if (!isCurrentRequest("special", requestId, sessionVersion)) {
+      return;
+    }
+    state.specialStatus = "failed";
+  }
+  renderRecommendations();
+}
+
+/**
+ * 입력: 도장 걷기에서 들르는 곳.
+ * 출력: 길찾기가 쓰는 모양의 장소.
+ * 역할: 출발하는 곳이 아니라 다음에 들를 곳까지 가는 길을 열게 한다.
+ * 호출 예시: createDirectionsLink(toStopPlace(stamp), "stamp-panel__route")
+ */
+function toStopPlace(stamp) {
+  return { placeName: stamp.name, placeNameKo: stamp.nameKo, placeLatitude: stamp.latitude, placeLongitude: stamp.longitude };
 }
 
 /**
@@ -7138,6 +7250,7 @@ function buildServerCatalog() {
       description: item.description,
       completedCount: item.completedCount,
       requiredCount: item.requiredCount,
+      questCategory: item.questTheme ? normalizeCategory(item.questTheme) : "",
       catalogOrder: index,
     });
   });
@@ -7936,7 +8049,7 @@ function renderCharacterSheet() {
     notifyCompanion("dance");
   });
   const earned = state.catalog.entries.filter((entry) => entry.state === "earned");
-  const isFamily = (entry) => entry.category === "family" || entry.category === "default";
+  const isFamily = (entry) => ["family", "outfit", "default"].includes(entry.category);
   [
     ["꿈씨패밀리", earned.filter(isFamily)],
     ["모은 꿈돌이", earned.filter((entry) => !isFamily(entry))],
@@ -8120,6 +8233,8 @@ function renderCatalogSheet() {
     body.append(questPanel);
   }
 
+  // 테마 단계와 다른 기준으로 만나는 캐릭터입니다.
+  const isExtra = entry.category === "outfit" || entry.category === "special";
   // 아직이면 만나는 방법을, 만났으면 서버에 기록된 날을 보여 줍니다.
   const conditionPanel = createElement("section", "px-panel");
   conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "만난 날" : "만나는 방법"));
@@ -8129,14 +8244,17 @@ function renderCatalogSheet() {
       "px-body",
       isEarned
         ? entry.unlockedAt
-          ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
+          ? message(entry.category === "outfit" ? "{date}에 만났어요" : "{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
           : (entry.category === "family" && entry.description) || "이미 만난 꿈돌이예요."
         : entry.unlockDescription,
     ),
   );
   body.append(conditionPanel);
-  if (entry.requiredCount > 0) {
-    conditionPanel.append(createElement("p", "px-body", message(entry.category === "game" ? "게임 뱃지 {done}개 · {total}개면 만나요" : "이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
+  if (isExtra && entry.description) {
+    conditionPanel.append(createElement("p", "px-body", entry.description));
+  }
+  if (entry.requiredCount > 0 && !(isExtra && isEarned)) {
+    conditionPanel.append(createElement("p", "px-body", message(entry.category === "game" ? "게임 뱃지 {done}개 · {total}개면 만나요" : isExtra ? "지금까지 {done}회 · {total}회면 만나요" : "이 카테고리 퀘스트 {done}회 성공 · {total}회면 만나요", { done: entry.completedCount, total: entry.requiredCount })));
   }
 
   // 대표 설정 결과 등을 알리는 문구입니다.
@@ -8190,16 +8308,28 @@ function renderCatalogSheet() {
       setActiveView("games");
     });
     footer.append(gameButton);
+  } else if (entry.category === "special") {
+    const findButton = createElement("button", "px-button px-button--primary", "퀘스트 찾으러 가기");
+    findButton.type = "button";
+    findButton.addEventListener("click", () => {
+      closeCatalogSheet();
+      openQuestSegment("find");
+      setCategories([]);
+    });
+    footer.append(findButton);
   } else {
-    footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
-    if (SERVER_THEMES[entry.category]) {
+    const questCategory = entry.questCategory || entry.category;
+    if (!isExtra) {
+      footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
+    }
+    if (SERVER_THEMES[questCategory]) {
       // 같은 종류의 퀘스트를 끝내면 만날 수 있으므로 그 목록으로 이어 줍니다.
       const listButton = createElement("button", "px-button px-button--primary", "같은 종류 퀘스트 보기");
       listButton.type = "button";
       listButton.addEventListener("click", () => {
         closeCatalogSheet();
         openQuestSegment("find");
-        setCategories([entry.category]);
+        setCategories([questCategory]);
       });
       footer.append(listButton);
     }
@@ -12640,6 +12770,33 @@ function setupStartScreenLoading() {
   // 실제 로딩이 다 끝나면 updateStartScreenDisplay()가 알아서 타이머를 멈춥니다.
   updateStartScreenDisplay();
   startScreenTickerId = window.setInterval(updateStartScreenDisplay, START_SCREEN_TICK_MS);
+  void offerMobile();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 처리 Promise.
+ * 역할: 마우스를 쓰는 넓은 화면으로 처음 들어온 사람에게 휴대폰을 권한다. 막지 않으며, 한 번 닫으면 다시 묻지 않는다.
+ *       QR 코드에는 첫 화면 주소만 담아 심사용 코드나 로그인 값이 새지 않게 한다.
+ * 호출 예시: void offerMobile()
+ */
+async function offerMobile() {
+  const panel = select("#mobile-hint");
+  const isDesktop = window.matchMedia("(min-width: 720px) and (hover: hover) and (pointer: fine)").matches;
+  // 이미 시작한 사람은 시작 화면이 저절로 지나가므로 권할 틈이 없습니다.
+  if (!panel || !isDesktop || state.accessToken || readSessionValue(STARTED_KEY) === "true" || readStorageValue(MOBILE_HINT_CLOSED_KEY)) {
+    return;
+  }
+  const { showMobileHint } = await import("./mobile-hint.js").catch(() => ({ showMobileHint: null }));
+  // 받는 사이에 시작했으면 띄우지 않습니다.
+  if (!showMobileHint || document.body.dataset.splashOpen !== "true") {
+    return;
+  }
+  showMobileHint(panel, `${window.location.origin}/`, () => {
+    writeStorageValue(MOBILE_HINT_CLOSED_KEY, "1");
+    panel.hidden = true;
+    dismissStartScreen();
+  });
 }
 
 /**
@@ -12675,6 +12832,7 @@ function dismissStartScreen() {
     maybeShowEventPopup();
   }, 350);
   select("#start-sound-button")?.setAttribute("hidden", "");
+  select("#mobile-hint")?.setAttribute("hidden", "");
   startBackgroundMusic();
   askLocation();
 }
@@ -14103,7 +14261,11 @@ async function buildCompletionBody(recommendation) {
   const isCurrentSession = captureSession();
   if (state.user.isReviewAccount) {
     // 서버가 고른 장소에 도착한 것으로 처리하므로 실제 위치를 묻지 않습니다.
-    return { receiptProof: state.evidenceUploads[recommendation?.instanceId || ""]?.receiptProof || "" };
+    return {
+      receiptProof: state.evidenceUploads[recommendation?.instanceId || ""]?.receiptProof || "",
+      quizAnswer: state.quizAnswers[recommendation?.instanceId || ""],
+      lang: getLanguageMeta(state.uiLanguage).api,
+    };
   }
   updateSystemStatus(state.apiHealthy, "내 위치 확인 중");
 
@@ -14150,6 +14312,8 @@ async function buildCompletionBody(recommendation) {
     contentType: evidence?.contentType || "",
     receiptProof: evidence?.receiptProof || "",
     checklistComplete: true,
+    quizAnswer: state.quizAnswers[recommendation?.instanceId || ""],
+    lang: getLanguageMeta(state.uiLanguage).api,
     targetPlaceName: recommendation?.placeName || "",
   };
 }
@@ -14169,7 +14333,12 @@ function getActionFailureMessage(action, actionResult) {
     invalid_location: "내 위치를 확인하지 못해 완료하지 못했어요.",
     low_gps_accuracy: "위치가 정확하지 않아 인증하지 못했어요. 하늘이 보이는 곳에서 다시 눌러 주세요.",
     place_cache_missing: "장소 위치를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
-    outside_radius: getRemainingDistanceText(actionResult?.verification?.distanceMeters),
+    outside_radius: getRemainingDistanceText(actionResult?.verification),
+    answer_required: "먼저 문제의 답을 골라 주세요.",
+    wrong_answer: "아쉽지만 정답이 아니에요. 주변을 둘러보고 다시 골라 주세요.",
+    outside_time: message("지금은 할 수 있는 시간이 아니에요. {start}부터 {end} 사이에 다시 눌러 주세요.", {
+      start: actionResult?.verification?.startTime || "", end: actionResult?.verification?.endTime || "",
+    }),
     receipt_required: "영수증을 먼저 확인해야 해요. 퀘스트를 열어 영수증 사진을 올려 주세요.",
     already_completed: "이미 완료한 퀘스트예요.",
     quest_not_found: "퀘스트를 찾지 못했어요.",
@@ -14183,14 +14352,24 @@ function getActionFailureMessage(action, actionResult) {
 }
 
 /**
- * 입력: 서버가 잰 장소까지의 거리(m). 모르면 undefined.
+ * 입력: 서버의 인증 결과 { distanceMeters, allowedRadiusMeters, stopName }. 모르면 undefined.
  * 출력: 얼마나 더 가야 하는지 알리는 글.
- * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 장소 50m 안이면 인증된다.
- * 호출 예시: getRemainingDistanceText(172) === "장소까지 172m 남았어요. 50m 안에서 다시 눌러 주세요."
+ * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 보통 50m 안이면 인증되고, 넓은 공원은 서버가 더 넓게 본다.
+ * 호출 예시: getRemainingDistanceText({ distanceMeters: 172 }) === "장소까지 172m 남았어요. 50m 안에서 다시 눌러 주세요."
  */
-function getRemainingDistanceText(distanceMeters) {
+function getRemainingDistanceText({ distanceMeters, allowedRadiusMeters = 50, stopName = "" } = {}) {
   if (!Number.isFinite(distanceMeters)) {
     return "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
+  }
+  if (stopName) {
+    return message("{place}까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
+      place: stopName, distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
+    });
+  }
+  if (allowedRadiusMeters !== 50) {
+    return message("장소까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
+      distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
+    });
   }
   return message("장소까지 {distance} 남았어요. 50m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
 }
@@ -14220,6 +14399,9 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
       details.push(message(
         actionResult.verification.decisionBasis === "review_location" ? "심사용 위치로 확인" : "위치 확인 완료",
       ));
+    }
+    if (succeeded && actionResult.verification.quizExplanation) {
+      details.push(actionResult.verification.quizExplanation);
     }
     if (actionResult.verification.receiptPassed) {
       details.push(message("영수증 확인 완료"));
@@ -14261,7 +14443,8 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
       ? { label: isComplete ? "다시 인증하기" : "다시 시도", onClick: () => handleQuestAction(recommendation.instanceId, action) }
       : null,
     // 멀어서 못 했을 때는 가는 길을 바로 찾게 합니다.
-    routeTo: !succeeded && (actionResult?.reason || actionResult?.verification?.reason) === "outside_radius" ? recommendation : null,
+    routeTo: !succeeded && (actionResult?.reason || actionResult?.verification?.reason) === "outside_radius"
+      ? getMissedStop(recommendation, actionResult) || recommendation : null,
   };
   if (state.actionDialog.reward?.ggumdoriId) {
     // 도감을 열어 볼 때까지 도감 탭에 새 소식 표시를 남깁니다.
@@ -14269,6 +14452,32 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
     renderIndexTabs();
   }
   renderActionDialog();
+}
+
+/**
+ * 입력: 퀘스트와 서버의 인증 결과.
+ * 출력: 도장 걷기에서 가장 가까운 남은 곳. 도장 걷기가 아니면 null.
+ * 역할: 멀어서 도장을 못 찍었을 때 그곳까지 가는 길을 열게 한다.
+ * 호출 예시: getMissedStop(quest, result)?.placeNameKo === "목척교"
+ */
+function getMissedStop(quest, actionResult) {
+  const stamp = quest?.stamps?.find(({ id }) => id === actionResult?.verification?.stopId);
+  return stamp ? toStopPlace(stamp) : null;
+}
+
+/**
+ * 입력: 퀘스트 인스턴스 식별자와 서버의 인증 결과.
+ * 출력: 없음.
+ * 역할: 도장 하나를 받았지만 아직 남은 곳이 있을 때, 도장판을 채우고 몇 곳 남았는지 알린다.
+ * 호출 예시: applyStamp("uqi_x", { stopName: "대전역", stopsLeft: 2, stamps })
+ */
+function applyStamp(instanceId, { stopName, stopsLeft, stamps }) {
+  [...state.recommendations, ...state.specialQuests, state.openedQuest].forEach((quest) => {
+    if (quest?.instanceId === instanceId) {
+      quest.stamps = stamps;
+    }
+  });
+  updateSystemStatus(true, message("{place} 도장을 찍었어요. {count}곳 남았어요.", { place: stopName, count: stopsLeft }));
 }
 
 /**
@@ -14299,6 +14508,8 @@ function resolveCompletionReward(actionResult) {
     ggumdoriId: ggumdori.id || ggumdori.variantId || "",
     ggumdoriName: ggumdori.name || ggumdori.variantName || "",
     ggumdoriImageRef: ggumdori.imageRef || ggumdori.image_ref || "",
+    // 한 번에 여럿을 만나면 나머지는 이름만 알립니다.
+    otherNames: unlocked.slice(1).map((item) => item.name).filter(Boolean),
     rewardXp: toNumber(completion.earnedXp, 0),
     level: toNumber(state.user.level, 0),
     levelProgressPercent: getProgressPercent(state.user.xp, state.user.nextLevelXp),
@@ -14387,6 +14598,10 @@ function renderActionDialog() {
   // GPS 인증 성공 연출입니다. 노드를 붙이는 순간 뱃지가 한 번 튀어 오릅니다.
   if (state.actionDialog.reward) {
     dialog.prepend(createRewardFx(state.actionDialog.reward));
+    const { otherNames } = state.actionDialog.reward;
+    if (otherNames?.length) {
+      detailList.before(createElement("p", "data-note", message("함께 도감에 온 친구: {names}", { names: otherNames.map((name) => message(name)).join(", ") })));
+    }
 
     // 보상 화면에는 도감에서 보기를 함께 둡니다. (명세 §10 S08)
     const rewardActions = createElement("div", "reward-actions");
@@ -14721,6 +14936,11 @@ async function loadRecommendations(forceRefresh = false) {
   renderPlannedQuestList();
   loadNearbyShops();
   loadMapPlaces();
+  // 위치나 언어가 바뀌었을 수 있으므로 펼쳐 둔 칸은 다시 받고, 접어 둔 칸은 다음에 펼칠 때 받습니다.
+  state.specialStatus = "idle";
+  if (state.isSpecialOpen) {
+    void loadSpecialQuests();
+  }
 }
 
 /**
@@ -14753,6 +14973,17 @@ async function handleQuestAction(instanceId, action) {
   // 액션 대상 추천 항목입니다.
   const recommendation = findQuest(instanceId);
 
+  if (action === "complete" && recommendation?.quiz && state.quizAnswers[instanceId] === undefined) {
+    // 진행 중 목록에서 바로 눌렀으면 문제가 보이는 상세를 엽니다.
+    if (state.questSheetId !== instanceId) {
+      openQuestSheet(instanceId);
+    }
+    select("#quest-sheet .quiz-panel")?.scrollIntoView({ block: "center" });
+    select("#quest-sheet .quiz-panel input")?.focus({ preventScroll: true });
+    updateSystemStatus(state.apiHealthy, "먼저 문제의 답을 골라 주세요.");
+    return;
+  }
+
   // 완료 인증은 서버에 묻기 전에 GPS부터 기다립니다.
   state.pendingQuestActions[instanceId] = action === "complete" ? "locate" : action;
   renderQuestAction();
@@ -14778,7 +15009,7 @@ async function handleQuestAction(instanceId, action) {
       // 서버가 답한 실패는 그대로 알리고, 통신이 끊긴 완료 인증만 이 자리에서 잰 값으로 보관합니다.
       const isCut = action === "complete" && !error?.status;
       const title = recommendation?.questTitle || "";
-      if (isCut && keepCompletion(localStorage, { instanceId, body: requestOptions.body, title }, Date.now())) {
+      if (isCut && keepCompletion(localStorage, { instanceId, body: requestOptions.body, title, isStamp: recommendation?.kind === "walk" }, Date.now())) {
         return { ok: false, reason: "kept" };
       }
       throw error;
@@ -14803,8 +15034,17 @@ async function handleQuestAction(instanceId, action) {
       updateSystemStatus(true, actionResult.ok ? "퀘스트를 그만뒀어요. 언제든 다시 시작할 수 있어요." : "이미 끝났거나 시작하지 않은 퀘스트예요.");
       return;
     }
+    if (action === "complete" && actionResult.verification?.decision === "stamped") {
+      state.apiHealthy = true;
+      applyStamp(instanceId, actionResult.verification);
+      return;
+    }
     if (action === "complete" && actionResult.ok === false) {
       state.apiHealthy = true;
+      if (actionResult.verification?.reason === "wrong_answer") {
+        // 고른 답을 비워 같은 답을 다시 내지 않게 합니다.
+        delete state.quizAnswers[instanceId];
+      }
       // 변수 의미: 완료 실패 안내 문구입니다.
       const failureMessage = getActionFailureMessage(action, actionResult);
       // 결과 창이 알리므로 같은 말을 알림으로 되풀이하지 않습니다.
@@ -14821,7 +15061,10 @@ async function handleQuestAction(instanceId, action) {
     state.questStatuses[instanceId] = "accepted";
     persistQuestStatuses();
     // 시작은 짧은 알림이면 충분합니다. 보상이 있는 완료만 확인 창을 띄웁니다.
-    updateSystemStatus(true, "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.");
+    updateSystemStatus(true, {
+      quiz: "퀘스트를 시작했어요. 도착하면 문제를 풀어 주세요.",
+      walk: "퀘스트를 시작했어요. 들를 곳에 도착하면 도장 찍기를 눌러 주세요.",
+    }[recommendation?.questType] || "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.");
   } catch (error) {
     if (
       sessionVersion === state.sessionVersion &&
@@ -14910,6 +15153,8 @@ async function flushCompletions() {
     // 답만 못 받고 이미 처리된 요청일 수 있어, 완료된 것은 실패로 알리지 않습니다.
     if (answer.ok !== false || answer.reason === "already_completed") {
       await applyCompletion(instanceId, findQuest(instanceId) || { instanceId, questTitle: title }, { ...answer, ok: true });
+    } else if (answer.verification?.decision === "stamped") {
+      applyStamp(instanceId, answer.verification);
     } else {
       showQuestActionDialog("complete", findQuest(instanceId) || { instanceId, questTitle: title }, answer, getActionFailureMessage("complete", answer));
     }
@@ -15522,11 +15767,11 @@ function bindEvents() {
     }
   });
 
-  select("#collection-categories")?.append(...["all", "default", "family", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
+  select("#collection-categories")?.append(...["all", "default", "family", "outfit", "special", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
     const tile = createCategoryTile(category, CATEGORY_TILE_LABELS[category] || CATEGORY_LABELS[category]);
     tile.dataset.collectionCategory = category;
     // 장소 카테고리가 아닌 묶음은 별 대신 그 꿈돌이의 얼굴을 보여 줍니다.
-    const face = { default: "default-1", family: "family_kkumsuni", game: "game_lv1" }[category];
+    const face = { default: "default-1", family: "family_kkumsuni", outfit: "family_kkumsuni_bread", special: "explorer_lv3", game: "game_lv1" }[category];
     if (face) {
       tile.querySelector("img").src = `/assets/ggumdori/face/${face}.png`;
     }

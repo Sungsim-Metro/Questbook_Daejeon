@@ -30,6 +30,7 @@ import * as locationWalker from "../src/location-walker.js";
 import * as companionFriends from "../src/companion-friends.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
+import * as specialQuests from "../src/special-quests.js";
 import * as pictures from "../src/pictures.js";
 import * as installHint from "../src/install-hint.js";
 import * as orderCard from "../src/order-card.js";
@@ -105,7 +106,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...receiptCheck, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
+    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...specialQuests, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     history: { replaceState() {}, pushState() {}, back() {} },
@@ -357,6 +358,10 @@ test("완료 연출은 서버가 이번에 지급한 보상만 표시한다", ()
   app.run("showQuestActionDialog('complete',{instanceId:'q',questTitle:'퀘스트',placeName:'장소'},{ok:true,completion:{earnedXp:50,badges:{earnedBadges:[{name:'과학 탐험가',categoryCode:'science',tier:1}]},unlockedGgumdori:[{id:'ggumdori_science_1',name:'안경 꿈돌이',image_ref:'/science.svg'}]}})");
   assert.equal(app.run("state.actionDialog.reward.name"), "과학 탐험가");
   assert.equal(app.run("state.actionDialog.reward.ggumdoriId"), "ggumdori_science_1");
+  // 한 번에 여럿을 만나면 첫 캐릭터를 크게 보여 주고 나머지 이름을 함께 알린다.
+  app.run("showQuestActionDialog('complete',{instanceId:'q',questTitle:'퀘스트',placeName:'장소'},{ok:true,completion:{earnedXp:50,badges:{earnedBadges:[]},unlockedGgumdori:[{id:'ggumdori_bread_3',name:'빵 꿈돌이 Lv.3'},{id:'ggumdori_winter_lv1',name:'눈사람 꿈돌이'}]}})");
+  assert.equal(app.run("state.actionDialog.reward.ggumdoriId"), "ggumdori_bread_3");
+  assert.equal(app.run("state.actionDialog.reward.otherNames.join()"), "눈사람 꿈돌이");
 });
 
 test("계정 변경 뒤 늦게 온 뱃지 수첩 꿈돌이 응답을 모두 무시한다", async () => {

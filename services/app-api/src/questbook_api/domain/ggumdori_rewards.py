@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from questbook_api.domain.place_kind import PLACE_KIND_THEMES
+from questbook_api.domain.quest_characters import FAMILY_OUTFITS, SPECIALS
 
 # DB 카테고리, 화면 카테고리, 이름, 이미지 접두사.
 THEMES = (
@@ -18,6 +19,7 @@ THEMES = (
     ("festival", "festival", "축제", "festival"),
 )
 THEME_CODES = {row[0] for row in THEMES}
+THEME_LABELS = {code: label for code, _, label, _ in THEMES}
 # 꿈씨패밀리 이미지 이름, 표시 이름, 한 줄 소개. 순서는 대전광역시청 소개 페이지를 따른다.
 FAMILY = (
     ("kkumsuni", "꿈순이", "대전을 사랑하는 꿈돌이의 짝꿍이에요."),
@@ -65,6 +67,16 @@ GGUMDORI_SEEDS = [
          f"게임 뱃지를 {count}개 모으면 해금됩니다.", ("common", "rare", "epic")[tier - 1], 200 + tier)
         for tier, count in GAME_BADGE_COUNTS.items()
     ],
+    # 두 분류의 tier 도 단계가 아니라 순번이다. 이미 나간 순번은 바꾸지 않고 뒤에만 더한다.
+    *[
+        (f"family_{member}_{theme}", name, "outfit", order, f"{THEME_LABELS[theme]} 퀘스트 {count}회 성공",
+         f"/assets/ggumdori/family_{member}_{theme}_128.png", intro, "rare" if count < 6 else "epic", 300 + order)
+        for order, (theme, member, count, name, intro) in enumerate(FAMILY_OUTFITS, 1)
+    ],
+    *[
+        (f"ggumdori_{art}", name, "special", order, condition, f"/assets/ggumdori/{art}_128.png", intro, "rare", 400 + order)
+        for order, (art, _, _, name, condition, intro) in enumerate(SPECIALS, 1)
+    ],
 ]
 ACTIVE_VARIANT_IDS = [row[0] for row in GGUMDORI_SEEDS]
 # 퀘스트를 완료하지 않아도 누구나 고를 수 있는 캐릭터다. 사용자별 획득 기록을 따로 만들지 않는다.
@@ -75,6 +87,13 @@ REQUIRED_COUNTS = {
     row[0]: 0 if row[0] in FREE_VARIANT_IDS else GAME_BADGE_COUNTS[row[3]] if row[2] == "game" else row[3]
     for row in GGUMDORI_SEEDS
 }
+REQUIRED_COUNTS.update({f"family_{member}_{theme}": count for theme, member, count, *_ in FAMILY_OUTFITS})
+REQUIRED_COUNTS.update({f"ggumdori_{art}": count for art, _, count, *_ in SPECIALS})
+
+# 무엇을 세어 해금하는지다. 테마 꿈돌이와 게임 꿈돌이는 자기 분류를, 옷차림은 옷의 테마를 센다.
+UNLOCK_KEYS = {row[0]: row[2] for row in GGUMDORI_SEEDS}
+UNLOCK_KEYS.update({f"family_{member}_{theme}": theme for theme, member, *_ in FAMILY_OUTFITS})
+UNLOCK_KEYS.update({f"ggumdori_{art}": key for art, key, *_ in SPECIALS})
 
 
 def badge_artwork(theme: str, tier: int) -> str:

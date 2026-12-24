@@ -1,6 +1,7 @@
 // 화면 문구의 영문 사전입니다. 키는 국문 원문이고, {이름} 자리는 formatMessage()가 채웁니다.
 // 장소명·퀘스트 문구처럼 장소명이 끼워지는 글은 서버가 번역합니다(lang 파라미터).
 import { GAME_STRINGS_EN } from "../minigames/strings.js";
+import { CHARACTER_STRINGS_EN } from "./character-strings.js";
 
 export const UI_STRINGS_EN = {
   // 가고 싶은 곳과 일정
@@ -1072,6 +1073,8 @@ export const UI_STRINGS_EN = {
   "동선 다시 보기": "Replay the route",
   // 미니 게임
   ...GAME_STRINGS_EN,
+  // 퀘스트로 만나는 꿈씨패밀리 옷차림과 특별 꿈돌이
+  ...CHARACTER_STRINGS_EN,
   // 가게의 영업 상태와 메뉴입니다.
   "영업 정보와 메뉴": "Hours and menu",
   "대표 메뉴": "Signature menu",
@@ -1916,4 +1919,41 @@ export const UI_STRINGS_EN = {
   "돌아가기": "Back",
   "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.": "We couldn't save your nickname. Check your connection and tap again.",
   "다시 로그인해 주세요.": "Please sign in again.",
+  // 색다른 퀘스트
+  "색다른 퀘스트": "More ways to play",
+  "퀘스트 종류": "Quest type",
+  "문제 맞히기": "Quiz",
+  "시간 맞추기": "Timed visit",
+  "도장 걷기": "Stamp walk",
+  "도착해서 문제 하나를 풀어요": "Answer one question when you arrive",
+  "{start}부터 {end}까지 할 수 있어요": "Open {start} to {end}",
+  "도장 {done}/{total}": "Stamps {done}/{total}",
+  "도장판": "Stamp card",
+  "찍었어요": "Stamped",
+  "문제 풀기": "Answer",
+  "도장 모으기": "Collect stamps",
+  "정답 확인": "Check answer",
+  "도장 찍기": "Get stamp",
+  "그곳에 도착하면 문제를 풀 수 있어요. 틀려도 다시 고를 수 있어요.": "Answer the question once you are there. You can try again if you miss.",
+  "{start}부터 {end} 사이에 그곳에서 완료 인증을 눌러 주세요.": "Tap Verify completion at the place between {start} and {end}.",
+  "들를 곳에 도착할 때마다 도장 찍기를 눌러 주세요. 어디부터 가도 돼요.": "Tap Get stamp each time you reach a stop. Start anywhere you like.",
+  "가서 문제를 맞히면 경험치를 {xp} 받아요.": "Go there and answer correctly to earn {xp} XP.",
+  "정해진 시간에 가서 인증하면 경험치를 {xp} 받아요.": "Check in there during the set hours to earn {xp} XP.",
+  "도장을 모두 모으면 경험치를 {xp} 받아요.": "Collect every stamp to earn {xp} XP.",
+  "먼저 문제의 답을 골라 주세요.": "Pick an answer first.",
+  "아쉽지만 정답이 아니에요. 주변을 둘러보고 다시 골라 주세요.": "Not quite. Look around and pick again.",
+  "지금은 할 수 있는 시간이 아니에요. {start}부터 {end} 사이에 다시 눌러 주세요.": "It's not the right time yet. Tap again between {start} and {end}.",
+  "{place}까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.": "{distance} to {place}. Tap again within {radius} m.",
+  "장소까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.": "{distance} to go. Tap again within {radius} m of the place.",
+  "{place} 도장을 찍었어요. {count}곳 남았어요.": "Stamped: {place}. Stops left: {count}",
+  "퀘스트를 시작했어요. 도착하면 문제를 풀어 주세요.": "Quest started. Answer the question when you arrive.",
+  "퀘스트를 시작했어요. 들를 곳에 도착하면 도장 찍기를 눌러 주세요.": "Quest started. Tap Get stamp at each stop.",
+  "색다른 퀘스트를 불러오지 못했어요.": "We couldn't load these quests.",
+  "퀴즈형": "Quiz",
+  "시간형": "Timed",
+  "걷기형": "Walk",
+  "모바일 환경을 권장해요": "Best on a phone",
+  "걸어 다니며 위치로 인증하는 앱이라 휴대폰에서 쓰기 좋아요. 휴대폰 카메라로 QR 코드를 찍어 보세요.": "You check in by location as you walk around, so a phone works best. Scan the QR code with your phone camera.",
+  "휴대폰으로 여는 QR 코드": "QR code to open on your phone",
+  "PC로 계속 보기": "Continue on PC",
 };

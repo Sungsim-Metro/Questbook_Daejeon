@@ -1008,8 +1008,10 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 
 /* 목록 위의 한 줄 바로 가기입니다. */
 #quests-links:empty { display: none; }
-.find-links { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, auto); gap: var(--u2); }
+/* 단추가 셋이거나 외국어라 길면 다음 줄로 넘깁니다. */
+.find-links { display: flex; flex-wrap: wrap; gap: var(--u2); }
 .find-link {
+  flex: 1 1 auto;
   display: flex;
   gap: var(--u2);
   align-items: center;
@@ -1026,6 +1028,8 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .find-link :is(.sign, .category-icon) { flex: none; inline-size: var(--art-s); block-size: var(--art-s); }
 .find-link .fold-arrow { margin-inline-start: auto; }
 .find-link[aria-expanded="true"] .fold-arrow { rotate: 180deg; }
+.special-section { display: grid; gap: var(--u3); margin-block: var(--u3); min-inline-size: 0; }
+.special-section > * { min-inline-size: 0; margin-block: 0; }
 
 /* 지금 기준 위치는 이름이 길면 다음 줄로 넘기고, 옆에 동네 가게 단추를 둡니다. */
 .quests-toolbar__context {
@@ -1410,6 +1414,38 @@ body[data-exploration-mode="current"] .home-place__name { position: absolute; in
 .quest-task__work { margin-block-start: var(--u3); padding: var(--u3); background: var(--page-ground); }
 .quest-task__how { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; }
 .quest-sheet .quest-task__work .data-note { margin: var(--u2) 0 0; }
+
+/* 현장 퀴즈의 문제와 보기 */
+.quiz-panel { display: grid; gap: var(--u2); margin: var(--u3) 0 0; padding: 0; border: 0; min-inline-size: 0; }
+.quiz-panel__question { margin-block-end: var(--u2); padding: 0; font-size: var(--fs-body); font-weight: 700; line-height: var(--lh-body); word-break: keep-all; }
+.quiz-panel__choice {
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
+  min-block-size: var(--control-sm);
+  padding: var(--u2) var(--u3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-tight);
+  word-break: keep-all;
+  background: var(--px-panel);
+  border: 2px solid var(--card-line);
+  cursor: pointer;
+}
+.quiz-panel__choice:has(input:checked) { font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); }
+.quiz-panel__choice:has(input:focus-visible) { outline: 3px solid var(--px-outline); outline-offset: 2px; }
+.quiz-panel__choice input { flex: none; margin: 0; inline-size: 20px; block-size: 20px; accent-color: var(--px-ink); }
+
+/* 도장 걷기의 도장판 */
+.stamp-panel { display: grid; gap: var(--u2); margin: var(--u3) 0 0; padding: 0; list-style: none; }
+.stamp-panel__stop { display: flex; gap: var(--u2); align-items: center; min-block-size: 48px; padding: var(--u1) var(--u2); background: var(--px-panel); border: 2px solid var(--card-line); }
+.stamp-panel__stop.is-stamped { background: var(--selected-surface); }
+.stamp-panel__mark { display: grid; flex: none; place-items: center; inline-size: 32px; block-size: 32px; font-weight: 700; border: 2px dashed var(--card-line); }
+.is-stamped > .stamp-panel__mark { border: 0; }
+.stamp-panel__mark .sign { inline-size: 32px; block-size: 32px; }
+.stamp-panel__name { flex: 1; min-inline-size: 0; font-size: var(--fs-body); line-height: var(--lh-tight); word-break: keep-all; }
+.stamp-panel__state { font-size: var(--fs-sub); }
+.stamp-panel__route { display: inline-flex; flex: none; gap: var(--u1); align-items: center; min-block-size: 44px; color: var(--px-ink); font-size: var(--fs-sub); font-weight: 600; }
+.stamp-panel__route .sign { inline-size: var(--art-s); block-size: var(--art-s); }
 
 /* 꼭 하지 않아도 되는 일과 보상은 한 줄로 접어 둡니다. */
 .quest-task :is(.quest-task__optional, .quest-task__reward) summary {

@@ -357,6 +357,17 @@ paths:
           description: 지도나 검색에서 고른 장소의 contentId. 보내면 그 장소의 퀘스트만 반환하며, 퀘스트가 없으면 빈 목록이다.
           schema:
             type: string
+        - name: kind
+          in: query
+          required: false
+          description: 색다른 퀘스트만 모두 모은다. 현장 퀴즈(quiz), 시간 맞춰 가기(time), 도장 걷기(walk)를 쉼표로 잇는다. 이 퀘스트에는 quest.kind와 radiusMeters가 있고, 종류에 따라 quiz(question, choices), startTime과 endTime, stamps(id, name, latitude, longitude, stampedAt)를 더한다. 정답은 보내지 않는다.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum: [quiz, time, walk]
       responses:
         "200":
           description: 기존 추천 결과에 mode와 referenceLocation(latitude, longitude, radiusMeters)을 포함한다. 거리는 이 기준 위치에서의 거리이며 실제 GPS를 증명하지 않는다.
@@ -878,9 +889,19 @@ paths:
                 photoRef:
                   type: string
                   description: Object Storage에 업로드한 사진 증빙 객체 키
+                quizAnswer:
+                  type: integer
+                  description: 현장 퀴즈에서 고른 보기 번호(0부터)
+                visitedAt:
+                  type: string
+                  format: date-time
+                  description: 인증을 누른 시각. 시간 퀘스트는 하루 안의 시각이면 이 값으로 본다.
+                lang:
+                  type: string
+                  description: 퀴즈 해설과 도장 이름의 언어(kor, eng, jpn, chs)
       responses:
         "200":
-          description: 완료 성공 또는 재시도 가능한 인증 실패
+          description: 완료 성공 또는 재시도 가능한 인증 실패. 도장 걷기에서 남은 곳이 있으면 ok는 false, verification.decision은 stamped이고 stopName, stopsLeft, stamps를 준다.
   /api/badges:
     get:
       summary: 전체 뱃지와 사용자 진행 상태를 반환한다.
@@ -970,7 +991,9 @@ paths:
         - bearerAuth: []
       responses:
         "200":
-          description: 꿈돌이 도감 상태
+          description: >-
+            꿈돌이 도감 상태. variants 항목의 questTheme 은 그 캐릭터를 만나게 해 주는 퀘스트 테마 코드이고,
+            구·계절·시간대처럼 테마와 상관없는 특별 꿈돌이와 게임 꿈돌이는 빈 문자열이다.
   /api/naver-map/config:
     get:
       summary: 브라우저에 공개 가능한 NAVER Maps 설정 상태만 반환한다.

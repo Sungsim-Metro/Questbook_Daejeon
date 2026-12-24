@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261224-face-2";
+const RELEASE_VERSION = "20261224-face-3";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -49,6 +49,7 @@ const STATIC_ASSETS = [
   "../src/travel-help.js",
   `../src/taste-survey.css?v=${RELEASE_VERSION}`,
   "../src/quest-view.js",
+  "../src/special-quests.js",
   "../src/pictures.js",
   "../src/place-search.js",
   "../src/place-finder.js",
@@ -80,6 +81,7 @@ const STATIC_ASSETS = [
   "../src/shop-info.js",
   "../src/order-card.js",
   "../src/install-hint.js",
+  "../src/mobile-hint.js",
   "../src/completion-queue.js",
   "../src/device-data.js",
   "../src/error-report.js",
@@ -100,6 +102,7 @@ const STATIC_ASSETS = [
   "../src/i18n/ja.js",
   "../src/i18n/zh.js",
   "../src/i18n/traditional.js",
+  "../src/i18n/character-strings.js",
   // 완료 연출이 300ms 에 바로 쓰는 스프라이트입니다. 첫 완료에서 늦으면 안 됩니다.
   "./assets/fx/dumdori_cheer_96x96_4f.png",
   // TAP-TO-START 시작 화면은 앱을 열 때마다 가장 먼저 보이므로 미리 담아 둡니다.

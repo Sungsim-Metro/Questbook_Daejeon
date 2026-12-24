@@ -34,6 +34,9 @@ const BADGE_CATEGORY_BY_VIEW_CATEGORY = {
   default: "culture",
 };
 
+// 도감에는 있지만 짝이 되는 뱃지가 없는 분류입니다. 뱃지 자리에 별을 두고 뱃지를 얻었다고 적지 않습니다.
+const BADGELESS_CATEGORIES = ["outfit", "special"];
+
 // 대응표에 없는 카테고리에 쓸 기본 뱃지 카테고리입니다.
 const FALLBACK_BADGE_CATEGORY = "culture";
 
@@ -77,6 +80,7 @@ export function createRewardFx({
   level = 0,
   levelProgressPercent = 0,
 } = {}) {
+  const isBadgeless = !badgeImageRef && BADGELESS_CATEGORIES.includes(category);
   // 연출 전체를 담는 요소입니다.
   const root = document.createElement("div");
   root.className = "reward-fx";
@@ -97,8 +101,8 @@ export function createRewardFx({
   const badge = document.createElement("img");
   badge.className = "badge-reward";
   // 명시 경로가 있으면 그대로 쓰고, 없을 때만 예전 방식으로 계산합니다.
-  badge.src = badgeImageRef || getBadgeImageSrc(category, tier);
-  badge.alt = `${name} 뱃지`;
+  badge.src = isBadgeless ? "/assets/markers/icon-default.svg" : badgeImageRef || getBadgeImageSrc(category, tier);
+  badge.alt = isBadgeless ? "" : `${name} 뱃지`;
   // CSS 가 정수 2배(128px)로 키운다. 속성값도 맞춰 두면 CSS 로드 전 흔들림이 없다.
   badge.width = 128;
   badge.height = 128;
@@ -189,11 +193,11 @@ export function createRewardFx({
   // 뱃지 이름 요소입니다.
   const labelName = document.createElement("span");
   labelName.className = "reward-badge-name";
-  labelName.textContent = ggumdoriName ? `${ggumdoriName} · ${name}` : name;
+  labelName.textContent = ggumdoriName && !isBadgeless ? `${ggumdoriName} · ${name}` : name;
   // 획득 안내 요소입니다.
   const labelTier = document.createElement("span");
   labelTier.className = "reward-badge-tier";
-  labelTier.textContent = ggumdoriName ? "새 꿈돌이와 뱃지를 얻었어요" : "새 뱃지를 얻었어요";
+  labelTier.textContent = isBadgeless ? "새 친구를 만났어요" : ggumdoriName ? "새 꿈돌이와 뱃지를 얻었어요" : "새 뱃지를 얻었어요";
   label.append(labelName, labelTier);
 
   root.append(label);
