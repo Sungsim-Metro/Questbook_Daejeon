@@ -133,7 +133,7 @@ const STATIC_ASSETS = [
   "../src/companion-talk.js",
   "../src/ggumdori-emote.js",
   `../src/minigames/minigames.css?v=${RELEASE_VERSION}`,
-  ...["index", "art", "badges", "bakery", "blocks", "cards", "daejeon-art", "demo", "drums", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "sound", "spa", "strings", "tashu"]
+  ...["index", "art", "badges", "bakery", "bites", "blocks", "camera-art", "cards", "daejeon-art", "demo", "drums", "face-cam", "flight", "jump", "landmarks", "memory", "merge", "nongak", "pads", "pixel", "poser", "poses", "quiz", "quiz-bank", "quiz-scenes", "rewards", "shell", "soft-art", "sound", "spa", "strings", "tashu"]
     .map((name) => `../src/minigames/${name}.js`),
   `../src/photo-studio/photo-studio.css?v=${RELEASE_VERSION}`,
   ...["ar", "booth", "booth-art", "camera", "camera-icons", "document", "face-filters", "face-filter-sizes", "face-pose", "face-tracker", "filters", "frame-art", "frames", "gestures", "items", "panels", "recorder", "render", "studio"]

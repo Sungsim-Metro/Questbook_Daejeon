@@ -36,7 +36,7 @@ FAMILY = (
 )
 
 # 미니 게임 이름과 난이도 수. 화면 목록에서 숨긴 게임도 이미 얻은 뱃지를 지키려고 남긴다.
-GAMES = ("quiz", "jump", "nongak", "tashu", "spa", "blocks", "merge", "shell", "memory", "bakery", "flight")
+GAMES = ("quiz", "jump", "nongak", "tashu", "spa", "blocks", "merge", "shell", "memory", "bakery", "flight", "bites", "poses")
 GAME_LEVELS = (0, 1, 2)
 # 게임 꿈돌이 단계별로 필요한 게임 뱃지 수. 게임 7종 × 난이도 3개 = 21개이고, 17개는 상 뱃지를 세 개 넘게 모아야 닿는다.
 GAME_BADGE_COUNTS = {1: 3, 2: 9, 3: 17}

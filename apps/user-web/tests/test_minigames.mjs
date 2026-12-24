@@ -1,7 +1,9 @@
 // 미니 게임의 규칙을 화면 없이 검사합니다. 실행: node --test apps/user-web/tests/test_minigames.mjs
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BREADS, createOven } from "../src/minigames/bakery.js";
+import { createBreadRain } from "../src/minigames/bites.js";
 import { COLUMNS, createBlockYard, ROWS } from "../src/minigames/blocks.js";
 import { createFlight } from "../src/minigames/flight.js";
 import { createJumpRope } from "../src/minigames/jump.js";
@@ -9,6 +11,7 @@ import { createMemoryDeck } from "../src/minigames/memory.js";
 import { BOX, createMergeBox, RADII } from "../src/minigames/merge.js";
 import { createNongak } from "../src/minigames/nongak.js";
 import { findPad, layoutPads } from "../src/minigames/pads.js";
+import { createPoseTour, findMoves, readFace } from "../src/minigames/poses.js";
 import { QUIZ_BANK } from "../src/minigames/quiz-bank.js";
 import { QUIZ_THEMES } from "../src/minigames/quiz-scenes.js";
 import { createQuizRound } from "../src/minigames/quiz.js";
@@ -364,4 +367,97 @@ test("게임 뱃지는 난이도마다 한 번만 받고, 수가 차면 게임 �
   assert.equal((await syncWins(send)).isChanged, false);
   assert.deepEqual(calls, [21, 0]);
   assert.ok(hasWin("quiz", 0) && !hasWin("quiz", 1));
+});
+
+/**
+ * 입력: 난이도, 난수 씨앗, 사람처럼 움직이는지(false 면 입만 벌리고 가만히 있음).
+ * 출력: 끝난 한 판.
+ * 역할: 휴대폰에서처럼 0.12초마다 얼굴을 찾고, 1초에 창 너비만큼 움직이는 사람을 흉내 낸다.
+ * 호출 예시: eatBreads(2, 1, true)
+ */
+function eatBreads(level, seed, isMoving) {
+  const rain = createBreadRain(level, seeded(seed));
+  const [tall, y] = [1.33, 0.9];
+  let x = 0.5;
+  let mouth = { x, y, reach: 0.11, isOpen: !isMoving };
+  for (let frame = 0; !rain.over; frame += 1) {
+    if (isMoving) {
+      const left = (item) => (y - item.y) / item.speed;
+      const target = rain.items.filter((item) => item.kind !== "pepper" && item.y < y + 0.05).sort((a, b) => left(a) - left(b))[0];
+      if (target) x += Math.max(-1 / 60, Math.min(1 / 60, target.x - x));
+      const isNear = (item, far) => Math.hypot(item.x - x, item.y - y) < far;
+      if (frame % 7 === 0) mouth = { x, y, reach: 0.11, isOpen: Boolean(target && isNear(target, 0.17)) && !rain.items.some((item) => item.kind === "pepper" && isNear(item, 0.2)) };
+    }
+    rain.update(FRAME, [mouth], tall);
+  }
+  return rain;
+}
+
+test("빵 받아먹기는 따라다니면 이길 수 있고, 입만 벌리고 있으면 이기지 못한다", () => {
+  LEVELS.forEach((level) => {
+    const seeds = [...Array(20).keys()];
+    const won = seeds.filter((seed) => eatBreads(level, seed + 1, true).isClear).length;
+    assert.ok(won >= [18, 16, 8][level], `level ${level}: ${won}/20`);
+    assert.equal(seeds.filter((seed) => eatBreads(level, seed + 1, false).isClear).length, 0, `level ${level}`);
+  });
+});
+
+test("빵 받아먹기에서 고추를 세 번 먹으면 끝나고, 둘이 함께 먹을 수 있다", () => {
+  const rain = createBreadRain(0, seeded(1));
+  const put = (kind, x) => rain.items.push({ kind, art: kind, x, y: 0.5, speed: 1 });
+  const mouths = [{ x: 0.3, y: 0.5, reach: 0.1, isOpen: true }, { x: 0.7, y: 0.5, reach: 0.1, isOpen: true }];
+  put("bread", 0.3);
+  put("cake", 0.7);
+  rain.update(FRAME, mouths, 1.33);
+  assert.deepEqual([rain.eaten, rain.score], [2, 10 + 51]);
+  for (let i = 0; i < 3; i += 1) { put("pepper", 0.3); rain.update(FRAME, mouths, 1.33); }
+  assert.ok(rain.over && !rain.isClear && rain.hearts === 0);
+});
+
+test("표정 여행은 동작을 버티면 넘어가고, 하지 않으면 세 번 만에 끝난다", () => {
+  LEVELS.forEach((level) => {
+    const tour = createPoseTour(level, seeded(level + 1));
+    let last = null;
+    while (!tour.over) {
+      if (tour.moves !== last?.moves) { assert.notEqual(tour.stop, last?.stop); last = { stop: tour.stop, moves: tour.moves }; }
+      // 0.9초 뒤에 따라 하는 사람입니다.
+      tour.update(FRAME, new Set(tour.total - tour.left > 900 ? tour.moves : []));
+    }
+    assert.ok(tour.isClear && tour.hearts === 3 && tour.count === tour.goal);
+    const idle = createPoseTour(level, seeded(3));
+    while (!idle.over) idle.update(FRAME, new Set());
+    assert.ok(!idle.isClear && idle.count === 0);
+  });
+});
+
+test("얼굴 자리에서 고갯짓을 알아본다", () => {
+  // 화면의 가로와 세로가 다르므로 세로 값은 창 비율(0.75)로 나눠 적습니다.
+  const pose = ({ angle = 0, nod = 0.3, size = 0.4, isOpen = false } = {}) => ({
+    size, angle, turn: 1, isOpen,
+    spots: { eyes: { x: 0.5, y: 0.5 }, nose: { x: 0.5 - Math.sin(angle) * nod * size, y: 0.5 + Math.cos(angle) * nod * size * 0.75 } },
+  });
+  const read = (change) => readFace(pose(change), 0.75);
+  const base = read();
+  const moves = (change) => [...findMoves(read(change), base)];
+  assert.deepEqual(moves({}), []);
+  assert.deepEqual(moves({ angle: -0.35 }), ["left"]);
+  assert.deepEqual(moves({ angle: 0.35 }), ["right"]);
+  assert.deepEqual(moves({ nod: 0.2 }), ["up"]);
+  assert.deepEqual(moves({ nod: 0.4 }), ["down"]);
+  assert.deepEqual(moves({ size: 0.52 }), ["near"]);
+  assert.deepEqual(moves({ angle: 0.35, isOpen: true }), ["open", "right"]);
+});
+
+test("카메라 게임이 부르는 폭신한 그림이 모두 있다", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const poses = read("../src/minigames/poses.js");
+  const names = [
+    ...[...poses.matchAll(/\bart: "(\w+)"/g)].map(([, name]) => name),
+    ...["calm", "happy", "sad", "open"].map((mood) => `ggumdori-${mood}`),
+    ...[...read("../src/minigames/bites.js").match(/BREADS = \[(.+)\]/)[1].matchAll(/"(\w+)"/g)].map(([, name]) => name),
+    ...[...read("../src/minigames/index.js").matchAll(/"soft:([\w-]+)"/g)].map(([, name]) => name),
+    "strawberry", "pepper", "basket",
+  ];
+  assert.ok(names.length > 20);
+  names.forEach((name) => assert.ok(existsSync(new URL(`../public/assets/camera-games/${name}.webp`, import.meta.url)), name));
 });

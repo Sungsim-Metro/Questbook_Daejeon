@@ -7,29 +7,35 @@
 //   보내는 이벤트 questbook:show-quests { category } 관련 퀘스트 보기
 //                questbook:game-won                 새 게임 뱃지를 받음 (서버에 올릴 때)
 //
-// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, motion, level, isTimed, players, language, t, onEvent } 를 받습니다.
+// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, motion, level, isTimed, players, language, t, onEvent, cam } 를 받습니다.
 //   필수  update(ms) · resize({ width, height, top }) · draw(context) · getHud() · isOver() · getResult() · key(key)
 //   조작  press(x, y), press + swipe(-1|1), pointer("down|move|up|cancel", x, y) 가운데 하나
 //   선택  buttons 목록과 act(이름): 화면 아래에 조작 버튼을 놓습니다. view(화면 요소): 글이 많은 게임이 캔버스 위에 겹칩니다.
 //         demo(): 예시 화면에서 한 번 스스로 조작하고, 누른 자리 [x, y](여러 곳이면 목록)를 돌려줍니다. 누르지 않았으면 null 입니다.
 //   이기면(getResult 의 isClear) 난이도마다 게임 뱃지를 하나씩 줍니다. goal 에 이기는 조건을 적습니다. (rewards.js)
 //   제한 시간을 끌 수 있는 게임은 GAMES 에 canUntime 을 적고, isTimed 가 false 면 시간을 재지 않습니다.
+//   카메라로 하는 게임은 GAMES 에 usesCamera 와 얼굴에 씌울 filter 를 적습니다. cam(face-cam.js)은 시작을 눌러야 켜지고, 예시 화면에는 없습니다. aim() 은 시작 전에 얼굴을 맞추는 동안 불립니다.
 //   여럿이 함께 하는 게임은 GAMES 에 players(고를 수 있는 사람 수)를 적습니다. press 는 손가락마다 따로 불립니다.
 import { formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES } from "../i18n/index.js";
 import { getSprite, loadFriend, makeCanvas } from "./art.js";
 import { paintBadge } from "./badges.js";
 import { createBakeryGame } from "./bakery.js";
+import { createBitesGame } from "./bites.js";
 import { createBlocksGame } from "./blocks.js";
 import { paintCard } from "./cards.js";
 import { startDemo } from "./demo.js";
+import { createFaceCam } from "./face-cam.js";
 import { createFlightGame } from "./flight.js";
 import { createJumpGame } from "./jump.js";
 import { createMemoryGame } from "./memory.js";
 import { createMergeGame } from "./merge.js";
 import { createNongakGame } from "./nongak.js";
+import { loadPoser } from "./poser.js";
+import { createPosesGame } from "./poses.js";
 import { createQuizGame } from "./quiz.js";
 import { addWin, CHARACTER_COUNTS, countWins, hasWin } from "./rewards.js";
 import { createShellGame } from "./shell.js";
+import { loadSoftArt } from "./soft-art.js";
 import { createSound } from "./sound.js";
 import { createSpaGame } from "./spa.js";
 import { createTashuGame } from "./tashu.js";
@@ -171,6 +177,30 @@ const GAMES = {
     ],
     fact: "장태산자연휴양림에는 메타세쿼이아가 6천 그루 넘게 자라요. 높이 27m 스카이타워에 오르면 숲이 한눈에 보여요.",
   },
+  bites: {
+    title: "튀김소보로 받아먹기", line: "카메라 앞에서 입을 벌려 빵을 받아먹어요", create: createBitesGame, category: "bread", usesCamera: true, filter: "band",
+    goal: ["빵 {count}개 받아먹기", [22, 32, 46]],
+    story: "꿈돌이가 빵 봉투를 거꾸로 들고 말았어요! 대전 하늘에서 갓 튀긴 소보로가 쏟아져요. 땅에 떨어지기 전에 입으로 받아 주세요.",
+    hard: "입은 잠깐씩만 벌릴 수 있어요",
+    guide: [
+      ["soft:ggumdori-open", "빵 밑에서 입 벌리기"],
+      ["soft:bread", "여럿이 함께 먹어도 돼요"],
+      ["soft:pepper", "고추를 세 번 먹으면 끝"],
+    ],
+    fact: "튀김소보로는 1980년에 나온 대전의 빵이에요. 2023년까지 9,600만 개가 팔렸어요.",
+  },
+  poses: {
+    title: "대전 표정 여행", line: "고개와 입으로 대전 명소를 따라 해요", create: createPosesGame, category: "culture", usesCamera: true, filter: "tower",
+    goal: ["명소 {count}곳 따라 하기", [8, 12, 16]],
+    story: "꿈돌이가 얼굴로 떠나는 대전 여행을 준비했어요. 한빛탑은 올려다보고, 천문대에서는 망원경에 다가가고, 엑스포다리에서는 고개를 갸웃해 보세요.",
+    hard: "입까지 함께 벌려야 해요",
+    guide: [
+      ["soft:ggumdori-calm", "오른쪽 위 친구처럼 움직이기"],
+      ["soft:ggumdori-happy", "노란 줄이 찰 때까지 버티기"],
+      ["heart", "세 번 놓치면 끝"],
+    ],
+    fact: "대전시민천문대는 2001년에 문을 연, 지자체가 세운 첫 천문대예요. 무료로 낮에는 태양을, 밤에는 별을 볼 수 있어요.",
+  },
 };
 
 // 게임 한 장면의 가장 짧은 간격(ms)입니다.
@@ -304,7 +334,7 @@ function createCard(game) {
   const bestText = best ? t("최고 {score}점", { score: best.toLocaleString() }) : "";
   // 이미 물음표로 끝나는 소개말에는 마침표를 겹쳐 붙이지 않습니다.
   card.setAttribute("aria-label", [
-    t(info.title), t(info.line), info.players && t("{count}명", { count: `1–${info.players.at(-1)}` }), bestText,
+    t(info.title), t(info.line), info.players && t("{count}명", { count: `1–${info.players.at(-1)}` }), info.usesCamera && t("카메라로 하는 게임"), bestText,
     t("게임 뱃지 {done} / {total}개", { done: won, total: LEVELS.length }),
   ].filter(Boolean).map((text) => (/[.?!。？！]$/.test(text) ? text : `${text}.`)).join(" "));
   const view = element("span", "minigame-card__view");
@@ -312,6 +342,11 @@ function createCard(game) {
   if (info.players) {
     const badge = element("span", "minigame-card__badge", `1–${info.players.at(-1)}`);
     badge.prepend(picture(getSprite("iconFriends"), ""));
+    view.append(badge);
+  }
+  if (info.usesCamera) {
+    const badge = element("span", "minigame-card__badge minigame-card__badge--camera", t("카메라"));
+    badge.prepend(picture(getSprite("iconCamera"), ""));
     view.append(badge);
   }
   const badges = element("span", "minigame-card__badges");
@@ -355,6 +390,8 @@ function startSession(game, info, opener) {
   const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const motion = { get isStill() { return body.dataset.reducedMotion === "true" || systemMotion.matches; } };
   const sound = createSound();
+  // 카메라는 시작을 누른 뒤에만 켜고, 게임을 닫거나 다른 앱으로 가면 끕니다.
+  const cam = info.usesCamera ? createFaceCam(info.filter) : null;
 
   // 시작 안내(ready) → 준비(count) → 놀이(play) ⇄ 멈춤(pause) → 결과(over)
   let phase = "ready";
@@ -414,8 +451,12 @@ function startSession(game, info, opener) {
     const width = root.clientWidth;
     const height = root.clientHeight;
     if (!width || !height) return;
-    canvas.width = width;
-    canvas.height = height;
+    // 도트 게임은 한 점을 1px 로 두고, 사람 얼굴이 나오는 게임은 또렷하게 두 배로 그립니다.
+    const density = cam ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    canvas.width = Math.round(width * density);
+    canvas.height = Math.round(height * density);
+    Object.assign(canvas.style, { inlineSize: `${width}px`, blockSize: `${height}px` });
+    context.setTransform(density, 0, 0, density, 0, 0);
     context.imageSmoothingEnabled = false;
     play?.resize({ width, height, top: hud.offsetHeight });
     play?.draw(context);
@@ -490,10 +531,21 @@ function startSession(game, info, opener) {
     panel.querySelector(".primary-action")?.focus({ preventScroll: true });
   }
 
+  /** 카메라 게임의 폭신한 그림이다. 받지 못하면 도트 그림을 대신 쓴다. */
+  async function softIcon(name) {
+    const { [name]: soft } = await loadSoftArt([name]);
+    if (!soft) return picture(name.startsWith("ggumdori-") ? (await loadPoser(figure))[name.slice(9)] : getSprite(name), "");
+    const icon = /** @type {HTMLImageElement} */ (soft.cloneNode());
+    icon.className = "is-soft";
+    icon.alt = "";
+    return icon;
+  }
+
   function guideIcon(sprite) {
     const box = element("span", "minigame__guide-icon");
     if (sprite === "friend") loadFriend(figure).then(({ calm }) => box.append(picture(calm, ""))).catch(() => {});
     else if (sprite === "asleep") loadFriend(figure, ["sleepy"]).then(({ sleepy }) => box.append(picture(sleepy, ""))).catch(() => {});
+    else if (sprite.startsWith("soft:")) softIcon(sprite.slice(5)).then((icon) => box.append(icon)).catch(() => {});
     else box.append(picture(getSprite(sprite), ""));
     return box;
   }
@@ -581,7 +633,8 @@ function startSession(game, info, opener) {
     if (info.players) actions.append(playerPicker(change));
     if (info.canUntime) actions.append(timePicker(change));
     actions.append(levelPicker(change), button("primary-action", t("게임 시작"), begin));
-    showPanel(element("h2", "page-title", t(info.title)), intro, goal, story, actions);
+    const note = cam && [element("p", "minigame__camera-note", t("시작하면 카메라를 켜요. 얼굴은 이 기기 안에서만 찾고, 저장하거나 보내지 않아요. 처음 한 번만 7MB쯤 받아요."))];
+    showPanel(element("h2", "page-title", t(info.title)), intro, goal, ...(note || []), story, actions);
     refresh();
   }
 
@@ -633,7 +686,7 @@ function startSession(game, info, opener) {
     toldTime = "";
     loading += 1;
     const turn = loading;
-    const next = await createPlay({ onEvent });
+    const next = await createPlay({ onEvent, cam });
     // 난이도를 빠르게 바꾸면 마지막에 고른 것만 씁니다.
     if (phase === "closed" || turn !== loading) return;
     play = next;
@@ -645,18 +698,67 @@ function startSession(game, info, opener) {
     renderHud();
   }
 
+  /** 카메라를 켠다. 켜지 못하면 까닭과 함께 다시 시도할지 묻는다. */
+  async function openCam() {
+    phase = "camera";
+    showPanel(element("h2", "page-title", t("카메라를 켜는 중이에요…")), element("p", "px-body", t("카메라를 써도 되는지 물으면 허용을 눌러 주세요.")),
+      button("secondary-action", t("그만하기"), close));
+    try {
+      await cam.start();
+    } catch (error) {
+      if (phase !== "camera") return;
+      cam.stop();
+      phase = "ready";
+      const isCamera = error.name === "camera";
+      showPanel(
+        element("h2", "page-title", t(isCamera ? "카메라를 쓸 수 없어요" : "얼굴을 찾는 도구를 받지 못했어요")),
+        element("p", "px-body", t(isCamera ? "브라우저 설정에서 카메라를 허용한 뒤 다시 눌러 주세요. 다른 게임은 카메라 없이도 할 수 있어요." : "인터넷 연결을 확인한 뒤 다시 눌러 주세요.")),
+        button("primary-action", t("다시 시도"), begin), button("secondary-action", t("그만하기"), close),
+      );
+      return;
+    }
+    if (phase !== "camera" || !cam.isOn) return;
+    phase = "ready";
+    begin();
+  }
+
+  /** 시작하기 전에 카메라 화면을 보여 주며 얼굴을 맞춘다. */
+  function aim(now) {
+    if (phase !== "count") return;
+    if (cam.look(now)) play.aim?.();
+    play.draw(context);
+    request = window.requestAnimationFrame(aim);
+  }
+
   function begin() {
-    if (!play) return;
+    if (!play || phase === "camera") return;
+    if (cam && !cam.isOn) {
+      openCam();
+      return;
+    }
     stopDemo();
     panel.hidden = true;
     pad.hidden = !play.buttons;
     phase = "count";
     let left = 3;
+    if (cam) {
+      cam.forget();
+      request = window.requestAnimationFrame(aim);
+    }
     const step = () => {
+      // 얼굴이 알맞게 보일 때까지 세지 않고 기다립니다.
+      const problem = cam?.getProblem(performance.now());
+      if (problem) {
+        left = 3;
+        say(t(problem), 700);
+        timer = window.setTimeout(step, 300);
+        return;
+      }
       if (left === 0) {
         sound.play("go");
         toast.hidden = true;
         phase = "play";
+        window.cancelAnimationFrame(request);
         showView();
         play.focus?.();
         last = performance.now();
@@ -693,10 +795,21 @@ function startSession(game, info, opener) {
     // 느린 폰에서도 게임 속 시간이 늘어지지 않게 긴 장면은 잘게 나눠 진행합니다. 아주 긴 공백은 건너뜁니다.
     let left = Math.max(0, Math.min(250, now - last));
     last = now;
-    do {
+    cam?.look(now);
+    if (cam && !cam.isOn) {
+      // 다른 앱이 카메라를 가져갔습니다.
+      pause();
+      return;
+    }
+    if (cam?.isLost(now)) {
+      // 얼굴이 화면 밖에 있는 동안에는 게임도 기다립니다.
+      say(t("얼굴이 보이게 화면을 맞춰 주세요"), 400);
+      left = 0;
+    }
+    while (left > 0 && !play.isOver()) {
       play.update(Math.min(33, left));
       left -= 33;
-    } while (left > 0 && !play.isOver());
+    }
     play.draw(context);
     renderHud();
     if (play.isOver()) {
@@ -827,7 +940,12 @@ function startSession(game, info, opener) {
   // 앱의 가장자리 밀기(메뉴 열기)가 게임 중에 반응하지 않게 합니다.
   ["touchstart", "touchend"].forEach((type) => root.addEventListener(type, (event) => event.stopPropagation(), { passive: true }));
 
-  const onHidden = () => { if (document.hidden) pause(); };
+  const onHidden = () => {
+    if (!document.hidden) return;
+    pause();
+    // 허용을 묻는 창 때문에 잠깐 가려질 때는 그대로 둡니다.
+    if (phase !== "camera") cam?.stop();
+  };
   const observer = new ResizeObserver(resize);
 
   function close() {
@@ -842,6 +960,7 @@ function startSession(game, info, opener) {
     document.removeEventListener("keydown", onKey, true);
     document.removeEventListener("visibilitychange", onHidden);
     sound.close();
+    cam?.close();
     layer.hidden = true;
     layer.replaceChildren();
     shell.inert = false;
