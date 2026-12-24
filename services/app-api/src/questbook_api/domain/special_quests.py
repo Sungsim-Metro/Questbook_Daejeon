@@ -18,7 +18,7 @@ from typing import Any
 from zlib import crc32
 
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
-from questbook_api.domain.models import TourPlaceCandidate
+from questbook_api.domain.models import VERIFICATION_RADIUS_METERS, TourPlaceCandidate
 
 
 # 변수 의미: (국문, 영문, 일문, 중문 간체) 문구다.
@@ -53,7 +53,7 @@ class Stop:
     name: Text
     latitude: float
     longitude: float
-    radius_meters: int = 50
+    radius_meters: int = VERIFICATION_RADIUS_METERS
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class SpecialQuest:
     place: TourPlaceCandidate
     minutes: int
     # 변수 의미: 위치를 인증하는 반경(m)이다. 공원처럼 넓은 곳은 어느 쪽에서 봐도 되게 넓힌다.
-    radius_meters: int = 50
+    radius_meters: int = VERIFICATION_RADIUS_METERS
     quiz: Quiz | None = None
     # 변수 의미: 시간 퀘스트를 할 수 있는 시각(HH:MM, 한국 시각)이다.
     start_time: str = ""
@@ -139,7 +139,7 @@ QUIZ_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("quiz", "남간정사", _place(
         "quiz-namgan", "남간정사 현장 퀴즈", 36.347703, 127.458201, "downtown", "대전광역시 동구 충정로 53",
         "우암사적공원 안의 남간정사를 둘러보고 푸는 한 문제 퀴즈예요.",
-    ), QUIZ_MINUTES, radius_meters=100, quiz=Quiz(
+    ), QUIZ_MINUTES, quiz=Quiz(
         ("남간정사의 대청 밑으로 지나가는 것은 무엇일까요?", "What passes beneath the main wooden floor of Namganjeongsa?",
          "南澗精舎の板の間の下を通っているものは何でしょう？", "从南涧精舍的木地板大厅下面经过的是什么？"),
         (("계곡의 샘물", "Spring water from the valley", "谷の湧き水", "山谷的泉水"), ("기찻길", "A railway", "線路", "铁路"),
@@ -235,7 +235,7 @@ QUIZ_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("quiz", "숭현서원", _place(
         "quiz-sunghyeon", "숭현서원 현장 퀴즈", 36.379612, 127.404361, "downtown", "대전광역시 유성구 엑스포로251번길 36",
         "다시 세운 옛 학교 숭현서원에서 푸는 한 문제 퀴즈예요.",
-    ), QUIZ_MINUTES, radius_meters=100, quiz=Quiz(
+    ), QUIZ_MINUTES, quiz=Quiz(
         ("숭현서원이 1871년에 문을 닫은 까닭은 무엇일까요?", "Why did Sunghyeon Seowon close in 1871?",
          "崇賢書院が1871年に閉じられた理由は何でしょう？", "崇贤书院为什么在1871年关闭？"),
         (("서원을 없애라는 명령 때문에", "An order to shut down Confucian academies", "書院を廃止する命令のため", "因为撤除书院的命令"),
@@ -299,7 +299,7 @@ TIME_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("time", "대동하늘공원", _place(
         "time-daedong-evening", "대동하늘공원 저녁 전망", 36.331719, 127.451570, "nightview", "대전광역시 동구 동대전로110번길 182",
         "언덕 위 대동하늘공원에서 해가 지는 도심을 내려다보는 퀘스트예요.",
-    ), 40, radius_meters=100, start_time="17:00", end_time="22:00"),
+    ), 40, start_time="17:00", end_time="22:00"),
     SpecialQuest("time", "대전 스카이로드", _place(
         "time-skyroad-evening", "스카이로드 저녁 나들이", 36.328400, 127.427700, "nightview", "대전광역시 중구 중앙로164번길",
         "거리 천장의 큰 화면이 켜지는 저녁에 스카이로드를 걷는 퀘스트예요. 사정에 따라 화면이 꺼져 있을 수 있어요.",
@@ -317,31 +317,31 @@ WALK_QUESTS: tuple[SpecialQuest, ...] = (
     ), 70, stops=(
         Stop("hall", ("옛 충남도청사", "Former Provincial Hall", "旧忠清南道庁舎", "旧忠清南道厅舍"), 36.326717, 127.420963),
         Stop("cathedral", ("대흥동성당", "Daeheung-dong Cathedral", "大興洞聖堂", "大兴洞圣堂"), 36.327025, 127.426338),
-        Stop("skyroad", ("스카이로드", "Sky Road", "スカイロード", "Sky Road天幕街"), 36.328400, 127.427700, 100),
-        Stop("mokcheok", ("목척교", "Mokcheokgyo Bridge", "木尺橋", "木尺桥"), 36.330392, 127.429775, 80),
+        Stop("skyroad", ("스카이로드", "Sky Road", "スカイロード", "Sky Road天幕街"), 36.328400, 127.427700),
+        Stop("mokcheok", ("목척교", "Mokcheokgyo Bridge", "木尺橋", "木尺桥"), 36.330392, 127.429775),
     )),
     SpecialQuest("walk", "대전예술의전당", _place(
         "walk-dunsan-arts", "둔산 예술 걷기", 36.366614, 127.383759, "downtown", "대전광역시 서구 둔산대로 135",
         "공연장과 미술관이 나란히 선 둔산대로의 네 곳을 걸으며 도장을 모아요.",
     ), 50, stops=(
-        Stop("arts-center", ("대전예술의전당", "Daejeon Arts Center", "大田芸術の殿堂", "大田艺术殿堂"), 36.366614, 127.383759, 80),
-        Stop("museum", ("대전시립미술관", "Daejeon Museum of Art", "大田市立美術館", "大田市立美术馆"), 36.367048, 127.385726, 80),
+        Stop("arts-center", ("대전예술의전당", "Daejeon Arts Center", "大田芸術の殿堂", "大田艺术殿堂"), 36.366614, 127.383759),
+        Stop("museum", ("대전시립미술관", "Daejeon Museum of Art", "大田市立美術館", "大田市立美术馆"), 36.367048, 127.385726),
         Stop("leeungno", ("이응노미술관", "Lee Ungno Museum", "李應魯美術館", "李应鲁美术馆"), 36.366863, 127.387028),
-        Stop("gugak", ("대전시립연정국악원", "Daejeon Yeonjeong Korean Music Center", "大田市立然亭国楽院", "大田市立然亭国乐院"), 36.366267, 127.389285, 80),
+        Stop("gugak", ("대전시립연정국악원", "Daejeon Yeonjeong Korean Music Center", "大田市立然亭国楽院", "大田市立然亭国乐院"), 36.366267, 127.389285),
     )),
     SpecialQuest("walk", "한밭수목원", _place(
         "walk-gapcheon-bridge", "갑천 건너 걷기", 36.368824, 127.387982, "nature", "대전광역시 서구 둔산대로 169",
         "한밭수목원에서 엑스포다리로 갑천을 건너 한빛탑까지 걸으며 도장을 모아요.",
     ), 60, stops=(
-        Stop("arboretum", ("한밭수목원", "Hanbat Arboretum", "ハンバッ樹木園", "韩巴树木园"), 36.368824, 127.387982, 100),
+        Stop("arboretum", ("한밭수목원", "Hanbat Arboretum", "ハンバッ樹木園", "韩巴树木园"), 36.368824, 127.387982),
         Stop("expo-bridge", ("엑스포다리", "Expo Bridge", "エキスポ橋", "世博桥"), 36.374000, 127.386800, 150),
-        Stop("hanbit", ("한빛탑", "Hanbit Tower", "ハンビッ塔", "韩光塔"), 36.376626, 127.387199, 100),
+        Stop("hanbit", ("한빛탑", "Hanbit Tower", "ハンビッ塔", "韩光塔"), 36.376626, 127.387199),
     )),
     SpecialQuest("walk", "대전역", _place(
         "walk-soje-railway", "소제동 철도마을 걷기", 36.332350, 127.434200, "downtown", "대전광역시 동구 중앙로 215",
         "대전역에서 철도 관사촌이 있던 소제동 골목까지 세 곳을 걸으며 도장을 모아요.",
     ), 50, stops=(
-        Stop("station", ("대전역", "Daejeon Station", "大田駅", "大田站"), 36.332350, 127.434200, 100),
+        Stop("station", ("대전역", "Daejeon Station", "大田駅", "大田站"), 36.332350, 127.434200),
         Stop("artsite", ("아트사이트 소제", "Artsite Soje", "アートサイト素堤", "Artsite素堤"), 36.333874, 127.438097),
         Stop("narae", ("대전전통나래관", "Daejeon Tradition Center", "大田伝統ナレ館", "大田传统Narae馆"), 36.334973, 127.437394),
     )),

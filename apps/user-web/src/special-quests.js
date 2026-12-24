@@ -34,7 +34,7 @@ export function readSpecialQuest(quest) {
   const choices = Array.isArray(quest?.quiz?.choices) ? quest.quiz.choices.map(String) : [];
   return {
     kind,
-    radiusMeters: Number(quest?.radiusMeters) || 50,
+    radiusMeters: Number(quest?.radiusMeters) || 100,
     quiz: kind === "quiz" && choices.length > 1 ? { question: String(quest.quiz.question || ""), choices } : null,
     stamps: kind === "walk" && Array.isArray(quest.stamps) ? quest.stamps : [],
   };

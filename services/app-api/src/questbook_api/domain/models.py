@@ -11,6 +11,8 @@ from questbook_api.domain.place_facts import visit_info
 
 # 변수 의미: 축제·행사를 뜻하는 TourAPI contentTypeId다.
 FESTIVAL_CONTENT_TYPE_ID = "15"
+# 변수 의미: 장소에 도착했다고 인정하는 거리(m)다. 화면 문구와 위치 안내 문서의 거리도 함께 맞춘다.
+VERIFICATION_RADIUS_METERS = 100
 
 
 @dataclass(frozen=True)

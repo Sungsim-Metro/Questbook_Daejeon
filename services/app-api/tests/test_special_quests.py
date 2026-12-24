@@ -233,3 +233,8 @@ def test_definitions_are_complete_and_answers_are_spread_out() -> None:
         for index, stop in enumerate(quest.stops):
             for other in quest.stops[index + 1:]:
                 assert haversine_meters(stop.latitude, stop.longitude, other.latitude, other.longitude) > 80
+
+
+def test_every_place_is_verified_within_at_least_100_meters() -> None:
+    for quest in SPECIAL_QUESTS_BY_ID.values():
+        assert min([quest.radius_meters, *(stop.radius_meters for stop in quest.stops)]) >= 100

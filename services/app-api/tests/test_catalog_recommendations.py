@@ -324,6 +324,32 @@ def test_accepted_live_snapshot_completes_after_catalog_removal(catalog_service:
     catalog_service.tour_client.fetch_nearby.assert_not_called()
 
 
+@pytest.mark.parametrize("saved_radius", [None, 50, 100])
+def test_visit_counts_within_100_meters_even_for_older_quests(
+    catalog_service: BaselineQuestbookService, saved_radius: int | None,
+) -> None:
+    """
+    입력: 인증 거리가 50m이던 때나 그 뒤에 수락한 퀘스트.
+    출력: 장소에서 약 95m면 완료, 약 106m면 거리 부족.
+    역할: 이미 수락한 퀘스트도 지금 인증 거리로 판정하는지 확인한다.
+    호출 예시: pytest -k within_100_meters
+    """
+    catalog_service.repository.get_instance_with_quest.return_value = {
+        **SAVED_QUEST, "instance_id": "instance-near", "reusable_quest_id": "saved-near",
+        "status": "accepted", "place_snapshot": PLACES[0].to_public_dict(), "allowed_radius_meters": saved_radius,
+    }
+    catalog_service.repository.complete_quest.return_value = {"earnedXp": 45}
+
+    def complete(latitude_offset: float) -> dict[str, Any]:
+        return catalog_service.complete_quest("alice", "instance-near", {
+            "latitude": 36.327 + latitude_offset, "longitude": 127.427, "accuracyMeters": 10,
+        })
+
+    far = complete(0.00095)
+    assert (far["verification"]["reason"], far["verification"]["allowedRadiusMeters"]) == ("outside_radius", 100)
+    assert complete(0.00085)["ok"] is True
+
+
 def test_accepted_fallback_snapshot_keeps_existing_refetch(catalog_service: BaselineQuestbookService) -> None:
     """
     입력: 예시 출처의 수락 장소 스냅샷과 만료된 장소 캐시.
