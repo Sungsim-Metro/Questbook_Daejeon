@@ -1,6 +1,6 @@
 // 편집 상태를 캔버스 한 장으로 그립니다. 화면에 보이는 미리보기와 저장본이 모두 이 파일을 거칩니다.
 import { getBoothLayout, getCellRects, getCrop } from "./document.js";
-import { drawFaceFilter } from "./face-filters.js";
+import { drawFaceFilter, isFaceFilterReady } from "./face-filters.js";
 import { applyLook, getDots, getLook } from "./filters.js";
 import { createFrameLayer, drawFramePaper, getFrame, paintLayer } from "./frames.js";
 import { SINGLE_WIDTH } from "./booth.js";
@@ -82,7 +82,7 @@ export function createRenderer() {
     if (booth && !frame.booth) drawFramePaper(context, width, height, frame);
 
     cells.forEach((cell, i) => {
-      const keys = [shots[i], doc.cells[i], doc.face, doc.faces[i], doc.filter, doc.strength, doc.adjust, cell.w, cell.h];
+      const keys = [shots[i], doc.cells[i], doc.face, isFaceFilterReady(doc.face), doc.faces[i], doc.filter, doc.strength, doc.adjust, cell.w, cell.h];
       if (!cached[i] || keys.some((key, k) => key !== cached[i].keys[k])) {
         cached[i] = { keys, picture: drawPhoto(shots[i], doc.faces[i], cell, doc.cells[i], doc) };
       }

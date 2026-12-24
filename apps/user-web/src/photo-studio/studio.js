@@ -12,7 +12,7 @@ import {
   BOOTH_LAYOUTS, clamp, createDocument, createHistory, createId, getAspect, getBoothLayout, getCellAspect, getCellRects, MAX_ITEMS, patchItem, placeInCell, RATIOS,
   SIZE_LIMITS, snap,
 } from "./document.js";
-import { drawFaceFilter, getFaceFilter } from "./face-filters.js";
+import { drawFaceFilter, getFaceFilter, loadFaceFilter } from "./face-filters.js";
 import { getPose, settle } from "./face-pose.js";
 import { openFaceTracker } from "./face-tracker.js";
 import { watchGestures } from "./gestures.js";
@@ -349,6 +349,14 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     return session.tracker;
   }
 
+  // 가운데 선 꿈돌이가 얼굴을 가리지 않게 왼쪽 아래로 비켜 세운다. 이미 옮긴 꿈돌이와 바닥에 세운 꿈돌이는 그대로 둔다.
+  function stepAside() {
+    const [item, ...others] = session.cast;
+    if (others.length > 0 || session.ar || item.x !== 0.5 || item.size !== 0.55) return;
+    const { x, y, size } = createCharacter(item.ggumdoriId, { size: 0.34, x: 0.17 });
+    session.cast = [{ ...item, x, y, size }];
+  }
+
   async function pickFace(id) {
     const current = session;
     if (session.mode === "edit") {
@@ -356,16 +364,23 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     } else {
       session.face = id;
       session.poses = [];
+      if (id !== "none") stepAside();
       setStatus("");
     }
     buildControls();
     if (id === "none") return;
     try {
+      const art = loadFaceFilter(id);
+      // 얼굴을 찾는 동안 그림을 받지 못해도 아래에서 한 번만 알립니다.
+      art.catch(() => {});
       if (session.mode === "edit") {
         await findFaces();
+        await art;
+        if (session === current) drawEdit();
         return;
       }
       const tracker = await loadTracker();
+      await art;
       if (session !== current || session.mode !== "camera") return;
       await tracker.watch();
       if (session !== current || session.mode !== "camera") return;
@@ -937,7 +952,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   function drawCast(context) {
     const { width, height } = context.canvas;
     // 얼굴 필터는 사진의 일부라 프레임과 꿈돌이보다 먼저 그립니다.
-    drawFaceFilter(context, session.face, session.poses, width, height);
+    drawFaceFilter(context, session.face, session.poses, width, height, isMotionReduced() ? undefined : performance.now());
     const frame = getFrame(session.frame);
     const size = [width, height, frame, [{ x: 0, y: 0, w: width, h: height }], { layout: session.layout, heroes: getHeroes() }];
     if (isInFrame()) {

@@ -358,6 +358,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: var(--z-dia
 .studio-figures .studio-hint { min-inline-size: 0; padding: 0; }
 .studio-divider { flex: none; inline-size: 2px; block-size: 40px; background: var(--body-shade); }
 
+/* 얼굴 필터는 부드러운 그림이라 도트로 키우지 않습니다. */
+.studio-pick[data-key^="faces-"] canvas { image-rendering: auto; }
+
 .studio-picks--booth .studio-pick { inline-size: 92px; }
 .studio-picks--booth .studio-pick canvas { inline-size: 88px; block-size: 88px; image-rendering: auto; }
 

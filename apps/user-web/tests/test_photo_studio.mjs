@@ -1,6 +1,6 @@
 // 사진 편집 상태, 되돌리기, 색 보정, AR 자리 계산을 검증합니다.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { EYE_HEIGHT, findFloor, getCameraAxes, getTurn, project, standAt } from "../src/photo-studio/ar.js";
 import {
@@ -16,6 +16,7 @@ import { getIconRows, ICON_NAMES } from "../src/photo-studio/camera-icons.js";
 import { TOOLS } from "../src/photo-studio/panels.js";
 import { applyLook, FILTERS, getLook, NO_ADJUST } from "../src/photo-studio/filters.js";
 import { SCENES, SHAPES, WINDOWS } from "../src/photo-studio/frame-art.js";
+import { FACE_ART } from "../src/photo-studio/face-filter-sizes.js";
 import { FACE_FILTERS } from "../src/photo-studio/face-filters.js";
 import { getPose, settle } from "../src/photo-studio/face-pose.js";
 import { FRAME_GROUPS, FRAMES } from "../src/photo-studio/frames.js";
@@ -256,11 +257,16 @@ test("얼굴 자리는 작은 떨림은 줄이고 크게 움직이면 바로 따
   assert.equal(settle(undefined, large), large);
 });
 
-test("얼굴 필터는 있는 자리에만 붙고, 이름과 안내가 세 언어로 번역되어 있다", () => {
+test("얼굴 필터는 있는 자리와 그림만 쓰고, 이름과 안내가 세 언어로 번역되어 있다", () => {
   const { spots } = getPose(makeFace(), VIDEO, 0.75, false);
+  const pictures = new URL("../public/assets/face-filters/", import.meta.url);
   assert.equal(new Set(FACE_FILTERS.map(({ id }) => id)).size, FACE_FILTERS.length);
   FACE_FILTERS.forEach(({ id, label, hint, parts }) => {
-    parts.forEach(({ spot }) => assert.ok(spots[spot], `${id} ${spot}`));
+    parts.forEach(({ art, spot }) => {
+      assert.ok(spots[spot], `${id} ${spot}`);
+      assert.ok(FACE_ART[art] && existsSync(new URL(`${art}.webp`, pictures)), `${id} ${art}`);
+    });
+    assert.ok(existsSync(new URL(`sample-${id}.webp`, pictures)), id);
     [UI_STRINGS_EN, UI_STRINGS_JA, UI_STRINGS_ZH].forEach((strings) => [label, hint].filter(Boolean).forEach((text) => assert.ok(strings[text], text)));
   });
 });
