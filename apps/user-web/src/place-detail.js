@@ -2,15 +2,20 @@
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
 
 import { createCategoryIcon, createSectionTitle, createSign } from "./pictures.js";
+import { createLead, createRichText, createTopicBlock, groupDescription } from "./readable-text.js";
 
 // 사진을 자동으로 넘기는 간격(밀리초)입니다.
 const AUTO_ADVANCE_MS = 4000;
-// 설명 한 문단에 담는 문장 수입니다.
-const SENTENCES_PER_PARAGRAPH = 2;
-// 접힌 설명에서 첫 문장 다음에 보여줄 문단 수입니다.
-const PREVIEW_PARAGRAPH_COUNT = 1;
+// 접힌 설명에서 첫 문장 다음에 보여 줄 주제 수입니다.
+const PREVIEW_TOPIC_COUNT = 2;
 // 접힌 이용 정보에서 보여 줄 줄 수입니다.
 const PREVIEW_AMENITY_COUNT = 3;
+// 이용 정보 이름 앞에 놓을 그림입니다. 없는 이름은 수첩 그림을 씁니다.
+const AMENITY_SIGNS = {
+  "이용 시간": "clock", "영업시간": "clock", "공연 시간": "clock", "휴무일": "calendar", "행사 시작일": "calendar",
+  "행사 종료일": "calendar", "이용 요금": "coin", "주차": "car", "유모차 대여": "stroller", "행사 장소": "pin",
+  "체크인": "stay", "체크아웃": "stay", "해설사": "speaker", "문의처": "review",
+};
 
 /**
  * 입력: 태그 이름, 클래스, 글자.
@@ -222,27 +227,9 @@ export function openPhotoViewer({ photos, index, alt, t, onClose }) {
 }
 
 /**
- * 입력: 설명 글.
- * 출력: 첫 문장(lead)과 두 문장씩 묶은 문단 목록(paragraphs).
- * 역할: 긴 설명을 한눈에 들어오는 길이로 나눈다. "1993. 8. 7." 같은 날짜에서는 끊지 않는다.
- * 호출 예시: splitDescription("첫 문장입니다. 두 번째 문장입니다.").lead === "첫 문장입니다."
- */
-export function splitDescription(description) {
-  const [lead = "", ...rest] = String(description || "")
-    .split(/\n+|(?<=[^\d\s][.!?])\s+|(?<=[。！？])\s*/)
-    .map((sentence) => sentence.trim())
-    .filter(Boolean);
-  const paragraphs = [];
-  for (let index = 0; index < rest.length; index += SENTENCES_PER_PARAGRAPH) {
-    paragraphs.push(rest.slice(index, index + SENTENCES_PER_PARAGRAPH).join(" "));
-  }
-  return { lead, paragraphs };
-}
-
-/**
  * 입력: 설명 글, 아직 불러오는 중인지 여부, 음성 안내 단추(읽을 글이 없으면 null).
  * 출력: 장소 소개 칸.
- * 역할: 첫 문장을 크게 보여 주고 나머지는 문단으로 나눈다. 길면 접어 두고 그 자리에서 펼친다.
+ * 역할: 첫 문장을 먼저 읽히고, 나머지는 역사·즐길 거리·찾아가는 길·주변 볼거리로 나눈다. 길면 접어 두고 그 자리에서 펼친다.
  * 호출 예시: section.append(createPlaceDescription({ description, loading: false, voiceButton }))
  */
 export function createPlaceDescription({ description, loading, voiceButton = null }) {
@@ -253,18 +240,20 @@ export function createPlaceDescription({ description, loading, voiceButton = nul
     head.append(voiceButton);
   }
   section.append(head);
-  const { lead, paragraphs } = splitDescription(description);
+  const { lead, groups, source } = groupDescription(description);
   if (loading || !lead) {
     section.append(element("p", "place-intro__text", loading ? "설명을 불러오는 중입니다." : "설명을 준비 중입니다."));
     return section;
   }
 
-  section.append(element("p", "place-intro__lead", lead));
-  const texts = paragraphs.map((text) => element("p", "place-intro__text", text));
-  section.append(...texts);
-  const foldable = texts.slice(PREVIEW_PARAGRAPH_COUNT);
+  const blocks = groups.map(createTopicBlock);
+  section.append(createLead(lead), ...blocks);
+  const foldable = blocks.slice(PREVIEW_TOPIC_COUNT);
   if (foldable.length > 0) {
     section.append(createFoldButton(foldable));
+  }
+  if (source) {
+    section.append(element("p", "data-note place-intro__source", source));
   }
   return section;
 }
@@ -307,7 +296,9 @@ export function createPlaceActivities({ activities, tip }) {
   });
   section.append(list);
   if (tip) {
-    section.append(element("p", "place-todo__tip", tip));
+    const note = element("div", "place-todo__tip");
+    note.append(element("strong", "place-todo__tip-label", "알아 두면 좋아요"), element("p", "place-todo__tip-text", tip));
+    section.append(note);
   }
   return section;
 }
@@ -356,8 +347,10 @@ export function createPlaceAmenities(amenities) {
   const foldable = [];
   amenities.forEach((amenity, index) => {
     const value = element("dd");
-    value.append(...String(amenity.value).split(" / ").map((line) => element("span", "", line)));
-    const row = [element("dt", "", amenity.label), value];
+    value.append(...String(amenity.value).split(" / ").map((line) => createRichText("span", "", line)));
+    const label = element("dt");
+    label.append(createSign(AMENITY_SIGNS[amenity.label] || "note"), element("span", "", amenity.label));
+    const row = [label, value];
     list.append(...row);
     if (index >= PREVIEW_AMENITY_COUNT) {
       foldable.push(...row);

@@ -271,17 +271,25 @@ export function createAwardPanel(place, t) {
   const concepts = getConceptTags(place);
   if (concepts.length) {
     const row = element("p", "award-tags");
-    row.append(...concepts.map((text) => element("span", "award-concept", text)));
+    row.append(...concepts.map((text) => element("span", "award-concept award-concept--chip", text)));
     panel.append(row);
   }
+  const list = element("ul", "award-panel__list");
   for (const award of awards) {
     const { asOf, menu, price } = place.awards[award.key];
-    panel.append(createAwardTag(award), element("p", "px-body", award.about));
+    const row = element("li", `award-reason award-reason--${award.group}`);
+    const mark = createMark(award);
+    mark.classList.add("award-mark--large");
+    const body = element("div", "award-reason__body");
+    body.append(element("strong", "award-reason__name", award.tag), element("p", "award-reason__about", award.about));
     if (menu && Number(price) > 0) {
-      panel.append(element("p", "award-price", t("{menu} {price}원", { menu, price: Number(price).toLocaleString("ko-KR") })));
+      body.append(element("p", "award-price", t("{menu} {price}원", { menu, price: Number(price).toLocaleString("ko-KR") })));
     }
-    panel.append(element("p", "data-note", t(award.source, { date: asOf })));
+    body.append(element("p", "award-reason__source", t(award.source, { date: asOf })));
+    row.append(mark, body);
+    list.append(row);
   }
+  panel.append(list);
   panel.append(element("p", "data-note", "그 뒤로 문을 닫았거나 값이 바뀌었을 수 있으니 가기 전에 확인해 주세요."));
   return panel;
 }

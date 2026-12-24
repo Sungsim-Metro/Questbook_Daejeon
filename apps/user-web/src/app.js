@@ -29,8 +29,9 @@ import { createReviewPanel, createTaxiEstimate, directionsUrl, externalLink, ope
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 import {
   createNearbyPanel, createPlaceActivities, createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos,
-  openPhotoViewer, splitDescription,
+  openPhotoViewer,
 } from "./place-detail.js";
+import { splitSentences } from "./readable-text.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
@@ -4591,8 +4592,7 @@ function toggleVoiceGuide(place) {
   pauseBackgroundMusic();
   state.voicePlaceId = place.placeContentId;
   const run = state.voiceRun;
-  const { lead, paragraphs } = splitDescription(voice.script);
-  const sentences = [lead, ...paragraphs];
+  const sentences = splitSentences(voice.script);
   sentences.forEach((sentence, index) => {
     const utterance = new SpeechSynthesisUtterance(sentence);
     utterance.lang = voice.locale;
