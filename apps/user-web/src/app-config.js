@@ -269,6 +269,9 @@ export const INTRO_SEEN_KEY = "questbook:user-web:intro-seen";
 // 이번에 앱을 연 동안 시작 화면을 이미 지났는지 적어 두는 키입니다. 탭을 닫으면 지워집니다.
 export const STARTED_KEY = "questbook:user-web:started";
 
+// PC에서 모바일 권장 안내를 닫았는지 적어 두는 키입니다.
+export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
+
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [
   { art: "/assets/signs/map.svg", title: "지도에서 퀘스트를 골라요", copy: "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 보여 드려요." },

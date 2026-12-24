@@ -80,6 +80,7 @@ const STATIC_ASSETS = [
   "../src/shop-info.js",
   "../src/order-card.js",
   "../src/install-hint.js",
+  "../src/mobile-hint.js",
   "../src/completion-queue.js",
   "../src/device-data.js",
   "../src/error-report.js",

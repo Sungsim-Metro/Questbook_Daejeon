@@ -86,7 +86,7 @@ import {
   CATEGORY_TILES, CATEGORY_TILE_LABELS, CLOCK_GAP_KEY, DAEJEON_RADIUS_METERS, DAEJEON_STATION_LOCATION, DEEP_LINK_KEY,
   DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES, DEFAULT_GGUMDORI_ANIMATED_IMAGE, DEFAULT_GGUMDORI_IMAGE, DEFAULT_GUEST_NICKNAME,
   DIFFICULTY_LABELS, DRAG_SCROLL_EDGE, EMOTION_OPTIONS, ENVIRONMENT_LABELS, EVENTS_MUTED_KEY, FALLBACK_LOCATION,
-  FALLBACK_USER, FESTIVAL_SELECTION_KEY, FESTIVAL_VISIT_KEY, FEW_QUESTS, GUEST_ID_KEY, GUEST_TOKEN_KEY, INSTALL_OFFERED_KEY,
+  FALLBACK_USER, FESTIVAL_SELECTION_KEY, FESTIVAL_VISIT_KEY, FEW_QUESTS, GUEST_ID_KEY, GUEST_TOKEN_KEY, INSTALL_OFFERED_KEY, MOBILE_HINT_CLOSED_KEY,
   GUIDE_PARTY_KEY, HERE_LIMIT_METERS, HOME_CARD_LIMIT, INTRO_CARDS, INTRO_SEEN_KEY, LATE_DISMISSED_KEY,
   LEGACY_VIEW_MAP, NAVER_MAPS_SDK_URL, NAVER_MAP_DEFAULT_ZOOM, NAVIGATION_ITEMS, NICKNAME_NOUNS, NICKNAME_NOUNS_EN,
   NICKNAME_PREFIXES, NICKNAME_PREFIXES_EN, NOTE_DRAFTS_KEY, NOTE_ENTRY_BODY_MAX_LENGTH, NOTE_ENTRY_TITLE_MAX_LENGTH,
@@ -12658,6 +12658,33 @@ function setupStartScreenLoading() {
   // 실제 로딩이 다 끝나면 updateStartScreenDisplay()가 알아서 타이머를 멈춥니다.
   updateStartScreenDisplay();
   startScreenTickerId = window.setInterval(updateStartScreenDisplay, START_SCREEN_TICK_MS);
+  void offerMobile();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 처리 Promise.
+ * 역할: 마우스를 쓰는 넓은 화면으로 처음 들어온 사람에게 휴대폰을 권한다. 막지 않으며, 한 번 닫으면 다시 묻지 않는다.
+ *       QR 코드에는 첫 화면 주소만 담아 심사용 코드나 로그인 값이 새지 않게 한다.
+ * 호출 예시: void offerMobile()
+ */
+async function offerMobile() {
+  const panel = select("#mobile-hint");
+  const isDesktop = window.matchMedia("(min-width: 720px) and (hover: hover) and (pointer: fine)").matches;
+  // 이미 시작한 사람은 시작 화면이 저절로 지나가므로 권할 틈이 없습니다.
+  if (!panel || !isDesktop || state.accessToken || readSessionValue(STARTED_KEY) === "true" || readStorageValue(MOBILE_HINT_CLOSED_KEY)) {
+    return;
+  }
+  const { showMobileHint } = await import("./mobile-hint.js").catch(() => ({ showMobileHint: null }));
+  // 받는 사이에 시작했으면 띄우지 않습니다.
+  if (!showMobileHint || document.body.dataset.splashOpen !== "true") {
+    return;
+  }
+  showMobileHint(panel, `${window.location.origin}/`, () => {
+    writeStorageValue(MOBILE_HINT_CLOSED_KEY, "1");
+    panel.hidden = true;
+    dismissStartScreen();
+  });
 }
 
 /**
@@ -12693,6 +12720,7 @@ function dismissStartScreen() {
     maybeShowEventPopup();
   }, 350);
   select("#start-sound-button")?.setAttribute("hidden", "");
+  select("#mobile-hint")?.setAttribute("hidden", "");
   startBackgroundMusic();
   askLocation();
 }
