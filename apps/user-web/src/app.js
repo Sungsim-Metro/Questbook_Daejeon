@@ -54,6 +54,7 @@ import {
   createEventBody, describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
+import { getLocationSteps, shouldRetryOnReturn } from "./location-help.js";
 import { createTashuStations } from "./tashu-stations.js";
 import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
@@ -14931,6 +14932,55 @@ function toExplorationLocation(position) {
   return distance > DAEJEON_RADIUS_METERS ? { ...DAEJEON_STATION_LOCATION } : measured;
 }
 
+// 마지막으로 위치를 받으려다 실패했는지 여부입니다.
+let hasLocationFailed = false;
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 위치가 꺼져 있을 때 켜는 방법을 알리고, 켠 뒤 바로 다시 받아 보게 한다.
+ * 호출 예시: openLocationHelp()
+ */
+function openLocationHelp() {
+  state.actionDialog = {
+    title: "위치를 켜 주세요",
+    message: "위치가 꺼져 있어 지도에 내 위치를 보여 드리지 못해요.",
+    details: getLocationSteps(navigator.userAgent),
+    tone: "warning",
+    reward: null,
+    retry: { label: "다시 확인", onClick: requestLocation },
+  };
+  renderActionDialog();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 위치 요청 Promise.
+ * 역할: 위치를 받지 못한 사람이 설정에서 켜고 돌아오면 알림 없이 다시 받아 본다.
+ * 호출 예시: document.addEventListener("visibilitychange", retryLocationOnReturn)
+ */
+async function retryLocationOnReturn() {
+  if (document.hidden || !hasLocationFailed || !state.accessToken || state.explorationMode === "planned") {
+    return;
+  }
+  if (!shouldRetryOnReturn(hasLocationFailed, await getLocationPermission(), navigator.userAgent)) {
+    return;
+  }
+  const position = await readCurrentPosition({ enableHighAccuracy: false, timeout: 15000, maximumAge: 0 }).catch(() => null);
+  // 기다리는 동안 다른 곳에서 위치를 받았거나 계획 모드로 바꿨으면 그대로 둡니다.
+  if (!position || !hasLocationFailed || state.explorationMode === "planned") {
+    return;
+  }
+  hasLocationFailed = false;
+  state.location = toExplorationLocation(position);
+  state.walkPosition = null;
+  updateSystemStatus(true);
+  syncNaverPositionMarker();
+  recenterNaverMapOnLocation(state.location);
+  renderHomeContext();
+  loadRecommendations();
+}
+
 /**
  * 입력: 없음.
  * 출력: 없음.
@@ -14945,14 +14995,18 @@ function requestLocation() {
   // 둘레 추천에는 대략의 위치면 충분합니다. 정밀한 위치는 완료 인증과 따라 걷는 캐릭터만 씁니다.
   readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }, 1)
     .then((position) => {
+      hasLocationFailed = false;
       state.location = toExplorationLocation(position);
       if (!state.location.measured) {
         updateSystemStatus(true, "지금은 대전 밖이라 대전역 주변을 보여 드려요.");
       }
     })
-    .catch(() => {
+    .catch((error) => {
+      hasLocationFailed = true;
       state.location = { ...FALLBACK_LOCATION };
-      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
+      // 1은 위치를 허용하지 않았다는 뜻입니다. 다시 눌러도 같으므로 켜는 방법을 함께 둡니다.
+      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.",
+        error?.code === 1 ? { label: "위치 켜는 방법", onClick: openLocationHelp } : null);
     })
     .finally(() => {
       state.walkPosition = null;
@@ -14974,13 +15028,15 @@ async function prefetchLocation() {
   if (await getLocationPermission() !== "granted") {
     return;
   }
-  readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 }, 0)
+  return readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 }, 0)
     .then((position) => {
+      hasLocationFailed = false;
       state.location = toExplorationLocation(position);
       state.walkPosition = null;
       syncNaverPositionMarker();
     })
     .catch(() => {
+      hasLocationFailed = true;
       state.location = { ...FALLBACK_LOCATION };
       state.walkPosition = null;
       syncNaverPositionMarker();
@@ -15010,6 +15066,8 @@ async function getLocationPermission() {
 
 // 이번에 앱을 연 동안 위치를 물었는지 여부입니다.
 let hasAskedLocation = false;
+// 시작 화면에서 미리 위치를 받는 작업입니다. 끝난 뒤에 다시 물을지를 정합니다.
+let locationPrefetch = Promise.resolve();
 
 /**
  * 입력: 없음.
@@ -15023,7 +15081,11 @@ async function askLocation() {
     return;
   }
   hasAskedLocation = true;
-  if (await getLocationPermission() === "prompt") {
+  const isCurrentSession = captureSession();
+  await locationPrefetch;
+  const permission = await getLocationPermission();
+  // 아이폰은 막아 둔 사이트도 "granted"로 알려 줄 때가 있어, 미리 받기에 실패했으면 한 번 더 받아 보고 결과를 알립니다.
+  if (isCurrentSession() && !state.location.measured && (permission === "prompt" || (permission === "granted" && hasLocationFailed))) {
     requestLocation();
   }
 }
@@ -15849,6 +15911,7 @@ async function recoverConnection() {
 function bindEvents() {
   // 앱을 가리면 위치 받기를 멈추고, 돌아오면 이어서 따라갑니다.
   document.addEventListener("visibilitychange", syncLocationWalker);
+  document.addEventListener("visibilitychange", retryLocationOnReturn);
   // 화면을 끄거나 다른 앱으로 가면 음악을 멈추고, 돌아오면 듣던 사람에게만 이어서 틉니다.
   let wasPlaying = false;
   document.addEventListener("visibilitychange", () => {
@@ -16588,7 +16651,7 @@ function initializeApp() {
   const oauthRedirectPending = consumeOAuthRedirect();
   bindEvents();
   loadAuthProviders().finally(() => markStartScreenTaskDone("authProviders"));
-  prefetchLocation();
+  locationPrefetch = prefetchLocation();
   setupStartScreenLoading();
   setActiveView(state.activeView, false);
   // 실제 연결 모드는 서버의 보유 기록을 받기 전까지 보상과 수첩을 비워 둡니다.
