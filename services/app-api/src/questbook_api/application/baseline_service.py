@@ -25,7 +25,7 @@ from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourl
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
 from questbook_api.domain.receipt import RECEIPT_VERIFICATION_TYPE
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
-from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
+from questbook_api.domain.models import VERIFICATION_RADIUS_METERS, QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
 from questbook_api.domain.place_facts import is_closed_on, visit_info
 from questbook_api.domain.special_quests import (
@@ -1120,8 +1120,8 @@ class BaselineQuestbookService:
         if has_live_snapshot:
             # 변수 의미: 일일 갱신과 관계없이 유지하는 수락 당시 장소 좌표다.
             target_latitude, target_longitude = place_snapshot["latitude"], place_snapshot["longitude"]
-            # 변수 의미: 수락 시 보존한 방문 인증 반경이다.
-            allowed_radius_meters = instance.get("allowed_radius_meters") or 50
+            # 변수 의미: 방문 인증 반경이다. 예전에 더 좁은 값으로 수락한 퀘스트도 지금 기준으로 인정한다.
+            allowed_radius_meters = max(instance.get("allowed_radius_meters") or 0, VERIFICATION_RADIUS_METERS)
         else:
             # 변수 의미: 예시 또는 이전 인스턴스에서 기존 방식으로 조회한 장소 후보다.
             place = self.cache.find_place_for_user(user_id, instance["place_content_id"])
@@ -1130,7 +1130,7 @@ class BaselineQuestbookService:
             if place is None:
                 return {"method": instance["verification_type"], "decision": "needs_review", "reason": "place_cache_missing"}, 0.0
             target_latitude, target_longitude = place.latitude, place.longitude
-            allowed_radius_meters = 50
+            allowed_radius_meters = VERIFICATION_RADIUS_METERS
 
         # 변수 의미: 걷기 퀘스트에서 이번에 확인할 곳이다. 반경 안에 들어온 정도로 골라 넓은 곳이 불리하지 않게 한다.
         stop = min(

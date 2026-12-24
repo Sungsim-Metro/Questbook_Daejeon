@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from questbook_api.domain.models import TourPlaceCandidate
+from questbook_api.domain.models import VERIFICATION_RADIUS_METERS, TourPlaceCandidate
 
 
 # 변수 의미: 공용 퀘스트에서 사용자 사본으로 고정하는 SQL 표현식이다.
@@ -17,7 +17,7 @@ jsonb_build_object(
     'place_content_id', rq.place_content_id, 'place_name', rq.place_name,
     'source', rq.source, 'review_status', rq.review_status,
     'version', COALESCE(to_jsonb(rq)->'version', '1'::jsonb),
-    'allowed_radius_meters', 50
+    'allowed_radius_meters', """ + str(VERIFICATION_RADIUS_METERS) + """
 )
 """
 
