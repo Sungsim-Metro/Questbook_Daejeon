@@ -243,6 +243,22 @@ class QuestbookGatewayHandler(BaseHTTPRequestHandler):
     # 최근 1분에 남긴 알림의 [분, 건수]다.
     _report_window = [0, 0]
 
+    def parse_request(self) -> bool:
+        """
+        입력: 없음. 요청 줄과 머리말을 읽을 차례에 부른다.
+        출력: 요청을 처리해도 되는지 여부.
+        역할: 읽지 않는 본문이 딸린 요청은 답한 뒤 연결을 닫는다. 이어 쓰는 연결에 남은 본문이 다음 사람의 요청으로 읽히지 않게 한다.
+        호출 예시: http.server가 요청마다 부른다.
+        """
+        if not super().parse_request():
+            return False
+        # 변수 의미: 본문을 Content-Length만큼 끝까지 읽는 요청인지 여부다.
+        reads_body = self.command in {"POST", "PATCH"} or (self.command == "GET" and self.path.startswith("/api/"))
+        length = self.headers.get("Content-Length", "0")
+        if "Transfer-Encoding" in self.headers or not length.isdecimal() or (length != "0" and not reads_body):
+            self.close_connection = True
+        return True
+
     def do_OPTIONS(self) -> None:
         """
         입력: OPTIONS 요청.
@@ -318,7 +334,7 @@ class QuestbookGatewayHandler(BaseHTTPRequestHandler):
         # 변수 의미: 받은 본문 길이다. 너무 길면 읽지 않고 연결을 닫는다.
         length = int(self.headers.get("Content-Length", "0") or 0)
         line = read_report(self.rfile.read(length)) if 0 < length <= REPORT_MAX_BYTES else ""
-        self.close_connection = length > REPORT_MAX_BYTES
+        self.close_connection = self.close_connection or length > REPORT_MAX_BYTES
         minute = int(time.time() // 60)
         window = QuestbookGatewayHandler._report_window
         if window[0] != minute:

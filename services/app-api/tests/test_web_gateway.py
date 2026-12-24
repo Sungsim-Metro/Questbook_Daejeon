@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import socket
 import threading
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -80,6 +81,22 @@ def test_one_connection_serves_many_files_and_head(request_gateway) -> None:
         assert not response.will_close
         assert (method == "HEAD") == (body == b"")
     connection.close()
+
+
+@pytest.mark.parametrize("head", [
+    "GET / HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n",
+    "OPTIONS / HTTP/1.1\r\nHost: x\r\nContent-Length: {length}\r\n\r\n",
+    "POST /csp-report HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n",
+])
+def test_unread_body_is_never_taken_as_the_next_request(request_gateway, head) -> None:
+    """입력: 본문에 다른 요청을 숨긴 요청. 출력: 없음. 역할: 숨긴 요청에는 답하지 않고 연결을 닫는지 본다. 호출 예시: pytest"""
+    hidden = "GET /src/tokens.css HTTP/1.1\r\nHost: x\r\n\r\n"
+    with socket.create_connection(("127.0.0.1", request_gateway.port), timeout=5) as connection:
+        connection.sendall((head.format(length=len(hidden)) + hidden).encode())
+        answer = b""
+        while chunk := connection.recv(65536):
+            answer += chunk
+    assert answer.count(b"HTTP/1.1 ") == 1
 
 
 def test_page_reports_policy_and_scripts_are_files(request_gateway) -> None:

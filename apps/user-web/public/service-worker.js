@@ -284,12 +284,22 @@ async function handleRuntimeAsset(request, keepAlive) {
 
 /**
  * 입력: 요청 객체.
+ * 출력: 캐시에서 쓸 이름. 화면 이동이면 질의문을 뺀 경로, 나머지는 요청 그대로.
+ * 역할: 같은 화면을 질의문마다 따로 담지 않고, 심사용 코드 같은 주소의 값을 기기에 남기지 않는다.
+ * 호출 예시: getShellKey(request) → "/" (주소가 "/?review=abc"일 때)
+ */
+function getShellKey(request) {
+  return request.mode === "navigate" ? new URL(request.url).pathname : request;
+}
+
+/**
+ * 입력: 요청 객체.
  * 출력: 담아 둔 응답 Promise. 없으면 undefined.
  * 역할: 화면 이동은 주소가 달라도 담아 둔 앱 화면으로 연다.
  * 호출 예시: const cached = await matchShell(request)
  */
 async function matchShell(request) {
-  return await caches.match(request) || (request.mode === "navigate" ? caches.match("./index.html") : undefined);
+  return await caches.match(getShellKey(request)) || (request.mode === "navigate" ? caches.match("./index.html") : undefined);
 }
 
 /**
@@ -303,7 +313,7 @@ async function handleShellRequest(request) {
     // 일부만 받은 응답(206)은 담을 수 없습니다.
     if (response.status === 200) {
       const cache = await caches.open(STATIC_CACHE_NAME);
-      await cache.put(request, response.clone()).catch(() => {});
+      await cache.put(getShellKey(request), response.clone()).catch(() => {});
     }
     return response;
   });
