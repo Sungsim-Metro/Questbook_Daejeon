@@ -1377,10 +1377,10 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             password = payload.get("password")
             client = self._client_address()
             # 변수 의미: 로그인에 성공하면 지울 횟수다. 한 곳에서 한 모든 시도는 지우지 않는다.
-            own_attempts = {
-                f"id-client:{login_id}:{client}": LOGIN_ATTEMPTS_PER_ID_AND_CLIENT,
-                f"id:{login_id}": LOGIN_ATTEMPTS_PER_ID,
-            }
+            own_attempts = {f"id-client:{login_id}:{client}": LOGIN_ATTEMPTS_PER_ID_AND_CLIENT}
+            # 심사용 아이디는 공모전이 형식을 공개해 누구나 짐작할 수 있다. 남이 일부러 틀려 심사위원까지 막지 못하게 한 곳의 시도만 센다.
+            if login_id != normalize_login_id(state.settings.review_login_id):
+                own_attempts[f"id:{login_id}"] = LOGIN_ATTEMPTS_PER_ID
             if not state.sessions.take_attempts({**own_attempts, f"client:{client}": LOGIN_ATTEMPTS_PER_CLIENT}):
                 return {"ok": False, "reason": "too_many_attempts"}
             if is_review_login(login_id, password, state.settings):
