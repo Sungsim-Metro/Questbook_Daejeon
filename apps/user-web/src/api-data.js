@@ -4,7 +4,7 @@
 import { readTravel } from "./quest-view.js";
 import { readPayments } from "./ontong.js";
 import { readAwards } from "./award-shops.js";
-import { CATALOG_CATEGORY_LABELS, CATEGORY_LABELS, FALLBACK_LOCATION, INTEREST_CATEGORIES, LEGACY_CATEGORY_MAP, PLACE_KINDS, PLAUSIBLE_LOCATION_RADIUS_METERS, QUEST_TYPE_LABELS } from "./app-config.js";
+import { CATALOG_CATEGORY_LABELS, CATEGORY_LABELS, FALLBACK_LOCATION, INTEREST_CATEGORIES, LEGACY_CATEGORY_MAP, PLACE_KINDS, PLAUSIBLE_LOCATION_RADIUS_METERS, QUEST_TYPE_LABELS, SPECIAL_SHELVES } from "./app-config.js";
 import { readShopKind } from "./place-search.js";
 import { readSpecialQuest } from "./special-quests.js";
 
@@ -434,6 +434,7 @@ export function normalizeCatalogEntry(rawEntry) {
   const entry = rawEntry || {};
   // 퀘스트에 1:1:1 로 묶인 보상 쌍입니다. (명세 §5.1)
   const rewardPair = entry.rewardPair || {};
+  const category = entry.category || rewardPair.category || "all";
 
   return {
     questId: String(entry.questId || ""),
@@ -446,9 +447,7 @@ export function normalizeCatalogEntry(rawEntry) {
     requiredCount: toNumber(entry.requiredCount, 0),
     badgeName: String(rewardPair.badgeName || entry.badgeName || "탐험 뱃지"),
     badgeImageRef: String(rewardPair.badgeImageRef || entry.badgeImageRef || ""),
-    category: CATALOG_CATEGORY_LABELS[entry.category || rewardPair.category]
-      ? (entry.category || rewardPair.category)
-      : normalizeCategory(entry.category || rewardPair.category || "all"),
+    category: CATALOG_CATEGORY_LABELS[category] ? category : normalizeCategory(category),
     // locked | earned | unavailable. 종료된 퀘스트도 슬롯을 유지합니다. (명세 §5.2)
     state: normalizeCatalogState(entry.state),
     unlockedAt: String(entry.unlockedAt || ""),
@@ -458,6 +457,9 @@ export function normalizeCatalogEntry(rawEntry) {
     description: String(entry.description || ""),
     // 이 캐릭터를 만나게 해 주는 퀘스트 카테고리입니다. 옷차림처럼 도감 분류와 다를 때 씁니다.
     questCategory: String(entry.questCategory || ""),
+    // 도감에서 놓이는 칸입니다. 옷차림은 옷의 테마 칸에, 특별 꿈돌이는 그림에 어울리는 칸에 둡니다.
+    shelf: entry.questCategory || SPECIAL_SHELVES[entry.ggumdoriId]
+      || (CATALOG_CATEGORY_LABELS[category] ? category : normalizeCategory(category)),
     unlockDescription: String(entry.unlockDescription || "연결된 퀘스트를 완료하면 얻을 수 있어요."),
     catalogOrder: toNumber(entry.catalogOrder, 0),
     // 이 도감 항목으로 이동할 수 있는 퀘스트 인스턴스입니다. "이 퀘스트 보기"에 씁니다.

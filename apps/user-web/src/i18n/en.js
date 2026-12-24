@@ -861,7 +861,7 @@ export const UI_STRINGS_EN = {
   "아직 번역된 설명이 없어 한국어로 보여드려요.": "No translation yet, so the Korean text is shown.",
   "사진 제공: 한국관광공사": "Photo: Korea Tourism Organization",
   "기사님께 보여주기": "Show to the driver",
-  "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개 완료할 때마다 새 꿈돌이를 만나요.": "Meet a new Ggumdori after 1, 2 and 3 different quests in this category.",
+  "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개, 4개, 6개 완료할 때마다 새 친구를 만나요.": "Meet a new friend after 1, 2, 3, 4 and 6 different quests in this category.",
   "만날 수 있는 꿈돌이": "Ggumdori you can meet",
   "약 {minutes}분": "about {minutes} min",
   "약 {hours}시간": "about {hours} hr",

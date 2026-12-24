@@ -4415,13 +4415,13 @@ function createRewardPairPanel(quest, _questStatus) {
   const badge = state.badges
     .filter((item) => normalizeCategory(item.category) === category && (item.earned || item.earnedAt))
     .sort((left, right) => right.tier - left.tier)[0];
-  const ggumdori = state.ggumdori
-    .filter((item) => normalizeCategory(item.themeCategory) === category && item.unlocked)
-    .sort((left, right) => right.tier - left.tier)[0];
+  // 테마 꿈돌이 Lv.1~3 다음에는 같은 테마의 옷을 입은 꿈씨패밀리로 이어집니다.
+  const rewards = state.ggumdori
+    .filter((item) => normalizeCategory(item.questTheme || item.themeCategory) === category)
+    .sort((left, right) => left.requiredCount - right.requiredCount);
+  const ggumdori = rewards.filter((item) => item.unlocked).at(-1);
   // 이 카테고리에서 다음으로 해금할 수 있는(가장 낮은 단계의 잠긴) 꿈돌이입니다.
-  const nextGgumdori = state.ggumdori
-    .filter((item) => normalizeCategory(item.themeCategory) === category && !item.unlocked)
-    .sort((left, right) => left.tier - right.tier)[0];
+  const nextGgumdori = rewards.find((item) => !item.unlocked);
 
   const panel = createElement("details", "quest-task__reward");
   const summary = createElement("summary");
@@ -4429,7 +4429,7 @@ function createRewardPairPanel(quest, _questStatus) {
   summary.append(createSign("xp"), createElement("span", "", "만날 수 있는 꿈돌이"));
   panel.append(
     summary,
-    createElement("p", "data-note", "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개 완료할 때마다 새 꿈돌이를 만나요."),
+    createElement("p", "data-note", "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개, 4개, 6개 완료할 때마다 새 친구를 만나요."),
   );
 
   if (badge || ggumdori || nextGgumdori) {
@@ -7120,6 +7120,10 @@ function buildServerCatalog() {
     });
   });
 
+  // 새 캐릭터를 같은 칸의 꿈돌이 바로 뒤에 세웁니다. 칸의 순서와 칸 안의 순서는 서버를 따릅니다.
+  const shelves = [...new Set(entries.map((item) => item.shelf))];
+  entries.sort((left, right) => shelves.indexOf(left.shelf) - shelves.indexOf(right.shelf));
+
   // 처음부터 고를 수 있는 꿈씨패밀리는 모은 수에 넣지 않습니다.
   const collectible = entries.filter((item) => item.category !== "family");
 
@@ -7251,7 +7255,7 @@ function getVisibleCatalogEntries() {
     if (state.catalogStatusFilter === "locked" && entry.state === "earned") {
       return false;
     }
-    if (state.catalogCategory !== "all" && entry.category !== state.catalogCategory) {
+    if (state.catalogCategory !== "all" && entry.shelf !== state.catalogCategory) {
       return false;
     }
     if (!keyword) {
@@ -7305,7 +7309,7 @@ function renderCollection(isForced = false) {
     const buttonCategory = button.dataset.collectionCategory || "all";
     button.classList.toggle("is-active", buttonCategory === state.catalogCategory);
     button.setAttribute("aria-pressed", buttonCategory === state.catalogCategory ? "true" : "false");
-    const count = state.catalog.entries.filter((entry) => buttonCategory === "all" || entry.category === buttonCategory).length;
+    const count = state.catalog.entries.filter((entry) => buttonCategory === "all" || entry.shelf === buttonCategory).length;
     button.setAttribute("aria-label", message("{category} {count}종", { category: message(CATALOG_CATEGORY_LABELS[buttonCategory]), count }));
   });
 
@@ -7371,7 +7375,7 @@ function createCatalogCard(entry) {
   // 카드 전체가 상세를 여는 버튼입니다. (명세 §5.3)
   const card = createElement("button", `catalog-card${isEarned ? "" : " is-locked"}`);
   card.type = "button";
-  card.dataset.category = entry.category;
+  card.dataset.category = entry.shelf;
   card.dataset.catalogTarget = entry.ggumdoriId;
 
   // 꿈돌이 그림 자리입니다.
@@ -7692,7 +7696,7 @@ function renderGgumdoriPickerSheet() {
       const order = selection.indexOf(entry.ggumdoriId) + 1;
       const card = createElement("button", `catalog-card${order ? " is-selected" : ""}`);
       card.type = "button";
-      card.dataset.category = entry.category;
+      card.dataset.category = entry.shelf;
       card.dataset.pickerTarget = entry.ggumdoriId;
       card.setAttribute("aria-pressed", String(order > 0));
       card.disabled = !order && selection.length >= room;
@@ -7927,7 +7931,7 @@ function renderCharacterSheet() {
     entries.forEach((entry) => {
       const card = createElement("button", "catalog-card");
       card.type = "button";
-      card.dataset.category = entry.category;
+      card.dataset.category = entry.shelf;
       card.dataset.character = entry.ggumdoriId;
       const art = createElement("div", "catalog-card__art");
       const image = document.createElement("img");
@@ -8016,8 +8020,8 @@ function renderCatalogSheet() {
   titleGroup.append(title);
 
   const tags = createElement("div", "quest-sheet__tags");
-  const categoryTag = createElement("span", "px-tag", CATALOG_CATEGORY_LABELS[entry.category] || "테마");
-  categoryTag.dataset.category = entry.category;
+  const categoryTag = createElement("span", "px-tag", CATALOG_CATEGORY_LABELS[entry.shelf] || "테마");
+  categoryTag.dataset.category = entry.shelf;
   tags.append(
     categoryTag,
     createElement(
@@ -15632,11 +15636,11 @@ function bindEvents() {
     }
   });
 
-  select("#collection-categories")?.append(...["all", "default", "family", "outfit", "special", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
+  select("#collection-categories")?.append(...["all", "default", "family", "special", "game", ...CATEGORY_ORDER.slice(1)].map((category) => {
     const tile = createCategoryTile(category, CATEGORY_TILE_LABELS[category] || CATEGORY_LABELS[category]);
     tile.dataset.collectionCategory = category;
     // 장소 카테고리가 아닌 묶음은 별 대신 그 꿈돌이의 얼굴을 보여 줍니다.
-    const face = { default: "default-1", family: "family_kkumsuni", outfit: "family_kkumsuni_bread", special: "explorer_lv3", game: "game_lv1" }[category];
+    const face = { default: "default-1", family: "family_kkumsuni", special: "explorer_lv3", game: "game_lv1" }[category];
     if (face) {
       tile.querySelector("img").src = `/assets/ggumdori/face/${face}.png`;
     }

@@ -54,7 +54,14 @@ export const CATEGORY_ORDER = [
 ];
 
 // 좁은 단추에서 두 줄로 넘치는 이름만 짧게 씁니다. 그림이 뜻을 함께 알립니다.
-export const CATEGORY_TILE_LABELS = { family: "패밀리", outfit: "옷차림", special: "특별" };
+export const CATEGORY_TILE_LABELS = { family: "패밀리", special: "특별" };
+
+// 테마 퀘스트로 만나지 않는 특별 꿈돌이도 그림에 어울리는 도감 칸에 넣습니다. 여기에 없으면 "특별" 칸에 남습니다.
+export const SPECIAL_SHELVES = {
+  ggumdori_donggu_lv1: "heritage", ggumdori_yuseong_lv1: "science", ggumdori_quiz_lv1: "science",
+  ggumdori_junggu_lv1: "nature", ggumdori_seogu_lv1: "nature", ggumdori_daedeok_lv1: "nature",
+  ggumdori_spring_lv1: "nature", ggumdori_summer_lv1: "nature", ggumdori_autumn_lv1: "nature", ggumdori_winter_lv1: "nature",
+};
 
 // 홈 지도와 퀘스트 화면의 카테고리 단추입니다. 카드에도 data-category가 있어 단추만 가리킵니다.
 export const CATEGORY_TILES = "[data-category-tiles] .category-tile";
