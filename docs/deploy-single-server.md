@@ -56,8 +56,27 @@ sudo bash infra/ncp/single/setup-server.sh
 
 ## 6. 백업과 이전
 
-DB는 하루 한 번 `backups/questbook-날짜.dump`로 저장된다. 파일은 자동으로 지워지지 않는다.
-같은 서버 디스크에 있으므로 서버를 반납하기 전에 꼭 다른 곳으로 복사한다.
+DB는 하루 한 번 `backups/questbook-날짜.dump`로 저장된다. 서버가 고장 나면 함께 사라지므로 운영 서버에서는
+서버 밖 복사를 켠다.
+
+1. Object Storage에 사진 버킷과 별도로 **비공개** 버킷을 만든다.
+2. `.env`의 `QUESTBOOK_BACKUP_BUCKET_NAME`에 버킷 이름을 넣고 `setup-server.sh`를 다시 실행한다.
+   Object Storage 인증키(`NCP_OBJECT_STORAGE_ACCESS_KEY`, `NCP_OBJECT_STORAGE_SECRET_KEY`)도 필요하다.
+3. `sudo docker logs questbook-backup-upload`에 `backup uploaded`가 나오는지 확인한다.
+
+복사를 켜면 30일(`QUESTBOOK_BACKUP_KEEP_DAYS`)이 지난 백업은 버킷과 서버에서 자동으로 지워진다. 가장 최근 백업은 항상 남긴다.
+개인정보 처리방침에 적은 백업 보관 기간과 이 값을 같게 둔다. 켜지 않으면 파일이 지워지지 않고 서버에 쌓인다.
+
+같은 서버나 새로 설치한 서버에서 되돌릴 때는 백업 파일을 `backups/`에 두고 저장소 폴더에서 실행한다. 지금 DB는 지우지 않고 이름만 바꿔 둔다.
+
+```bash
+C="sudo docker compose -f docker-compose.yaml -f docker-compose.single.yaml"
+$C stop web app catalog-sync db-backup backup-upload
+$C exec -T postgres psql -U questbook -d postgres -c 'ALTER DATABASE questbook RENAME TO questbook_before_restore'
+$C exec -T postgres createdb -U questbook questbook
+sudo cat backups/questbook-날짜.dump | $C exec -T postgres pg_restore --no-owner -U questbook -d questbook
+sudo bash infra/ncp/single/setup-server.sh
+```
 
 새 DB로 옮길 때는 앱을 켜기 전의 **빈 데이터베이스**에 복원한다.
 
