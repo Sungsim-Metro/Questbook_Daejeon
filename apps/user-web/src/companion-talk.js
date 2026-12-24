@@ -28,6 +28,7 @@ const ACTION_LOOKS = {
   saved: ["heart", ["저장한 곳 모두", "All saved", "保存した場所すべて", "全部收藏"]],
   home: ["map", ["지도에서 내 위치 보기", "See where I am", "地図で現在地を見る", "在地图上看我的位置"]],
   help: ["note", ["여행 도우미 열기", "Open travel help", "旅行サポートを開く", "打开旅行助手"]],
+  "how-to": ["help", ["앱 이용 방법", "How to use the app", "アプリの使い方", "使用方法"]],
   photo: ["camera", ["사진 찍기", "Take a photo", "写真を撮る", "拍照"]],
   today: ["calendar", ["오늘 일정 보기", "See today's plan", "今日の予定を見る", "查看今日行程"]],
   quests: ["quest", ["퀘스트 보기", "See quests", "クエストを見る", "查看任务"]],

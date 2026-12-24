@@ -12,27 +12,27 @@
 export const VIEW_TOURS = {
   home: [
     {
-      target: "#tabs-handle[aria-expanded='false'], #index-tabs",
-      title: "메뉴에서 화면을 골라요",
-      text: "퀘스트, 오늘 일정, 게임, 도감이 있어요. 메뉴가 접히면 맨 위 가운데를 눌러 다시 펴요.",
+      target: "#home-recommendation-list",
+      title: "여기서 첫 퀘스트를 골라요",
+      text: "카드를 옆으로 넘겨 보고, 마음에 드는 곳을 누르면 ‘퀘스트 시작’이 나와요.",
     },
     {
       target: ".companion",
       foldsMenu: true,
-      title: "꿈돌이에게 물어보세요",
-      text: "꿈돌이를 누르면 갈 만한 곳과 날씨, 축제를 알려 줘요.",
+      title: "막히면 꿈돌이를 눌러요",
+      text: "갈 만한 곳, 날씨, 축제와 앱 쓰는 방법을 알려 줘요.",
     },
     {
-      target: "#home-recommendation-list",
-      title: "가까운 퀘스트부터 보여 드려요",
-      text: "카드를 옆으로 넘기면 지도가 그곳을 보여 줘요. 카드를 누르면 자세히 보고 시작할 수 있어요.",
+      target: "#tabs-handle[aria-expanded='false'], #index-tabs",
+      title: "다른 화면은 메뉴에 있어요",
+      text: "맨 위 ‘메뉴’를 누르면 퀘스트, 오늘, 게임, 도감이 나와요. 대전 밖에서는 ‘계획 모드’를 골라요.",
     },
   ],
   quests: [
     {
       target: "[data-special-open]",
-      title: "퀴즈와 도장 걷기도 있어요",
-      text: "그곳에서 문제를 풀거나, 시간을 맞춰 가거나, 여러 곳을 걸으며 도장을 모아요.",
+      title: "색다른 퀘스트도 있어요",
+      text: "그곳에서 퀴즈를 풀거나, 여러 곳을 걸으며 도장을 모아요. 눌러서 골라 보세요.",
     },
     {
       target: "[data-award-open]",
@@ -43,8 +43,8 @@ export const VIEW_TOURS = {
   today: [
     {
       target: "#today-date-toggle",
-      title: "하루를 수첩에 적기",
-      text: "날짜를 고르고 장소를 담으면 일정이 되고, 다녀와서 체크하면 기록이 돼요.",
+      title: "하루 일정을 만들어요",
+      text: "날짜를 고르고 아래 단추로 장소를 담아요. 다녀와서 체크하면 기록으로 남아요.",
     },
   ],
   games: [
@@ -146,7 +146,7 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
   function createButton(className, text, onClick) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `px-button ${className}`;
+    button.className = className;
     button.textContent = text;
     button.addEventListener("click", onClick);
     return button;
@@ -189,8 +189,8 @@ export function createViewTour({ layer, t, read, write, getActiveView, onClose, 
     const footer = document.createElement("div");
     footer.className = "tutorial-callout__footer";
     const isLast = index === steps.length - 1;
-    const confirm = createButton("px-button--primary tutorial-callout__confirm", isLast ? "확인" : "다음", next);
-    footer.append(createButton("px-button--ghost", "안내 그만 보기", turnOff));
+    const confirm = createButton("px-button px-button--primary tutorial-callout__confirm", isLast ? "확인" : "다음", next);
+    footer.append(createButton("tutorial-callout__skip", "안내 그만 보기", turnOff));
     if (steps.length > 1) {
       const count = document.createElement("span");
       count.className = "tutorial-callout__count";

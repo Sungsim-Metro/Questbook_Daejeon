@@ -270,9 +270,9 @@ export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
 
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [
-  { art: "/assets/signs/map.svg", title: "대전을 다니며 퀘스트를 해요", copy: "퀘스트는 대전에서 가 볼 곳과 거기서 할 일이에요. 가까운 곳부터 지도에서 보여 드려요." },
-  { art: "/assets/signs/stamp.svg", title: "도착하면 인증해요", copy: "장소에서 100m 안에 들어가면 인증할 수 있어요. 영수증, 퀴즈, 도장으로 하는 퀘스트도 있어요." },
-  { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이와 친구들을 모아요", copy: "퀘스트를 끝내며 도감을 채우고, 만난 친구와 함께 사진도 찍어요." },
+  { art: "/assets/signs/map.svg", title: "가고 싶은 곳을 골라요", copy: "대전의 명소와 맛집마다 작은 할 일, 퀘스트가 있어요. 카드를 누르고 ‘퀘스트 시작’을 눌러요." },
+  { art: "/assets/signs/stamp.svg", title: "도착하면 ‘완료 인증’을 눌러요", copy: "장소에서 100m 안이면 내 위치로 확인해요. 위치를 물으면 ‘허용’을 눌러 주세요." },
+  { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이와 친구들을 만나요", copy: "퀘스트를 끝낼수록 새 친구가 도감에 모여요. 만난 친구와 함께 사진도 찍어요." },
 ];
 
 // 퀘스트 목록에서 고른 정렬을 저장하는 키입니다.

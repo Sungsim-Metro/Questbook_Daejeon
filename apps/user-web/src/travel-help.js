@@ -167,14 +167,19 @@ function createHelpRow({ name, address, note, phone }) {
 }
 
 /**
- * 입력: 문장 틀 번역 함수, 분을 글로 바꾸는 함수.
+ * 입력: 문장 틀 번역 함수, 분을 글로 바꾸는 함수, 앱 이용 방법을 여는 함수.
  * 출력: 여행 도우미 시트 본문.
  * 역할: 도움받을 곳, 투어, 걷기 길, 더 읽을거리를 출처와 함께 보여 준다.
- * 호출 예시: openSheetPanel(sheet, "여행 도우미", "travel-help-title", createTravelHelpBody({ t, formatDuration }), closeTravelHelp)
+ * 호출 예시: openSheetPanel(sheet, "여행 도우미", "travel-help-title", createTravelHelpBody({ t, formatDuration, onHowTo }), closeTravelHelp)
  */
-export function createTravelHelpBody({ t, formatDuration }) {
+export function createTravelHelpBody({ t, formatDuration, onHowTo }) {
   const body = element("div", "quest-sheet__body travel-help");
+  // '도움'을 누른 사람은 앱 쓰는 방법을 찾는 경우도 많아 맨 위에서 이어 줍니다.
+  const howTo = element("button", "px-button px-button--ghost", "앱 이용 방법");
+  howTo.type = "button";
+  howTo.addEventListener("click", onHowTo);
   body.append(
+    howTo,
     createHelpSection("phone", "급할 때", URGENT_CALLS.map(createHelpRow)),
     createHelpSection("help", "관광안내소", HELP_DESKS.map(createHelpRow)),
     createHelpSection("bus", "해설과 투어", TOURS.map(createHelpRow)),

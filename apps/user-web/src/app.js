@@ -31,6 +31,7 @@ import {
   createReviewPanel, createTaxiEstimate, directionsUrl, externalLink, naverMapSearchUrl, openKakaoPage,
 } from "./naver-tools.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
+import { createHowToBody } from "./how-to.js";
 import {
   createNearbyPanel, createPlaceActivities, createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos,
   openPhotoViewer,
@@ -1457,6 +1458,7 @@ function renderAccountMode() {
   select("#consent-copy").hidden = !needsConsent;
   select("#account-form-slot").hidden = mode === "guest";
   select("#login-choices").hidden = mode !== "login";
+  select("#login-hint").hidden = mode !== "login" || state.isLoginConsentAsked;
   select("#guest-choices").hidden = mode !== "guest";
   select("#open-login").hidden = mode === "login" || IS_STATIC_PREVIEW;
   select("#consent-title").textContent = { login: "로그인", signup: "회원가입" }[mode] || "모험가 등록";
@@ -2826,7 +2828,7 @@ const viewTour = createViewTour({
   write: (value) => writeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY, value),
   getActiveView: () => state.activeView,
   onClose: maybeShowEventPopup,
-  onTurnOff: () => updateSystemStatus(true, "안내를 껐어요. ‘내 정보’의 ‘화면 안내 다시 보기’에서 다시 볼 수 있어요."),
+  onTurnOff: () => updateSystemStatus(true, "안내를 껐어요. ‘내 정보’의 ‘이용 방법’에서 언제든 다시 볼 수 있어요."),
 });
 
 /**
@@ -4370,6 +4372,12 @@ function createQuestTaskPanel(quest, questStatus) {
 
   const work = createElement("div", "quest-task__work");
   work.append(createElement("p", "quest-task__how", getVerificationGuide(quest)));
+  if (isActive) {
+    const stuck = createElement("button", "text-button", "인증이 안 되나요?");
+    stuck.type = "button";
+    stuck.addEventListener("click", () => openHowTo(true));
+    work.append(stuck);
+  }
   if (quest.quiz && isActive) {
     work.append(createQuizPanel({
       quiz: quest.quiz,
@@ -4417,25 +4425,28 @@ function createQuestTaskPanel(quest, questStatus) {
 /**
  * 입력: 장소, 일정 단추를 넣을지 여부.
  * 출력: 저장, 일정, 택시 카드를 여는 그림 단추 묶음.
- * 역할: 가끔 쓰는 일을 작은 그림으로 모아 설명에 자리를 내준다. 이름은 화면 낭독기와 길게 누르기로 알린다.
+ * 역할: 가끔 쓰는 일을 작은 그림으로 모아 설명에 자리를 내준다. 그림마다 짧은 이름을 함께 둔다.
  * 호출 예시: top.append(createPlaceTools(quest, true))
  */
 function createPlaceTools(place, hasPlan) {
   const tools = createElement("div", "place-tools");
-  const taxi = createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard(place), "place-tools__taxi");
-  taxi.title = "기사님께 보여주기";
-  if (state.uiLanguage !== "kor") {
-    // 택시 그림만으로는 호출이나 요금으로 읽히기 쉬워, 외국어 화면에서는 무엇인지 글자로도 적습니다.
-    taxi.append(createElement("b", "place-tools__name", "기사님께"));
-    taxi.lastChild.setAttribute("aria-hidden", "true");
-  }
-  tools.append(createPlaceSaveButton(place));
-  if (hasPlan) {
-    tools.append(createPlanButton(place));
-  }
-  const share = createSignButton("send", "일행에게 보내기", () => sharePlace(place), "place-tools__share");
-  share.title = "일행에게 보내기";
-  tools.append(share, taxi);
+  const taxi = createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard(place));
+  const share = createSignButton("send", "일행에게 보내기", () => sharePlace(place));
+  // 그림만으로는 무엇을 하는 단추인지 알기 어려워 아래에 짧은 이름을 둡니다. 저장과 일정 단추는 상태가 바뀌면 안을 새로 그리므로 이름을 밖에 둡니다.
+  [
+    [createPlaceSaveButton(place), "저장"],
+    ...(hasPlan ? [[createPlanButton(place), "일정"]] : []),
+    [share, "보내기"],
+    [taxi, "기사님께"],
+  ].forEach(([button, label]) => {
+    const tool = createElement("div", "place-tools__item");
+    const name = createElement("span", "place-tools__name", label);
+    name.setAttribute("aria-hidden", "true");
+    // 이름을 눌러도 단추를 누른 것과 같습니다.
+    name.addEventListener("click", () => button.click());
+    tool.append(button, name);
+    tools.append(tool);
+  });
   return tools;
 }
 
@@ -4666,7 +4677,7 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
 function getVerificationGuide(quest) {
   // 인증 종류별 안내 문구입니다.
   const guides = {
-    visit: "장소에 도착해서 완료 인증을 누르면 내 위치로 확인해요.",
+    visit: "장소에서 100m 안에 들어가 완료 인증을 누르면 내 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
     quiz: "그곳에 도착하면 문제를 풀 수 있어요. 틀려도 다시 고를 수 있어요.",
@@ -8549,7 +8560,7 @@ function renderAccountStep() {
   if (isNicknameStep || isIntroStep) {
     select("#consent-kicker").hidden = true;
     select("#consent-copy").hidden = true;
-    select("#consent-title").textContent = "모험가 등록";
+    select("#consent-title").textContent = isIntroStep ? "모험가의 수첩" : "모험가 등록";
   }
   renderIntroStep(isIntroStep);
   if (isNicknameStep) {
@@ -9883,8 +9894,43 @@ function openTravelHelp() {
   state.isTravelHelpOpen = true;
   openSheetPanel(
     select("#travel-help-sheet"), "여행 도우미", "travel-help-title",
-    createTravelHelpBody({ t: message, formatDuration }), closeTravelHelp,
+    createTravelHelpBody({ t: message, formatDuration, onHowTo: () => openHowTo() }), closeTravelHelp,
   );
+}
+
+/**
+ * 입력: 완료 인증에서 막혀 열었는지 여부.
+ * 출력: 없음.
+ * 역할: 앱을 쓰는 순서와 자주 묻는 것을 연다. 여행 도우미와 같은 시트를 써서 닫는 방법도 같다. (how-to.js)
+ * 호출 예시: openHowTo(true)
+ */
+function openHowTo(isStuck = false) {
+  if (!state.isTravelHelpOpen) {
+    state.travelHelpReturnFocus = document.activeElement;
+  }
+  state.isTravelHelpOpen = true;
+  // 다른 화면으로 옮기면 열어 둔 상세와 대화도 함께 닫습니다.
+  const leaveTo = (viewId) => {
+    closeTravelHelp();
+    if (state.questSheetId) {
+      closeQuestSheet();
+    }
+    guideTalk.close();
+    setActiveView(viewId);
+  };
+  openSheetPanel(select("#travel-help-sheet"), "이용 방법", "travel-help-title", createHowToBody({
+    isStuck,
+    onStart() {
+      leaveTo("quests");
+      openQuestSegment("find");
+    },
+    onReplay() {
+      // 닫은 화면 안내를 홈부터 처음처럼 보여 줍니다.
+      removeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY);
+      leaveTo("home");
+      maybeShowViewTutorial("home", true);
+    },
+  }), closeTravelHelp);
 }
 
 /**
@@ -16087,6 +16133,7 @@ function runGuideAction({ type, view, minutes }) {
   else if (type === "events") openEventSheet();
   else if (type === "saved") openSavedPlaces();
   else if (type === "help") openTravelHelp();
+  else if (type === "how-to") openHowTo();
   else if (type === "photo") {
     guideTalk.close();
     openGgumdoriPickerSheet("new");
@@ -16169,12 +16216,7 @@ function bindSettingEvents() {
   select("#me-travel-help-open")?.addEventListener("click", openTravelHelp);
   offerInstall = bindInstallHint(select("#me-install"), (text) => updateSystemStatus(true, text));
   bindTransferForm();
-  // 닫은 화면 안내를 다시 보고 싶을 때 홈부터 처음처럼 보여 줍니다.
-  select("#me-tour-again")?.addEventListener("click", () => {
-    removeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY);
-    setActiveView("home");
-    maybeShowViewTutorial("home", true);
-  });
+  select("#me-how-to")?.addEventListener("click", () => openHowTo());
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:game-won", syncGameWins);
   document.addEventListener("questbook:show-quests", (event) => {
@@ -16246,6 +16288,31 @@ function setExplorationMode(mode) {
 /**
  * 입력: 없음.
  * 출력: 없음.
+ * 역할: 첫 퀘스트를 시작하고 홈으로 돌아온 사람에게 이제 무엇을 하면 되는지 한 줄로 알린다. 하나라도 끝냈으면 띄우지 않는다.
+ * 호출 예시: renderFirstQuestHint()
+ */
+function renderFirstQuestHint() {
+  const hint = select("#home-next");
+  const [quest] = getActiveQuests();
+  hint.hidden = !quest || state.userLoadState !== "ready" || state.user.completedQuestCount > 0
+    || state.explorationMode === "planned" || Boolean(getNextStop());
+  if (hint.hidden) {
+    return;
+  }
+  const words = createElement("span", "home-next__words");
+  words.append(
+    createElement("strong", "", quest.placeName),
+    createElement("span", "", ["quiz", "walk"].includes(quest.questType) ? "도착하면 여기를 눌러 이어서 해요" : "도착하면 여기를 눌러 완료 인증을 해요"),
+  );
+  const arrow = createElement("span", "px-icon px-icon--sm", "chevron_right");
+  arrow.setAttribute("aria-hidden", "true");
+  hint.replaceChildren(createSign("flag"), words, arrow);
+  hint.onclick = () => openQuestSheet(quest.instanceId);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
  * 역할: 홈 지도 위의 탐색 기준 표시를 현재 상태로 갱신한다. (명세 §6)
  * 호출 예시: renderHomeContext()
  */
@@ -16307,6 +16374,8 @@ function renderHomeContext() {
     change.addEventListener("click", () => openPlanSheet("base"));
     baseNote.replaceChildren(createElement("span", "", message("{place} 기준이에요", { place: getShortPlaceLabel() })), change);
   }
+
+  renderFirstQuestHint();
 
   // 지도 위 카테고리 단추도 퀘스트 화면과 같은 선택을 보여 줍니다.
   renderQuestsControls();

@@ -246,3 +246,17 @@
   border: 2px solid currentcolor;
 }
 .help-links { display: flex; flex-wrap: wrap; gap: var(--u2); }
+
+/* ── 이용 방법 ── 여행 도우미와 같은 시트에 순서와 자주 묻는 것을 보여 줍니다. (how-to.js) */
+.how-to { display: grid; gap: var(--u5); min-inline-size: 0; }
+.how-to__steps { display: grid; gap: 0; margin: 0; padding: 0; background: var(--px-panel); border: 2px solid var(--px-outline); list-style: none; counter-reset: step; }
+.how-to__step { display: flex; gap: var(--u3); align-items: center; padding: var(--u3); counter-increment: step; }
+.how-to__step + .how-to__step { border-block-start: 2px dotted var(--px-line-soft); }
+.how-to__step > .sign { flex: none; inline-size: 40px; block-size: 40px; }
+.how-to__words { display: grid; gap: 2px; min-inline-size: 0; font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.how-to__words strong { font-size: var(--fs-body); }
+.how-to__words strong::before { content: counter(step) ". "; }
+.how-to__question { background: var(--px-panel); border: 2px solid var(--card-line); }
+.how-to__question > summary { display: flex; align-items: center; min-block-size: var(--control-sm); padding: var(--u2) var(--u3); font-size: var(--fs-body); font-weight: 700; line-height: var(--lh-tight); word-break: keep-all; cursor: pointer; }
+.how-to__question > p { margin: 0; padding: 0 var(--u3) var(--u3); font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.how-to__actions { display: grid; gap: var(--u2); }

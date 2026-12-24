@@ -100,7 +100,7 @@ const TOPICS = [
   ["saved", /저장|찜(?!질|닭)|하트|保存|お気に入り|收藏|\b(?:saved|bookmark)/i],
   ["events", /축제|행사|공연|이벤트|祭り?|イベント|公演|ライブ|庆典|慶典|活动|活動|演出|\b(?:festival|event|concert|show)/i],
   ["pay", /온누리|온통대전|상품권|지역화폐|할인|商品券|地域通貨|代金券|优惠|\b(?:voucher|gift certificate|local currency)/i],
-  ["quest", /퀘스트|미션|경험치|뱃지|보상|레벨|クエスト|バッジ|ミッション|任务|任務|徽章|奖励|\b(?:quest|mission|badge|reward|level)/i],
+  ["quest", /퀘스트|미션|인증|認証|认证|認證|\bcheck ?in|\bverif|경험치|뱃지|보상|레벨|クエスト|バッジ|ミッション|任务|任務|徽章|奖励|\b(?:quest|mission|badge|reward|level)/i],
   ["tashu", /타슈|자전거|따릉이|自転車|自行车|单车|單車|\b(?:bike|bicycle|tashu)/i],
   ["taxi", /택시|タクシー|出租车|計程車|出租車|打车|\b(?:taxi|cab)\b/i],
   ["next", /다음|어디로 가|길 ?(찾|안내|좀)|어떻게 가|늦|도착|버스|지하철|택시|교통|次|行き方|道順|バス|地下鉄|タクシー|下一|怎么走|怎麼走|怎么去|公交|地铁|出租车|\b(?:next|directions?|how (do|can) (i|we) get|bus|subway|taxi|late\b)/i],
@@ -109,7 +109,7 @@ const TOPICS = [
   ["weather", /날씨|비(가|도|는| 와| 오|와|올|오)|우산|기온|몇 도|추워|추운|더워|더운|天気|雨|傘|気温|寒い|暑い|天气|天氣|下雨|伞|温度|好冷|好热|\b(?:weather|rain|umbrella|temperature|cold|hot\b)/i],
   ["thanks", /고마|감사|최고|잘했|ありがと|最高|谢谢|謝謝|太棒|\b(?:thank|thx|great job)/i],
   ["who", /누구(야|니|세요|예요)|이름이|이름은|자기소개|誰|だれ|名前|你是谁|你叫什么|\b(?:who are you|your name)/i],
-  ["help", /도와|도움|뭐 ?(할 수|물어)|무엇을|사용법|助けて|何ができ|使い方|帮|幫|能做什么|\b(?:help|what can you)/i],
+  ["help", /도와|도움|뭐 ?(할 수|물어)|무엇을|사용법|이용 ?방법|(앱|이거).*(어떻게|쓰는)|助けて|何ができ|使い方|帮|幫|能做什么|怎么用|怎麼用|\b(?:help|what can you|how (?:do|can|to|does).*(?:use|work|app))/i],
   ["hello", /안녕|하이|반가|^야$|こんにち|やあ|おはよう|你好|您好|嗨|\b(?:hello|hi|hey)/i],
   ["another", /다른|말고|별로|싫어|ほか|他の|別の|別的|别的|换(一|个|別|别)|換|\b(?:else|another|other|different)/i],
   ["recommend", /추천|어디|갈 ?곳|갈 ?만|뭐 하지|뭐 할|볼거리|아무|おすすめ|どこ|見どころ|推荐|推薦|哪里|哪儿|哪裡|\b(?:recommend|suggest|where|what should|anything)/i],
@@ -565,7 +565,7 @@ const ANSWERS = {
     line: context.activeCount > 0
       ? ["하고 있는 퀘스트가 {count}개예유. 가까운 퀘스트도 골라 봤슈.", "You have {count} quests going. Here are more nearby.", "進行中のクエストは{count}件。近くのクエストも選びました。", "进行中的任务有{count}个，附近的也挑了几个。"]
       : ["장소를 눌러서 퀘스트를 시작해유. 끝내면 꿈돌이를 만나유!", "Tap a place to start its quest. Finish to meet a new Ggumdori!", "場所を押してクエスト開始。終えるとクムドリに会えるよ!", "点地点开始任务，完成就能遇到新的Ggumdori！"],
-    values: { count: context.activeCount }, actions: [{ type: "view", view: "quests" }], chips: [chip("recommend"), chip("course")],
+    values: { count: context.activeCount }, actions: [{ type: "view", view: "quests" }, { type: "how-to" }], chips: [chip("recommend"), chip("course")],
   }),
   tashu: (context) => {
     const chips = [kindChip("nature"), chip("weather"), chip("course")];
@@ -627,7 +627,7 @@ const ANSWERS = {
   ...Object.fromEntries(SMALL_TALKS.map(({ id, emotion, lines, actions, chips }) => [id, () => ({
     emotion, actions, line: takeTurn(id, lines), chips: chips.map((name) => (KINDS[name] ? kindChip(name) : chip(name))),
   })])),
-  help: () => ({ emotion: "wave", line: ["갈 데, 다음 일정, 날씨, 행사, 짐 맡기기까지 다 물어봐유. 장소 이름을 적어도 돼유.", "Ask about places, your next stop, weather, events or luggage. Place names work too.", "行き先、次の予定、天気、イベント、荷物のことも聞いてね。場所の名前でもOK。", "去处、下一站、天气、活动、寄存行李都可以问，写地名也行。"], chips: ["recommend", "next", "weather", "events", "course", "luggage"].map((id) => chip(id)) }),
+  help: () => ({ emotion: "wave", line: ["갈 데, 다음 일정, 날씨, 행사, 짐 맡기기까지 다 물어봐유. 장소 이름을 적어도 돼유.", "Ask about places, your next stop, weather, events or luggage. Place names work too.", "行き先、次の予定、天気、イベント、荷物のことも聞いてね。場所の名前でもOK。", "去处、下一站、天气、活动、寄存行李都可以问，写地名也行。"], chips: ["recommend", "next", "weather", "events", "course", "luggage"].map((id) => chip(id)), actions: [{ type: "how-to" }] }),
 };
 
 /**
