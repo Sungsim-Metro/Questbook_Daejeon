@@ -451,12 +451,17 @@ class BaselineQuestbookService:
         출력: 퀘스트가 있는 대전 전체 장소 가운데 지도 핀에 필요한 필드와 원천 상태.
         역할: 지도를 옮겼을 때 추천 반경 밖의 장소도 그릴 수 있게 개수 제한 없이 돌려준다.
               추천 목록과 같은 전체 지역 캐시를 써서 지도를 옮길 때마다 외부 호출을 하지 않는다.
-              관광공사가 싣지 않은 대표 가게의 지점은 퀘스트가 없어도 함께 돌려준다.
+              관광공사가 싣지 않은 대표 가게의 지점과 추천·인증 가게는 퀘스트가 없어도 함께 돌려준다.
         호출 예시: response = service.get_map_places("demo-user")
         """
         # 변수 의미: 선호 순서로 정렬되고 개수가 잘리지 않은 대전 전체 장소 응답이다.
         response = self.get_place_recommendations(user_id, limit=None)
         listed_titles = [item["place"]["title"] for item in response["recommendations"]]
+        listed_ids = {item["place"]["contentId"] for item in response["recommendations"]}
+        # 변수 의미: 관광공사 목록으로 이미 나온 곳을 뺀 추천·인증 가게다.
+        award_places = [
+            shop.to_candidate() for shop in self.repository.list_award_shops() if shop.place_content_id not in listed_ids
+        ]
         return {
             "scope": response["scope"],
             "cache": response["cache"],
@@ -464,7 +469,7 @@ class BaselineQuestbookService:
                 {"place": {key: item["place"][key] for key in MAP_PLACE_FIELDS if key in item["place"]}}
                 for item in [
                     *response["recommendations"],
-                    *({"place": branch.to_public_dict()} for branch in missing_branches(listed_titles)),
+                    *({"place": place.to_public_dict()} for place in [*missing_branches(listed_titles), *award_places]),
                 ]
             ],
             "attribution": response["attribution"],

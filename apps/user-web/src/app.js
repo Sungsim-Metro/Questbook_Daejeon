@@ -34,6 +34,10 @@ import {
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
+  createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isWorthPinning,
+  rankAwardShops, readAwards, withAwardPin, withNearSpots,
+} from "./award-shops.js";
+import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
 } from "./ontong.js";
@@ -855,6 +859,9 @@ const state = {
   questsDifficulty: [],
   // 쓸 수 있는 결제 수단 필터입니다. 비어 있으면 전체이고 값은 ontong.js가 정합니다.
   questsPayment: [],
+  // 고른 추천·인증(대전시 추천, 백년가게 등)과 그 가게 목록을 펼쳤는지입니다.
+  questsAward: [],
+  isAwardListOpen: false,
   // S05 정렬 기준입니다. (명세 §10 S05)
   questsSort: "recommended",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
@@ -2201,6 +2208,8 @@ function normalizeRecommendation(rawItem) {
     environment: String(place.environment || ""),
     // 온통대전, 온누리상품권 등 쓸 수 있는 결제 수단과 자료 기준일입니다.
     ...readPayments(place),
+    // 대전시 책자의 추천과 백년가게, 모범음식점, 착한가격업소 인증입니다.
+    awards: readAwards(place),
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
@@ -4156,6 +4165,7 @@ function createRecommendationCard(recommendation, options = {}) {
 
   // 쓸 수 있는 상품권과 행사 안내는 번역하면 길어지므로 한 줄을 따로 씁니다.
   const notes = [
+    createAwardTags(recommendation),
     createOntongTag(recommendation),
     ...[
       getEventStatusLabel(recommendation),
@@ -4440,7 +4450,7 @@ function getPlaceDetail(place) {
   if (detail && detail !== "loading") {
     return detail;
   }
-  return { status: place.placeContentId ? detail || "error" : "unavailable", description: "", amenities: [] };
+  return { status: place.placeContentId && !isAddedShop(place) ? detail || "error" : "unavailable", description: "", amenities: [] };
 }
 
 /**
@@ -4480,7 +4490,8 @@ function getPlaceDetailStatusText({ status, source, language, translationAvailab
  */
 async function loadPlaceDetail(place) {
   const key = getPlaceDetailKey(place);
-  if (!place.placeContentId || state.placeDetails[key]) {
+  // 직접 더한 추천·인증 가게는 관광공사 소개가 없습니다.
+  if (!place.placeContentId || isAddedShop(place) || state.placeDetails[key]) {
     return;
   }
   state.placeDetails[key] = "loading";
@@ -4640,11 +4651,13 @@ function createIntroPanel(place) {
   const detail = getPlaceDetail(place);
   const panel = createPlaceDescription({
     // 퀘스트가 없는 행사는 행사 소개가 questDescription에 들어 있습니다.
-    description: detail.description || (place.questId ? "" : place.questDescription),
+    description: detail.description || (place.questId || isAddedShop(place) ? "" : place.questDescription),
     loading: detail.status === "loading",
     voiceButton: createVoiceButton(place),
   });
   panel.dataset.placeIntro = place.placeContentId;
+  // 추천 이유가 바로 위에 있으므로 빈 소개 칸은 숨깁니다.
+  panel.hidden = isAddedShop(place);
   const notes = [getVoiceScript(place)?.label, getPlaceDetailStatusText(detail)].filter(Boolean);
   panel.append(...notes.map((note) => createElement("p", "place-detail__status", note)));
   return panel;
@@ -4750,6 +4763,7 @@ function renderPlaceDetailSheet() {
   body.append(
     createPlacePhotoSlot(place),
     createPlaceHead(place, { hasPlan: true }),
+    ...[createAwardPanel(place, message)].filter(Boolean),
     createIntroPanel(place),
     createPlaceActivities({ activities: getPlaceActivities(place), tip: getExtraTip(place, getPlaceTip(place.placeNameKo)) }),
     createShortsPanel(place),
@@ -4808,6 +4822,7 @@ function createQuestSheetBody(quest, questStatus) {
   body.append(
     createPlacePhotoSlot(quest),
     createPlaceHead(quest, { hasPlan }),
+    ...[createAwardPanel(quest, message)].filter(Boolean),
     createIntroPanel(quest),
     createPlaceActivities({ activities: getPlaceActivities(quest), tip: getExtraTip(quest, getPlaceTip(quest.placeNameKo)) }),
     createQuestTaskPanel(quest, questStatus),
@@ -5505,7 +5520,7 @@ function getVisibleQuests() {
     reach: state.questsReach,
     environment: state.questsEnvironment,
   });
-  const payable = filterPayment(filtered, state.questsPayment);
+  const payable = filterAwards(filterPayment(filtered, state.questsPayment), state.questsAward);
   return (state.isLocalOnly ? payable.filter(isLocalShop) : [...payable]).sort(compareQuestsForSort);
 }
 
@@ -5588,9 +5603,11 @@ function renderRecommendations() {
       resetButton.addEventListener("click", resetQuestFilters);
       empty.append(resetButton);
     }
-    list.append(empty, ...createNearbyShops());
+    list.append(...createAwardShops(), empty, ...createNearbyShops());
     return;
   }
+
+  list.append(...createAwardShops());
 
   // 추천 순에서는 거리별로 묶어, 가까운 곳에 밀려 먼 곳이 안 보이는 일을 막습니다.
   if (state.questsSort === "recommended") {
@@ -5609,6 +5626,78 @@ function renderRecommendations() {
     list.append(...quests.map((quest) => createRecommendationCard(quest)));
   }
   list.append(...createNearbyShops());
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 추천이나 인증을 받은 가게. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 빈 목록.
+ * 역할: 고른 종류와 상품권, 인증에 맞는 가게를 가까운 관광지 순서로 놓는다.
+ * 호출 예시: const shops = getAwardShops()
+ */
+function getAwardShops() {
+  if (state.isLocalOnly || countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
+    return [];
+  }
+  const { lat, lng } = getRecommendationLocation();
+  const places = state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
+  return rankAwardShops(filterPayment(places, state.questsPayment), { latitude: lat, longitude: lng }, state.questsAward);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 지금 조건에서 퀘스트 탭에 나오는 곳의 수.
+ * 역할: 인증을 고르면 퀘스트가 아닌 가게도 함께 세어, 필터 시트의 "{count}곳 보기"가 0으로 보이지 않게 한다.
+ * 호출 예시: const count = countVisiblePlaces()
+ */
+function countVisiblePlaces() {
+  const places = state.questsAward.length > 0 ? [...getVisibleQuests(), ...getAwardShops()] : getVisibleQuests();
+  return new Set(places.map((place) => place.placeContentId || place.instanceId)).size;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: "대전시와 나라가 고른 가게" 칸 하나. 보여 줄 것이 없으면 빈 목록.
+ * 역할: 책자와 인증 자료의 가게를 퀘스트보다 먼저 보여 준다. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 뺀다.
+ * 호출 예시: list.append(...createAwardShops())
+ */
+function createAwardShops() {
+  const places = state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
+  const filters = getAwardFilters(places, state.questsAward);
+  if (filters.length === 0 || state.isLocalOnly || countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
+    return [];
+  }
+  const { lat, lng } = getRecommendationLocation();
+  const origin = { latitude: lat, longitude: lng };
+  return [createAwardSection({
+    shops: getAwardShops(),
+    filters,
+    selected: state.questsAward,
+    isOpen: state.isAwardListOpen,
+    t: message,
+    onToggle: (key) => {
+      state.questsAward = key === "all" ? [] : toggleItem(state.questsAward, key);
+      renderRecommendations();
+      // 목록을 다시 그려도 누르던 칩에 초점을 남깁니다.
+      select(`[data-award-filter="${key}"]`)?.focus({ preventScroll: true });
+    },
+    onOpen: () => {
+      state.isAwardListOpen = true;
+      renderRecommendations();
+    },
+    createRow: (place) => {
+      const row = createElement("div", "award-row");
+      row.append(createPlaceRow({
+        name: place.placeName,
+        thumb: createQuestThumb(place, "place-row__thumb"),
+        detail: [
+          describeTrip(place, origin), place.nearSpot ? message("{place} 근처", { place: place.nearSpot }) : "",
+        ].filter(Boolean).join(" · "),
+        onOpen: () => openMapPlace(place),
+        buttons: [createPlaceSaveButton(place)],
+      }), createAwardTags(place));
+      return row;
+    },
+  })];
 }
 
 /**
@@ -5674,6 +5763,9 @@ async function loadNearbyShops() {
  * 호출 예시: const message = getQuestEmptyMessage()
  */
 function getQuestEmptyMessage() {
+  if (state.questsAward.length > 0) {
+    return "고른 추천·인증을 받은 퀘스트는 없어요. 위의 가게 목록을 봐 주세요.";
+  }
   if (state.questsPayment.length > 0) {
     return "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.";
   }
@@ -5940,6 +6032,10 @@ function getQuestFilterGroups() {
   return [
     { title: "이동 거리", stateKey: "questsReach", options: [all, ...TRAVEL_BANDS.map((band) => ({ ...band, signs: [REACH_SIGNS[band.key]] }))] },
     {
+      title: "추천·인증", stateKey: "questsAward",
+      options: [all, ...getAwardFilters([...state.recommendations, ...state.mapPlaces], state.questsAward)],
+    },
+    {
       title: "쓸 수 있는 상품권", stateKey: "questsPayment",
       options: [all, ...getPaymentFilters(state.recommendations, state.questsPayment)],
     },
@@ -6046,7 +6142,7 @@ function syncFilterSheet() {
     chip.classList.toggle("is-active", isActive);
     chip.setAttribute("aria-pressed", String(isActive));
   });
-  select("#filter-sheet-done").textContent = message("{count}곳 보기", { count: getVisibleQuests().length });
+  select("#filter-sheet-done").textContent = message("{count}곳 보기", { count: countVisiblePlaces() });
 }
 
 /**
@@ -6182,9 +6278,7 @@ function renderMockMapView(canvas, places) {
       marker.append(createElement("span", "map-marker-label", place.placeName));
     }
     const ontongPin = createOntongPin(place);
-    if (ontongPin) {
-      marker.append(ontongPin);
-    }
+    marker.append(...[ontongPin, createAwardPin(place)].filter(Boolean));
     canvas.append(marker);
   });
 }
@@ -6422,9 +6516,9 @@ function syncNaverPlaceMarkers(places) {
     // 뱃지를 쓴다 — 검색 결과 화면에서는 일정에 담긴 것만 번호가 섞여 나오면 오히려
     // 더 지저분해 보인다는 피드백을 받아, 검색 결과에서는 항상 일반 카테고리 아이콘을 쓴다.
     const itineraryOrder = isItinerary ? index + 1 : null;
-    const icon = cluster ? buildNaverClusterIcon(cluster) : withOntongPin(
+    const icon = cluster ? buildNaverClusterIcon(cluster) : withAwardPin(withOntongPin(
       buildNaverPlaceMarkerIcon(place, itineraryOrder, look, id === state.selectedMapInstanceId, more), place,
-    );
+    ), place);
     // 고른 곳, 일정에 담긴 곳, 명소와 시장, 숫자 순으로 위에 올려 겹쳐도 식별과 클릭이 쉽게 한다.
     const zIndex = cluster ? 20 : look.zIndex;
     const position = new window.naver.maps.LatLng(latitude, longitude);
@@ -6476,11 +6570,13 @@ function readNaverMapBounds() {
 /**
  * 입력: 없음.
  * 출력: 지금 고른 분류에 맞는 대전 전체 장소.
- * 역할: 추천 목록과 같은 분류 필터를 쓴다.
+ * 역할: 추천 목록과 같은 분류 필터를 쓴다. 명소에서 먼 동네 밥집은 먹거리를 골랐을 때만 그린다.
  * 호출 예시: layoutMapPins({ mapPlaces: getVisibleMapPlaces(), ... })
  */
 function getVisibleMapPlaces() {
-  return state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
+  const isFoodPicked = state.selectedCategories.some((category) => SHOP_CATEGORIES.includes(category));
+  return state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories)
+    && (isWorthPinning(place, isFoodPicked) || place.instanceId === state.selectedMapInstanceId));
 }
 
 /**
@@ -6504,11 +6600,12 @@ async function loadMapPlaces() {
     if (!isCurrentRequest("mapPlaces", requestId, sessionVersion)) {
       return;
     }
-    state.mapPlaces = unwrapList(payload).map((item) =>
-      normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }));
+    state.mapPlaces = withNearSpots(unwrapList(payload).map((item) =>
+      normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` })));
     // 동네 가게가 먼저 와 있었으면 관광공사 목록과 겹친 곳을 뺍니다.
     state.nearbyShops = dropKnownPlaces(state.mapPlaces, state.nearbyShops);
     syncNaverPlaceMarkers(state.recommendations);
+    renderRecommendations();
     state.refreshPlaceFinder?.();
     state.refreshPlacePicker?.();
     refreshRoutePlanner();
@@ -6780,7 +6877,7 @@ async function openMapPlace(place) {
     return;
   }
   // 검색으로 찾은 가게와 직접 더한 지점에는 퀘스트가 없어 바로 소개를 엽니다.
-  if (!place.placeContentId || place.placeContentId.startsWith("branch-")) {
+  if (!place.placeContentId || place.placeContentId.startsWith("branch-") || isAddedShop(place)) {
     openPlaceDetailSheet(place);
     return;
   }
@@ -14403,6 +14500,8 @@ async function loadRecommendations(forceRefresh = false) {
     renderAdventure();
     renderMapView();
     loadNearbyShops();
+    // 추천·인증 가게는 대전 전체 장소에 함께 옵니다. 한 번 받았으면 다시 받지 않습니다.
+    loadMapPlaces();
     return;
   }
 
@@ -14464,6 +14563,7 @@ async function loadRecommendations(forceRefresh = false) {
   // 최신 번역 텍스트로 다시 그린다(renderPlannedQuestList의 liveItem 우선 로직 참고).
   renderPlannedQuestList();
   loadNearbyShops();
+  loadMapPlaces();
 }
 
 /**

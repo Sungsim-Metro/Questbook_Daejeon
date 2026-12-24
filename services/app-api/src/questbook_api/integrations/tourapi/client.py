@@ -16,6 +16,7 @@ from urllib.error import URLError, HTTPError
 
 from questbook_api.domain.models import FESTIVAL_CONTENT_TYPE_ID, TourPlaceCandidate
 from questbook_api.domain.place_kind import classify_place_kind
+from questbook_api.domain.shop_awards import SHOP_ID_PREFIX
 from questbook_api.domain.store_branches import BRANCHES_BY_ID
 
 
@@ -737,7 +738,7 @@ class TourApiClient:
             raise ValueError("content_id is required.")
         # 직접 더한 지점은 관광공사에 없는 식별자라 조회하지 않고 넣어 둔 소개를 쓴다.
         fallback_place = FALLBACK_PLACES_BY_ID.get(content_id) or BRANCHES_BY_ID.get(content_id)
-        if not self.service_key or fallback_place is not None:
+        if not self.service_key or fallback_place is not None or content_id.startswith(SHOP_ID_PREFIX):
             return self._fallback_detail(content_id, fallback_place)
         if self._is_circuit_open():
             return self._fallback_detail(content_id, fallback_place)

@@ -286,6 +286,22 @@ def attach_ontong_places(payload: dict[str, Any], repository: QuestbookRepositor
         place["paymentDetails"] = details
 
 
+def attach_place_awards(payload: dict[str, Any], repository: QuestbookRepository) -> None:
+    """
+    입력: 추천 또는 코스 응답 딕셔너리, 저장소.
+    출력: 없음. payload를 제자리에서 수정한다.
+    역할: 대전시 책자의 추천과 백년가게 등의 인증을 장소에 붙인다. awards는 종류별 기준일, 컨셉, 대표 메뉴이고 없으면 빈 객체다.
+    호출 예시: attach_place_awards(payload, state.repository)
+    """
+    places = [
+        item["place"] for item in payload.get("recommendations", payload.get("stops", []))
+        if isinstance(item.get("place"), dict)
+    ]
+    awards_by_id = repository.get_place_awards([str(place.get("contentId", "")) for place in places])
+    for place in places:
+        place["awards"] = awards_by_id.get(str(place.get("contentId", "")), {})
+
+
 # 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.
 GUEST_ID_PATTERN = re.compile(r"guest_[A-Za-z0-9_-]{43}")
 
@@ -599,6 +615,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     )
                     attach_place_images(recommendations_payload, state.repository)
                     attach_ontong_places(recommendations_payload, state.repository)
+                    attach_place_awards(recommendations_payload, state.repository)
                     translate_recommendation_texts(recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, recommendations_payload)
                     return
@@ -617,6 +634,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     map_places_payload = state.service.get_map_places(self._required_user_id())
                     attach_place_images(map_places_payload, state.repository)
                     attach_ontong_places(map_places_payload, state.repository)
+                    attach_place_awards(map_places_payload, state.repository)
                     translate_recommendation_texts(
                         map_places_payload, state.repository, first_query_value(query, "lang", "kor"),
                     )
@@ -644,6 +662,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     )
                     attach_place_images(place_recommendations_payload, state.repository)
                     attach_ontong_places(place_recommendations_payload, state.repository)
+                    attach_place_awards(place_recommendations_payload, state.repository)
                     translate_recommendation_texts(place_recommendations_payload, state.repository, language)
                     self._send_json(HTTPStatus.OK, place_recommendations_payload)
                     return
@@ -1661,6 +1680,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             course["startsTomorrow"] = starts_tomorrow
             attach_place_images(course, state.repository)
             attach_ontong_places(course, state.repository)
+            attach_place_awards(course, state.repository)
             translate_recommendation_texts(course, state.repository, first_query_value(query, "lang", "kor"))
             self._send_json(HTTPStatus.OK, course)
 

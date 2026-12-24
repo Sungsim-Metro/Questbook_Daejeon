@@ -33,6 +33,7 @@ def catalog_service(service: BaselineQuestbookService) -> BaselineQuestbookServi
     """
     service.repository.get_catalog_quests = Mock(return_value={"near": [deepcopy(SAVED_QUEST)]})
     service.repository.get_or_create_reusable_quest.return_value = deepcopy(SAVED_QUEST)
+    service.repository.list_award_shops.return_value = []
     service.repository.get_or_create_user_quest_instance.return_value = {
         "id": "instance-near", "user_id": "alice", "reusable_quest_id": "saved-near",
         "status": "recommended", "recommended_at": "2026-09-08T00:00:00+00:00",

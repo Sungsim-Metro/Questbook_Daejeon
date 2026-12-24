@@ -16,6 +16,7 @@ from questbook_api.domain.ggumdori_rewards import (
 )
 from questbook_api.infrastructure.game_wins import GAME_WINS_SCHEMA_SQL, GameWinsRepositoryMixin
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
+from questbook_api.infrastructure.award_shops import AWARD_SHOPS_SCHEMA_SQL, AwardShopsRepositoryMixin
 from questbook_api.infrastructure.onnuri_places import ONNURI_SCHEMA_SQL, OnnuriPlacesRepositoryMixin
 from questbook_api.infrastructure.ontong_places import ONTONG_SCHEMA_SQL, OntongPlacesRepositoryMixin
 from questbook_api.infrastructure.place_shorts import PLACE_SHORTS_SCHEMA_SQL, PlaceShortsRepositoryMixin
@@ -366,7 +367,7 @@ FALLBACK_PLACE_NAME_LOCALIZATION_SEEDS = [
 
 
 class QuestbookRepository(
-    QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin, PlaceShortsRepositoryMixin,
+    QuestCatalogRepositoryMixin, OntongPlacesRepositoryMixin, OnnuriPlacesRepositoryMixin, AwardShopsRepositoryMixin, PlaceShortsRepositoryMixin,
     GameWinsRepositoryMixin,
 ):
     """
@@ -403,6 +404,7 @@ class QuestbookRepository(
             self._connection.execute(CATALOG_SCHEMA_SQL)
             self._connection.execute(ONTONG_SCHEMA_SQL)
             self._connection.execute(ONNURI_SCHEMA_SQL)
+            self._connection.execute(AWARD_SHOPS_SCHEMA_SQL)
             self._connection.execute(PLACE_SHORTS_SCHEMA_SQL)
             self._connection.execute(GAME_WINS_SCHEMA_SQL)
             self._seed_reference_data()
