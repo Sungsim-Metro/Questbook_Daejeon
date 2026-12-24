@@ -106,7 +106,7 @@ function createApp() {
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...receiptCheck, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...specialQuests, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
+    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), createViewTour: () => ({ isSeen: () => true, start() {}, close() {} }), ...mapPlaces, ...questView, ...specialQuests, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
     history: { replaceState() {}, pushState() {}, back() {} },

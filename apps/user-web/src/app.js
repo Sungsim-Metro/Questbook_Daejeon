@@ -43,6 +43,7 @@ import {
   isAddedShop, isAwardSight, isWorthPinning, rankAwardPlaces, withAwardPin, withNearSpots,
 } from "./award-shops.js";
 import { createAppHistory, createOverlayStack, installSheetDrag } from "./overlays.js";
+import { createViewTour } from "./view-tour.js";
 import { createOrderCardBody } from "./order-card.js";
 import { drawSampleReceipt, encodeReceipt, getReceiptProblems, getSampleReceiptLines } from "./receipt-check.js";
 import { createShopInfoPanel, createShopSummary, formatPrice, withoutShopAmenities } from "./shop-info.js";
@@ -96,7 +97,7 @@ import {
   RECORD_SEARCH_MIN, REDUCED_MOTION_KEY, ROUTE_START_COUNT, SAVED_RECOMMENDATIONS_KEY, SAVED_RECOMMENDATIONS_LIMIT,
   SELECTED_GGUMDORI_KEY, SERVER_THEMES, SHOP_CATEGORIES, STARTED_KEY, START_SCREEN_MIN_DURATION_MS, START_SCREEN_TASKS,
   START_SCREEN_TASK_TIMEOUT_MS, START_SCREEN_TICK_MS, TRAVEL_ESTIMATE_TTL_MS, UMBRELLA_PERCENT, VIEW_META,
-  VIEW_TUTORIAL_DISMISSED_KEY, VIEW_TUTORIAL_TIPS,
+  VIEW_TUTORIAL_DISMISSED_KEY,
 } from "./app-config.js";
 import {
   canRetryQuestAction, createApiError, getEvidenceUploadFailureMessage, getRequestFailureMessage, isLocationError,
@@ -2614,7 +2615,7 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
 
   if (!isSameView) {
     // 이전 화면의 소개가 떠 있으면 닫고, 새 화면 소개를 띄웁니다.
-    closeViewTutorial();
+    viewTour.close();
     maybeShowViewTutorial(viewId);
     maybeShowEventPopup();
   }
@@ -2657,168 +2658,32 @@ function goToPreviousView() {
   }
 }
 
-// 현재 열려 있는 화면 스포트라이트 튜토리얼입니다({ viewId, target } 또는 null).
-let activeViewTutorial = null;
-
-/**
- * 입력: 없음.
- * 출력: 이미 안내를 본 화면 id를 key로 하는 객체.
- * 역할: 저장된 스포트라이트 튜토리얼 해제 상태를 읽는다.
- * 호출 예시: const dismissed = readDismissedViewTutorials()
- */
-function readDismissedViewTutorials() {
-  try {
-    const saved = JSON.parse(readStorageValue(VIEW_TUTORIAL_DISMISSED_KEY) || "{}");
-    return saved && typeof saved === "object" ? saved : {};
-  } catch (error) {
-    return {};
-  }
-}
-
-/**
- * 입력: 화면 id.
- * 출력: 없음.
- * 역할: 해당 화면의 스포트라이트 튜토리얼을 앞으로 다시 보여 주지 않도록 저장한다.
- * 호출 예시: dismissViewTutorial("home")
- */
-function dismissViewTutorial(viewId) {
-  const dismissed = readDismissedViewTutorials();
-  dismissed[viewId] = true;
-  writeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY, JSON.stringify(dismissed));
-}
+// 화면을 처음 열 때 한두 줄로 알려 주는 안내입니다. (view-tour.js)
+const viewTour = createViewTour({
+  layer: select("#view-tutorial-layer"),
+  t: message,
+  read: () => readStorageValue(VIEW_TUTORIAL_DISMISSED_KEY),
+  write: (value) => writeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY, value),
+  getActiveView: () => state.activeView,
+  onClose: maybeShowEventPopup,
+  onTurnOff: () => updateSystemStatus(true, "안내를 껐어요. ‘내 정보’의 ‘화면 안내 다시 보기’에서 다시 볼 수 있어요."),
+});
 
 /**
  * 입력: 화면 id, 사용자가 안내를 다시 보겠다고 했는지 여부.
  * 출력: 없음.
- * 역할: 이 화면에 등록된 스포트라이트 안내가 있고 아직 본 적이 없다면 보여 준다.
- * 로그인 전(온보딩 화면)이나 정적 미리보기 모드에서는 계정별 설정이 의미가 없어 건너뛴다.
+ * 역할: 로그인 전(온보딩 화면)이나 정적 미리보기, 취향 조사 중에는 안내를 띄우지 않는다.
  * 호출 예시: maybeShowViewTutorial("home")
  */
 function maybeShowViewTutorial(viewId, isAsked = false) {
-  const tip = VIEW_TUTORIAL_TIPS[viewId];
-  if (!tip || !state.accessToken || IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
-    return;
-  }
-  if (readDismissedViewTutorials()[viewId]) {
+  if (!state.accessToken || IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
     return;
   }
   // 취향 조사를 먼저 묻습니다. 조사가 필요한지 아직 모르는 동안에도 기다립니다.
   if (!isAsked && (state.tasteSurvey || needsTasteSurvey() || ["idle", "loading"].includes(state.userLoadState))) {
     return;
   }
-
-  // 화면 전환(책장 넘김) 애니메이션이 끝나고 대상 요소가 자리 잡은 뒤 위치를 잽니다.
-  window.requestAnimationFrame(() => {
-    // 백그라운드 탭에서는 이 콜백이 한참 뒤에 돌 수 있어, 그 사이 화면이 바뀌었으면 띄우지 않습니다.
-    if (state.activeView !== viewId) {
-      return;
-    }
-    const target = document.querySelector(`[data-view-panel="${viewId}"] ${tip.targetSelector}`);
-    if (!target) {
-      return;
-    }
-    activeViewTutorial = { viewId, target };
-    renderViewTutorial();
-  });
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: activeViewTutorial 상태에 맞춰 스포트라이트 오버레이를 그리거나 지운다.
- * 호출 예시: renderViewTutorial()
- */
-function renderViewTutorial() {
-  const layer = select("#view-tutorial-layer");
-  if (!layer) {
-    return;
-  }
-
-  if (!activeViewTutorial) {
-    layer.hidden = true;
-    layer.replaceChildren();
-    window.removeEventListener("resize", repositionViewTutorialHighlight);
-    return;
-  }
-
-  const tip = VIEW_TUTORIAL_TIPS[activeViewTutorial.viewId];
-  layer.hidden = false;
-  layer.replaceChildren();
-
-  // 배경을 어둡게 덮는 층입니다. 눌러도 확인과 같은 효과입니다.
-  const scrim = createElement("div", "tutorial-scrim");
-  scrim.addEventListener("click", () => closeViewTutorial());
-
-  // 소개 대상 버튼 주위의 밝은 테두리입니다. 위치는 repositionViewTutorialHighlight가 잡습니다.
-  const highlight = createElement("div", "tutorial-highlight");
-  highlight.id = "view-tutorial-highlight";
-
-  const callout = createElement("section", "tutorial-callout");
-  callout.setAttribute("role", "dialog");
-  callout.setAttribute("aria-modal", "true");
-
-  const title = createElement("h2", "tutorial-callout__title", tip.title);
-  title.id = "view-tutorial-title";
-  callout.setAttribute("aria-labelledby", "view-tutorial-title");
-
-  const text = createElement("p", "tutorial-callout__text", tip.text);
-
-  const confirmButton = createElement("button", "px-button px-button--primary tutorial-callout__confirm", "확인");
-  confirmButton.type = "button";
-  confirmButton.addEventListener("click", () => closeViewTutorial());
-
-  callout.append(title, text, confirmButton);
-
-  layer.append(scrim, highlight, callout);
-
-  repositionViewTutorialHighlight();
-  window.addEventListener("resize", repositionViewTutorialHighlight);
-  confirmButton.focus({ preventScroll: true });
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 대상 요소의 최신 위치에 맞춰 스포트라이트 테두리를 다시 그린다(화면 회전·리사이즈 대응).
- * 호출 예시: repositionViewTutorialHighlight()
- */
-function repositionViewTutorialHighlight() {
-  if (!activeViewTutorial) {
-    return;
-  }
-  const highlight = select("#view-tutorial-highlight");
-  if (!highlight) {
-    return;
-  }
-  // 하이라이트 테두리와 대상 버튼 사이의 여유 간격입니다.
-  const padding = 8;
-  const rect = activeViewTutorial.target.getBoundingClientRect();
-  // 화면 폭을 다 쓰는 대상도 테두리 네 변이 모두 보이게 화면 안쪽에서 멈춥니다.
-  const left = Math.max(rect.left - padding, 6);
-  const right = Math.min(rect.right + padding, window.innerWidth - 6);
-  highlight.style.top = `${rect.top - padding}px`;
-  highlight.style.left = `${left}px`;
-  highlight.style.width = `${right - left}px`;
-  highlight.style.height = `${rect.height + padding * 2}px`;
-  // 안내 글이 가리키는 대상을 덮지 않게 반대쪽에 놓습니다.
-  const isLow = rect.top + rect.height / 2 > window.innerHeight / 2;
-  select("#view-tutorial-layer .tutorial-callout").dataset.place = isLow ? "top" : "bottom";
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 스포트라이트 튜토리얼을 닫는다. 한 번 본 안내는 이 기기에서 다시 뜨지 않는다.
- * 호출 예시: closeViewTutorial()
- */
-function closeViewTutorial() {
-  if (!activeViewTutorial) {
-    return;
-  }
-  dismissViewTutorial(activeViewTutorial.viewId);
-  activeViewTutorial = null;
-  renderViewTutorial();
-  maybeShowEventPopup();
+  viewTour.start(viewId);
 }
 
 /**
@@ -6424,7 +6289,7 @@ function refreshEventSheet() {
 function maybeShowEventPopup() {
   if (!state.areViewsOpen || !state.accessToken || state.activeView !== "home"
     || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey || state.isSurveyAsked
-    || !readDismissedViewTutorials().home || select("#start-screen")?.hidden === false
+    || !viewTour.isSeen("home") || select("#start-screen")?.hidden === false
     || state.actionDialog || photoStudio?.isOpen() || document.body.dataset.minigameOpen
     || document.querySelector(".quest-sheet:not([hidden])")) {
     return;
@@ -13910,7 +13775,7 @@ function setupOverlays() {
       "filter-sheet": closeFilterSheet,
       "place-picker-sheet": closePlacePicker,
       "route-planner-sheet": closeRoutePlanner,
-      "view-tutorial-layer": closeViewTutorial,
+      "view-tutorial-layer": () => viewTour.close(),
       "event-sheet": closeEventSheet,
       "place-detail-sheet": closePlaceDetailSheet,
       "day-picker-sheet": closeDayPicker,
