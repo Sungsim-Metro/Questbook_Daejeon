@@ -111,12 +111,19 @@ test("장소 이름을 적으면 그곳을 찾고, 종류를 적으면 이름으
   assert.equal(findNamedPlace("빵집", PLACES), null);
   assert.equal(findNamedPlace("오늘 뭐 하지", PLACES), null);
 
+  // 지점을 빼고 적으면 가까운 곳으로 봅니다. 종류를 찾는 말이나 지역 이름은 장소로 보지 않습니다.
+  const branch = place("성심당 유성점", "bread", "bread", "indoor", 100);
+  assert.equal(findNamedPlace("성심당 몇 시까지 해?", [BAKERY, branch], HERE), branch);
+  assert.equal(findNamedPlace("대전역 근처 뭐 있어?", [place("대전역 광장", "culture", "culture", "outdoor", 10)], HERE), null);
+
   const reply = answer(createContext({ hoursOf: () => "08:00~22:00" }), { text: "성심당 본점 몇 시까지 해?" }, LEADER);
   assert.equal(reply.places[0].place, BAKERY);
   assert.match(readLine("kor", reply.line, reply.values), /08:00~22:00/);
   checkReply(reply);
+  const tipped = answer(createContext({ tipOf: () => "빵이 맛있어요. 줄이 길어요!" }), { text: "성심당 본점 어때?" }, LEADER);
+  assert.match(readLine("kor", tipped.line, tipped.values), /맛있어유\. 줄이 길어유!/);
   // 모르는 시간은 지어내지 않습니다.
-  assert.match(answer(createContext(), { text: "성심당 본점 몇 시까지 해?" }, LEADER).line[0], /받지 못했어요/);
+  assert.match(answer(createContext(), { text: "성심당 본점 몇 시까지 해?" }, LEADER).line[0], /못 받았슈/);
   assert.doesNotMatch(answer(createContext(), { text: "성심당 본점 가고 싶어" }, LEADER).line[0], /운영/);
 });
 
@@ -129,7 +136,7 @@ test("가까운 곳을 먼저, 본 곳과 일정에 있는 곳은 빼고 고른�
   // 걸어갈 곳이 없으면 먼 곳을 권하되 멀다고 말합니다.
   const far = answer(createContext({ places: [FAR_BAKERY] }), { topic: "recommend", want: { kind: "bread", isNear: true } }, LEADER);
   assert.equal(far.places[0].place, FAR_BAKERY);
-  assert.match(far.line[0], /조금 먼 곳/);
+  assert.match(far.line[0], /쪼끔 먼 데/);
   // 비가 오면 더 가까운 공원보다 실내가 먼저입니다.
   const rainy = createContext({ weather: { isReady: true, situation: "rain", condition: "비", degrees: 5, rain: 80 } });
   assert.equal(names(pickPlaces(createContext(), { isAny: true }))[0], "한밭수목원");
@@ -139,14 +146,15 @@ test("가까운 곳을 먼저, 본 곳과 일정에 있는 곳은 빼고 고른�
 
 test("모르는 것만 되묻고, 답을 들으면 이어서 추천한다", () => {
   const first = answer(createContext({ party: "" }), { topic: "recommend" }, LEADER);
-  assert.match(first.line[0], /누구와/);
+  assert.match(first.line[0], /누구/);
   const second = answer(createContext({ party: "" }), first.chips[2].message, LEADER);
   assert.equal(second.party, "kids");
-  assert.match(second.line[0], /끌려요/);
+  assert.equal(second.places, undefined);
+  assert.ok(second.chips.some(({ message }) => message.want?.kind === "bread"));
   const third = answer(createContext({ party: "kids" }), second.chips[0].message, LEADER);
   assert.equal(third.places[0].place, BAKERY);
   // 이미 아는 동행은 다시 묻지 않습니다.
-  assert.match(answer(createContext(), { topic: "recommend" }, LEADER).line[0], /끌려요/);
+  assert.doesNotMatch(answer(createContext(), { topic: "recommend" }, LEADER).line[0], /누구/);
   [first, second, third].forEach(checkReply);
 });
 
@@ -168,6 +176,7 @@ test("짧은 대답을 앞말과 이어 듣는다", () => {
 
 test("어떤 주제든, 자료가 없어도 말이 되는 답을 한다", () => {
   const topics = ["recommend", "another", "party", "next", "weather", "events", "course", "saved", "pay", "quest", "tashu", "guide", "luggage",
+    "distress", "tired", "down", "glad", "praise", "origin", "robot", "dialect", "boring", "joke", "famous", "fee", "sorry", "bye",
     "toilet", "diet", "safety", "allnight", "taxi", "pharmacy", "emergency", "photo", "game", "dance", "keep", "thanks", "help", "hello", "who", "bread", "stay"];
   const event = { placeName: "겨울축제", placeContentId: "1" };
   const contexts = [
@@ -223,4 +232,37 @@ test("비를 피할 곳, 문 여는 시간, 없는 자료를 묻는 말을 다�
   }
   assert.equal(understand("2시간 있어").topic, "course");
   assert.deepEqual(answer(createContext(), { topic: "facility" }, LEADER, new Set()).actions[0], { type: "call", number: "1330" });
+});
+
+test("잡담은 잡담으로, 여행 물음이 섞이면 여행 답으로 듣는다", () => {
+  const cases = [
+    ["아 다리 아파", "tired"], ["너무 피곤해", "tired"], ["오늘 좀 우울해", "down"], ["여행 진짜 재밌다", "glad"], ["너 귀여워", "praise"],
+    ["너 몇 살이야?", "origin"], ["넌 로봇이야?", "robot"], ["왜 사투리 써?", "dialect"], ["대전 노잼", "boring"], ["재미없어", "boring"],
+    ["농담 하나 해봐", "joke"], ["대전은 뭐가 유명해?", "famous"], ["입장료 얼마야", "fee"], ["바보야", "sorry"], ["잘 가~", "bye"],
+    ["I'm so tired", "tired"], ["Tell me a joke", "joke"], ["疲れた", "tired"], ["讲个笑话", "joke"], ["죽고 싶어", "distress"],
+    ["다리를 다쳤어", "emergency"], ["배가 아파", "emergency"], ["안녕!", "hello"], ["넌 누구야?", "who"], ["고마워", "thanks"],
+    ["피곤한데 카페 있어?", "recommend"], ["기분 좋은데 어디 갈까", "recommend"], ["유명한 빵집 알려줘", "recommend"], ["무료 전시 있어?", "recommend"],
+    ["재밌는 행사 있어?", "events"], ["할인되는 데 있어?", "pay"],
+  ];
+  cases.forEach(([text, topic]) => assert.equal(understand(text).topic, topic, text));
+});
+
+test("같은 말을 거듭 물으면 다르게 답하고, 힘든 마음에는 농담하지 않는다", () => {
+  for (const text of ["고마워", "농담해줘", "ㅁㄴㅇㄹ", "빵집 알려줘"]) {
+    const [first, second] = [0, 1].map(() => answer(createContext(), { text }, LEADER).line[0]);
+    assert.notEqual(first, second, text);
+  }
+  const reply = answer(createContext(), { text: "성심당 본점 앞인데 죽고 싶어" }, LEADER);
+  assert.deepEqual(reply.actions.map(({ number }) => number), ["109", "119"]);
+  assert.equal(reply.places, undefined);
+});
+
+test("캐릭터의 국문 답에는 표준어 말끝이 남아 있지 않다", () => {
+  const topics = ["recommend", "party", "next", "weather", "events", "course", "saved", "pay", "quest", "tashu", "guide", "luggage", "facility", "toilet",
+    "emergency", "diet", "taxi", "lost", "photo", "game", "dance", "keep", "thanks", "help", "tired", "joke", "bye", "unknown"];
+  for (const topic of topics) {
+    const { line } = topic === "unknown" ? answer(createContext(), { text: "ㅁㄴㅇㄹ" }, LEADER) : answer(createContext(), { topic }, LEADER);
+    assert.match(line[0], /[유슈쥬]|구먼|자구/, line[0]);
+    assert.doesNotMatch(line[0], /(?:[어아해돼]요|습니다|[이예]에요|예요|까요|게요)(?=[\s.!?]|$)/, line[0]);
+  }
 });
