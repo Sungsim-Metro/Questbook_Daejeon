@@ -9,9 +9,9 @@
 .minigame-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--u1);
   min-inline-size: 0;
-  padding: 0 0 10px;
+  padding: 0 0 var(--u2);
   color: var(--px-ink);
   text-align: center;
   cursor: pointer;
@@ -19,16 +19,7 @@
 
 /* 목록 카드의 왼쪽 띠 대신 그림이 카드 폭을 모두 씁니다. */
 .minigame-card::before { content: none; }
-.minigame-card > :not(.minigame-card__view) { padding-inline: 8px; }
-
-.minigame-card__view {
-  display: block;
-  block-size: 92px;
-  margin-block-end: 4px;
-  overflow: hidden;
-  background: #e9e2f7;
-  border-block-end: 2px solid var(--px-outline);
-}
+.minigame-card > :not(.minigame-card__view) { padding-inline: var(--u2); }
 
 .minigame-card__view canvas {
   display: block;
@@ -39,21 +30,20 @@
 }
 
 .minigame-card__title {
-  font-family: var(--font-display);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
   font-weight: 700;
-  line-height: 18px;
+  line-height: var(--lh-body);
   word-break: keep-all;
 }
 
 /* 뱃지 셋입니다. 받지 못한 뱃지는 연보라 실루엣입니다. */
-.minigame-card__badges { display: flex; justify-content: center; gap: 4px; }
 .minigame-badge { display: block; flex: none; inline-size: 40px; block-size: 40px; }
 .minigame-badge canvas { display: block; inline-size: 100%; block-size: 100%; }
 
 /* 게임 수가 홀수면 첫 게임을 한 줄 가득 놓아 빈칸을 없앱니다. */
 .minigame-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
-.minigame-card:first-child:nth-last-child(odd) .minigame-card__view { block-size: 148px; }
+.minigame-card:first-child:nth-last-child(odd) .minigame-card__view { block-size: auto; aspect-ratio: 480 / 200; }
 
 /* ── 뱃지 진열장 ── */
 
@@ -63,10 +53,11 @@
   align-items: end;
   gap: var(--u4);
   margin-block-end: var(--u3);
-  padding: 10px 26px 26px 12px;
+  padding: var(--u2) 26px 26px var(--u3);
 }
 
-.minigame-shelf__count { font-family: var(--font-display); font-size: 24px; line-height: 20px; color: var(--px-ink); }
+.minigame-shelf__count { font-family: var(--font-display); font-size: var(--fs-display); line-height: 20px; color: var(--px-ink); }
+.minigame-shelf__count small { display: block; margin-block-end: var(--u2); color: var(--px-ink-sub); font: 600 14px/1.2 var(--font-body); }
 
 .minigame-shelf__bar {
   position: relative;
@@ -81,7 +72,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   inline-size: var(--rate, 0%);
-  background: linear-gradient(#fff0b8 0 3px, #ffd35c 3px);
+  background: linear-gradient(var(--surface-gold) 0 3px, #ffd35c 3px);
 }
 
 .minigame-shelf__friend {
@@ -91,20 +82,20 @@
   display: grid;
   justify-items: center;
   inline-size: 44px;
-  margin-inline-start: -22px;
+  margin-inline-start: calc(var(--u5) * -1);
   color: var(--px-ink);
-  font-family: var(--font-display);
-  font-size: 12px;
-  line-height: 14px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-tight);
 }
 
-.minigame-shelf__friend img { inline-size: 44px; block-size: 44px; margin-block-end: 16px; image-rendering: pixelated; }
-.minigame-shelf__friend.is-locked img { filter: brightness(0) invert(0.35); opacity: 0.45; }
+.minigame-shelf__friend img { inline-size: 44px; block-size: 44px; margin-block-end: var(--u4); image-rendering: pixelated; }
+.minigame-shelf__friend.is-locked img { filter: brightness(0) invert(0.35); opacity: 0.7; }
 
 .minigame__best {
   color: var(--px-ink-sub);
-  font-family: var(--font-display);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
 }
 
 /* ── 게임 화면 ── */
@@ -114,10 +105,10 @@ body[data-minigame-open] { overflow: hidden; }
 .minigame-layer {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-game);
   display: flex;
   justify-content: center;
-  background: #e9e2f7;
+  background: var(--px-panel-muted);
 }
 
 .minigame-layer[hidden] { display: none; }
@@ -125,7 +116,7 @@ body[data-minigame-open] { overflow: hidden; }
 .minigame {
   position: relative;
   inline-size: 100%;
-  max-inline-size: var(--shell-max-width);
+  max-inline-size: var(--sheet-max-width);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -163,7 +154,7 @@ body[data-minigame-open] { overflow: hidden; }
   border: 2px solid var(--px-outline);
   border-image: var(--px-frame) 2 / 2px stretch;
   background-clip: padding-box;
-  box-shadow: var(--px-lift);
+  box-shadow: var(--lift-1);
   cursor: pointer;
 }
 
@@ -177,10 +168,10 @@ body[data-minigame-open] { overflow: hidden; }
 
 .minigame__score {
   min-inline-size: 72px;
-  padding: 6px 10px;
+  padding: var(--u2) var(--u2);
   color: var(--px-ink);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: var(--fs-display);
   line-height: 24px;
   text-align: end;
   font-variant-numeric: tabular-nums;
@@ -215,16 +206,16 @@ body[data-minigame-open] { overflow: hidden; }
   background: linear-gradient(#b4ebb0 0 4px, #7fcf9a 4px 18px, #5fb884 18px);
 }
 
-.minigame__gauge.is-hurry::before { background: linear-gradient(#ffc0cc 0 4px, #ff8fa3 4px 18px, #d8607a 18px); }
+.minigame__gauge.is-hurry::before { background: linear-gradient(#ffc0cc 0 4px, #ff8fa3 4px 18px, var(--px-accent-strong) 18px); }
 
 .minigame__step {
   position: relative;
   display: block;
   color: var(--px-ink);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-title);
   font-weight: 700;
-  line-height: 24px;
+  line-height: var(--lh-tight);
   text-align: center;
 }
 
@@ -238,7 +229,7 @@ body[data-minigame-open] { overflow: hidden; }
 }
 
 .minigame__gauge--hearts::before { content: none; }
-.minigame__gauge--hearts .minigame__step { font-size: 12px; line-height: 14px; text-align: start; }
+.minigame__gauge--hearts .minigame__step { font-size: var(--fs-sub); line-height: var(--lh-tight); text-align: start; }
 .minigame__hearts { display: flex; gap: 2px; }
 .minigame__hearts canvas { inline-size: 26px; block-size: 26px; image-rendering: pixelated; }
 
@@ -249,7 +240,7 @@ body[data-minigame-open] { overflow: hidden; }
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  gap: 6px;
+  gap: var(--u2);
   max-inline-size: 420px;
   margin-inline: auto;
   padding: 0 8px calc(16px + var(--safe-bottom, 0px));
@@ -262,12 +253,12 @@ body[data-minigame-open] { overflow: hidden; }
   padding: 0;
   color: var(--px-ink);
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: var(--fs-display);
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
   border-image: var(--px-frame) 2 / 2px stretch;
   background-clip: padding-box;
-  box-shadow: var(--px-lift);
+  box-shadow: var(--lift-1);
   touch-action: none;
   cursor: pointer;
 }
@@ -281,18 +272,18 @@ body[data-minigame-open] { overflow: hidden; }
   inline-size: fit-content;
   max-inline-size: calc(100% - 32px);
   margin: 0 auto;
-  padding: 8px 16px;
+  padding: var(--u2) var(--u4);
   color: var(--px-ink);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-title);
   font-weight: 700;
-  line-height: 24px;
+  line-height: var(--lh-tight);
   text-align: center;
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
   border-image: var(--px-frame) 2 / 2px stretch;
   background-clip: padding-box;
-  box-shadow: var(--px-shadow);
+  box-shadow: var(--lift-2);
   pointer-events: none;
 }
 
@@ -312,25 +303,25 @@ body[data-minigame-open] { overflow: hidden; }
   max-inline-size: 380px;
   max-block-size: calc(100% - 92px);
   margin: 0 auto;
-  padding: 20px 16px 24px;
+  padding: var(--u5) var(--u4) var(--u6);
   overflow-y: auto;
   text-align: center;
 }
 
 .minigame__panel > * { margin: 0; }
 .minigame__panel .page-kicker { justify-self: center; }
-.minigame__result { font-size: 36px; line-height: 40px; }
+.minigame__result { font-size: var(--fs-hero); line-height: var(--lh-tight); }
 
 .minigame__story {
   color: var(--px-ink);
   font-family: var(--font-body);
-  font-size: 15px;
-  line-height: 1.55;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   text-align: start;
   word-break: keep-all;
 }
 
-.minigame__story summary { min-block-size: 32px; font-family: var(--font-display); font-size: 12px; line-height: 32px; cursor: pointer; }
+.minigame__story summary { display: flex; align-items: center; min-block-size: var(--control-sm); font-size: var(--fs-sub); font-weight: 700; cursor: pointer; }
 .minigame__story p { margin: 0; }
 
 /* 왼쪽은 움직이는 예시 화면, 오른쪽은 조작 방법입니다. */
@@ -345,9 +336,9 @@ body[data-minigame-open] { overflow: hidden; }
   inline-size: 132px;
   block-size: 217px;
   overflow: hidden;
-  background: #e9e2f7;
+  background: var(--px-panel-muted);
   border: 2px solid var(--px-outline);
-  box-shadow: var(--px-lift);
+  box-shadow: var(--lift-1);
 }
 
 /* 진짜 크기(390×640)로 그린 뒤 줄여서 보여 줍니다. */
@@ -371,8 +362,8 @@ body[data-minigame-open] { overflow: hidden; }
 }
 
 .minigame__goal-text { display: grid; gap: 2px; text-align: start; }
-.minigame__hard { color: #c23a5c; font-family: var(--font-display); font-size: 12px; line-height: 16px; }
-.minigame__goal strong { color: var(--px-ink); font-family: var(--font-display); font-size: 18px; line-height: 22px; word-break: keep-all; }
+.minigame__hard { color: var(--px-accent-strong); font-family: var(--font-body); font-size: var(--fs-sub); line-height: var(--lh-tight); }
+.minigame__goal strong { color: var(--px-ink); font-family: var(--font-display); font-size: var(--fs-title); line-height: var(--lh-tight); word-break: keep-all; }
 
 .minigame__reward {
   display: flex;
@@ -380,7 +371,7 @@ body[data-minigame-open] { overflow: hidden; }
   align-items: center;
   justify-content: center;
   gap: var(--u2);
-  padding: 8px 12px;
+  padding: var(--u2) var(--u3);
   color: var(--px-ink);
   text-align: start;
   background: #ffe08a;
@@ -389,11 +380,11 @@ body[data-minigame-open] { overflow: hidden; }
 
 .minigame__reward .minigame-badge { inline-size: 64px; block-size: 64px; }
 .minigame__reward-friend { inline-size: 96px; block-size: 96px; image-rendering: pixelated; }
-.minigame__reward p { margin: 0; font-family: var(--font-display); font-size: 18px; line-height: 24px; word-break: keep-all; }
+.minigame__reward p { margin: 0; font-family: var(--font-display); font-size: var(--fs-title); line-height: var(--lh-tight); word-break: keep-all; }
 
 .minigame__guide {
   display: grid;
-  gap: 6px;
+  gap: var(--u2);
   padding: 0;
   list-style: none;
   text-align: start;
@@ -406,8 +397,8 @@ body[data-minigame-open] { overflow: hidden; }
   gap: var(--u2);
   color: var(--px-ink);
   font-family: var(--font-body);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: var(--fs-sub);
+  line-height: var(--lh-tight);
   word-break: keep-all;
 }
 
@@ -415,7 +406,7 @@ body[data-minigame-open] { overflow: hidden; }
   display: grid;
   place-items: center;
   block-size: 40px;
-  background: #d9f2df;
+  background: var(--surface-green);
   border: 2px solid var(--px-outline);
 }
 
@@ -431,34 +422,35 @@ body[data-minigame-open] { overflow: hidden; }
   inset-block-end: -24px;
   display: grid;
   gap: var(--u2);
-  margin: 0 -16px -24px;
-  padding: 10px 16px 24px;
+  margin: 0 calc(var(--u4) * -1) calc(var(--u6) * -1);
+  padding: var(--u2) var(--u4) var(--u6);
   background: var(--px-panel);
-  border-block-start: 2px dashed #ddd2f0;
+  border-block-start: 2px dashed var(--px-line-soft);
 }
 
 .minigame__actions > * { margin: 0; }
 
 .minigame__levels {
   display: grid;
-  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  /* 글자가 커지면 칸이 글자보다 좁아지지 않게 하고, 모자라면 이름표만 줄입니다. */
+  grid-template-columns: minmax(0, auto) repeat(3, minmax(min-content, 1fr));
   align-items: center;
-  gap: 4px;
+  gap: var(--u1);
 }
 
 .minigame__levels-label {
   padding-inline-end: 2px;
   color: var(--px-ink-sub);
-  font-family: var(--font-display);
-  font-size: 12px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
 }
 
 .minigame__level {
-  min-block-size: 44px;
+  min-block-size: var(--control-sm);
   padding: 0;
   color: var(--px-ink);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: var(--fs-title);
   font-weight: 700;
   background: var(--px-paper);
   border: 2px solid var(--px-outline);
@@ -466,28 +458,42 @@ body[data-minigame-open] { overflow: hidden; }
 }
 
 /* 좁은 화면에서는 영문 난이도가 테두리에 닿지 않게 한 단계 줄입니다. */
-@media (max-width: 379px) {
-  .minigame__level { font-size: 12px; }
+@media (max-width: 360px) {
+  .minigame__level { font-size: var(--fs-sub); }
 }
 
-.minigame__level[aria-pressed="true"] { background: #ffe08a; box-shadow: inset 0 -4px #efb64c; }
+.minigame__level[aria-pressed="true"] {
+  color: var(--px-ink);
+  font-weight: 700;
+  background: var(--selected-surface);
+  border-color: var(--px-outline);
+  box-shadow: var(--selected-line);
+}
 
 .minigame__fact {
-  padding: 12px;
+  padding: var(--u3);
   color: var(--px-ink);
   text-align: start;
-  background: #fff6d8;
+  background: var(--surface-gold);
   border: 2px solid var(--px-outline);
 }
 
-.minigame__fact strong { font-family: var(--font-display); font-size: 12px; }
-.minigame__fact p { margin: 4px 0 0; font-family: var(--font-body); font-size: 14px; line-height: 1.55; word-break: keep-all; }
+.minigame__fact strong { font-family: var(--font-body); font-size: var(--fs-sub); }
+.minigame__fact p { margin: var(--u1) 0 0; font-family: var(--font-body); font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; }
 .minigame__more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--u2); }
-.minigame__more .secondary-action { inline-size: 100%; min-inline-size: 0; padding-inline: 6px; line-height: 1.3; white-space: normal; }
+.minigame__more .secondary-action { inline-size: 100%; min-inline-size: 0; padding-inline: var(--u2); line-height: var(--lh-tight); white-space: normal; }
 
 /* ── 함께 하는 게임 ── */
 
-.minigame-card__view { position: relative; }
+.minigame-card__view {
+  display: block;
+  block-size: 92px;
+  margin-block-end: var(--u1);
+  overflow: hidden;
+  background: var(--px-panel-muted);
+  border-block-end: 2px solid var(--px-outline);
+  position: relative;
+}
 
 .minigame-card__badge {
   position: absolute;
@@ -496,11 +502,11 @@ body[data-minigame-open] { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 5px;
+  padding: 2px var(--u1);
   color: var(--px-ink);
-  font-family: var(--font-display);
-  font-size: 12px;
-  line-height: 14px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-tight);
   background: #ffe08a;
   border: 2px solid var(--px-outline);
 }
@@ -519,20 +525,20 @@ body[data-minigame-open] { overflow: hidden; }
 }
 
 .minigame__stage[hidden] { display: none; }
-.minigame-quiz { padding: var(--quiz-top, 260px) 12px 16px; }
+.minigame-quiz { padding: var(--quiz-top, 260px) var(--u3) var(--u4); }
 
 .minigame-quiz__card {
   display: grid;
-  gap: 10px;
+  gap: var(--u2);
   max-inline-size: 440px;
   margin-inline: auto;
-  padding: 0 12px 14px;
+  padding: 0 var(--u3) var(--u3);
   color: var(--px-ink);
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
   border-image: var(--px-frame) 2 / 2px stretch;
   background-clip: padding-box;
-  box-shadow: var(--px-shadow);
+  box-shadow: var(--lift-2);
 }
 
 .minigame-quiz__card > * { margin: 0; }
@@ -541,41 +547,41 @@ body[data-minigame-open] { overflow: hidden; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-inline: -12px;
-  padding: 6px 12px;
-  font-family: var(--font-display);
-  font-size: 12px;
+  margin-inline: calc(var(--u3) * -1);
+  padding: var(--u2) var(--u3);
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
   background: var(--quiz-color, #ffe08a);
   border-block-end: 2px solid var(--px-outline);
 }
 
-.minigame-quiz__head strong { font-size: 18px; line-height: 22px; }
+.minigame-quiz__head strong { font-size: var(--fs-title); line-height: var(--lh-tight); }
 
 .minigame-quiz__question {
   font-family: var(--font-body);
-  font-size: 18px;
+  font-size: var(--fs-title);
   font-weight: 700;
-  line-height: 1.45;
+  line-height: var(--lh-body);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
-.minigame-quiz__choices { display: grid; gap: 8px; }
+.minigame-quiz__choices { display: grid; gap: var(--u2); }
 
 .minigame-quiz__choice {
-  min-block-size: 46px;
-  padding: 6px 12px;
+  min-block-size: var(--control-sm);
+  padding: var(--u2) var(--u3);
   color: var(--px-ink);
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: var(--fs-body);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: var(--lh-tight);
   text-align: start;
   word-break: keep-all;
   overflow-wrap: anywhere;
   background: var(--px-paper);
   border: 2px solid var(--px-outline);
-  box-shadow: 0 3px 0 var(--px-outline);
+  box-shadow: var(--lift-1);
   cursor: pointer;
 }
 
@@ -583,7 +589,16 @@ body[data-minigame-open] { overflow: hidden; }
 .minigame-quiz__choice:disabled { color: var(--px-ink); opacity: 1; box-shadow: none; cursor: default; }
 .minigame-quiz__choice[data-state="right"] { background: #c8f2d2; }
 .minigame-quiz__choice[data-state="wrong"] { background: #ffd5dd; text-decoration: line-through; }
-.minigame-quiz__note { font-family: var(--font-body); font-size: 15px; line-height: 1.5; word-break: keep-all; }
-.minigame-quiz__note strong { font-family: var(--font-display); font-size: 18px; }
-.minigame-quiz__note p { margin: 2px 0 4px; }
-.minigame-quiz__note small { color: var(--px-ink-sub); font-size: 13px; }
+.minigame-quiz__note { font-family: var(--font-body); font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; }
+.minigame-quiz__note strong { font-family: var(--font-display); font-size: var(--fs-title); }
+.minigame-quiz__note p { margin: 2px 0 var(--u1); }
+.minigame-quiz__note small { color: var(--px-ink-sub); font-size: var(--fs-sub); }
+
+/* 무엇을 하는 놀이인지 한 줄로 알려 줍니다. */
+.minigame-card__line { color: var(--px-ink-sub); font-size: var(--fs-sub); line-height: var(--lh-tight); word-break: keep-all; }
+.minigame-card__best { color: var(--px-ink); font-size: var(--fs-sub); font-weight: 700; line-height: var(--lh-tight); }
+.minigame-card__badges { display: flex; justify-content: center; gap: var(--u1); margin-block-start: auto; }
+/* 자판이 있는 기기에서는 숫자 키로도 답할 수 있다는 것을 보기 앞 번호로 알립니다. */
+@media (hover: hover) and (pointer: fine) {
+  .minigame-quiz__choice::before { content: attr(data-key) ". "; color: var(--px-ink-sub); }
+}

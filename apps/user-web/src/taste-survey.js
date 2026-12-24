@@ -8,7 +8,7 @@ import { COURSE_LABELS, COURSE_MINUTES } from "./tourist-tools.js";
 export const TASTE_STYLES = [
   { code: "food", category: "market", art: "noodle", label: "맛집" },
   { code: "cafe", category: "market", art: "bread", label: "빵·카페" },
-  { code: "market", category: "market", art: "market", label: "시장·쇼핑" },
+  { code: "market", category: "market", art: "market", label: "쇼핑·시장" },
   { code: "history", category: "downtown", art: "heritage", label: "역사·원도심" },
   { code: "culture", category: "downtown", art: "culture", label: "미술·공연" },
   { code: "science", category: "science", art: "science", label: "과학·우주" },
@@ -36,7 +36,7 @@ export const TASTE_TRAVEL_MINUTES = [
 ];
 
 export const TASTE_AGES = [
-  { code: "teen", category: "festival", face: "baseball_lv1", label: "10대 이하" },
+  { code: "teen", category: "festival", face: "baseball_lv1", label: "10대" },
   { code: "young", category: "nature", face: "default-1", label: "20~30대" },
   { code: "middle", category: "science", face: "culture_lv1", label: "40~50대" },
   { code: "senior", category: "spa", face: "history_lv1", label: "60대 이상" },
@@ -68,6 +68,7 @@ const STEPS = [
   { name: "pace", title: "어떻게 다닐까요?", copy: "하나만 골라 주세요" },
   { name: "stay", title: "대전에 얼마나 있나요?", copy: "고르면 바로 코스를 만들어요" },
 ];
+const FIRST_STEPS = ["styles", "stay"];
 // 머무는 시간(분)마다 쓰는 그림과 색입니다.
 const STAY_LOOKS = {
   60: { sign: "hours-1", category: "spa" }, 120: { sign: "hours-2", category: "nature" },
@@ -197,16 +198,27 @@ function createTiles({ name, answers, onToggle, onPick, onMinutes }) {
     return tiles;
   }
   if (name === "age") {
-    return TASTE_AGES.map(({ code, category, face, label }) => createTile({
-      category, label, art: [createFace(face)],
-      isPicked: answers.ageGroup === code, onClick: () => onPick("ageGroup", code),
-    }));
+    const tiles = TASTE_AGES.map(({ code, category, face, label }) => {
+      const tile = createTile({
+        category, label, art: [createFace(face)], isPicked: answers.ageGroup === code,
+        onClick: () => {
+          markPicked(tiles, tile);
+          onPick("ageGroup", code);
+        },
+      });
+      return tile;
+    });
+    return tiles;
   }
   if (name === "pace") {
-    return TASTE_PACES.map(({ code, category, face, stops, label, hint }) => {
+    const tiles = TASTE_PACES.map(({ code, category, face, stops, label, hint }) => {
       const tile = createTile({
         category, label, art: [createFace(face)],
-        isPicked: answers.pace === code, onClick: () => onPick("pace", code),
+        isPicked: answers.pace === code,
+        onClick: () => {
+          markPicked(tiles, tile);
+          onPick("pace", code);
+        },
       });
       const route = element("span", "taste-route");
       route.setAttribute("aria-hidden", "true");
@@ -214,6 +226,7 @@ function createTiles({ name, answers, onToggle, onPick, onMinutes }) {
       tile.append(element("span", "taste-hint", hint), route);
       return tile;
     });
+    return tiles;
   }
   return COURSE_MINUTES.map((minutes) => createTile({
     category: STAY_LOOKS[minutes].category, label: COURSE_LABELS[minutes], art: [createSign(STAY_LOOKS[minutes].sign)],
@@ -256,7 +269,9 @@ function createTravelMinutes(picked, onPick) {
  */
 export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onStep, onSkip }) {
   const { step } = survey;
-  const { name, title: question, copy } = STEPS[step];
+  // 처음 온 사람에게는 추천에 꼭 필요한 두 가지만 묻습니다. 나머지는 코스 화면의 "더 맞추기"에서 고릅니다.
+  const questions = survey.isFirst ? STEPS.filter((item) => FIRST_STEPS.includes(item.name)) : STEPS;
+  const { name, title: question, copy } = questions[step];
   const panel = element("section", "taste-survey__panel");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-modal", "true");
@@ -272,8 +287,8 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
   back.disabled = step === 0 || survey.isSaving;
   const steps = element("span", "taste-survey__steps");
   steps.setAttribute("role", "img");
-  steps.setAttribute("aria-label", t("질문 {count}개 중 {step}번째", { count: STEPS.length, step: step + 1 }));
-  STEPS.forEach((_step, index) => steps.append(element("i", index <= step ? "is-done" : "")));
+  steps.setAttribute("aria-label", t("질문 {count}개 중 {step}번째", { count: questions.length, step: step + 1 }));
+  questions.forEach((_step, index) => steps.append(element("i", index <= step ? "is-done" : "")));
   const skip = button("taste-survey__skip", survey.isFirst ? "건너뛰기" : "닫기", onSkip);
   skip.disabled = survey.isSaving;
   bar.append(back, steps, skip);
@@ -282,6 +297,10 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
   title.id = "taste-survey-title";
   title.tabIndex = -1;
   panel.append(bar, title, element("p", "taste-survey__copy", copy));
+  if (name === "age" || name === "needs") {
+    // 건강과 관련된 답이라 어디에 쓰는지와 답하지 않아도 된다는 것을 고르기 전에 알립니다.
+    panel.append(element("p", "taste-survey__privacy", "코스를 맞추는 데만 쓰고 계정에 저장해요. 답하지 않아도 돼요."));
+  }
 
   if (survey.isSaving) {
     const loading = element("p", "taste-survey__loading", "취향에 맞는 길을 찾는 중이에요.");
@@ -295,6 +314,10 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
   const getNextLabel = () => {
     if (name === "needs" && survey.needs.length === 0) {
       return "해당 없어요";
+    }
+    // 단추가 왜 눌리지 않는지 단추에서 바로 알립니다.
+    if (name === "styles" && survey.styles.length === 0) {
+      return "하나 이상 골라 주세요";
     }
     return name === "age" && !survey.ageGroup ? "말하지 않을래요" : "다음";
   };
@@ -315,6 +338,10 @@ export function createTasteSurvey({ survey, t, onToggle, onPick, onMinutes, onSt
     },
   }));
   panel.append(tiles);
+  if (name === "stay") {
+    // 일정을 정하지 못했으면 반나절 코스부터 보여 줍니다. 시간은 코스 화면에서 언제든 바꿉니다.
+    panel.append(button("px-button px-button--ghost", "아직 몰라요", () => onMinutes(240)));
+  }
   if (name === "transport") {
     panel.append(createTravelMinutes(survey.maxTravelMinutes, onPick));
   }

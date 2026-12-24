@@ -1,3 +1,4 @@
+// @ts-check
 // 대전 명소 기억 카드: 같은 명소 카드 두 장을 찾는 게임입니다.
 import { getSprite, loadFriend, loadScene, drawScene, rect } from "./art.js";
 import { PLACES } from "./daejeon-art.js";
@@ -12,12 +13,12 @@ const PEEK_MS = 2200;
 const HIDE_MS = 750;
 
 /**
- * 입력: 난이도(0~2), 0~1 난수 함수.
+ * 입력: 난이도(0~2), 0~1 난수 함수, 시간을 잴지 여부.
  * 출력: 한 판의 상태와 update(ms)·flip(카드 번호).
  * 역할: 카드를 섞고 짝을 판정한다. 남은 시간이 점수가 된다.
  * 호출 예시: const deck = createMemoryDeck(0); deck.flip(3);
  */
-export function createMemoryDeck(level = 1, random = Math.random) {
+export function createMemoryDeck(level = 1, random = Math.random, isTimed = true) {
   const rule = LEVELS[level];
   const total = rule.seconds * 1000;
   const pick = [...PLACES.keys()];
@@ -39,7 +40,7 @@ export function createMemoryDeck(level = 1, random = Math.random) {
   deck.update = (ms) => {
     if (deck.over) return;
     if (deck.peek > 0) deck.peek -= ms;
-    else deck.left = Math.max(0, deck.left - ms);
+    else if (isTimed) deck.left = Math.max(0, deck.left - ms);
     if (hideIn > 0) {
       hideIn -= ms;
       if (hideIn <= 0) closeOpen();
@@ -78,7 +79,7 @@ export function createMemoryDeck(level = 1, random = Math.random) {
     deck.streak += 1;
     deck.score += 20 + (deck.streak - 1) * 10;
     if (deck.found < deck.pairs) return "match";
-    deck.score += Math.ceil(deck.left / 1000) * 3;
+    if (isTimed) deck.score += Math.ceil(deck.left / 1000) * 3;
     deck.over = true;
     return "clear";
   };
@@ -86,9 +87,9 @@ export function createMemoryDeck(level = 1, random = Math.random) {
 }
 
 /** 카드 뒤집기 화면을 만든다. */
-export async function createMemoryGame({ figure, time, isStill, level, onEvent }) {
+export async function createMemoryGame({ figure, time, motion, level, isTimed, onEvent }) {
   const [scene, friend] = await Promise.all([loadScene(time), loadFriend(figure)]);
-  const deck = createMemoryDeck(level);
+  const deck = createMemoryDeck(level, Math.random, isTimed);
   let size = { width: 390, height: 800, top: 64 };
   let clock = 0;
   let cursor = -1;
@@ -132,14 +133,14 @@ export async function createMemoryGame({ figure, time, isStill, level, onEvent }
     draw(context) {
       const { width, height } = size;
       const ground = size.top + Math.min(200, size.height * 0.24);
-      drawScene(context, scene, width, ground, 100, isStill ? 0 : clock);
+      drawScene(context, scene, width, ground, 100, motion.isStill ? 0 : clock);
       rect(context, scene.palette.grass[0], 0, ground, width, height - ground);
       const { w, h, gap, left, top } = getLayout();
       deck.cards.forEach((card, index) => {
         const x = left + (index % deck.columns) * (w + gap);
         const y = top + Math.floor(index / deck.columns) * (h + gap);
         // 뒤집히는 동안 가로로 좁아집니다.
-        const turn = isStill ? Math.round(card.turn) : card.turn;
+        const turn = motion.isStill ? Math.round(card.turn) : card.turn;
         const wide = Math.max(4, Math.round(w * Math.abs(turn * 2 - 1)));
         const cardX = Math.round(x + (w - wide) / 2);
         const isFront = turn > 0.5;
@@ -156,7 +157,10 @@ export async function createMemoryGame({ figure, time, isStill, level, onEvent }
         }
       });
     },
-    getHud: () => ({ score: deck.score, time: deck.left / deck.total, seconds: Math.ceil(deck.left / 1000), combo: deck.streak }),
+    getHud: () => ({
+      score: deck.score, combo: deck.streak,
+      ...(isTimed && { time: deck.left / deck.total, seconds: Math.ceil(deck.left / 1000), turnLeft: Math.ceil(deck.left / 1000), turnTotal: deck.total / 1000 }),
+    }),
     isOver: () => deck.over,
     getResult: () => ({ score: deck.score, isClear: deck.found === deck.pairs, line: "{turns}번 뒤집어 명소 {count}곳을 찾았어요", values: { turns: deck.turns, count: deck.found } }),
   };

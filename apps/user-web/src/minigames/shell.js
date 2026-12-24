@@ -91,7 +91,7 @@ export function createShellTable(level = 1, random = Math.random) {
 }
 
 /** 야바위 화면을 만든다. */
-export async function createShellGame({ figure, isStill, level, onEvent }) {
+export async function createShellGame({ figure, motion, level, onEvent }) {
   const keeper = await loadFriend(figure, ["happy", "sad", "surprised"]);
   const table = createShellTable(level);
   let size = { width: 390, height: 800, top: 64 };
@@ -158,7 +158,7 @@ export async function createShellGame({ figure, isStill, level, onEvent }) {
       });
       rect(context, "#c99b6f", 0, counter - 56, width, 8);
       const mood = table.phase === "reveal" ? (table.order[table.picked] === table.prize ? "happy" : "sad") : table.phase === "choose" ? "surprised" : "calm";
-      const hop = table.phase === "shuffle" && !isStill ? Math.round(Math.abs(Math.sin(clock / 120)) * 5) : 0;
+      const hop = table.phase === "shuffle" && !motion.isStill ? Math.round(Math.abs(Math.sin(clock / 120)) * 5) : 0;
       context.drawImage(keeper[mood], Math.round(width / 2 - 96), Math.round(counter - 172 - hop), 192, 192);
       rect(context, "#d39a68", 0, counter, width, height - counter);
       rect(context, "#f0c08f", 0, counter, width, 10);
@@ -186,7 +186,7 @@ export async function createShellGame({ figure, isStill, level, onEvent }) {
       });
       if (table.phase === "reveal" && gain && mood === "happy") {
         const at = getSlot(table.picked);
-        drawNumber(context, `+${gain}`, at.x, at.y - 160 - (isStill ? 0 : Math.min(1, table.age / 600) * 14), "#ffe08a", 4);
+        drawNumber(context, `+${gain}`, at.x, at.y - 160 - (motion.isStill ? 0 : Math.min(1, table.age / 600) * 14), "#ffe08a", 4);
       }
     },
     getHud: () => ({ score: table.score, hearts: table.hearts, step: `${table.round}/${ROUNDS}` }),

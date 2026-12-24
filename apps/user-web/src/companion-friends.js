@@ -1,3 +1,4 @@
+// @ts-check
 // 대표와 함께 산책로를 걷는 친구 목록입니다. 이 기기에만 저장합니다.
 
 export const MAX_FRIENDS = 3;

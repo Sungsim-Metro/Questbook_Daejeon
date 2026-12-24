@@ -1,9 +1,10 @@
+// @ts-check
 // "오늘" 탭의 날짜 줄, 일정 한 줄의 표시, 날짜 고르기 시트를 만듭니다. 상태와 저장은 app.js가 맡습니다.
 
 import { createFact, createShortFact, createSign } from "./pictures.js";
 
-// 날짜 줄에 한 번에 보이는 날 수입니다. 어제부터 닷새 뒤까지입니다.
-const STRIP_DAY_COUNT = 7;
+// 날짜 줄에 한 번에 보이는 날 수입니다. 어제부터 나흘 뒤까지입니다. 더 늘리면 단추가 좁아 옆 날짜를 누르기 쉽습니다.
+const STRIP_DAY_COUNT = 6;
 // 장소를 넣거나 옮길 때 고를 수 있는 날 수입니다. 오늘부터 2주입니다.
 const PICK_DAY_COUNT = 14;
 
@@ -34,7 +35,7 @@ export function shiftDateKey(dateKey, dayCount) {
 
 /**
  * 입력: 보고 있는 날짜, 오늘 날짜.
- * 출력: 날짜 줄에 놓을 날짜 키 7개.
+ * 출력: 날짜 줄에 놓을 날짜 키 6개.
  * 역할: 평소에는 어제부터 보여 주고, 먼 날을 골랐으면 그날을 가운데에 둔다.
  * 호출 예시: listStripDays("2026-12-23", "2026-12-23")[0] === "2026-12-22"
  */
@@ -91,12 +92,12 @@ export function createDayStrip({ days, selectedKey, todayKey, countOf, locale, t
 }
 
 /**
- * 입력: { 안내 문장, 오늘 날짜, 고를 수 있는 첫날과 마지막 날(정해지지 않았으면 ""), 이미 들어 있는 날짜 목록, 장소 수를 세는 함수, 로케일, 번역 함수, 눌렀을 때 할 일 }.
+ * 입력: { 안내 문장, 이미 담은 날의 [{ label, onRemove }], 오늘 날짜, 고를 수 있는 첫날과 마지막 날(정해지지 않았으면 ""), 이미 들어 있는 날짜 목록, 장소 수를 세는 함수, 로케일, 번역 함수, 눌렀을 때 할 일 }.
  * 출력: 2주치 날짜를 고르는 시트 본문.
  * 역할: 장소를 넣거나 옮길 날을 달력을 열지 않고 고르게 한다.
  * 호출 예시: openSheetPanel(sheet, title, id, createDayPicker({ note, todayKey, pickedDays, countOf, locale, t, onPick }), close)
  */
-export function createDayPicker({ note, todayKey, from = "", until = "", pickedDays, countOf, locale, t, onPick }) {
+export function createDayPicker({ note, planned = [], todayKey, from = "", until = "", pickedDays, countOf, locale, t, onPick }) {
   const body = element("div", "quest-sheet__body day-picker");
   const grid = element("div", "day-picker__grid");
   grid.append(...Array.from({ length: PICK_DAY_COUNT }, (_, index) =>
@@ -106,21 +107,29 @@ export function createDayPicker({ note, todayKey, from = "", until = "", pickedD
       dateKey, todayKey, count: countOf(dateKey), isPicked: pickedDays.includes(dateKey),
       isDisabled: !pickedDays.includes(dateKey) && Boolean(from && dateKey < from || until && dateKey > until), locale, t, onPick,
     })));
-  body.append(element("p", "day-picker__note", note), grid);
+  body.append(element("p", "day-picker__note", note), ...planned.map(({ label, onRemove }) => {
+    const row = element("p", "day-picker__planned");
+    const removeButton = element("button", "px-button px-button--ghost", t("빼기"));
+    removeButton.type = "button";
+    removeButton.setAttribute("aria-label", `${label}, ${t("빼기")}`);
+    removeButton.addEventListener("click", onRemove);
+    row.append(createSign("stamp"), element("span", "", label), removeButton);
+    return row;
+  }), grid);
   return body;
 }
 
 /**
  * 입력: { 다녀온 시각이나 도착 시각(모르면 ""), 도착 시각이 아니라 다녀온 시각인지, 머무는 시간 글(모르면 ""), 끼니 이름, 번역 함수 }.
  * 출력: 이름 아래에 놓는 그림과 값 목록.
- * 역할: 도착 시각과 머무는 시간을 그림과 숫자로만 보여 준다. 화면 읽기 프로그램에는 문장으로 알린다.
+ * 역할: 도착 시각은 "13:50 도착"처럼 말을 붙여 머무는 시간과 바꿔 읽지 않게 한다.
  * 호출 예시: detail.replaceChildren(...createStopFacts({ time: "13:50", isVisited: false, stay: "40분", slot: "", t: message }))
  */
 export function createStopFacts({ time, isVisited, stay, slot, t }) {
   return [
     slot && element("span", "today-row__slot", slot),
     isVisited && createShortFact("stamp", time, time ? t("{time} 다녀왔어요", { time }) : t("다녀왔어요")),
-    !isVisited && time && createShortFact("clock", time, t("{time} 도착", { time })),
+    !isVisited && time && createFact("clock", t("{time} 도착", { time }), "arrival"),
     !isVisited && stay && createFact("stay", stay),
   ].filter(Boolean);
 }

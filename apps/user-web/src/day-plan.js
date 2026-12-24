@@ -1,3 +1,4 @@
+// @ts-check
 // "오늘" 탭의 하루 계획·기록을 저장하고 고칩니다. 화면은 app.js가 그립니다.
 //
 // 하루에 목록 하나를 두고, 다녀오지 않은 곳은 계획, 다녀온 곳은 기록으로 봅니다.
@@ -208,6 +209,33 @@ export function movePlanItems(plans, fromKey, instanceIds, toKey) {
   const moving = getDayPlan(plans, fromKey).items.filter((item) => instanceIds.includes(item.instanceId));
   const left = instanceIds.reduce((next, id) => removePlanItem(next, fromKey, id), plans);
   return addPlanItems(left, toKey, moving);
+}
+
+/**
+ * 입력: 지금 계획, 바꾸기 전 계획, 바꾼 직후 계획.
+ * 출력: 그때 바꾼 것만 되돌린 계획.
+ * 역할: 뺀 뒤에 다른 곳을 넣거나 체크했어도 그 일은 남기고, 뺀 곳은 제자리에 넣고 넣은 곳은 뺀다.
+ * 호출 예시: undoPlanChange(state.dayPlans, before, after)
+ */
+export function undoPlanChange(current, before, after) {
+  const changedDays = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]);
+  return changedDays.reduce((plans, dateKey) => {
+    const day = getDayPlan(plans, dateKey);
+    const oldItems = getDayPlan(before, dateKey).items;
+    const newItems = getDayPlan(after, dateKey).items;
+    if (day.items === newItems) {
+      // 그 뒤로 그대로면 순서까지 옛것으로 돌립니다. 코스 순서로 놓은 것을 되돌릴 때 필요합니다.
+      return updateDayPlan(plans, dateKey, { items: oldItems });
+    }
+    const has = (items, id) => items.some(({ instanceId }) => instanceId === id);
+    const items = day.items.filter(({ instanceId }) => has(oldItems, instanceId) || !has(newItems, instanceId));
+    oldItems.forEach((item, index) => {
+      if (!has(newItems, item.instanceId) && !has(items, item.instanceId)) {
+        items.splice(index, 0, item);
+      }
+    });
+    return updateDayPlan(plans, dateKey, { items });
+  }, current);
 }
 
 /**

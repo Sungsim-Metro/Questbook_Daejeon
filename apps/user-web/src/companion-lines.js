@@ -1,3 +1,4 @@
+// @ts-check
 // 산책로의 캐릭터마다 다른 말과 특기 동작입니다. 성격은 대전광역시청의 꿈씨패밀리 소개를 따릅니다.
 //
 // 한 줄은 [동작, 국문, 영문, 일문, 중문(간체)] 입니다. 말투를 한눈에 견주어 고칠 수 있게 네 언어를 함께 둡니다.
@@ -15,7 +16,7 @@ const FAMILY_LINES = {
       ["surprised", "앗, 깜짝이야!", "Oh! You startled me!", "わっ、びっくり!", "哇，吓我一跳！"],
     ],
     idle: [
-      ["sing", "룰루랄라, 대전 산책", "La la la, strolling Daejeon", "ルンルン、テジョン散歩", "啦啦啦，漫步大田"],
+      ["sing", "룰루랄라, 대전 산책", "La la la, strolling Daejeon", "ルンルン、大田散歩", "啦啦啦，漫步大田"],
       ["stretch", "으랏차, 몸 좀 풀고요", "Time for a good stretch", "うーん、のびのび", "嘿哟，伸个懒腰"],
       ["wink", "저 1993년 엑스포에서 왔어요", "I'm from Expo '93!", "1993年の万博生まれです", "我来自1993年世博会"],
     ],
@@ -23,7 +24,7 @@ const FAMILY_LINES = {
   family_kkumsuni: {
     taps: [
       ["wave", "안녕, 오늘도 예쁜 날!", "Hi! What a lovely day!", "やっほー、すてきな日!", "你好，今天也很美！"],
-      ["love", "난 대전이 정말 좋아", "I really love Daejeon", "テジョンが大好き", "我真的好爱大田"],
+      ["love", "난 대전이 정말 좋아", "I really love Daejeon", "大田が大好き", "我真的好爱大田"],
       ["dance", "리본도 같이 춤춰요", "My ribbon dances too", "リボンも一緒にダンス", "蝴蝶结也一起跳舞"],
       ["giggle", "히히, 간지러워!", "Hee hee, that tickles!", "ふふ、くすぐったい!", "嘻嘻，好痒呀！"],
       ["spin", "한 바퀴 돌아 볼까?", "Shall I do a twirl?", "一回転してみよっか?", "转一圈给你看？"],
@@ -95,7 +96,7 @@ const FAMILY_LINES = {
       ["twist", "훌라후프 돌릴래요?", "Hula hoop with me?", "フラフープやる?", "一起转呼啦圈？"],
       ["wave", "새 친구다! 반가워요!", "A new friend! Hello!", "新しい友だちだ!", "是新朋友！你好！"],
       ["excited", "다음 여행지는 어디예요?", "Where's our next stop?", "次の行き先はどこ?", "下一站去哪儿？"],
-      ["cheer", "떠나자, 대전 한 바퀴!", "Let's go around Daejeon!", "行こう、テジョン一周!", "出发，环游大田！"],
+      ["cheer", "떠나자, 대전 한 바퀴!", "Let's go around Daejeon!", "行こう、大田一周!", "出发，环游大田！"],
       ["love", "사람들 만나는 게 좋아요", "I love meeting people", "人に会うのが大好き", "我喜欢认识大家"],
     ],
     idle: [
@@ -156,7 +157,7 @@ const FAMILY_LINES = {
     ],
     idle: [
       ["sing", "별들에게 신호 보내는 중", "Signaling the stars", "星に信号を送信中", "正在向星星发信号"],
-      ["think", "대전 보고서를 써야겠어요", "I must write my Daejeon report", "テジョン報告書を書かなきゃ", "得写大田报告了"],
+      ["think", "대전 보고서를 써야겠어요", "I must write my Daejeon report", "大田報告書を書かなきゃ", "得写大田报告了"],
       ["wink", "이 별, 마음에 들어요", "I like this planet", "この星、気に入りました", "我喜欢这个星球"],
     ],
   },

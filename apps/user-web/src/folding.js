@@ -42,6 +42,37 @@ function listenSwipe(element, onSwipe) {
   }, { passive: true });
 }
 
+// 메뉴를 한 번이라도 썼는지 적어 두는 키입니다.
+const MENU_USED_KEY = "questbook:user-web:menu-used";
+
+/**
+ * 입력: 없음.
+ * 출력: 메뉴를 써 본 적이 있으면 true. 저장소를 못 쓰면 매번 펼치지 않도록 true.
+ * 역할: 처음 온 사람에게만 메뉴를 펼쳐 보여 준다.
+ * 호출 예시: if (!hasUsedMenu()) setOpen(true)
+ */
+function hasUsedMenu() {
+  try {
+    return window.localStorage.getItem(MENU_USED_KEY) === "true";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 메뉴를 써 봤음을 적어, 다음부터는 접은 채 시작하게 한다.
+ * 호출 예시: rememberMenu()
+ */
+function rememberMenu() {
+  try {
+    window.localStorage.setItem(MENU_USED_KEY, "true");
+  } catch {
+    // 적지 못해도 메뉴는 그대로 쓸 수 있습니다.
+  }
+}
+
 /**
  * 입력: 탭 줄, 손잡이, 탭 묶음, 무대 요소.
  * 출력: 없음.
@@ -64,8 +95,9 @@ function startTabs(bar, handle, tabs, stage) {
       tabs.querySelector("[aria-current]")?.focus({ preventScroll: true });
     }
   });
-  tabs.addEventListener("click", (event) => {
-    if (event.target.closest("[data-view-target]")) {
+  bar.addEventListener("click", (event) => {
+    if (event.target.closest("[data-view-target], [data-menu-mode]")) {
+      rememberMenu();
       if (event.detail === 0) {
         handle.focus({ preventScroll: true });
       }
@@ -74,15 +106,39 @@ function startTabs(bar, handle, tabs, stage) {
   });
   [bar, stage].forEach((element) => listenSwipe(element, (direction) => setOpen(direction === "down")));
   document.addEventListener("pointerdown", (event) => {
-    if (isOpen() && !bar.contains(event.target) && !stage.contains(event.target)) {
+    // 화면 안내나 시트를 누른 것은 메뉴를 닫으려는 것이 아닙니다.
+    if (isOpen() && !bar.contains(event.target) && !stage.contains(event.target) && event.target.closest(".app-shell")) {
+      rememberMenu();
       setOpen(false);
     }
   });
+  // 이야기를 시작하면 말하는 캐릭터가 보이게 접습니다.
+  document.addEventListener("questbook:talk", () => setOpen(false));
+  const dock = () => {
+    // 글을 적는 동안에는 자판 위로 올라와 칸을 가리지 않게 뺍니다.
+    const isTyping = document.activeElement?.matches("input:not([type=checkbox], [type=range]), textarea");
+    bar.classList.toggle("is-docked", !tabs.hidden && !isTyping && window.scrollY > stage.offsetHeight);
+  };
   window.addEventListener("scroll", () => {
     if (isOpen() && window.scrollY > openedAt + SWIPE_DISTANCE) {
       setOpen(false);
     }
+    dock();
   }, { passive: true });
+  document.addEventListener("focusin", dock);
+  document.addEventListener("focusout", () => requestAnimationFrame(dock));
+  // 처음 온 사람에게는 메뉴를 펼친 채 보여 주어, 다른 화면이 있음을 알립니다. 한 번 쓰면 다음부터 접어 둡니다.
+  new MutationObserver(() => {
+    if (!tabs.hidden && !hasUsedMenu()) {
+      setOpen(true);
+    }
+  }).observe(tabs, { attributes: true, attributeFilter: ["hidden"] });
+  // 키보드로 탭 밖으로 나가면 열린 채 화면을 가리지 않게 접습니다.
+  bar.addEventListener("focusout", (event) => {
+    if (isOpen() && event.relatedTarget && !bar.contains(event.relatedTarget)) {
+      setOpen(false);
+    }
+  });
   bar.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen()) {
       event.stopPropagation();

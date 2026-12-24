@@ -1,3 +1,5 @@
-- `Galmuri11*.woff2`: Galmuri 2.40.3, SIL Open Font License 1.1 (`Galmuri-LICENSE.txt`)
+- `galmuri11*.woff2`: Galmuri 2.40.3, SIL Open Font License 1.1 (`Galmuri-LICENSE.txt`). `scripts/split_galmuri_fonts.py`가 원본을 자주 쓰는 글자(main), 드문 한글(rare), 한자와 가나(east)로 나눴다. 화면에 있는 글자의 묶음만 받는다.
 - `qb-pixel-icons.woff2`: `scripts/build_pixel_icons.py` 가 만든 아이콘 글꼴. 일부 도형은 Material Symbols(Apache-2.0)를 도트로 옮겼다.
-- 오늘 탭의 손글씨(Jua, Yusei Magic, ZCOOL KuaiLe)는 이 폴더에 두지 않고 Google Fonts에서 받는다. 모두 SIL Open Font License 1.1이다. 오프라인에서는 본문 글꼴로 보인다.
+- `pretendard/`: Pretendard Variable 1.3.9, SIL Open Font License 1.1 (`Pretendard-LICENSE.txt`). 본문 글꼴이다. 글자 묶음 92개 가운데 화면에 있는 글자의 묶음만 받는다.
+- `jua/`: Jua, SIL Open Font License 1.1 (`Jua-LICENSE.txt`). 오늘 탭의 손글씨다. 일본어와 중국어 글자는 본문 글꼴로 보인다.
+- 두 폴더는 `scripts/copy_web_fonts.py`가 npm 패키지에서 옮겼다. 앱은 바깥 글꼴 서버에 접속하지 않는다.

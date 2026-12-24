@@ -38,9 +38,12 @@ const TIP_REPEAT_AFTER = 30 * 60 * 1000;
 // 소식을 건넨 뒤 이 안에 누르면 그 소식에 답한 것으로 봅니다.
 const TIP_ANSWER_WITHIN = 12 * 1000;
 
+// 지도를 만진 뒤 이만큼은 옆에서 움직이거나 말을 걸지 않습니다.
+const QUIET_AFTER_MAP = 8 * 1000;
+
 // 화면을 처음 열 때 한 번씩만 건네는 말입니다.
 const GREETINGS = {
-  home: ["wave", "저를 누르면 여행을 도와줄게요!"],
+  home: ["wave", "저를 누르면 여행을 도와드릴게요!"],
   quests: ["surprised", "새 퀘스트가 있을까요?"],
   today: ["think", "오늘 갈 곳을 적어 봐요"],
   games: ["excited", "한 판 하고 갈까요?"],
@@ -69,7 +72,12 @@ function startCompanions(stage) {
   let tips = [];
   const toldAt = new Map();
   let lastTouch = performance.now();
+  let lastMapTouch = -Infinity;
 
+  // 설정에서 가만히 있게 했거나, 시트를 읽거나 지도를 보는 중이면 스스로 움직이지 않습니다.
+  const isCalm = () => body.dataset.calmCompanion === "true"
+    || performance.now() - lastMapTouch < QUIET_AFTER_MAP
+    || Boolean(document.querySelector(".quest-sheet:not([hidden])"));
   const isStill = () => systemMotion.matches || body.dataset.reducedMotion === "true";
   const isAppOpen = () => document.querySelector("#app-views")?.hidden === false;
   // 앱이 문서에 적어 둔 언어로 말합니다.
@@ -107,7 +115,8 @@ function startCompanions(stage) {
         const canTalk = isAppOpen();
         member.actor.react(line[0], canTalk ? "" : read(line));
         if (CATCHING.has(line[0])) later(260, () => others().forEach((item) => item.actor.react(line[0])));
-        navigator.vibrate?.(12);
+        // 마이페이지에서 진동을 껐으면 울리지 않습니다.
+        if (body.dataset.vibration !== "false") navigator.vibrate?.(12);
         // 로그인하기 전에는 알려 줄 것이 없어 인사만 합니다.
         if (!canTalk) return;
         // 방금 건넨 소식이면 그 이야기부터 잇고, 한참 지났으면 새로 인사합니다.
@@ -144,7 +153,7 @@ function startCompanions(stage) {
   function stroll(member) {
     const { actor } = member;
     const wait = 2600 + Math.random() * 3600;
-    if (document.hidden || isStill() || !actor.isFree()) {
+    if (document.hidden || isStill() || isCalm() || !actor.isFree()) {
       actor.rest(wait);
     } else if (isAsleep()) {
       actor.sprite.setBase("sleepy");
@@ -232,13 +241,15 @@ function startCompanions(stage) {
     cast.forEach((item) => { item.tip = null; });
     cast[0].tip = tip;
     cast[0].actor.react(tip.emotion, tip.text);
+    // 말풍선은 곧 사라지므로 화면을 읽어 주는 프로그램에는 따로 알립니다.
+    const announcer = document.querySelector("#app-announcer");
+    if (announcer) announcer.textContent = tip.text;
     return true;
   }
 
   // 쓸모 있는 소식부터 말하고, 전할 것이 없을 때만 잡담을 합니다. 앱을 만지지 않거나 대화 중이면 조용합니다.
   function act() {
-    const isQuiet = Boolean(body.dataset.talkOpen) || document.hidden || isStill() || isAsleep() || !isAppOpen()
-      || Boolean(document.querySelector(".quest-sheet:not([hidden])"));
+    const isQuiet = Boolean(body.dataset.talkOpen) || document.hidden || isStill() || isCalm() || isAsleep() || !isAppOpen();
     if (!isQuiet && cast.every((member) => member.actor.isFree())) {
       endScene();
       if (tell()) {
@@ -250,8 +261,14 @@ function startCompanions(stage) {
         speak(member, pick(getLines(member.ref).idle));
       }
     }
-    actTimer = window.setTimeout(act, 12000 + Math.random() * 9000);
+    // 앱을 가렸으면 예약하지 않고, 돌아왔을 때 다시 시작합니다.
+    if (!document.hidden) actTimer = window.setTimeout(act, 12000 + Math.random() * 9000);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    window.clearTimeout(actTimer);
+    if (!document.hidden) actTimer = window.setTimeout(act, 12000 + Math.random() * 9000);
+  });
 
   function onViewChange() {
     endScene();
@@ -318,11 +335,23 @@ function startCompanions(stage) {
   window.addEventListener("resize", () => cast.forEach(({ actor }) => actor.settle()));
 
   // 손가락이나 커서가 있는 쪽을 바라봅니다.
-  const look = (event) => cast.forEach(({ actor }) => actor.sprite.lookAt(event.clientX, event.clientY));
+  // 움직임은 화면 한 장에 여러 번 오므로 마지막 자리만 봅니다.
+  let pointer = null;
+  const look = (event) => {
+    if (!pointer) {
+      window.requestAnimationFrame(() => {
+        const { x, y } = pointer;
+        pointer = null;
+        cast.forEach(({ actor }) => actor.sprite.lookAt(x, y));
+      });
+    }
+    pointer = { x: event.clientX, y: event.clientY };
+  };
   window.addEventListener("pointermove", look, { passive: true });
   window.addEventListener("pointerdown", (event) => {
     if (isAsleep()) cast.forEach(({ actor }) => actor.sprite.setBase("idle"));
     lastTouch = performance.now();
+    if (event.target.closest?.(".home-map")) lastMapTouch = lastTouch;
     look(event);
   }, { passive: true });
 

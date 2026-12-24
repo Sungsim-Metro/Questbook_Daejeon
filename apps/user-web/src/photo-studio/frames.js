@@ -1,3 +1,4 @@
+// @ts-check
 // 사진 프레임입니다. 그림 파일 없이 도트로 그려 어떤 비율과 크기에도 맞습니다.
 // 모든 프레임은 너비를 200칸으로 나눈 도트(dot) 단위로 그립니다.
 import { getSprite } from "../minigames/art.js";

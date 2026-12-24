@@ -19,6 +19,32 @@ const SOURCES = {
   citybikes: { name: "CityBikes(타슈 누리집 자료)", url: "https://citybik.es/" },
 };
 
+// 빌리는 법입니다. 타슈 공식 앱의 소개와 운영사 답변을 2026-12-24에 확인했습니다. 확인하지 못한 외국인 가입 조건은 적지 않습니다.
+const GUIDE_URL = "https://bike.tashu.or.kr";
+const GUIDE_STEPS = [
+  "타슈 앱을 받아 가입하고 자전거의 QR을 찍어요.",
+  "기본 1시간은 무료예요. 더 타면 요금이 붙을 수 있어요.",
+  "다 타면 가까운 타슈 대여소에 돌려놓아요.",
+  "앱은 한국어, 영어, 중국어로 쓸 수 있어요. 가입 조건은 공식 안내에서 확인해 주세요.",
+];
+
+/**
+ * 입력: 펼쳐 둘지 여부, 펼치거나 접을 때 할 일.
+ * 출력: 접었다 펼치는 "빌리는 법" 칸.
+ * 역할: 대여소까지 간 뒤에야 앱이 필요하다는 것을 알게 되지 않게 한다.
+ * 호출 예시: panel.append(createRentGuide(false, (isOpen) => { ... }))
+ */
+function createRentGuide(isOpen, onToggle) {
+  const guide = element("details", "tashu-guide");
+  guide.open = isOpen;
+  guide.append(element("summary", "", "빌리는 법"));
+  const steps = element("ol", "tashu-guide__steps");
+  steps.append(...GUIDE_STEPS.map((text) => element("li", "", text)));
+  guide.append(steps, externalLink(GUIDE_URL, "text-link", "타슈 공식 안내 보기"));
+  guide.addEventListener("toggle", () => onToggle(guide.open));
+  return guide;
+}
+
 /**
  * 입력: 서버 응답.
  * 출력: { stations, updatedAt, source }. 쓸 수 없는 응답이면 null.
@@ -94,6 +120,8 @@ export function createTashuStations({ getMap, getOrigin, getRoot, load, t, forma
   // 분류 단추로 켜졌으면 다른 분류를 고를 때 함께 꺼집니다.
   let isAuto = false;
   let isPanelHidden = false;
+  // 대여소 카드를 다시 그려도 펼친 안내가 접히지 않게 기억합니다.
+  let isGuideOpen = false;
   let data = null;
   let status = "loading";
   let selectedId = "";
@@ -175,7 +203,7 @@ export function createTashuStations({ getMap, getOrigin, getRoot, load, t, forma
     if (url) {
       const route = externalLink(url, "map-card__done tashu-card__route");
       route.setAttribute("aria-label", `${station.name} ${t("길찾기")}`);
-      route.append(createSign("map"));
+      route.append(createSign("way"));
       card.append(route);
     }
     return card;
@@ -199,9 +227,11 @@ export function createTashuStations({ getMap, getOrigin, getRoot, load, t, forma
       panel.replaceChildren();
       return;
     }
+    // 대여소를 받지 못했을 때도 빌리는 법은 알려 줍니다.
+    const guide = createRentGuide(isGuideOpen, (isOpen) => { isGuideOpen = isOpen; });
     const isBusy = status === "loading" && !data;
     if (!data || data.stations.length === 0) {
-      panel.replaceChildren(element("p", "home-cards__empty", isBusy
+      panel.replaceChildren(guide, element("p", "home-cards__empty", isBusy
         ? t("대여소를 불러오는 중이에요.")
         : t("타슈 자료를 받지 못했어요. 잠시 뒤 다시 보여 드릴게요.")));
       return;
@@ -220,7 +250,7 @@ export function createTashuStations({ getMap, getOrigin, getRoot, load, t, forma
       })));
     }
     note.append(externalLink(source.url, "", t(source.name)));
-    panel.replaceChildren(note, list);
+    panel.replaceChildren(guide, note, list);
     list.scrollLeft = scrollLeft;
   }
 

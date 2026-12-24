@@ -1,3 +1,4 @@
+// @ts-check
 // 꿈씨패밀리의 눈·입·볼·발 자리와 살색입니다. 적지 않은 자리는 꿈돌이와 같습니다.
 // scripts/build_family_characters.py 가 만드는 파일이므로 직접 고치지 않습니다.
 export const FAMILY_FIGURES = {

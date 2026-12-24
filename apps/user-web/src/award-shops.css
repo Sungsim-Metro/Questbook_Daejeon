@@ -1,17 +1,18 @@
 /* 대전관광공사와 대전시 추천, 인증 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
-.award-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; justify-self: start; }
+.award-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--u1) var(--u2); margin: 0; justify-self: start; }
 
 .px-tag.award-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--u1);
   inline-size: fit-content;
-  color: #2f2748;
-  background: #fff;
+  color: var(--px-ink);
+  background: var(--px-panel);
   border-color: #2f2748;
 }
 
-.award-concept { color: #5a3410; font-size: 13px; font-weight: 700; }
+.award-tag--mark { display: inline-flex; }
+.award-concept { color: #5a3410; font-size: var(--fs-sub); font-weight: 700; }
 
 .award-mark {
   --award-ink: #5a3410;
@@ -20,12 +21,12 @@
   place-items: center;
   flex: none;
   box-sizing: border-box;
-  inline-size: 18px;
-  block-size: 18px;
+  min-inline-size: 22px;
+  block-size: 22px;
   border: 2px solid var(--award-ink);
   color: var(--award-ink);
   background: var(--award-paper);
-  font: 700 11px/1 var(--font-display, sans-serif);
+  font: 700 12px/1 var(--font-display, sans-serif);
 }
 .award-mark--djto { --award-ink: #35236b; --award-paper: #dcd3ff; }
 .award-mark--century { --award-ink: #6b1f1f; --award-paper: #ffd0c2; }
@@ -41,24 +42,41 @@
   pointer-events: none;
 }
 
-.award-panel { display: grid; gap: 12px; }
+.award-panel { display: grid; gap: var(--u3); }
 .award-panel > p, .award-panel > h3 { margin: 0; }
-.award-concept--chip { padding: 2px 8px; font-size: 15px; background: #fff4cc; }
+.award-concept--chip { padding: 2px var(--u2); font-size: var(--fs-body); background: var(--surface-gold); }
 
 /* 추천한 곳마다 한 줄. 표식, 이름, 이유, 출처 순으로 크기를 줄입니다. */
-.award-panel__list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.award-reason { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
-.award-reason + .award-reason { padding-block-start: 12px; border-block-start: 2px dashed var(--px-panel-muted); }
-.award-reason__body { display: grid; justify-items: start; gap: 4px; }
+.award-panel__list { display: grid; gap: var(--u3); margin: 0; padding: 0; list-style: none; }
+.award-reason { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--u3); }
+.award-reason + .award-reason { padding-block-start: var(--u3); border-block-start: 2px dashed var(--px-panel-muted); }
+.award-reason__body { display: grid; justify-items: start; gap: var(--u1); }
 .award-reason__body > p { margin: 0; }
-.award-reason__name { font-size: 17px; }
-.award-reason__about { font-size: 15px; line-height: 1.6; word-break: keep-all; }
-.award-reason__source { color: var(--px-ink-sub); font-size: 13px; word-break: keep-all; }
-.award-mark--large { inline-size: 36px; block-size: 36px; font-size: 18px; }
+.award-reason__name { font-size: var(--fs-title); }
+.award-reason__about { font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; }
+.award-reason__source { color: var(--px-ink-sub); font-size: var(--fs-sub); word-break: keep-all; }
+.award-mark--large { min-inline-size: 36px; block-size: 36px; font-size: var(--fs-title); }
 
-.award-section { display: grid; gap: 14px; margin-block-end: 12px; min-inline-size: 0; }
+.award-section { display: grid; gap: var(--u3); margin-block-end: var(--u3); min-inline-size: 0; }
 .award-section > * { min-inline-size: 0; }
-.award-section__title { margin: 0; font-size: 16px; }
+.award-section__title { margin: 0; color: var(--px-ink-sub); font-size: var(--fs-body); }
 .award-section__more { justify-self: center; }
-.award-row { display: grid; gap: 6px; }
-.award-row .award-tags { padding-inline: 4px; }
+.award-strip {
+  display: flex;
+  gap: var(--u3);
+  align-items: start;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 2px;
+  padding: 2px;
+}
+.award-strip > .award-row { flex: 0 0 min(82%, 320px); min-inline-size: 0; scroll-snap-align: start; }
+.award-strip__more { flex: none; align-self: start; min-block-size: 72px; }
+/* 표식과 해시태그도 그 가게의 것임이 보이게 이름과 한 테두리에 담습니다. */
+.award-row { display: grid; gap: 2px; padding-block-end: var(--u2); background: var(--px-panel); border: 2px solid var(--card-line); }
+.award-row > .place-row { border: 0; }
+.award-row > :not(.place-row) { margin-inline: var(--u2); }
+
+/* 해시태그를 누르면 같은 주제로 추천받은 곳을 모아 봅니다. */
+button.award-concept--chip { min-block-size: 44px; font-family: inherit; border: 2px solid var(--card-line); cursor: pointer; }
+button.award-concept--chip:focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }

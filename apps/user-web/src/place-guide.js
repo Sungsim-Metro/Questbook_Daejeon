@@ -8,11 +8,11 @@ const KIND_ACTIVITIES = {
   food: [["meal", "대표 메뉴로 한 끼 먹기"], ["camera", "먹기 전에 한 장 찍기"], ["walk", "먹고 나서 동네 한 바퀴 걷기"]],
   market: [["snack", "시장 간식 하나 맛보기"], ["shop", "가게를 돌며 기념품 고르기"], ["camera", "시장 골목 풍경 찍기"]],
   nature: [["walk", "천천히 산책하기"], ["camera", "마음에 드는 풍경 찍기"], ["rest", "그늘에 앉아 쉬어 가기"]],
-  science: [["indoor", "궁금한 전시 두세 곳 골라 보기"], ["pencil", "새로 알게 된 것 하나 적기"], ["camera", "신기한 전시물 찍기"]],
+  science: [["look", "궁금한 전시 두세 곳 골라 보기"], ["pencil", "새로 알게 된 것 하나 적기"], ["camera", "신기한 전시물 찍기"]],
   heritage: [["note", "안내판에서 옛이야기 읽기"], ["camera", "오래된 건물의 모습 찍기"], ["walk", "주변 옛 골목 걷기"]],
-  culture: [["indoor", "마음에 드는 작품 하나 찾기"], ["note", "느낀 점 한 줄 적기"], ["camera", "건물 바깥에서 사진 찍기"]],
-  festival: [["flag", "행사 시간표 먼저 보기"], ["snack", "행사장 먹거리 맛보기"], ["camera", "축제 분위기 담기"]],
-  sport: [["flag", "경기나 이용 시간 확인하기"], ["snack", "간식 먹으며 응원하기"], ["camera", "경기장 앞에서 사진 찍기"]],
+  culture: [["look", "마음에 드는 작품 하나 찾기"], ["note", "느낀 점 한 줄 적기"], ["camera", "건물 바깥에서 사진 찍기"]],
+  festival: [["clock", "행사 시간표 먼저 보기"], ["snack", "행사장 먹거리 맛보기"], ["camera", "축제 분위기 담기"]],
+  sport: [["clock", "경기나 이용 시간 확인하기"], ["snack", "간식 먹으며 응원하기"], ["camera", "경기장 앞에서 사진 찍기"]],
   spa: [["rest", "따뜻한 물에 피로 풀기"], ["clock", "너무 오래 있지 않고 쉬어 가기"], ["walk", "몸이 따뜻할 때 가볍게 걷기"]],
   tashu: [["bike", "자전거로 강변 달리기"], ["camera", "달리다 멈춰 풍경 찍기"], ["rest", "쉼터에서 물 마시며 쉬기"]],
   stay: [["rest", "짐을 풀고 쉬기"], ["map", "내일 갈 곳 정하기"], ["walk", "저녁에 숙소 주변 걷기"]],
@@ -24,15 +24,15 @@ const DEFAULT_ACTIVITIES = [["walk", "천천히 둘러보기"], ["camera", "기�
 const PLACE_ACTIVITIES = [
   [/^성심당/, ["bread", "1956년부터 이어 온 빵 맛보기"]],
   [/^(대전)?중앙시장/, ["meal", "국밥이나 칼국수로 한 끼 먹기"]],
-  [/^대전근현대사전시관/, ["indoor", "옛 충남도청의 계단과 창문 살펴보기"]],
-  [/^테미오래/, ["indoor", "관사마다 다른 전시 비교해 보기"]],
+  [/^대전근현대사전시관/, ["look", "옛 충남도청의 계단과 창문 살펴보기"]],
+  [/^테미오래/, ["look", "관사마다 다른 전시 비교해 보기"]],
   [/^남간정사/, ["rest", "연못가에서 잠깐 쉬어 가기"], true],
-  [/^지질박물관/, ["indoor", "암석과 화석 가까이에서 보기"], true],
+  [/^지질박물관/, ["look", "암석과 화석 가까이에서 보기"], true],
   [/^대전시민천문대/, ["clock", "맑은 날 저녁에 별 보기"]],
-  [/^뿌리공원/, ["flag", "내 성씨 조형물 찾기"], true],
+  [/^뿌리공원/, ["look", "내 성씨 조형물 찾기"], true],
   [/^(대전)?오월드/, ["child", "동물원과 놀이기구 함께 즐기기"]],
-  [/^이응노미술관/, ["indoor", "바로 옆 대전시립미술관까지 이어 보기"], true],
-  [/^대전시립미술관/, ["indoor", "바로 옆 이응노미술관까지 이어 보기"]],
+  [/^이응노미술관/, ["look", "바로 옆 대전시립미술관까지 이어 보기"], true],
+  [/^대전시립미술관/, ["look", "바로 옆 이응노미술관까지 이어 보기"]],
   [/^(대전)?한밭수목원/, ["walk", "동원과 서원을 나눠 걷기"], true],
   [/^(대전)?엑스포다리/, ["camera", "해 질 무렵 걸어서 건너기"], true],
   [/^(대전)?한빛탑/, ["outdoor", "전망대에서 갑천 내려다보기"], true],
@@ -71,7 +71,7 @@ function getCommonActivities({ placeContentId, placeKind, category, environment 
  * 입력: 국문 장소명, 세부 종류, 카테고리가 있는 장소.
  * 출력: 할 일 목록 [{ sign, text }]. 그곳에서만 할 수 있는 일이 맨 앞이다.
  * 역할: 도착해서 무엇을 하면 되는지 짧게 권한다.
- * 호출 예시: getPlaceActivities({ placeNameKo: "뿌리공원", category: "nature" })[0].sign === "flag"
+ * 호출 예시: getPlaceActivities({ placeNameKo: "뿌리공원", category: "nature" })[0].sign === "look"
  */
 export function getPlaceActivities(place) {
   const name = String(place.placeNameKo || place.placeName || "").replace(/\s/g, "");

@@ -1,8 +1,8 @@
-// 장소 검색 창입니다. 같은 검색으로 "추천받을 기준 장소"를 정하거나 "가고 싶은 곳"을 저장합니다.
+// 장소 검색 창입니다. 같은 검색으로 "추천받을 기준 장소"를 정하거나 "장소 찾기"을 저장합니다.
 // 어떤 장소가 있는지, 고른 뒤의 일은 app.js가 함수로 넘겨줍니다.
 
 import { createPlaceRow } from "./place-picker.js";
-import { createRemoteSearch, suggestPlaces, toSearchKey } from "./place-search.js";
+import { createRemoteSearch, createSearchRetry, suggestPlaces, toSearchKey } from "./place-search.js";
 import { createSign } from "./pictures.js";
 
 // 이름이 같고 이만큼 가까우면 같은 곳으로 봅니다. 위도와 경도의 차이이며 약 100m입니다.
@@ -10,8 +10,8 @@ const SAME_SPOT_DEGREES = 0.001;
 
 // 검색의 두 가지 쓰임입니다.
 const FINDER_MODES = [
-  { key: "base", label: "기준 장소", sign: "flag" },
-  { key: "wish", label: "가고 싶은 곳", sign: "heart" },
+  { key: "base", label: "기준 위치", sign: "flag" },
+  { key: "wish", label: "장소 찾기", sign: "heart" },
 ];
 
 /**
@@ -50,9 +50,10 @@ export function dropKnownPlaces(places, found) {
 /**
  * 입력: {
  *   mode: "base" | "wish", onMode(mode): 쓰임이 바뀌었을 때 할 일,
+ *   query: 처음부터 적어 둘 검색어(없으면 ""), onQuery(query): 검색어가 바뀌었을 때 할 일,
  *   findPlaces(query): 받아 둔 장소에서 찾은 목록, allPlaces(): 비슷한 이름을 권할 때 볼 전체 장소,
  *   findMore(query): 서버에서 더 찾은 { stores: 가맹점, shops: 네이버 결과 }의 Promise, createIdle(mode): 아무것도 적지 않았을 때 보여 줄 요소,
- *   onPick(place, mode): 줄을 눌렀을 때 할 일, createSaveButton(place): 하트 단추,
+ *   onPick(place, mode): 줄을 눌렀을 때 할 일, createButtons(place): 저장과 일정에 넣기 단추,
  *   createThumb(place), describe(place), t: 문장 틀 번역 함수,
  * }.
  * 출력: { body, refresh }. refresh()는 장소 자료가 늦게 왔을 때 결과만 다시 그린다.
@@ -60,9 +61,9 @@ export function dropKnownPlaces(places, found) {
  * 호출 예시: openSheetPanel(sheet, "어디로 갈까요?", id, createPlaceFinder(options).body, close)
  */
 export function createPlaceFinder(options) {
-  const { onMode, findPlaces, allPlaces, findMore, createIdle, onPick, createSaveButton, createThumb, describe, t } = options;
+  const { onMode, onQuery, findPlaces, allPlaces, findMore, createIdle, onPick, createButtons, createThumb, describe, t } = options;
   let { mode } = options;
-  let query = "";
+  let query = options.query || "";
   const remote = createRemoteSearch(findMore, () => render());
 
   const body = element("div", "quest-sheet__body place-finder");
@@ -78,6 +79,8 @@ export function createPlaceFinder(options) {
   input.autocomplete = "off";
   input.placeholder = "장소 이름이나 주소";
   input.setAttribute("aria-label", "장소 이름이나 주소");
+  input.enterKeyHint = "search";
+  input.value = query;
   search.append(icon, input);
   const results = element("div", "place-finder__results");
   results.setAttribute("aria-live", "polite");
@@ -87,7 +90,7 @@ export function createPlaceFinder(options) {
     thumb: createThumb(place),
     detail: describe(place),
     onOpen: () => onPick(place, mode),
-    buttons: mode === "wish" ? [createSaveButton(place)] : [],
+    buttons: mode === "wish" ? createButtons(place) : [],
   });
 
   const render = () => {
@@ -123,8 +126,15 @@ export function createPlaceFinder(options) {
     }
     if (nodes.length === 0) {
       nodes.push(element("p", "data-note", status === "failed"
-        ? "위치를 검색하지 못했어요. 다시 시도해주세요."
-        : "비슷한 이름도 찾지 못했어요. 주소로도 찾을 수 있어요."));
+        ? "인터넷이 불안정해 더 찾지 못했어요."
+        : query.length < 2 ? "두 글자부터 찾을 수 있어요." : "비슷한 이름도 찾지 못했어요. 주소로도 찾을 수 있어요."));
+    }
+    if (status === "failed") {
+      if (known.length + shops.length > 0) {
+        // 앱 안에서 찾은 곳만 보여 줄 때도 덜 찾았다는 것을 알립니다.
+        nodes.push(element("p", "data-note", "인터넷이 불안정해 더 찾지 못했어요."));
+      }
+      nodes.push(createSearchRetry(() => remote.retry(query)));
     }
     results.replaceChildren(...nodes);
   };
@@ -143,6 +153,7 @@ export function createPlaceFinder(options) {
   });
   input.addEventListener("input", () => {
     query = input.value.trim();
+    onQuery(query);
     remote.type(query);
     render();
   });
@@ -150,10 +161,13 @@ export function createPlaceFinder(options) {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       remote.searchNow(query);
+      // 결과를 가린 키보드를 내립니다.
+      input.blur();
     }
   });
 
-  render();
+  if (query) remote.retry(query);
+  else render();
   body.append(tabs, search, results);
   return { body, refresh: render };
 }

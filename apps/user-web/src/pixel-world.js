@@ -5,6 +5,8 @@
 // - 시간대는 기기 시계를, 비·눈은 body[data-weather] 를 따릅니다.
 // - 모션 줄이기에서는 한 장만 그리고, 앱이 가려지면 멈춥니다.
 
+import { COVER_ATTRIBUTES, isSceneCovered } from "./scene-cover.js";
+
 const SCALE = 2;
 const SCENE_WIDTH = 400;
 // 장면 원본에서 꿈돌이가 걷는 산책로의 높이(칸)입니다. 무대 높이가 달라도 이 줄이 바닥에 옵니다.
@@ -108,8 +110,13 @@ function startWorld(canvas, stage) {
   let camera = CAMERA.start;
   let lastFrame = 0;
   let request = 0;
+  let isVisible = true;
 
-  const isStill = () => systemMotion.matches || body.dataset.reducedMotion === "true";
+  // 메모리가 2GB 이하인 휴대폰에서는 풍경을 멈춘 그림으로 둡니다. 크롬 계열만 알려 줍니다.
+  const isSmallPhone = navigator.deviceMemory <= 2;
+  // 배터리를 아끼는 설정이거나, 도감처럼 그림이 이미 많이 움직이는 화면에서도 멈춥니다.
+  const isStill = () => isSmallPhone || systemMotion.matches || body.dataset.reducedMotion === "true"
+    || body.dataset.saveBattery === "true" || body.dataset.activeView === "collection";
   const maxCamera = () => Math.max(0, SCENE_WIDTH - width);
   const targetCamera = () => {
     const view = document.querySelector("#consent-panel")?.hidden === false ? "start" : body.dataset.activeView;
@@ -350,6 +357,14 @@ function startWorld(canvas, stage) {
     drawSky(t, weather);
     drawCity(t);
     drawAir(t, weather);
+    // 풍경 그림보다 넓은 화면에서는 모자란 오른쪽을 거울처럼 뒤집어 이어 그립니다.
+    if (width > SCENE_WIDTH) {
+      const rest = Math.min(width - SCENE_WIDTH, SCENE_WIDTH);
+      context.save();
+      context.setTransform(-1, 0, 0, 1, SCENE_WIDTH + rest, 0);
+      context.drawImage(canvas, SCENE_WIDTH - rest, 0, rest, height, 0, 0, rest, height);
+      context.restore();
+    }
   }
 
   function tick(now) {
@@ -367,7 +382,7 @@ function startWorld(canvas, stage) {
   }
 
   function schedule() {
-    if (!request && !document.hidden && !isStill()) {
+    if (!request && isVisible && !document.hidden && !isStill() && !isSceneCovered()) {
       request = window.requestAnimationFrame(tick);
     }
   }
@@ -381,15 +396,26 @@ function startWorld(canvas, stage) {
   }
 
   new ResizeObserver(resize).observe(stage);
+  // 아래로 내려 무대가 보이지 않으면 그리지 않습니다.
+  new IntersectionObserver(([entry]) => {
+    isVisible = entry.isIntersecting;
+    schedule();
+  }).observe(stage);
   new MutationObserver(refresh).observe(body, {
-    attributes: true, attributeFilter: ["data-active-view", "data-reduced-motion", "data-weather"],
+    attributes: true, attributeFilter: ["data-active-view", "data-reduced-motion", "data-save-battery", "data-weather", ...COVER_ATTRIBUTES],
   });
   systemMotion.addEventListener("change", refresh);
+  // 낮과 밤은 1분마다 확인합니다. 앱을 가린 동안에는 멈췄다가 돌아오면 바로 맞춥니다.
+  const checkTime = () => void setTime(getTimeOfDay()).catch(() => {});
+  let clock = window.setInterval(checkTime, 60000);
   document.addEventListener("visibilitychange", () => {
-    void setTime(getTimeOfDay()).catch(() => {});
+    window.clearInterval(clock);
+    if (!document.hidden) {
+      checkTime();
+      clock = window.setInterval(checkTime, 60000);
+    }
     schedule();
   });
-  window.setInterval(() => void setTime(getTimeOfDay()).catch(() => {}), 60000);
 
   resize();
   // 그림을 못 받으면 canvas 가 비어 있고 아래의 종이색 바탕이 그대로 보입니다.

@@ -7,12 +7,14 @@
 // 실행:  node apps/user-web/dev-server.mjs
 //        ACCOUNT_TYPE=social node apps/user-web/dev-server.mjs   (소셜 계정 화면 확인)
 //        WEATHER=none|fail    node apps/user-web/dev-server.mjs   (예보 미제공·실패 확인)
+//        RECS=none            node apps/user-web/dev-server.mjs   (추천을 받지 못할 때 확인)
 //
 // 여기의 목 응답은 화면 확인용입니다. 실제 계약은 services/ 의 API 가 정본입니다.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { EXAMPLE_RECOMMENDATIONS } from "./src/example-data.js";
 
 // 이 파일이 있는 apps/user-web 디렉터리입니다. 어느 위치에서 실행해도 동작합니다.
 const APP = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +40,7 @@ const TYPES = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
+  ".webp": "image/webp",
   ".ico": "image/x-icon",
 };
 
@@ -63,7 +66,11 @@ http
         res.writeHead(code, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
-      if (apiPath === "/api/auth/demo-login") return json(200, { accessToken: "guest-token-abc", guestId: "guest_dev-server" });
+      // 앱이 만료 시각을 읽으므로 토큰 모양을 갖춥니다. 서명이 없어 실제 서버에서는 쓸 수 없습니다.
+      const mockToken = ["{}", JSON.stringify({ sub: "guest_dev-server", exp: Math.floor(Date.now() / 1000) + 86_400 }), "mock"]
+        .map((part) => Buffer.from(part).toString("base64url")).join(".");
+      if (apiPath === "/api/health") return json(200, { ok: true });
+      if (apiPath === "/api/auth/demo-login") return json(200, { accessToken: mockToken, guestId: "guest_dev-server" });
       if (apiPath === "/api/me" && req.method === "GET")
         return json(200, {
           nickname: MOCK.nickname,
@@ -141,6 +148,10 @@ http
           { id: "1", title: "목업 누리집 축제", kind: "축제", eventStart: day(8), eventEnd: day(9), venue: "목업 박물관", url: "https://daejeontour.co.kr/festival_djt" },
           { id: "2", title: "목업 음악회", kind: "공연", eventStart: day(0), eventEnd: day(0), venue: "목업 공연장", url: "https://daejeontour.co.kr/festival_djt" },
         ] });
+      }
+      // 추천 목업입니다. 미리보기용 예시 퀘스트를 그대로 냅니다. RECS=none 이면 추천을 받지 못하는 서버를 흉내냅니다.
+      if (apiPath === "/api/recommendations" && process.env.RECS !== "none") {
+        return json(200, { cache: { sourceStatus: "live" }, recommendations: EXAMPLE_RECOMMENDATIONS });
       }
       // 반나절 코스 목업입니다. 실제 서버의 /api/courses 와 같은 모양입니다.
       if (apiPath === "/api/courses") {

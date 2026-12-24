@@ -98,7 +98,7 @@ function paintTree(height, [dark, light]) {
 }
 
 /** 하늘 비행 화면을 만든다. */
-export async function createFlightGame({ figure, time, isStill, level, onEvent }) {
+export async function createFlightGame({ figure, time, motion, level, onEvent }) {
   const [scene, friend] = await Promise.all([loadScene(time), loadFriend(figure, ["happy", "surprised"])]);
   const flight = createFlight(level);
   const effects = [];
@@ -157,12 +157,12 @@ export async function createFlightGame({ figure, time, isStill, level, onEvent }
       if (scene.clouds) {
         for (let i = 0; i < 5; i += 1) {
           const span = width + 180;
-          const x = ((i * 131 - (isStill ? 0 : flight.distance * 90)) % span + span) % span - 150;
+          const x = ((i * 131 - (motion.isStill ? 0 : flight.distance * 90)) % span + span) % span - 150;
           context.drawImage(scene.clouds, (i % 4) * 64, 0, 64, 20, Math.round(x), Math.round(top + 40 + ((i * 83) % 260)), 128, 40);
         }
       }
       // 먼 산과 숲은 천천히 지나갑니다.
-      const drift = isStill ? 0 : flight.distance * 60;
+      const drift = motion.isStill ? 0 : flight.distance * 60;
       for (let x = 0; x < width; x += 4) {
         const far = Math.sin((x + drift) / 74) * 26 + Math.sin((x + drift) / 31) * 9;
         rect(context, palette.water[1], x, ground - 130 - far, 4, 130 + far);
@@ -194,7 +194,7 @@ export async function createFlightGame({ figure, time, isStill, level, onEvent }
         oval(context, "rgba(255, 255, 255, 0.94)", x, high - 14, 36, 14);
         for (let y = high - 34; y > top - 30; y -= 26) oval(context, y % 52 < 26 ? "#ffffff" : "#eef3ff", x + (y % 52 < 26 ? 4 : -4), y, 34, 22);
         if (gate.hasStar) {
-          const y = toY(gate.center) + (isStill ? 0 : Math.sin(clock / 200) * 4);
+          const y = toY(gate.center) + (motion.isStill ? 0 : Math.sin(clock / 200) * 4);
           [[0, -14, 4, 28], [-14, -3, 28, 6], [-8, -8, 16, 16]].forEach(([dx, dy, w, h]) => rect(context, "#6b4a5c", x + dx - 2, y + dy - 2, w + 4, h + 4));
           [[0, -14, 4, 28], [-14, -3, 28, 6], [-8, -8, 16, 16]].forEach(([dx, dy, w, h]) => rect(context, "#ffd35c", x + dx, y + dy, w, h));
           rect(context, "#fff3b8", x - 5, y - 6, 5, 5);
@@ -203,13 +203,15 @@ export async function createFlightGame({ figure, time, isStill, level, onEvent }
       rect(context, palette.grass[0], 0, ground, width, height - ground);
       rect(context, palette.blade, 0, ground, width, 4);
 
-      if (flight.over || !flight.safeFor || isStill || Math.floor(flight.safeFor / 110) % 2) {
+      {
         const picture = flight.isClear ? friend.happy : flight.safeFor > SAFE_MS - 500 ? friend.surprised : friend.calm;
         context.save();
+        // 부딪힌 뒤 잠깐은 반투명합니다. 빠른 깜박임은 눈에 부담이 되어 쓰지 않습니다.
+        if (flight.safeFor && !flight.over) context.globalAlpha = 0.55;
         context.translate(x0, Math.round(toY(flight.y)));
-        if (!isStill) context.rotate(Math.max(-0.3, Math.min(0.5, flight.speedY * 0.7)));
+        if (!motion.isStill) context.rotate(Math.max(-0.3, Math.min(0.5, flight.speedY * 0.7)));
         // 풍선 두 개를 잡고 납니다. 누르면 풍선이 통통 튑니다.
-        const lift = flapAge < 160 && !isStill ? -5 : 0;
+        const lift = flapAge < 160 && !motion.isStill ? -5 : 0;
         [[-16, "#ff8fa3", "#ffc0cc"], [16, "#7fb0ee", "#d3eaff"]].forEach(([dx, base, light]) => {
           rect(context, "#6d4d5c", dx / 2, -40, 1, 30);
           oval(context, "#6b4a5c", dx, -52 + lift, 15, 18);
@@ -219,7 +221,7 @@ export async function createFlightGame({ figure, time, isStill, level, onEvent }
         context.drawImage(picture, -40, -40, 80, 80);
         context.restore();
       }
-      effects.forEach((effect) => drawNumber(context, "+10", x0, effect.y - (isStill ? 0 : effect.age / 26), "#ffe08a", 4));
+      effects.forEach((effect) => drawNumber(context, "+10", x0, effect.y - (motion.isStill ? 0 : effect.age / 26), "#ffe08a", 4));
     },
     getHud: () => ({ score: flight.score, hearts: flight.hearts, maxHearts: flight.maxHearts, step: `${flight.passed}/${flight.goal}` }),
     isOver: () => flight.over,

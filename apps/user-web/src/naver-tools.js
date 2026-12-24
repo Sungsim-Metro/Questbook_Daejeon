@@ -1,3 +1,4 @@
+// @ts-check
 // 지도 서비스 연동 화면 조각(카카오맵·블로그 후기, 네이버 지도 링크, 택시 예상)을 만듭니다.
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
 // 네이버 지도 방문자 리뷰는 공식 API가 없어 화면에 옮기지 않고 네이버 지도로 연결합니다.
@@ -24,7 +25,10 @@ export function element(tagName, className = "", text = "") {
  */
 export function externalLink(url, className, text = "") {
   const link = element("a", className, text);
-  link.href = url;
+  // 받아 온 자료에 섞인 javascript: 같은 주소는 열지 않습니다.
+  if (/^(https?:|tel:|mailto:|\/)/i.test(String(url))) {
+    link.href = url;
+  }
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   return link;
@@ -57,16 +61,48 @@ export function directionsUrl({ name, latitude, longitude }) {
 }
 
 /**
+ * 입력: 칸 클래스, 제목 요소, 접어 둘지 여부.
+ * 출력: { panel, whenSeen }. whenSeen(할 일)은 칸이 화면에 보이거나 펼쳐질 때 한 번만 부른다.
+ * 역할: 외국어 화면에서는 국문 자료가 자리를 차지하지 않게 접어 두고, 자료도 펼친 사람에게만 부르게 한다.
+ * 호출 예시: const { panel, whenSeen } = createLazyPanel("place-shorts", createSectionTitle("video", "영상"), false)
+ */
+export function createLazyPanel(className, title, isFolded) {
+  const panel = element(isFolded ? "details" : "section", `px-panel ${className}${isFolded ? " lazy-panel" : ""}`);
+  if (!isFolded) {
+    panel.append(title);
+    return {
+      panel,
+      whenSeen: (run) => new IntersectionObserver((entries, observer) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          run();
+        }
+      }).observe(panel),
+    };
+  }
+  const summary = element("summary", "lazy-panel__summary");
+  summary.append(title, element("span", "lazy-panel__note", "한국어 자료"));
+  panel.append(summary);
+  return {
+    panel,
+    whenSeen: (run) => panel.addEventListener("toggle", () => {
+      if (panel.open) {
+        run();
+      }
+    }, { once: true }),
+  };
+}
+
+/**
  * 입력: 장소 ID, 국문 장소명, 블로그 후기 응답, 카카오맵 페이지 응답(아직 없으면 undefined), 칸이 처음 보일 때 할 일, 카카오맵 후기를 열 때 할 일.
  * 출력: 후기 칸.
  * 역할: 카카오맵 후기는 앱 안에서 열고, 블로그 후기는 카드로 보여 준다. 네이버 검색 결과에는 다른 내용을 끼워 넣지 않는다.
  * 호출 예시: body.append(createReviewPanel({ contentId, nameKo: "성심당 본점", reviews, kakaoPage, onVisible, onOpenKakao }))
  */
-export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onVisible, onOpenKakao }) {
-  const panel = element("section", "px-panel naver-reviews");
+export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, isFolded = false, onVisible, onOpenKakao }) {
+  const { panel, whenSeen } = createLazyPanel("naver-reviews", createSectionTitle("review", "후기"), isFolded);
   // 응답이 오면 이 패널만 갈아 끼우는 데 씁니다. 시트를 다시 그리면 읽던 위치가 처음으로 돌아갑니다.
   panel.dataset.placeReviews = contentId;
-  panel.append(createSectionTitle("review", "후기"));
 
   if (kakaoPage?.available) {
     const open = element("button", "review-open");
@@ -97,14 +133,11 @@ export function createReviewPanel({ contentId, nameKo, reviews, kakaoPage, onVis
     panel.append(element("p", "data-note", "네이버 블로그 검색 결과예요. 광고나 협찬 글이 섞일 수 있어요."), list);
   } else if (!reviews) {
     // 볼 때마다 네이버를 부르므로 후기 칸까지 내려온 사람에게만 부릅니다.
-    new IntersectionObserver((entries, observer) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        observer.disconnect();
-        onVisible();
-      }
-    }).observe(panel);
+    whenSeen(onVisible);
   }
 
+  // 바깥 링크만 있으면 제목과 한 줄로 붙여 자리를 줄입니다.
+  panel.classList.toggle("is-links-only", !reviews?.available && !kakaoPage?.available);
   panel.append(externalLink(naverMapSearchUrl(nameKo), "text-link", "네이버 지도에서 사진·리뷰 보기"));
   return panel;
 }
@@ -132,6 +165,8 @@ export function openKakaoPage({ url, name, onClose }) {
 
   const frame = document.createElement("iframe");
   frame.className = "map-page__frame";
+  // 안쪽 화면이 앱 전체를 다른 주소로 옮기지 못하게 막고, 나머지 동작은 그대로 둡니다.
+  frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox");
   frame.src = url;
   frame.title = "카카오맵 별점과 후기";
   dialog.append(head, frame);

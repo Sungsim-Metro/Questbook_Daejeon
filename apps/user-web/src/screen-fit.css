@@ -1,0 +1,266 @@
+/* 자리가 모자란 화면(글자 200%, 가로로 돌린 휴대전화, 400% 확대, 아주 좁은 폭)을 위한 규칙입니다.
+   평소 모양은 다른 파일이 정하고, 여기서는 잘리거나 가려지는 것만 풉니다. */
+
+/* ── 큰 글자: 높이를 고정하지 않아 이름이 잘리지 않게 합니다 ── */
+.index-tabs {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: var(--u1);
+  padding-inline: var(--u2);
+  background: #c3b1f0 repeating-conic-gradient(#bba8ec 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  box-shadow: inset 0 -2px 0 var(--px-outline);
+  block-size: auto;
+  min-block-size: calc(var(--tabs-height) + var(--safe-top));
+}
+.index-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: var(--u1) 0 2px;
+  color: var(--px-ink);
+  background: var(--px-panel-muted);
+  border: 2px solid var(--px-outline);
+  border-image: var(--px-frame) 2 / 2px stretch;
+  background-clip: padding-box;
+  box-shadow: inset 0 4px 0 var(--cat-color);
+  cursor: pointer;
+  block-size: auto;
+  min-block-size: var(--control-lg);
+}
+.index-tab.is-active {
+  background: var(--px-paper);
+  border-block-end-width: 0;
+  box-shadow: inset 0 6px 0 var(--cat-color);
+  block-size: auto;
+  min-block-size: var(--control-lg);
+}
+.index-tab__label {
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
+  white-space: nowrap;
+  line-height: var(--lh-tight);
+}
+.collection-filters__row { display: flex; gap: var(--u2); flex-wrap: wrap; }
+#collection-search {
+  flex: 1;
+  min-block-size: var(--control-lg);
+  margin: 0;
+  padding: 0 var(--u3);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  min-inline-size: 8em;
+}
+
+/* ── 누르는 자리 ── */
+:is(.quests-toolbar :is(button, select), .chip-button, .mode-toggle__button, .quest-sheet__close) { min-block-size: var(--control-sm); }
+.policy-list a { justify-content: space-between; inline-size: 100%; color: var(--px-ink); text-decoration: none; display: inline-flex; align-items: center; min-block-size: var(--control-sm); }
+/* 아이폰은 16px보다 작은 칸을 누르면 화면을 확대합니다. */
+:is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: max(16px, 1em); }
+
+/* 화면을 옮길 때 읽을 자리로만 초점을 주는 제목이라 누르는 곳처럼 테두리를 두르지 않습니다. */
+:is(h2, p)[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }
+
+/* 마지막 동의 칸과 시작 단추가 붙어 잘못 누르는 일을 막습니다. */
+#demo-login-button { margin-block-start: var(--u3); }
+
+/* 오늘로 돌아가는 단추입니다. 다른 날을 볼 때만 나옵니다. */
+.today-bar__return { flex: none; min-block-size: var(--control-sm); padding-inline: var(--u2); font-size: var(--fs-sub); }
+.today-bar__return[hidden] { display: none; }
+
+/* 시간대별 날씨의 비 올 확률입니다. */
+.weather-hourly__pop {
+  font-size: var(--fs-sub);
+  color: #2b62ad;
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+}
+.weather-hourly__pop .sign { inline-size: 16px; block-size: 16px; }
+
+/* 마우스를 쓰는 화면에서는 올렸을 때 누를 수 있다는 것을 보여 줍니다. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.px-button, .primary-action, .chip-button, .category-tile, .segment, .stage-button, .index-tab):hover:not(:disabled) { filter: brightness(1.05); }
+  :is(.quest-card, .map-card, .place-row, .menu-row, .minigame-card, .catalog-card):hover { border-color: var(--px-outline); }
+}
+
+/* ── 높이가 낮은 화면: 머리말과 아래 단추를 붙박이로 두지 않고 함께 내립니다 ── */
+@media (max-height: 480px) {
+  .quest-sheet__panel { display: block; max-block-size: 100dvh; overflow-y: auto; }
+  .quest-sheet__head { position: static; }
+  .quest-sheet__body { overflow: visible; }
+  .quest-sheet__cta .px-button { min-block-size: var(--control-sm); }
+  .place-photos__slide, .place-photos.is-art { max-block-size: 45dvh; }
+
+  .place-finder, .place-picker { block-size: auto; }
+
+  /* 가로로 돌린 화면은 옆이 넓으므로 필터 묶음과 취향 그림을 옆으로 늘어놓아 덜 내리게 합니다. */
+  #filter-sheet .quest-sheet__panel { max-inline-size: 760px; }
+  #filter-sheet .quest-sheet__body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: var(--u3) var(--u4); align-items: start; }
+  .taste-survey__panel { max-inline-size: 760px; }
+  .taste-survey__tiles[data-step] { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--u2); }
+  .taste-survey__tiles[data-step] .category-tile { min-block-size: 88px; padding: var(--u1); }
+
+  /* 대화는 무대를 덮고 화면 전체를 씁니다. 위치는 companion-talk.js가 정하므로 !important가 필요합니다. */
+  .guide-talk { z-index: 42; display: block; inset-block-start: 0 !important; block-size: 100dvh !important; overflow-y: auto; }
+  .guide-talk__log { overflow: visible; }
+  .guide-talk__log::after { content: none; }
+}
+
+/* ── 아주 좁은 화면 ── */
+@media (max-width: 360px) {
+  .quest-sheet__cta { padding-inline: var(--u2); }
+  .quest-sheet__cta .plan-button .sign { display: none; }
+}
+
+/* 색을 강제로 바꾸는 고대비 모드에서도 고른 것과 진행 정도가 보이게 합니다. */
+@media (forced-colors: active) {
+  [aria-pressed="true"], [aria-current]:not([aria-current="false"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .progress-fill, .collection-progress__bar > span, .today-progress__bar i { forced-color-adjust: none; }
+}
+
+/* 화면 제목의 여백은 위를 넓혀 아래 칸의 제목으로 읽히게 합니다. */
+#view-me section > .section-title { margin-block-start: var(--u3); }
+
+/* 고르는 칸의 화살표는 기기마다 다른 모양 대신 도트로 그립니다. */
+html select:not([multiple]) {
+  appearance: none;
+  padding-inline-end: var(--u6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 4' shape-rendering='crispEdges'%3E%3Cpath fill='%234a3a70' d='M0 0h2v1H0zM5 0h2v1H5zM1 1h2v1H1zM4 1h2v1H4zM2 2h3v1H2zM3 3h1v1H3z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 14px 8px;
+}
+
+/* 음량 막대도 둥근 기본 모양 대신 네모 도트로 그립니다. */
+.setting-row input[type="range"] {
+  flex: 0 1 40%;
+  min-inline-size: 0;
+  accent-color: var(--px-outline);
+  block-size: 44px;
+  touch-action: pan-y;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+}
+.setting-row input[type="range"]::-webkit-slider-runnable-track { block-size: 8px; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
+.setting-row input[type="range"]::-moz-range-track { box-sizing: border-box; block-size: 8px; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
+.setting-row input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: 16px;
+  block-size: 24px;
+  margin-block-start: calc(var(--u2) * -1);
+  background: var(--px-gold);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+.setting-row input[type="range"]::-moz-range-thumb { box-sizing: border-box; inline-size: 16px; block-size: 24px; background: var(--px-gold); border: 2px solid var(--px-outline); border-radius: 0; }
+
+/* 폭이 좁으면 지도 출처를 줄이지 않고 두 줄로 보여 줍니다. */
+@media (max-width: 360px) {
+  #view-home #home-data-note { white-space: normal; }
+}
+
+/* 안내 글은 화면마다 같은 줄 높이로 읽힙니다. */
+.data-note {
+  padding: 0;
+  border: 0;
+  background: none;
+  margin: var(--u2) 0 0;
+  color: var(--px-ink-sub);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-body);
+}
+
+/* 도감에서 가장 궁금한 모은 수를 크게 둡니다. */
+#collection-count { font: 700 20px/1 var(--font-body); }
+
+/* 시트 끝에서 뒤 화면이 따라 움직이는 옛 사파리에서는 뒤 화면을 멈춥니다. */
+@supports not (overscroll-behavior: contain) {
+  :root[data-panel-open="true"] { overflow: hidden; }
+}
+
+/* 카드의 상태 표시는 옆의 분류 이름표와 같은 글자로 둡니다. */
+.quest-card__kind > .status-badge { font: 700 13px/1.4 var(--font-body); }
+
+/* 홈 카드에서도 가는 시간, 머무는 시간, 보상을 한 줄로 견줍니다. */
+.map-card__facts { display: flex; flex-wrap: wrap; gap: 0 var(--u2); font-size: var(--fs-sub); }
+
+/* 정렬을 바꾸면 그 기준이 되는 값을 굵게 보여 줍니다. */
+.quest-card[data-sort="distance"] .quest-card__meta .fact:first-child,
+.quest-card[data-sort="duration"] .quest-card__meta .fact:last-child,
+.quest-card[data-sort="reward"] .quest-card__kind .fact[data-tone="reward"] {
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 3px;
+}
+
+/* 필터 칩의 숫자는 그 조건에 맞는 곳의 수입니다. 0이면 흐리게 하되 누를 수는 있습니다. */
+.chip-button__count { font-size: var(--fs-sub); font-weight: 400; }
+.filter-sheet .chip-button.is-empty:not(.is-active) { border-style: dashed; color: var(--px-ink-sub); }
+
+/* 필터 시트의 칩을 알림이 가리지 않게 시트가 열린 동안에는 위에 띄웁니다. */
+:root[data-filter-open="true"] .app-toast { inset-block: calc(var(--safe-top) + var(--u3)) auto; }
+
+/* 도착 시각이 가장 궁금하므로 머무는 시간보다 진하게 둡니다. */
+.today-row__detail .fact[data-tone="arrival"] { color: var(--px-ink); font-size: var(--fs-body); font-weight: 700; }
+
+/* 바깥 링크만 있는 후기와 영상 칸은 제목과 링크를 붙여 자리를 줄입니다. */
+section:is(.naver-reviews, .place-shorts).is-links-only { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--u4); padding-block: var(--u2); }
+section:is(.naver-reviews, .place-shorts).is-links-only .section-title { margin: 0; }
+
+/* 순번과 확인 칸도 매끈한 원 대신 모서리를 깎은 도트 모양으로 둡니다. */
+.route-pin__order,
+.route-stop__line > i,
+.today-row__check::before { border-radius: 0; }
+.route-pin__order,
+.route-stop__line > i {
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, calc(100% - 4px) 2px, calc(100% - 2px) 2px, calc(100% - 2px) 4px, 100% 4px, 100% calc(100% - 4px), calc(100% - 2px) calc(100% - 4px), calc(100% - 2px) calc(100% - 2px), calc(100% - 4px) calc(100% - 2px), calc(100% - 4px) 100%, 4px 100%, 4px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 4px), 0 calc(100% - 4px), 0 4px, 2px 4px, 2px 2px, 4px 2px);
+}
+
+/* 넓은 화면에서는 취향 조사도 다른 화면과 같은 폭의 틀 안에 둡니다. */
+@media (min-width: 560px) {
+  .taste-survey { background: #c3b1f0; }
+  .taste-survey__panel { inline-size: var(--sheet-max-width); padding-inline: var(--u5); background: var(--px-paper); border-inline: 2px solid var(--px-outline); }
+}
+
+/* 좁은 화면에서도 "약 1시간 35분"이 한 줄에 들어가게 합니다. */
+@media (max-width: 360px) {
+  .course__summary .fact { font-size: var(--fs-sub); letter-spacing: -0.02em; }
+}
+
+/* 퀴즈는 글을 읽는 게임이라, 소개의 미리보기도 읽을 수 있는 크기로 문제 부분만 보여 줍니다. */
+.minigame[data-game="quiz"] :has(> .minigame__demo) { grid-template-columns: minmax(0, 1fr); }
+.minigame[data-game="quiz"] .minigame__demo { inline-size: 100%; block-size: 210px; }
+.minigame[data-game="quiz"] .minigame__demo-screen { translate: 0 -150px; scale: 0.8; }
+
+/* 계정 칸은 글 사이를 같은 간격으로 두고, 빈 안내는 자리를 차지하지 않습니다. */
+.account-field {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--u2);
+  gap: var(--u2);
+}
+.account-field > p { margin: 0; }
+.account-field > p:empty { display: none; }
+
+/* 모험 기록에서 이름으로 찾는 칸입니다. 16px보다 작으면 아이폰이 화면을 키웁니다. */
+.record-search {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u3);
+  font: 16px/1.4 var(--font-body);
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
+.record-month[hidden], .quest-line[hidden] { display: none; }

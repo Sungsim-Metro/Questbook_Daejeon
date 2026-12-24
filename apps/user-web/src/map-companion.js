@@ -6,10 +6,11 @@ import { createGgumdoriSprite, REACTIONS } from "./ggumdori-sprite.js";
 
 // 가만히 서 있을 때 보여 주는 감정과 그 사이의 간격(ms)입니다.
 const MOODS = ["happy", "love", "excited"];
-const MOOD_EVERY = [4000, 9000];
+const MOOD_EVERY = [12000, 24000];
 
 const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const isStill = () => systemMotion.matches || document.body.dataset.reducedMotion === "true";
+// 움직임을 줄이거나 배터리를 아끼는 설정에서는 가만히 서 있습니다.
+const isStill = () => systemMotion.matches || document.body.dataset.reducedMotion === "true" || document.body.dataset.saveBattery === "true";
 
 class MapCompanion extends HTMLElement {
   static observedAttributes = ["data-ref", "data-walking", "data-facing"];
@@ -18,13 +19,13 @@ class MapCompanion extends HTMLElement {
   connectedCallback() {
     const canvas = document.createElement("canvas");
     this.replaceChildren(canvas);
-    this.sprite = createGgumdoriSprite(canvas);
+    this.sprite = createGgumdoriSprite(canvas, { hasOutline: true });
     this.applyMotion = () => this.sprite.setStill(isStill());
     this.applyMotion();
     systemMotion.addEventListener("change", this.applyMotion);
-    // 앱 설정의 "모션 줄이기"는 body 속성으로 바뀝니다.
+    // 앱 설정의 "움직임 줄이기"는 body 속성으로 바뀝니다.
     this.motionObserver = new MutationObserver(this.applyMotion);
-    this.motionObserver.observe(document.body, { attributeFilter: ["data-reduced-motion"] });
+    this.motionObserver.observe(document.body, { attributeFilter: ["data-reduced-motion", "data-save-battery"] });
     void this.drawFigure();
     this.pose();
     this.waitForMood();
@@ -55,7 +56,7 @@ class MapCompanion extends HTMLElement {
     const [shortest, longest] = MOOD_EVERY;
     this.moodTimer = window.setTimeout(() => {
       const mood = MOODS[Math.floor(Math.random() * MOODS.length)];
-      const canPlay = !isStill() && !document.hidden && this.dataset.walking !== "true";
+      const canPlay = !isStill() && !document.hidden && this.dataset.walking !== "true" && this.offsetParent !== null;
       if (canPlay) this.sprite.play(mood);
       this.moodTimer = window.setTimeout(() => this.waitForMood(), canPlay ? REACTIONS[mood] : 0);
     }, shortest + Math.random() * (longest - shortest));

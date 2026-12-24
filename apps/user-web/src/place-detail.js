@@ -31,15 +31,15 @@ function element(tagName, className = "", text = "") {
 }
 
 /**
- * 입력: 클래스, 보이는 기호, 화면 낭독기용 이름, 눌렀을 때 할 일.
+ * 입력: 클래스, 도트 아이콘 이름(없으면 CSS가 그린다), 화면 낭독기용 이름, 눌렀을 때 할 일.
  * 출력: 기호 버튼 요소.
  * 역할: 기호만 보이는 버튼에도 읽을 수 있는 이름을 붙인다.
- * 호출 예시: iconButton("place-photos__move", "›", "다음 사진", next)
+ * 호출 예시: iconButton("place-photos__move", "chevron_right", "다음 사진", next)
  */
 function iconButton(className, icon, label, onClick) {
   const button = element("button", className);
   button.type = "button";
-  const mark = element("span", "", icon);
+  const mark = element("span", icon ? "px-icon" : "", icon);
   mark.setAttribute("aria-hidden", "true");
   button.append(mark, element("span", "px-sr-only", label));
   button.addEventListener("click", onClick);
@@ -104,7 +104,7 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
 
   const playButton = iconButton("place-photos__play", "", "", () => (timer ? stop() : start()));
   const showPlaying = () => {
-    playButton.firstChild.textContent = timer ? "❚❚" : "▶";
+    playButton.setAttribute("aria-pressed", String(Boolean(timer)));
     playButton.lastChild.textContent = timer ? "사진 자동 넘기기 멈추기" : "사진 자동으로 넘기기";
   };
   function stop() {
@@ -112,30 +112,57 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
     timer = 0;
     showPlaying();
   }
+  // 사진이 화면에 보일 때만 넘깁니다.
+  let isInView = true;
+  const viewObserver = new IntersectionObserver(([entry]) => { isInView = entry.isIntersecting; });
+  viewObserver.observe(root);
   function start() {
+    // 한 바퀴 돌면 멈춥니다. 보지 않는 큰 사진을 계속 받지 않게 합니다.
+    let left = track.children.length;
     timer = setInterval(() => {
       // 시트를 닫거나 다시 그리면 이 요소가 떨어져 나가므로 타이머도 함께 끝냅니다.
       if (!root.isConnected) {
         stop();
-      } else if (!document.hidden) {
+        viewObserver.disconnect();
+      } else if (!document.hidden && isInView) {
         move(1);
+        left -= 1;
+        if (left <= 0) {
+          stop();
+        }
       }
     }, AUTO_ADVANCE_MS);
     showPlaying();
   }
 
+  // 보는 사진과 바로 옆 사진만 받습니다. 나머지는 넘길 때 받아, 보지 않을 큰 사진에 데이터를 쓰지 않습니다.
+  const loadNear = () => {
+    const index = currentIndex();
+    [index - 1, index, index + 1].forEach((near) => {
+      const image = track.children[(near + track.children.length) % track.children.length]?.querySelector("img[data-src]");
+      if (image) {
+        image.src = image.dataset.src;
+        delete image.dataset.src;
+      }
+    });
+  };
+
   photos.forEach((photo, index) => {
     const slide = element("figure", "place-photos__slide");
     slide.classList.toggle("is-whole", photo.keepWhole);
     const image = document.createElement("img");
-    image.src = photo.url;
+    if (index === 0) {
+      image.src = photo.url;
+    } else {
+      image.dataset.src = photo.url;
+    }
     image.alt = alt;
-    image.loading = index === 0 ? "eager" : "lazy";
     image.decoding = "async";
     // 열리지 않는 사진은 빈칸으로 남기지 않고 뺍니다.
     image.addEventListener("error", () => {
       slide.remove();
       showCount();
+      loadNear();
       if (track.children.length <= 1) {
         stop();
         controls.remove();
@@ -148,7 +175,7 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
     if (onOpen) {
       picture = element("button", "place-photos__open");
       picture.type = "button";
-      picture.setAttribute("aria-label", t("{name} 크게 보기", { name: alt }));
+      picture.setAttribute("aria-label", `${t("{name} 크게 보기", { name: alt })}, ${index + 1} / ${photos.length}`);
       picture.append(image);
       picture.addEventListener("click", () => {
         stop();
@@ -165,15 +192,20 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
   if (photos.length > 1) {
     // 직접 넘기는 동안 사진이 저절로 움직이지 않게 합니다.
     ["pointerdown", "wheel"].forEach((type) => track.addEventListener(type, stop, { passive: true }));
-    track.addEventListener("scroll", showCount, { passive: true });
+    track.addEventListener("scroll", () => {
+      showCount();
+      loadNear();
+    }, { passive: true });
+    // 첫 사진이 온 뒤에 옆 사진을 받아, 먼저 보는 것을 늦추지 않습니다.
+    track.querySelector("img").addEventListener("load", loadNear, { once: true });
     const manualMove = (step) => () => {
       stop();
       move(step);
     };
     controls.append(
-      iconButton("place-photos__move", "‹", "이전 사진", manualMove(-1)),
+      iconButton("place-photos__move is-previous", "chevron_right", "이전 사진", manualMove(-1)),
       counter,
-      iconButton("place-photos__move", "›", "다음 사진", manualMove(1)),
+      iconButton("place-photos__move", "chevron_right", "다음 사진", manualMove(1)),
     );
     // 크게 보는 화면은 손으로만 넘깁니다.
     if (onOpen) {
@@ -181,6 +213,8 @@ export function createPlacePhotos({ contentId, photos, alt, autoAdvance, t, cate
     }
     root.append(controls);
     showCount();
+    // 키보드나 화면 읽기 프로그램으로 보는 동안에도 사진이 저절로 넘어가지 않게 합니다.
+    root.addEventListener("focusin", (event) => event.target !== playButton && stop());
     if (autoAdvance) {
       start();
     } else {
@@ -227,12 +261,12 @@ export function openPhotoViewer({ photos, index, alt, t, onClose }) {
 }
 
 /**
- * 입력: 설명 글, 아직 불러오는 중인지 여부, 음성 안내 단추(읽을 글이 없으면 null).
- * 출력: 장소 소개 칸.
+ * 입력: 설명 글, 아직 불러오는 중인지 여부, 음성 안내 단추(읽을 글이 없으면 null), 받지 못했을 때 다시 받는 함수(아니면 null).
+ * 출력: 장소 소개 칸. 소개가 원래 없는 곳이면 숨긴 칸.
  * 역할: 첫 문장을 먼저 읽히고, 나머지는 역사·즐길 거리·찾아가는 길·주변 볼거리로 나눈다. 길면 접어 두고 그 자리에서 펼친다.
  * 호출 예시: section.append(createPlaceDescription({ description, loading: false, voiceButton }))
  */
-export function createPlaceDescription({ description, loading, voiceButton = null }) {
+export function createPlaceDescription({ description, loading, voiceButton = null, onRetry = null }) {
   const section = element("section", "px-panel place-intro");
   const head = element("div", "place-intro__head");
   head.append(createSectionTitle("map", "어떤 곳인가요?"));
@@ -242,7 +276,16 @@ export function createPlaceDescription({ description, loading, voiceButton = nul
   section.append(head);
   const { lead, groups, source } = groupDescription(description);
   if (loading || !lead) {
-    section.append(element("p", "place-intro__text", loading ? "설명을 불러오는 중입니다." : "설명을 준비 중입니다."));
+    if (loading) {
+      section.append(element("p", "place-intro__text", "설명을 불러오는 중이에요."));
+    } else if (onRetry) {
+      const retry = element("button", "px-button px-button--ghost", "다시 시도");
+      retry.type = "button";
+      retry.addEventListener("click", onRetry);
+      section.append(element("p", "place-intro__text", "설명을 받지 못했어요."), retry);
+    } else {
+      section.hidden = true;
+    }
     return section;
   }
 
@@ -285,7 +328,7 @@ function createFoldButton(foldable) {
  */
 export function createPlaceActivities({ activities, tip }) {
   const section = element("section", "px-panel place-todo");
-  section.append(createSectionTitle("flag", "이렇게 즐겨요"));
+  section.append(createSectionTitle("look", "이렇게 즐겨요"));
   const list = element("ul", "place-todo__list");
   activities.forEach(({ sign, text }) => {
     const row = element("li", "place-todo__item");
@@ -340,7 +383,7 @@ export function createPlaceAmenities(amenities) {
   const section = element("section", "px-panel place-info");
   section.append(createSectionTitle("clock", "이용 정보"));
   if (amenities.length === 0) {
-    section.append(element("p", "data-note", "등록된 편의 정보가 아직 없습니다."));
+    section.append(element("p", "data-note", "편의 정보가 아직 없어요."));
     return section;
   }
   const list = element("dl", "place-info__list");

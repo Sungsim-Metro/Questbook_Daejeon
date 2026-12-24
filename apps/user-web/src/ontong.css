@@ -1,13 +1,13 @@
 /* 쓸 수 있는 결제 수단 표시입니다. 색만으로 구분하지 않도록 글자를 함께 씁니다. */
-.pay-tags { display: flex; flex-wrap: wrap; gap: 4px; justify-self: start; align-self: flex-start; }
+.pay-tags { display: flex; flex-wrap: wrap; gap: var(--u1); justify-self: start; align-self: flex-start; }
 
 .px-tag.pay-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--u1);
   inline-size: fit-content;
-  color: #2f2748;
-  background: #fff;
+  color: var(--px-ink);
+  background: var(--px-panel);
   border-color: #2f2748;
 }
 
@@ -29,9 +29,9 @@
 }
 .pay-mark--onnuri { --pay-ink: #7a1f3d; --pay-paper: #ffd3df; }
 
-.ontong-panel { display: grid; justify-items: start; gap: 8px; }
+.ontong-panel { display: grid; justify-items: start; gap: var(--u2); }
 .ontong-panel > p { margin: 0; }
-.ontong-panel > .data-note:not(:last-child) { margin-block-end: 8px; }
+.ontong-panel > .data-note:not(:last-child) { margin-block-end: var(--u2); }
 
 /* 핀 왼쪽 위에 놓고 왼쪽으로 늘어납니다. 오른쪽 위는 "내 일정" 순번 자리입니다. */
 .ontong-pin {

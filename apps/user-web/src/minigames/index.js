@@ -7,12 +7,13 @@
 //   보내는 이벤트 questbook:show-quests { category } 관련 퀘스트 보기
 //                questbook:game-won                 새 게임 뱃지를 받음 (서버에 올릴 때)
 //
-// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, isStill, level, players, language, t, onEvent } 를 받습니다.
+// 새 게임은 GAMES 에 한 줄을 더하고, 아래를 갖춘 객체를 만들면 됩니다. 만드는 함수는 { figure, time, motion, level, isTimed, players, language, t, onEvent } 를 받습니다.
 //   필수  update(ms) · resize({ width, height, top }) · draw(context) · getHud() · isOver() · getResult() · key(key)
 //   조작  press(x, y), press + swipe(-1|1), pointer("down|move|up|cancel", x, y) 가운데 하나
 //   선택  buttons 목록과 act(이름): 화면 아래에 조작 버튼을 놓습니다. view(화면 요소): 글이 많은 게임이 캔버스 위에 겹칩니다.
 //         demo(): 예시 화면에서 한 번 스스로 조작하고, 누른 자리 [x, y](여러 곳이면 목록)를 돌려줍니다. 누르지 않았으면 null 입니다.
 //   이기면(getResult 의 isClear) 난이도마다 게임 뱃지를 하나씩 줍니다. goal 에 이기는 조건을 적습니다. (rewards.js)
+//   제한 시간을 끌 수 있는 게임은 GAMES 에 canUntime 을 적고, isTimed 가 false 면 시간을 재지 않습니다.
 //   여럿이 함께 하는 게임은 GAMES 에 players(고를 수 있는 사람 수)를 적습니다. press 는 손가락마다 따로 불립니다.
 import { formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES } from "../i18n/index.js";
 import { getSprite, loadFriend, makeCanvas } from "./art.js";
@@ -36,6 +37,7 @@ import { createTashuGame } from "./tashu.js";
 const BEST_KEY = "questbook:user-web:minigame-best";
 const LEVEL_KEY = "questbook:user-web:minigame-level";
 const PLAYERS_KEY = "questbook:user-web:minigame-players";
+const TIMED_KEY = "questbook:user-web:minigame-timed";
 const LEVELS = ["하", "중", "상"];
 const DEFAULT_FIGURE = "/assets/ggumdori/default-1.gif";
 
@@ -43,7 +45,7 @@ const DEFAULT_FIGURE = "/assets/ggumdori/default-1.gif";
 // isHidden 인 게임은 목록에서만 빠집니다. 이 줄을 지우면 다시 나옵니다.
 const GAMES = {
   quiz: {
-    title: "대전 척척박사 퀴즈", line: "역사부터 전설까지, 대전을 얼마나 알까요?", create: createQuizGame, category: "culture",
+    title: "대전 척척박사 퀴즈", line: "역사부터 전설까지, 대전을 얼마나 알까요?", create: createQuizGame, category: "culture", canUntime: true,
     goal: ["열 문제 중 {count}개 이상 맞히기", [6, 7, 9]],
     story: "꿈돌이가 척척박사 모자를 걸고 퀴즈를 열었어요. 역사, 문화, 시사, 꿈돌이, 엑스포, 과학, 유래, 전통, 관광지, 전설 열 가지 주제를 여행해 보세요.",
     hard: "한 문제에 9초!",
@@ -114,7 +116,7 @@ const GAMES = {
   },
   memory: {
     isHidden: true,
-    title: "대전 명소 기억 카드", line: "뒤섞인 여행 사진의 짝을 맞춰요", create: createMemoryGame, category: "culture",
+    title: "대전 명소 기억 카드", line: "뒤섞인 여행 사진의 짝을 맞춰요", create: createMemoryGame, category: "culture", canUntime: true,
     story: "바람이 불어 대전 여행 사진이 모두 뒤집혔어요. 같은 명소 사진 두 장씩 짝을 맞춰 앨범을 되살려 주세요.",
     guide: [
       ["tower", "처음 2초 동안 사진의 자리를 외우세요."],
@@ -170,6 +172,9 @@ const GAMES = {
     fact: "장태산자연휴양림에는 메타세쿼이아가 6천 그루 넘게 자라요. 높이 27m 스카이타워에 오르면 숲이 한눈에 보여요.",
   },
 };
+
+// 게임 한 장면의 가장 짧은 간격(ms)입니다.
+const MIN_FRAME_MS = 12;
 
 let figure = DEFAULT_FIGURE;
 let session = null;
@@ -283,7 +288,8 @@ function createShelf() {
   });
   const text = element("p", "px-sr-only", t("게임 뱃지 {count} / {total}개. {first}개, {second}개, {third}개를 모으면 게임 꿈돌이를 만나요.",
     { count, total, first: CHARACTER_COUNTS[0], second: CHARACTER_COUNTS[1], third: CHARACTER_COUNTS[2] }));
-  const score = element("strong", "minigame-shelf__count", `${count}/${total}`);
+  const score = element("strong", "minigame-shelf__count");
+  score.append(element("small", "", t("뱃지")), `${count}/${total}`);
   [bar, score].forEach((node) => node.setAttribute("aria-hidden", "true"));
   shelf.append(text, score, bar);
   return shelf;
@@ -294,7 +300,13 @@ function createCard(game) {
   const card = button("px-card minigame-card", "", () => openGame(game));
   card.dataset.game = game;
   const won = LEVELS.filter((_, level) => hasWin(game, level)).length;
-  card.setAttribute("aria-label", `${t(info.title)}. ${t(info.line)}. ${t("게임 뱃지 {done} / {total}개", { done: won, total: LEVELS.length })}`);
+  const best = Math.max(...LEVELS.map((_, level) => getBest(game, level)));
+  const bestText = best ? t("최고 {score}점", { score: best.toLocaleString() }) : "";
+  // 이미 물음표로 끝나는 소개말에는 마침표를 겹쳐 붙이지 않습니다.
+  card.setAttribute("aria-label", [
+    t(info.title), t(info.line), info.players && t("{count}명", { count: `1–${info.players.at(-1)}` }), bestText,
+    t("게임 뱃지 {done} / {total}개", { done: won, total: LEVELS.length }),
+  ].filter(Boolean).map((text) => (/[.?!。？！]$/.test(text) ? text : `${text}.`)).join(" "));
   const view = element("span", "minigame-card__view");
   paintCard(game, figure).then((canvas) => view.append(picture(canvas, ""))).catch(() => {});
   if (info.players) {
@@ -304,11 +316,23 @@ function createCard(game) {
   }
   const badges = element("span", "minigame-card__badges");
   badges.append(...LEVELS.map((_, level) => badgeIcon(game, level)));
-  card.append(view, element("strong", "minigame-card__title", t(info.title)), badges);
+  card.append(view, element("strong", "minigame-card__title", t(info.title)), element("span", "minigame-card__line", t(info.line)));
+  if (bestText) card.append(element("span", "minigame-card__best", bestText));
+  card.append(badges);
   return card;
 }
 
+let entryRequest = 0;
+
+/** 입구를 다음 장면에 한 번 다시 그린다. 언어·대표 캐릭터·뱃지가 함께 바뀌어도 한 번만 그린다. */
 function renderEntry() {
+  entryRequest ||= window.requestAnimationFrame(() => {
+    entryRequest = 0;
+    paintEntry();
+  });
+}
+
+function paintEntry() {
   const entry = document.querySelector("#minigame-entry");
   if (!entry) return;
   const row = element("div", "minigame-cards");
@@ -327,7 +351,9 @@ function startSession(game, info, opener) {
   const body = document.body;
   const layer = document.querySelector("#minigame-layer");
   const shell = document.querySelector(".app-shell");
-  const isStill = body.dataset.reducedMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 게임을 하는 중에 설정이 바뀌어도 바로 따르게, 그릴 때마다 지금 값을 읽습니다.
+  const systemMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const motion = { get isStill() { return body.dataset.reducedMotion === "true" || systemMotion.matches; } };
   const sound = createSound();
 
   // 시작 안내(ready) → 준비(count) → 놀이(play) ⇄ 멈춤(pause) → 결과(over)
@@ -341,6 +367,8 @@ function startSession(game, info, opener) {
   let combo = 0;
   let level = readLevel(game);
   let players = readPlayers(game);
+  let isTimed = !info.canUntime || readRecord(TIMED_KEY)[game] !== false;
+  let toldTime = "";
   let loading = 0;
   let repeat = 0;
   let demo = null;
@@ -354,23 +382,33 @@ function startSession(game, info, opener) {
   const canvas = element("canvas", "minigame__canvas");
   canvas.setAttribute("role", "img");
   canvas.setAttribute("aria-label", t("게임 화면"));
+  // 그림을 보지 못하는 사람이 들어와 헤매지 않게, 조작법과 대신 할 만한 게임을 알려 줍니다.
+  const about = element("p", "px-sr-only", game === "quiz" ? "" : [
+    ...info.guide.map(([, text]) => t(text)), t("움직이는 그림을 보고 하는 게임이에요. 화면을 보기 어려우면 {quiz} 게임을 해 보세요.", { quiz: t(GAMES.quiz.title) }),
+  ].map((text) => (/[.?!。？！]$/.test(text) ? text : `${text}.`)).join(" "));
+  about.id = "minigame-about";
+  if (about.textContent) root.setAttribute("aria-describedby", about.id);
   const context = canvas.getContext("2d");
 
   const hud = element("header", "minigame__hud");
   const gauge = element("div", "minigame__gauge");
   const score = element("strong", "minigame__score", "0");
   const pauseButton = iconButton("pause", t("게임 멈추기"), pause);
-  hud.append(iconButton("close", t("게임 닫기"), close), gauge, score, pauseButton);
+  // 놀이 중에 잘못 눌러도 점수가 사라지지 않게, 먼저 멈추고 그만할지 묻습니다.
+  hud.append(iconButton("close", t("게임 닫기"), () => (phase === "play" || phase === "count" ? pause() : close())), gauge, score, pauseButton);
   const toast = element("p", "minigame__toast");
   toast.setAttribute("role", "status");
   toast.hidden = true;
+  // 눈으로 막대를 볼 수 없는 사람에게 남은 시간을 말해 줍니다.
+  const clockText = element("p", "px-sr-only");
+  clockText.setAttribute("role", "status");
   const panel = element("div", "minigame__panel px-panel");
   // 화면을 밀기 어려운 게임은 아래에 조작 버튼을 둡니다. (게임의 buttons)
   const pad = element("div", "minigame__pad");
   pad.hidden = true;
   const stage = element("div", "minigame__stage");
   stage.hidden = true;
-  root.append(canvas, stage, hud, toast, pad, panel);
+  root.append(canvas, about, stage, hud, toast, clockText, pad, panel);
 
   function resize() {
     const width = root.clientWidth;
@@ -390,8 +428,19 @@ function startSession(game, info, opener) {
     toastTimer = window.setTimeout(() => { toast.hidden = true; }, life);
   }
 
+  /** 시작할 때, 절반 남았을 때, 5초 남았을 때 한 번씩 남은 시간을 말한다. */
+  function tellTime({ turnLeft, turnTotal, step }) {
+    if (!turnLeft || phase !== "play") return;
+    const mark = turnLeft <= 5 ? "last" : turnLeft <= turnTotal / 2 ? "half" : "start";
+    const key = `${step || ""}:${mark}`;
+    if (key === toldTime) return;
+    toldTime = key;
+    clockText.textContent = t(mark === "start" ? "제한 시간은 {count}초예요." : "{count}초 남았어요.", { count: turnLeft });
+  }
+
   function renderHud() {
     const state = play.getHud();
+    tellTime(state);
     const key = JSON.stringify([state.score, state.seconds, state.hearts, state.step]);
     const rate = state.time ?? state.progress ?? 0;
     hud.style.setProperty("--rate", `${Math.round(rate * 1000) / 10}%`);
@@ -481,6 +530,23 @@ function startSession(game, info, opener) {
     return group;
   }
 
+  /** 시간 제한 고르기입니다. 천천히 읽어야 하는 사람도 끝까지 할 수 있습니다. */
+  function timePicker(onChange) {
+    const group = element("div", "minigame__levels minigame__levels--time");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t("시간 제한"));
+    const values = [true, false];
+    const options = ["있음", "없음"].map((name, i) => button("minigame__level", t(name), () => {
+      isTimed = values[i];
+      saveRecord(TIMED_KEY, game, isTimed);
+      options.forEach((option, k) => option.setAttribute("aria-pressed", String(values[k] === isTimed)));
+      onChange();
+    }));
+    options.forEach((option, k) => option.setAttribute("aria-pressed", String(values[k] === isTimed)));
+    group.append(element("span", "minigame__levels-label", t("시간 제한")), ...options);
+    return group;
+  }
+
   function stopDemo() {
     demo?.stop();
     demo = null;
@@ -502,17 +568,18 @@ function startSession(game, info, opener) {
     // 난이도나 사람 수를 바꾸면 예시 화면과 목표도 그 난이도의 것으로 바뀝니다.
     const refresh = () => {
       stopDemo();
-      demo = startDemo(() => createPlay({ onEvent() {}, isDemo: true }), isStill);
+      demo = startDemo(() => createPlay({ onEvent() {}, isDemo: true }), motion.isStill);
       const [text, counts] = info.goal || [];
       const words = element("span", "minigame__goal-text");
       if (text) words.append(element("strong", "", t(text, counts && { count: counts[level].toLocaleString() })));
-      if (level === LEVELS.length - 1 && info.hard) words.append(element("span", "minigame__hard", t(info.hard)));
+      if (level === LEVELS.length - 1 && info.hard && isTimed) words.append(element("span", "minigame__hard", t(info.hard)));
       words.append(element("span", "minigame__best", formatBest(game, level)));
       goal.replaceChildren(...(text ? [badgeIcon(game, level)] : []), words);
       intro.replaceChildren(demo.node, list);
     };
     const change = () => { refresh(); load().catch(showFailure); };
     if (info.players) actions.append(playerPicker(change));
+    if (info.canUntime) actions.append(timePicker(change));
     actions.append(levelPicker(change), button("primary-action", t("게임 시작"), begin));
     showPanel(element("h2", "page-title", t(info.title)), intro, goal, story, actions);
     refresh();
@@ -558,11 +625,12 @@ function startSession(game, info, opener) {
   }
 
   const createPlay = (options) => info.create({
-    figure, time: body.dataset.time || "day", isStill, level, players, language: getLanguageMeta(getLanguage()).html.slice(0, 2), t, ...options,
+    figure, time: body.dataset.time || "day", motion, level, isTimed, players, language: getLanguageMeta(getLanguage()).html, t, ...options,
   });
 
   async function load() {
     play = null;
+    toldTime = "";
     loading += 1;
     const turn = loading;
     const next = await createPlay({ onEvent });
@@ -590,6 +658,7 @@ function startSession(game, info, opener) {
         toast.hidden = true;
         phase = "play";
         showView();
+        play.focus?.();
         last = performance.now();
         request = window.requestAnimationFrame(tick);
         return;
@@ -616,9 +685,18 @@ function startSession(game, info, opener) {
 
   function tick(now) {
     if (phase !== "play") return;
-    // 화면이 잠깐 끊겨도 멀리 건너뛰지 않게 하고, 첫 장면의 시각이 시작보다 이른 경우도 막습니다.
-    play.update(Math.max(0, Math.min(50, now - last)));
+    // 120Hz 화면에서도 초당 60장이면 충분합니다. 너무 이른 장면은 그리지 않고 넘깁니다.
+    if (now - last < MIN_FRAME_MS) {
+      request = window.requestAnimationFrame(tick);
+      return;
+    }
+    // 느린 폰에서도 게임 속 시간이 늘어지지 않게 긴 장면은 잘게 나눠 진행합니다. 아주 긴 공백은 건너뜁니다.
+    let left = Math.max(0, Math.min(250, now - last));
     last = now;
+    do {
+      play.update(Math.min(33, left));
+      left -= 33;
+    } while (left > 0 && !play.isOver());
     play.draw(context);
     renderHud();
     if (play.isOver()) {
@@ -652,7 +730,7 @@ function startSession(game, info, opener) {
     box.append(badgeIcon(game, level));
     if (tier) {
       const friend = element("img", "minigame__reward-friend");
-      Object.assign(friend, { src: `/assets/ggumdori/game_lv${tier}_128.${isStill ? "png" : "gif"}`, alt: "" });
+      Object.assign(friend, { src: `/assets/ggumdori/game_lv${tier}_128.${motion.isStill ? "png" : "gif"}`, alt: "" });
       box.append(friend);
     }
     box.append(words);
@@ -769,7 +847,7 @@ function startSession(game, info, opener) {
     shell.inert = false;
     delete body.dataset.minigameOpen;
     session = null;
-    renderEntry();
+    paintEntry();
     const back = opener?.dataset?.game ? document.querySelector(`.minigame-card[data-game="${opener.dataset.game}"]`) : opener;
     back?.focus?.({ preventScroll: true });
   }
@@ -796,5 +874,5 @@ document.addEventListener("questbook:open-game", (event) => openGame(event.detai
 document.addEventListener("questbook:close-game", () => session?.close());
 document.addEventListener("questbook:game-wins", renderEntry);
 // 화면 언어를 바꾸면 숫자가 끼워진 문장까지 다시 씁니다.
-new MutationObserver(() => renderEntry()).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
-renderEntry();
+new MutationObserver(renderEntry).observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+paintEntry();

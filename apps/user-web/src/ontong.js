@@ -1,5 +1,7 @@
+// @ts-check
 // 가게에서 쓸 수 있는 결제 수단(온통대전, 온누리상품권)의 표시, 지도 표식, 안내, 필터를 만듭니다.
 // 어느 곳에서 쓸 수 있는지는 서버가 공식 가맹점 목록과 이름·주소를 대조해 정합니다. 여기서는 받은 값만 보여 줍니다.
+import { formatAsOf } from "./readable-text.js";
 
 /**
  * 결제 수단 목록입니다. 화면에 나오는 순서이기도 합니다.
@@ -94,7 +96,8 @@ export function filterPayment(quests, filters) {
  * 호출 예시: const mark = createMark(PAYMENT_METHODS[0])
  */
 function createMark({ key, mark }) {
-  const node = element("span", `pay-mark pay-mark--${key}`, mark);
+  // 국문을 읽지 못하는 사람에게는 한 글자 대신 원화 기호를 씁니다. 두 수단은 색과 옆의 이름으로 나뉩니다.
+  const node = element("span", `pay-mark pay-mark--${key}`, (document.documentElement?.lang || "ko") === "ko" ? mark : "₩");
   node.setAttribute("aria-hidden", "true");
   return node;
 }
@@ -175,7 +178,7 @@ export function createOntongPanel(quest, t) {
     panel.append(
       createMethodTag(method),
       ...lines.map((line) => element("p", "px-body", line)),
-      element("p", "data-note", t(method.source, { date: detail.asOf })),
+      element("p", "data-note", t(method.source, { date: formatAsOf(detail.asOf) })),
     );
   }
   return panel;
@@ -206,7 +209,7 @@ export function createOntongPin(quest) {
  */
 export function withOntongPin(icon, quest) {
   const pin = createOntongPin(quest);
-  return pin ? { ...icon, content: icon.content.replace("</button>", `${pin.outerHTML}</button>`) } : icon;
+  return pin ? { ...icon, content: icon.content.replace("</button>", () => `${pin.outerHTML}</button>`) } : icon;
 }
 
 /**

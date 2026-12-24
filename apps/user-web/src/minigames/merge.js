@@ -112,7 +112,7 @@ export function createMergeBox(level = 1, random = Math.random) {
 }
 
 /** 합치기 화면을 만든다. */
-export async function createMergeGame({ figure, time, isStill, level, onEvent }) {
+export async function createMergeGame({ figure, time, motion, level, onEvent }) {
   // 도감의 가족 여덟에, 가장 큰 자리는 대표 캐릭터입니다. 대표가 가족이면 겹치지 않게 뺍니다.
   const family = FAMILY_REFS.filter((ref) => !figure.includes(ref.replace(/^.*\/|_128\.png$/g, "")));
   const refs = [...family.slice(0, RADII.length - 1).reverse(), figure];
@@ -189,7 +189,7 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
       const { scale, left, top } = getLayout();
       const w = BOX.width * scale;
       const h = BOX.height * scale;
-      drawScene(context, scene, width, size.top + 214, 215, isStill ? 0 : clock);
+      drawScene(context, scene, width, size.top + 214, 215, motion.isStill ? 0 : clock);
       rect(context, scene.palette.grass[0], 0, size.top + 214, width, height);
       // 과학관의 유리 상자
       rect(context, "#5d4c80", left - 8, top - 4, w + 16, h + 14);
@@ -204,7 +204,7 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
         const picture = bubbles[kind];
         context.save();
         context.translate(Math.round(left + x * scale), Math.round(top + y * scale));
-        if (!isStill) context.rotate(spin);
+        if (!motion.isStill) context.rotate(spin);
         context.drawImage(picture, -picture.width / 2, -picture.height / 2);
         context.restore();
       };
@@ -231,14 +231,14 @@ export async function createMergeGame({ figure, time, isStill, level, onEvent })
         const rate = effect.age / effect.life;
         const x = left + effect.x * scale;
         const y = top + effect.y * scale;
-        if (!isStill) {
+        if (!motion.isStill) {
           for (let i = 0; i < 8; i += 1) {
             const angle = (i / 8) * Math.PI * 2;
             const far = RADII[effect.kind] * scale * (0.9 + rate * 0.6);
             rect(context, "#ffd35c", x + Math.cos(angle) * far, y + Math.sin(angle) * far, 5, 5);
           }
         }
-        drawNumber(context, `+${effect.points}`, x, y - 10 - (isStill ? 0 : rate * 24), "#ffe08a", 3);
+        drawNumber(context, `+${effect.points}`, x, y - 10 - (motion.isStill ? 0 : rate * 24), "#ffe08a", 3);
       });
     },
     getHud: () => ({ score: box.score, progress: Math.min(1, box.biggest / box.target), step: `${box.biggest + 1}/${box.target + 1}` }),

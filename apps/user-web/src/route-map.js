@@ -310,7 +310,7 @@ export function createRouteMap(panel, isStill, prepareNaverMap) {
 
   // 마지막으로 다녀온 곳에 서 있습니다. 아직 출발 전이면 첫 장소입니다.
   function rest() {
-    const lastVisited = route.stops.findLastIndex((stop) => stop.isVisited);
+    const lastVisited = route.stops.map((stop) => Boolean(stop.isVisited)).lastIndexOf(true);
     board.placeWalker(route.stops[Math.max(0, lastVisited)].point, walker);
     // 다음에 갈 곳의 이름을 보여 줍니다.
     nameOnly(Math.min(lastVisited + 1, route.stops.length - 1));

@@ -3,11 +3,15 @@ import { oval } from "./art.js";
 
 const SIZE = { width: 390, height: 640 };
 const TOUCH_MS = 320;
+// 설명을 읽는 데 방해되지 않게 두 판만 보여 주고 멈춥니다.
+const DEMO_ROUNDS = 2;
+// 작은 예시라 초당 30장이면 충분합니다.
+const DEMO_FRAME_MS = 30;
 
 /**
  * 입력: 예시로 돌릴 게임을 새로 만드는 함수, 움직임을 줄였는지.
  * 출력: 화면에 붙일 요소와 stop().
- * 역할: 한 판이 끝나면 새로 시작하며 되풀이한다. 움직임을 줄인 기기에서는 몇 초 뒤의 한 장면만 보여 준다.
+ * 역할: 두 판을 보여 주고 마지막 장면에서 멈춘다. 움직임을 줄인 기기에서는 몇 초 뒤의 한 장면만 보여 준다.
  * 호출 예시: const demo = startDemo(() => info.create({ ...options, isDemo: true }), false);
  */
 export function startDemo(create, isStill) {
@@ -29,6 +33,7 @@ export function startDemo(create, isStill) {
   let last = 0;
   let rest = 0;
   let isStopped = false;
+  let round = 0;
   let touches = [];
 
   function step(ms) {
@@ -71,12 +76,18 @@ export function startDemo(create, isStill) {
 
   function tick(now) {
     if (isStopped) return;
-    const ms = Math.max(0, Math.min(50, now - last));
+    if (now - last < DEMO_FRAME_MS) {
+      request = window.requestAnimationFrame(tick);
+      return;
+    }
+    const ms = Math.min(50, now - last);
     last = now;
     if (!step(ms)) rest += ms;
     draw();
-    if (rest > 900) begin().catch(() => {});
-    else request = window.requestAnimationFrame(tick);
+    if (rest > 900) {
+      round += 1;
+      if (round < DEMO_ROUNDS) begin().catch(() => {});
+    } else request = window.requestAnimationFrame(tick);
   }
 
   begin().catch(() => { node.hidden = true; });

@@ -95,7 +95,7 @@ function getRise(item) {
 }
 
 /** 유성온천 인증샷 화면을 만든다. 공통 틀(index.js)이 update·draw·press·key 를 부른다. */
-export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
+export async function createSpaGame({ figure, time, motion, level, onEvent }) {
   const [scene, ...friends] = await Promise.all([
     loadScene(time), ...[figure, ...FAMILY_REFS].map((ref) => loadFriend(ref, ["happy", "surprised", "sleepy"])),
   ]);
@@ -164,7 +164,7 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
       const { width, height } = size;
       const ground = getGround();
       const { palette } = scene;
-      drawScene(context, scene, width, ground, 130, isStill ? 0 : clock);
+      drawScene(context, scene, width, ground, 130, motion.isStill ? 0 : clock);
       // 나무 바닥입니다.
       for (let y = ground, i = 0; y < height; y += 32, i += 1) {
         rect(context, palette.road[i % 2], 0, y, width, 32);
@@ -200,7 +200,7 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
         context.drawImage(getSprite("bathFront"), x - 60, y - 30);
         // 김이 피어오릅니다.
         for (let i = 0; i < 3; i += 1) {
-          const rise = isStill ? 0.4 : ((clock / 2200 + i / 3 + index * 0.17) % 1);
+          const rise = motion.isStill ? 0.4 : ((clock / 2200 + i / 3 + index * 0.17) % 1);
           rect(context, `rgba(255, 255, 255, ${0.5 * (1 - rise)})`, x - 34 + i * 32 + Math.sin(rise * 6 + i) * 4, y - 14 - rise * 40, 6, 6);
         }
       });
@@ -208,8 +208,8 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
       effects.forEach((effect) => {
         const rate = effect.age / effect.life;
         if (effect.type === "frame") {
-          const side = isStill ? 96 : Math.round(120 - Math.min(1, rate * 3) * 24);
-          if (!effect.isEmpty && rate < 0.35 && !isStill) rect(context, "rgba(255, 255, 255, 0.55)", effect.x - side / 2, effect.y - side / 2, side, side);
+          const side = motion.isStill ? 96 : Math.round(120 - Math.min(1, rate * 3) * 24);
+          if (!effect.isEmpty && rate < 0.35 && !motion.isStill) rect(context, "rgba(255, 255, 255, 0.55)", effect.x - side / 2, effect.y - side / 2, side, side);
           context.drawImage(getSprite("frame"), effect.x - side / 2, effect.y - side / 2, side, side);
         } else if (effect.type === "stars") {
           for (let i = 0; i < 7; i += 1) {
@@ -222,7 +222,7 @@ export async function createSpaGame({ figure, time, isStill, level, onEvent }) {
             rect(context, effect.gold ? "#ffd35c" : "#ffffff", x, y - dot, dot, dot * 3);
           }
         } else {
-          drawNumber(context, effect.points > 0 ? `+${effect.points}` : String(effect.points), effect.x, effect.y - (isStill ? 0 : rate * 26),
+          drawNumber(context, effect.points > 0 ? `+${effect.points}` : String(effect.points), effect.x, effect.y - (motion.isStill ? 0 : rate * 26),
             effect.points < 0 ? "#ff9aa8" : effect.points >= 50 ? "#ffe08a" : "#ffffff", 4);
         }
       });

@@ -101,7 +101,7 @@ export function createOven(level = 1, random = Math.random) {
 }
 
 /** 빵 합치기 화면을 만든다. */
-export async function createBakeryGame({ isStill, level, onEvent }) {
+export async function createBakeryGame({ motion, level, onEvent }) {
   const oven = createOven(level);
   let size = { width: 390, height: 800, top: 64 };
   let clock = 0;
@@ -205,7 +205,7 @@ export async function createBakeryGame({ isStill, level, onEvent }) {
         rect(context, "#e0b88c", x, y, tile, tile);
         if (kind === BURNT) drawTile(context, BURNT, x, y, tile);
       });
-      const rate = isStill ? 1 : Math.min(1, slideAge / 110);
+      const rate = motion.isStill ? 1 : Math.min(1, slideAge / 110);
       if (rate < 1) {
         oven.moves.forEach(({ from, to, kind }) => {
           const a = getSpot(from, layout);
@@ -213,12 +213,12 @@ export async function createBakeryGame({ isStill, level, onEvent }) {
           drawTile(context, kind, Math.round(a.x + (b.x - a.x) * rate), Math.round(a.y + (b.y - a.y) * rate), tile);
         });
       } else {
-        const pop = isStill ? 0 : Math.max(0, 1 - Math.abs(slideAge - 170) / 60);
+        const pop = motion.isStill ? 0 : Math.max(0, 1 - Math.abs(slideAge - 170) / 60);
         const merged = new Set(oven.moves.filter((move) => move.isMerged).map((move) => move.to));
         oven.cells.forEach((kind, cell) => {
           if (kind < 0) return;
           const { x, y } = getSpot(cell, layout);
-          const grow = isStill || cell !== oven.added ? 1 : Math.min(1, Math.max(0.3, (slideAge - 110) / 110));
+          const grow = motion.isStill || cell !== oven.added ? 1 : Math.min(1, Math.max(0.3, (slideAge - 110) / 110));
           drawTile(context, kind, x, y, tile, merged.has(cell) ? 1 + pop * 0.1 : grow);
         });
       }

@@ -99,8 +99,13 @@ export function exportPhoto(doc, shots, aspect) {
   const single = Math.min(1920, Math.max(1080, shots[0].width));
   const width = booth ? booth.width * EXPORT_SCALE : getFrame(doc.frame).booth ? Math.round(single / SINGLE_WIDTH) * SINGLE_WIDTH : single;
   const canvas = makeCanvas(width, width / aspect);
-  createRenderer()(canvas.getContext("2d"), doc, shots);
+  const context = canvas.getContext("2d");
+  createRenderer()(context, doc, shots);
+  // 사진이 바탕이라 JPEG가 훨씬 작아 빨리 보내집니다. 비어 있는 곳이 까맣게 되지 않게 흰색을 깝니다.
+  context.globalCompositeOperation = "destination-over";
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("photo-export"))), "image/png");
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("photo-export"))), "image/jpeg", 0.92);
   });
 }

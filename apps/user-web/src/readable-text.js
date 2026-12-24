@@ -79,8 +79,11 @@ function element(tagName, className = "", text = "") {
  * 호출 예시: splitSentences("첫째다. 둘째다.").length === 2
  */
 export function splitSentences(description) {
+  // 뒤돌아보기 정규식은 iOS 16.3 이하에서 앱 전체를 멈추므로, 끊을 자리에 줄바꿈을 넣어 나눕니다.
   return String(description || "")
-    .split(/\n+|(?<=[^\d\s][.!?])\s+|(?<=[。！？])\s*/)
+    .replace(/([^\d\s][.!?])\s+/g, "$1\n")
+    .replace(/([。！？])\s*/g, "$1\n")
+    .split(/\n+/)
     .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
@@ -209,4 +212,20 @@ export function createTopicBlock({ topic, paragraphs }) {
   }
   block.append(...paragraphs.map((text) => createRichText("p", "place-intro__text", text)));
   return block;
+}
+
+/**
+ * 입력: 자료의 기준 날짜("2026-10" 또는 "2026-10-31").
+ * 출력: 화면 언어로 적은 날짜. 날짜가 아니면 받은 글 그대로.
+ * 역할: 책자나 목록이 언제 것인지 읽기 쉬운 날짜로 알린다.
+ * 호출 예시: formatAsOf("2026-10") === "2026년 10월"
+ */
+export function formatAsOf(text) {
+  const [year, month, day] = String(text ?? "").split("-").map(Number);
+  if (!year || !month) {
+    return text;
+  }
+  return new Intl.DateTimeFormat(document.documentElement?.lang || "ko", {
+    timeZone: "UTC", year: "numeric", month: "long", ...(day ? { day: "numeric" } : {}),
+  }).format(Date.UTC(year, month - 1, day || 1));
 }

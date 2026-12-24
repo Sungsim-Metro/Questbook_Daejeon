@@ -25,8 +25,6 @@ const SEEN_CHECK_MS = 200;
 
 // 손글씨 글꼴입니다. 작은 화면에서도 읽히게 획이 굵은 것만 씁니다.
 // 셋 다 SIL Open Font License 1.1이고, 화면에 쓰인 글자 조각만 내려받습니다.
-const FONT_URL = "https://fonts.googleapis.com/css2?family=Jua&family=Yusei+Magic&family=ZCOOL+KuaiLe&display=swap";
-
 let legCount = 0;
 
 /**
@@ -55,7 +53,7 @@ function loadHandwritingFont() {
   const link = document.createElement("link");
   link.id = "today-font";
   link.rel = "stylesheet";
-  link.href = FONT_URL;
+  link.href = new URL("./jua.css", import.meta.url).href;
   document.head.append(link);
 }
 

@@ -82,8 +82,16 @@ const PARTIES = {
 
 // 장소 추천이 아닌 물음입니다. 위에 있는 것부터 살핍니다.
 const TOPICS = [
-  ["emergency", /응급|다쳤|다쳐|병원|경찰|도둑|지갑.*(잃|없)|여권.*(잃|없)|잃어버|救急|病院|警察|怪我|盗まれ|なくし|急救|医院|報警|报警|受伤|丢了|\b(?:emergency|hospital|police|ambulance|stolen|lost my)/i],
+  ["emergency", /응급|다쳤|다쳐|다침|아파|아프|병원|경찰|도둑|소매치기|신고|지갑.*(잃|없)|여권.*(잃|없)|잃어버|救急|病院|警察|怪我|けが|痛い|盗まれ|なくし|急救|医院|醫院|報警|报警|受伤|受傷|不舒服|疼|丢了|丟了|\b(?:emergency|hospital|doctor|police|ambulance|stolen|pickpocket|hurt|injur|sick|lost my)/i],
+  ["pharmacy", /약국|약 ?(사|파)|편의점|薬局|コンビニ|药店|藥局|药局|便利店|\b(?:pharmacy|drug ?store|medicine|convenience store)/i],
+  ["lost", /길.*잃|여기가? 어디|지금 어디|迷った|迷子|道に迷|ここはどこ|迷路|我在哪|\b(?:i['’]?m lost|am lost|got lost|where am i)/i],
   ["luggage", /짐 ?(맡|보관|을)|캐리어|보관함|물품 ?보관|荷物|コインロッカー|スーツケース|行李|寄存|\b(?:luggage|locker|suitcase)/i],
+  // 24시간은 몇 시간짜리 코스를 묻는 말이 아니라 문 여는 시간을 묻는 말입니다.
+  ["allnight", /24 ?(?:시간|h\b|hours?|時間|(?:个)?小时|(?:個)?小時).*(?:영업|가게|식당|여는|편의|문|open|shop|store|営業|店|营业|營業)|(?:영업|가게|식당|open|営業|营业|營業).*24|밤새|심야|深夜|通宵|\b(?:open late|all[- ]night)/i],
+  ["facility", /와이파이|wi-?fi|에이티엠|현금 ?(인출|지급)|환전|유심|이심|충전|교통 ?카드|티머니|막차|첫차|24 ?시간|両替|現金|充電|終電|始発|换钱|換錢|兑换|兌換|取钱|充电|末班|首班|交通卡|\b(?:atm|cash|currency|e?sim|charg(?:e|er|ing)|t-?money|transit card|ktx|last (?:train|bus|subway)|24 ?(?:hours|h|\/7))\b/i],
+  // 못 먹는 음식을 잘못 권하면 안 되므로 음식 추천보다 먼저 봅니다.
+  ["diet", /채식|비건|할랄|알레르기|알러지|글루텐|못 먹|ベジタリアン|ヴィーガン|ビーガン|ハラー?ル|アレルギー|素食|清真|过敏|過敏|\b(?:vegan|vegetarian|halal|kosher|allerg|gluten)/i],
+  ["safety", /안전|위험|무서|밤길|밤에.*(걸|혼자|다녀)|危ない|安全|危険|怖い|夜道|危险|危險|晚上.*走|\b(?:safe|safety|dangerous|scary)\b/i],
   ["toilet", /화장실|トイレ|お手洗い|洗手间|洗手間|厕所|\b(?:toilet|restroom|bathroom)/i],
   ["dance", /춤|댄스|踊|ダンス|跳舞|\b(?:dance)/i],
   ["photo", /사진|카메라|찍|写真|撮|拍照|照片|相机|\b(?:photo|picture|camera|selfie)/i],
@@ -93,6 +101,7 @@ const TOPICS = [
   ["pay", /온누리|온통대전|상품권|지역화폐|할인|商品券|地域通貨|代金券|优惠|\b(?:voucher|gift certificate|local currency)/i],
   ["quest", /퀘스트|미션|경험치|뱃지|보상|레벨|クエスト|バッジ|ミッション|任务|任務|徽章|奖励|\b(?:quest|mission|badge|reward|level)/i],
   ["tashu", /타슈|자전거|따릉이|自転車|自行车|单车|單車|\b(?:bike|bicycle|tashu)/i],
+  ["taxi", /택시|タクシー|出租车|計程車|出租車|打车|\b(?:taxi|cab)\b/i],
   ["next", /다음|어디로 가|길 ?(찾|안내|좀)|어떻게 가|늦|도착|버스|지하철|택시|교통|次|行き方|道順|バス|地下鉄|タクシー|下一|怎么走|怎麼走|怎么去|公交|地铁|出租车|\b(?:next|directions?|how (do|can) (i|we) get|bus|subway|taxi|late\b)/i],
   ["guide", /안내소|투어|해설|시티 ?투어|案内所|ツアー|咨询处|旅游团|导览|\b(?:tourist info|information cent|tour\b)/i],
   ["course", /코스|일정|계획|하루|반나절|\d+ ?시간|시간.*(있|남|비)|\d+ ?hours?|コース|予定|プラン|\d+ ?時間|行程|计划|\d+ ?(个)?(小时|小時)|\b(?:plan|itinerary|course|half a? ?day)/i],
@@ -115,7 +124,7 @@ const NEAR_WORDS = /가까|근처|주변|걸어|도보|近|歩い|附近|走路|
 
 // 캐릭터마다 가장 잘 아는 일입니다. 말을 걸면 이것부터 권합니다. [주제, 첫인사]
 const SPECIALTIES = {
-  "default-1": ["recommend", ["무엇이든 물어봐요. 대전은 제가 잘 알아요!", "Ask me anything. I know Daejeon well!", "何でも聞いて。テジョンなら任せて!", "尽管问吧，大田我最熟！"]],
+  "default-1": ["recommend", ["무엇이든 물어봐요. 대전은 제가 잘 알아요!", "Ask me anything. I know Daejeon well!", "何でも聞いて。大田なら任せて!", "尽管问吧，大田我最熟！"]],
   family_kkumsuni: ["events", ["지금 열리는 축제랑 예쁜 곳, 제가 알려 줄게요.", "I'll find you festivals and pretty spots.", "お祭りときれいな場所は私に聞いてね。", "庆典和漂亮的地方，问我就对了。"]],
   family_geumdori: ["food", ["여행은 밥심이지! 뭘 먹을지 같이 골라 보세나.", "Good trips need good food. Let's pick something!", "旅は食が大事! 一緒に選ぼうじゃないか。", "旅行先吃饱！一起选吃的吧。"]],
   family_eunsuni: ["cafe", ["많이 걸었지요? 쉬어 갈 곳을 찾아 줄게요.", "Walked a lot? I'll find you a place to rest.", "たくさん歩いたでしょう? 休める所を探すわね。", "走累了吧？我帮你找歇脚的地方。"]],
@@ -132,14 +141,14 @@ const SPECIALTIES = {
 // 누르면 바로 묻는 단추입니다. art 는 카테고리 그림, sign 은 안내 그림, icon 은 아이콘 글꼴입니다.
 const CHIPS = {
   recommend: { sign: "map", label: ["어디 갈까?", "Where to go?", "どこ行く?", "去哪儿？"] },
-  next: { sign: "flag", label: ["다음 일정", "My next stop", "次の予定", "下一站"] },
+  next: { sign: "calendar", label: ["다음 일정", "My next stop", "次の予定", "下一站"] },
   weather: { sign: "outdoor", label: ["날씨", "Weather", "天気", "天气"] },
   events: { art: "festival", label: ["축제·행사", "Events", "イベント", "活动"] },
   course: { sign: "course", label: ["코스 짜기", "Plan a route", "コース作り", "排路线"] },
   saved: { sign: "heart", label: ["저장한 곳", "Saved places", "保存した場所", "收藏的地方"] },
   tashu: { art: "tashu", label: ["타슈", "Tashu bikes", "タシュ", "Tashu单车"] },
   guide: { sign: "note", label: ["안내소·투어", "Info & tours", "案内所・ツアー", "咨询处·导览"] },
-  luggage: { sign: "shop", label: ["짐 맡기기", "Leave luggage", "荷物預かり", "寄存行李"] },
+  luggage: { sign: "shop", label: ["짐 맡기기", "Store luggage", "荷物預かり", "寄存行李"] },
   game: { icon: "sports_esports", label: ["게임", "Games", "ゲーム", "游戏"] },
   another: { sign: "course", label: ["다른 곳", "Something else", "ほかの場所", "换一批"] },
   near: { sign: "walk", label: ["걸어갈 만한 곳", "Walking distance", "歩ける距離", "走路能到"] },
@@ -178,6 +187,8 @@ export function understand(text) {
   let topic = TOPICS.find(([, words]) => words.test(text))?.[0] || "";
   // "심심한데 어디 가지?"는 게임이 아니라 갈 곳을 묻는 말입니다.
   if (topic === "game" && !/게임|game|ゲーム|游戏|遊戲/i.test(text) && WHERE_WORDS.test(text)) topic = "recommend";
+  // "비 오는데 어디 가지?"는 날씨가 아니라 비를 피할 곳을 묻는 말입니다.
+  if (topic === "weather" && WHERE_WORDS.test(text)) return { topic: "recommend", want: { ...want, isIndoor: true } };
   // "근처 빵집 추천"처럼 종류가 분명하면 추천이 먼저이고, "축제에서 사진"처럼 다른 일이 분명하면 그 일이 먼저입니다.
   const isAboutPlaces = Object.keys(want).some((key) => key !== "minutes");
   if (isAboutPlaces && MORE_WORDS.test(text)) want.isMore = true;
@@ -491,18 +502,49 @@ const ANSWERS = {
       .sort((left, right) => left.trip.distanceMeters - right.trip.distanceMeters)
       .slice(0, PICK_COUNT);
     return places.length > 0
-      ? { emotion: "excited", places, line: ["타슈는 대전 공공자전거예요. 가까운 대여소부터 보여 줄게요. 헬멧은 꼭 써요!", "Tashu is Daejeon's public bike. Here are the closest stations. Wear a helmet!", "タシュはテジョンの公共自転車。近い貸出所から見せるね。ヘルメットを忘れずに!", "Tashu是大田公共自行车，先看看最近的站点。记得戴头盔！"], chips }
-      : { emotion: "think", line: ["타슈는 대전 공공자전거예요. 대여소 위치는 아직 받지 못했어요.", "Tashu is Daejeon's public bike. I don't have the station list yet.", "タシュはテジョンの公共自転車。貸出所の情報はまだ取得できていません。", "Tashu是大田公共自行车，站点信息还没有拿到。"], chips };
+      ? { emotion: "excited", places, line: ["타슈는 대전 공공자전거예요. 가까운 대여소부터 보여 줄게요. 헬멧은 꼭 써요!", "Tashu is Daejeon's public bike. Here are the closest stations. Wear a helmet!", "タシュは大田の公共自転車。近い貸出所から見せるね。ヘルメットを忘れずに!", "Tashu是大田公共自行车，先看看最近的站点。记得戴头盔！"], chips }
+      : { emotion: "think", line: ["타슈는 대전 공공자전거예요. 대여소 위치는 아직 받지 못했어요.", "Tashu is Daejeon's public bike. I don't have the station list yet.", "タシュは大田の公共自転車。貸出所の情報はまだ取得できていません。", "Tashu是大田公共自行车，站点信息还没有拿到。"], chips };
   },
   guide: () => ({ emotion: "wave", line: ["관광안내소, 투어, 걷기 길을 모아 뒀어요.", "I've gathered info desks, tours and walks.", "案内所、ツアー、散歩道をまとめました。", "我整理了咨询处、导览和步行路线。"], actions: [{ type: "help" }, { type: "call", number: "1330" }], chips: [chip("luggage"), chip("recommend")] }),
   luggage: () => ({
-    emotion: "wink", line: ["대전역 근처 대전트래블라운지에서 짐을 무료로 맡아 줘요. 매일 09:00~21:00이고, 설과 추석 연휴에는 쉬어요.", "Daejeon Travel Lounge near Daejeon Station keeps luggage for free, daily 09:00–21:00 except Seollal and Chuseok holidays.", "テジョン駅近くのテジョントラベルラウンジで荷物を無料で預かってくれます。毎日09:00~21:00、旧正月と秋夕の連休は休みです。", "大田站附近的大田旅行休息室免费寄存行李，每天09:00~21:00，春节和中秋连休休息。"],
+    emotion: "wink", line: ["대전역 근처 대전트래블라운지에서 짐을 무료로 맡아 줘요. 매일 09:00~21:00이고, 설과 추석 연휴에는 쉬어요.", "Daejeon Travel Lounge near Daejeon Station keeps luggage for free, daily 09:00–21:00 except Seollal and Chuseok holidays.", "大田駅近くの大田トラベルラウンジで荷物を無料で預かってくれます。毎日09:00~21:00、旧正月と秋夕の連休は休みです。", "大田站附近的大田旅行休息室免费寄存行李，每天09:00~21:00，春节和中秋连休休息。"],
     actions: [{ type: "help" }, { type: "call", number: "042-226-8410" }], chips: [chip("recommend"), kindChip("bread")],
   }),
-  toilet: () => ({ emotion: "think", line: ["화장실 위치 자료는 아직 없어요. 가까운 지하철역이나 관광안내소에 물어보면 빨라요.", "I don't have restroom locations yet. Try a subway station or an info desk.", "トイレの場所はまだ分かりません。近くの地下鉄駅か案内所で聞くと早いです。", "我还没有洗手间的位置，去附近地铁站或咨询处问最快。"], actions: [{ type: "help" }], chips: [kindChip("cafe"), chip("guide")] }),
+  facility: () => ({
+    emotion: "think", line: ["와이파이, 현금, 교통카드, 막차 같은 자료는 아직 없어요. 1330이 하루 내내 알려 주고, 관광안내소에 물어봐도 돼요.", "I don't have data on Wi-Fi, cash, transit cards or last trains yet. 1330 answers around the clock, and info desks can help too.", "Wi-Fi、現金、交通カード、終電の情報はまだありません。1330が24時間案内してくれます。案内所でも聞けます。", "我还没有Wi-Fi、取现、交通卡、末班车的资料。1330全天都能咨询，也可以问旅游咨询处。"],
+    actions: [{ type: "call", number: "1330" }, { type: "help" }], chips: [chip("guide"), chip("next")],
+  }),
+  toilet: () => ({ emotion: "think", line: ["화장실 자료는 제가 갖고 있지 않아요. 네이버 지도에서 가까운 곳을 바로 찾아 줄게요. 지하철역에는 늘 있어요.", "I don't have restroom data, but NAVER Map can find the closest one now. Every subway station has one.", "トイレの情報は持っていませんが、NAVER地図で近くをすぐ探せます。地下鉄駅には必ずあります。", "我没有洗手间资料，不过可以用NAVER地图马上找最近的。每个地铁站都有。"], actions: [{ type: "search", query: "화장실" }, { type: "help" }], chips: [kindChip("cafe"), chip("guide")] }),
   emergency: () => ({
     emotion: "surprised", line: ["다쳤거나 급하면 119, 도난이나 분실은 112예요. 외국어 안내는 1330이 도와줘요.", "Call 119 for injuries, 112 for theft or loss. 1330 helps in other languages.", "けがは119、盗難・紛失は112へ。1330は外国語で案内してくれます。", "受伤拨119，被盗或丢失拨112，外语咨询拨1330。"],
     actions: [{ type: "call", number: "119" }, { type: "call", number: "112" }, { type: "call", number: "1330" }], chips: [chip("guide")],
+  }),
+  pharmacy: () => ({
+    emotion: "think", line: ["네이버 지도에서 가까운 약국을 찾아 줄게요. 가기 전에 문을 열었는지 확인해요. 급하게 아프면 119예요.", "NAVER Map can find a pharmacy near you. Check that it's open first. For urgent illness, call 119.", "NAVER地図で近くの薬局を探せます。行く前に営業中か確認してね。急病は119へ。", "可以用NAVER地图找附近的药店，去之前先看看是否营业。急病请拨119。"],
+    actions: [{ type: "search", query: "약국" }, { type: "call", number: "1330" }, { type: "call", number: "119" }], chips: [chip("guide")],
+  }),
+  // 못 먹는 음식이 있는 사람에게는 추측해서 권하지 않고, 가게에 보여 줄 국문 문장을 알려 줍니다.
+  diet: () => ({
+    emotion: "think", line: ["채식, 할랄, 알레르기 자료는 없어서 함부로 권하지 않을게요. 가게에 이렇게 물어봐요. \"{ask}\"", "I don't have vegetarian, halal or allergy data, so I won't guess. Show this to the staff: \"{ask}\" (Does it contain meat, seafood or broth?)", "ベジタリアン、ハラール、アレルギーの情報がないので、推測では勧めません。お店でこれを見せてね。「{ask}」(肉、魚介、だしは入っていますか?)", "我没有素食、清真、过敏的资料，不会乱推荐。请把这句给店员看：“{ask}”（里面有肉、海鲜或高汤吗？）"],
+    values: { ask: "고기, 해산물, 육수가 들어가나요?" },
+    actions: [{ type: "search", query: "채식 식당" }, { type: "call", number: "1330" }], chips: [chip("guide"), kindChip("cafe")],
+  }),
+  safety: () => ({
+    emotion: "think", line: ["밤에는 큰길로 다니고, 늦으면 택시를 타요. 무섭거나 위험하면 바로 112에 전화해요. 외국어 안내는 1330이에요.", "At night, keep to the main streets and take a taxi if it's late. If you feel unsafe, call 112 right away. 1330 helps in other languages.", "夜は大通りを歩き、遅くなったらタクシーを使ってね。怖いと感じたらすぐ112へ。外国語の案内は1330です。", "晚上走大路，太晚就打车。感到害怕或危险请马上拨112，外语咨询拨1330。"],
+    actions: [{ type: "call", number: "112" }, { type: "call", number: "1330" }], chips: [chip("next"), chip("guide")],
+  }),
+  allnight: () => ({
+    emotion: "think", line: ["24시간 여는 가게 자료는 없어요. 네이버 지도에서 지금 문을 연 곳을 찾아봐요.", "I don't have data on places open 24 hours. Try NAVER Map to see what's open now.", "24時間営業のお店の情報はありません。NAVER地図で今開いている所を探してみてね。", "我没有24小时营业店铺的资料。用NAVER地图看看现在开着的地方吧。"],
+    actions: [{ type: "search", query: "24시간 영업" }, { type: "call", number: "1330" }], chips: [chip("stay"), chip("next")],
+  }),
+  // 일정이 있으면 다음 갈 곳까지의 시간을, 없으면 택시를 부르는 법을 답합니다.
+  taxi: (context) => (context.next ? ANSWERS.next(context) : {
+    emotion: "wave", line: ["큰길에서 손을 들거나 카카오T 앱으로 불러요. 갈 곳을 적으면 걸리는 시간을 알려 주고, 상세 화면에는 기사님께 보여 줄 카드도 있어요.", "Wave one down on a main street or use the Kakao T app. Type a place and I'll tell you how long it takes. Each place also has a card to show the driver.", "大通りで手を挙げるか、Kakao Tアプリで呼べます。行き先を書けば所要時間を教えます。各場所の詳細には運転手に見せるカードもあります。", "可以在大路边招手，或用Kakao T叫车。写下目的地，我告诉你要多久。地点详情里还有给司机看的卡片。"],
+    chips: [chip("recommend"), chip("guide")],
+  }),
+  lost: () => ({
+    emotion: "surprised", line: ["괜찮아요. 홈 지도에서 지금 위치를 볼 수 있어요. 말로 물어보고 싶으면 1330에 전화하세요.", "It's okay. The home map shows where you are. Call 1330 if you'd rather ask someone.", "大丈夫。ホームの地図で今いる場所が見られます。話して聞きたいときは1330へ。", "别担心。首页地图能看到你现在的位置，想找人问可以拨1330。"],
+    actions: [{ type: "view", view: "home" }, { type: "call", number: "1330" }], chips: [chip("next"), chip("guide")],
   }),
   photo: () => ({ emotion: "wink", line: ["좋아요, 같이 찍어요! 하나, 둘, 셋!", "Let's take one together! One, two, three!", "いいね、一緒に撮ろう! はい、チーズ!", "好呀，一起拍！一二三！"], actions: [{ type: "photo" }], chips: [chip("events"), kindChip("nature")] }),
   game: () => ({ emotion: "excited", line: ["한 판 할까요? 밖이 궁금하면 행사도 있어요.", "Fancy a game? Or see what's on outside.", "一勝負する? 外のイベントもあるよ。", "来一局？想出门也有活动。"], actions: [{ type: "view", view: "games" }], chips: [chip("events"), chip("recommend")] }),
@@ -543,7 +585,7 @@ export function followUp(text, last) {
 export function answer(context, { topic = "", want = {}, text = "" }, ref, seen = new Set()) {
   if (text) {
     const heard = understand(text);
-    const isUrgent = ["emergency", "luggage", "toilet"].includes(heard.topic);
+    const isUrgent = ["emergency", "pharmacy", "lost", "luggage", "toilet"].includes(heard.topic);
     const place = isUrgent ? null : findNamedPlace(text, context.places);
     if (place) return describePlace(context, place, text);
     if (heard.topic) return answer(context, heard, ref, seen);

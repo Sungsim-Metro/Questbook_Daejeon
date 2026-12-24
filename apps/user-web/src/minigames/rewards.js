@@ -1,3 +1,4 @@
+// @ts-check
 // 게임에서 이기면 받는 게임 뱃지와, 뱃지를 모으면 만나는 게임 꿈돌이의 기록입니다.
 // 뱃지는 기기에 먼저 적고, 로그인되어 있으면 app.js 가 syncWins 로 서버에 올립니다. 게임 꿈돌이는 서버가 도감에 넣어 줍니다.
 const WIN_KEY = "questbook:user-web:minigame-wins";
