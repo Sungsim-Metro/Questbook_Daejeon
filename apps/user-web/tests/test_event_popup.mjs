@@ -5,7 +5,10 @@ import {
   describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, sortEvents, toCityEvent, toEventPlace,
 } from "../src/event-popup.js";
 import { toPlanItem } from "../src/day-plan.js";
-import { formatMessage } from "../src/i18n/index.js";
+import { formatMessage, loadDictionary } from "../src/i18n/index.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(loadDictionary));
 
 const TODAY = "2026-12-23";
 const event = (availableFrom, availableUntil, placeContentId = "1") => ({ placeContentId, availableFrom, availableUntil });

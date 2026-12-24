@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
+const config = fs.readFileSync(path.join(__dirname, '../apps/user-web/src/app-config.js'), 'utf8').replace(/\r\n/g, '\n');
 const source = fs.readFileSync(path.join(__dirname, '../apps/user-web/src/app.js'), 'utf8').replace(/\r\n/g, '\n');
 
 class Element {
@@ -37,7 +38,7 @@ function setup() {
     hasNaverMaps: () => true, message: (text) => text, getRecommendationLocation: () => ({lat: 35, lng: 128}),
     createElement: (tag, className, text) => Object.assign(new Element(tag), {className, textContent: text}),
   });
-  vm.runInContext(source.match(/^const DEFAULT_GGUMDORI_IMAGE = .*;$/m)[0], context);
+  vm.runInContext(config.match(/^export (const DEFAULT_GGUMDORI_IMAGE = .*;)$/m)[1], context);
   for (const name of ['getSelectedGgumdori', 'getGgumdoriImageRef', 'setGgumdoriImageSource', 'createPlayerLocationMarker', 'buildNaverPositionMarkerIcon', 'syncNaverPositionMarker']) {
     const start = source.indexOf('function ' + name + '(');
     assert.ok(start >= 0);
@@ -90,7 +91,7 @@ test('planned location is separate from actual GPS; unmeasured position is not l
   state.location.measured = false;
   context.syncNaverPositionMarker();
   assert.equal(state.naverPositionMarker.map, null);
-  assert.match(context.createPlayerLocationMarker().attrs['aria-label'], /보는 위치/);
+  assert.match(context.createPlayerLocationMarker().attrs['aria-label'], /기준 위치/);
   state.explorationMode = 'current';
   context.syncNaverPositionMarker();
   assert.equal(state.naverPlanningMarker.map, null);

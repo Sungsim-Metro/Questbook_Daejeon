@@ -31,11 +31,32 @@ import * as companionFriends from "../src/companion-friends.js";
 import * as mapPlaces from "../src/map-places.js";
 import * as questView from "../src/quest-view.js";
 import * as pictures from "../src/pictures.js";
+import * as installHint from "../src/install-hint.js";
+import * as orderCard from "../src/order-card.js";
+import * as deepLink from "../src/deep-link.js";
+import * as completionQueue from "../src/completion-queue.js";
+import * as courseThemes from "../src/course-themes.js";
+import * as deviceData from "../src/device-data.js";
+import * as errorReport from "../src/error-report.js";
+import * as planShare from "../src/plan-share.js";
+import * as appConfig from "../src/app-config.js";
+import * as apiData from "../src/api-data.js";
+import * as browserStorage from "../src/browser-storage.js";
+import * as requestError from "../src/request-error.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(i18n.loadDictionary));
 
 // 변수 의미: ESM import와 자동 시작을 제외한 실제 앱 소스입니다.
 const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8")
   .replace(/^import [\s\S]*?;\s*$/gm, "")
-  .replace(/initializeApp\(\);\s*$/, "");
+  .replace(/if \(IS_STATIC_PREVIEW\) \{\s*import\([\s\S]*$/, "");
+
+// 변수 의미: 마지막에 만든 앱의 환경입니다. browser-storage.js가 그 앱의 저장소를 읽게 합니다.
+let latestContext = null;
+["localStorage", "sessionStorage"].forEach((name) => {
+  Object.defineProperty(globalThis, name, { configurable: true, get: () => latestContext?.[name] });
+});
 
 /**
  * 입력: 없음.
@@ -78,16 +99,15 @@ function createApp() {
     console,
     setTimeout,
     clearTimeout,
+    AbortController,
     ...dayPlan,
     ...i18n,
     ...touristTools, ...tasteSurvey,
     ...naverTools, ...placeDetail, ...readableText, ...placeShorts, ...ontong, ...awardShops, ...receiptCheck, ...todayRoute, ...travelEstimate, ...routeOptimizer, ...routePlanner, createTodayRoute: () => ({ show() {}, replay() {} }),
     createRouteMap: () => ({ update: async () => {}, autoplay: async () => {} }),
-    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
+    ...tashuStations, ...locationWalker, ...companionFriends, createGuideTalk: () => ({ isOpen: () => false, close() {} }), ...mapPlaces, ...questView, ...pictures, ...installHint, ...orderCard, ...deepLink, ...completionQueue, ...courseThemes, ...deviceData, ...appConfig, ...apiData, ...browserStorage, ...requestError, ...errorReport, ...planShare, ...savedPlaces, ...todayPlan, ...placePicker, ...placeSearch, ...placeFinder, ...travelHelp, ...eventPopup,
     createRewardFx: () => createNode(),
     MAX_PHOTO_CAST: 5,
-    createPhotoStudio: () => ({ open() {}, close() {}, requestClose() {}, isOpen: () => false, getRoom: () => 5 }),
-    playRewardFlash() {},
     history: { replaceState() {}, pushState() {}, back() {} },
     window: {
       location,
@@ -97,6 +117,7 @@ function createApp() {
       addEventListener() {},
       scrollTo() {},
       requestAnimationFrame() {},
+      setTimeout() {},
     },
     document: {
       body: { dataset: {}, classList: { add() {}, remove() {}, toggle() {} } },
@@ -108,16 +129,18 @@ function createApp() {
     navigator: {},
     fetch: async () => ({ ok: true, json: async () => ({ recommendations: [] }) }),
   });
+  latestContext = context;
   vm.runInContext(source, context);
   vm.runInContext(`
     state.accessToken = "user-a";
     // 짧은 이름을 토큰으로 쓰므로 만료 판정은 건너뜁니다.
+    var actualTokenCheck = isAccessTokenExpired;
     isAccessTokenExpired = () => false;
     var actualRenderMapView = renderMapView;
     var actualRenderHomeRecommendations = renderHomeRecommendations;
     renderAll = renderRecommendationMeta = renderHomeRecommendations =
       renderRecommendations = renderAdventure = renderMapView = renderHomeContext =
-      renderPlanSheet = renderNotes = renderCatalog = renderCatalogSheet = renderAccountPanel =
+      renderPlanSheet = renderCatalog = renderCatalogSheet = renderAccountPanel =
       renderActionDialog = renderGgumdori = renderProfile = renderWeather = updateSystemStatus =
       syncNaverPositionMarker = () => {};
     loadWeather = async () => {};
@@ -157,7 +180,7 @@ test("계획 추천은 별도 위치와 planning 모드를 사용하고 정상 �
     path = url.startsWith("/api/recommendations") ? url : path;
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
-  app.run("state.location={lat:36.35,lng:127.38,label:'현재 위치'}; state.plannedLocation={lat:36.32,lng:127.42,label:'대전역'}; state.explorationMode='planned';");
+  app.run("state.location={lat:36.35,lng:127.38,label:'내 위치'}; state.plannedLocation={lat:36.32,lng:127.42,label:'대전역'}; state.explorationMode='planned';");
   await app.run("loadRecommendations()");
   assert.match(path, /lat=36.32/);
   assert.match(path, /mode=planning/);
@@ -252,25 +275,27 @@ test("주소와 가게 검색 가운데 하나만 실패하면 다른 결과를 
   await assert.rejects(app.run("findMorePlaces('칼국수')"));
 });
 
-test("관심사 저장과 대전 전체 관광지 조회는 기존 API 계약을 사용한다", async () => {
-  // 변수 의미: 호출된 API와 본문을 기록할 목록입니다.
+test("대전 전체 관광지 조회는 위치를 보내지 않는다", async () => {
+  // 변수 의미: 호출된 API를 기록할 목록입니다.
   const calls = [];
-  // 변수 의미: 관심사 기능을 실행할 앱입니다.
   const app = createApp();
-  app.context.fetch = async (url, options = {}) => {
-    calls.push({ url, options });
-    if (url === "/api/me/preferences") {
-      return { ok: true, json: async () => ({ preference: { categories: ["science"], isConfigured: true } }) };
-    }
+  app.context.fetch = async (url) => {
+    calls.push(url);
     return { ok: true, json: async () => ({ recommendations: [] }) };
   };
-  app.run("state.interestDraft=['science']");
-  await app.run("savePreferences()");
   await app.run("loadAttractions()");
-  assert.equal(calls[0].url, "/api/me/preferences");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { categories: ["science"] });
-  assert.match(calls.at(-1).url, /^\/api\/places\/recommendations\?/);
-  assert.doesNotMatch(calls.at(-1).url, /lat=|lng=/);
+  assert.match(calls.at(-1), /^\/api\/places\/recommendations\?/);
+  assert.doesNotMatch(calls.at(-1), /lat=|lng=/);
+});
+
+test("일정에 남긴 하루와 완료한 퀘스트를 한 목록에 날짜순으로 모은다", () => {
+  const app = createApp();
+  app.run(`state.dayPlans = {
+    '2026-01-05': { items: [{ instanceId: 'a', placeName: '성심당', visited: true }], note: '', start: '' },
+    '2026-01-07': { items: [{ instanceId: 'b', placeName: '한빛탑', visited: false }], note: '', start: '' },
+  }; state.notes = [{ id: 'n', title: '퀘스트', createdAt: '2026-01-05T03:00:00Z' }, { id: 'm', title: '퀘스트', createdAt: '2025-12-31T03:00:00Z' }]`);
+  const groups = JSON.parse(app.run("JSON.stringify([...groupRecordsByMonth()].map(([month, records]) => [month, records.map(({ day, note }) => note ? note.id : 'day')]))"));
+  assert.deepEqual(groups, [["2026-01", ["day", "n"]], ["2025-12", ["m"]]]);
 });
 
 test("늦게 도착한 이전 추천과 사용자 응답은 최신 상태를 덮지 않는다", async () => {
@@ -297,7 +322,8 @@ test("모험 기록 수정은 평면 수첩 PATCH 계약을 보낸다", async ()
   // 변수 의미: 기록 저장을 실행할 앱입니다.
   const app = createApp();
   app.context.fetch = async (_url, options) => {
-    requestOptions = options;
+    // 화면이 열리며 뒤에서 받는 추천 같은 조회는 빼고 저장 요청만 봅니다.
+    requestOptions = options.method === "PATCH" ? options : requestOptions;
     return { ok: true, json: async () => ({ note: {} }) };
   };
   app.run("state.notes=[{id:'note-1',entry:{type:'review',title:'제목',body:'이전',rating:4}}]");
@@ -420,8 +446,8 @@ test("기록 저장 실패와 이전 계정의 응답은 현재 기록을 바꾸
 test("인증 안내는 서버에 켜진 확인 방법만 말한다", () => {
   const app = createApp();
   const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }))`);
-  assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*현재 위치로 확인해요\. 사진은 내지 않아도 돼요/);
-  assert.match(guide("gps"), /장소에 도착해서 .*현재 위치로 확인해요/);
+  assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*내 위치로 확인해요\. 사진은 내지 않아도 돼요/);
+  assert.match(guide("gps"), /장소에 도착해서 .*내 위치로 확인해요/);
   app.run("state.receiptCheckReady = true");
   assert.match(guide("receipt_or_sign_photo"), /영수증을 올리고 .*가게 이름, 결제 시간, 금액/);
   assert.match(guide("gps"), /장소에 도착해서/);
@@ -431,7 +457,7 @@ test("영수증이 맞으면 확인 서명을 완료 요청에 붙이고, 틀리
   const app = createApp();
   let reply = { requirementCheck: { checks: [{ passed: false, reason: "store_not_matched" }, { passed: true, reason: "" }] }, receiptProof: "" };
   app.context.fetch = async () => ({ ok: true, json: async () => reply });
-  app.run("encodeReceipt = async () => 'AAAA'; readCurrentPosition = async () => ({ coords: { latitude: 36.35, longitude: 127.38, accuracy: 5 } })");
+  app.run("state.uiLanguage = 'kor'; encodeReceipt = async () => 'AAAA'; readCurrentPosition = async () => ({ coords: { latitude: 36.35, longitude: 127.38, accuracy: 5 } })");
   await app.run("handleReceipt({instanceId:'q'}, {})");
   assert.equal(app.run("state.evidenceUploads.q.status"), "failed");
   assert.match(app.run("state.evidenceUploads.q.message"), /이 장소의 영수증인지/);
@@ -477,18 +503,18 @@ test("이전 세션의 401은 다시 로그인한 같은 토큰의 세션도 만
   assert.equal(app.run("state.accessToken"), "user-a");
 });
 
-test("초기 로드 도중 계정이 바뀌면 후속 추천 조회를 시작하지 않는다", async () => {
+test("초기 로드 도중 계정이 바뀌면 첫 방문 안내와 도감 조회를 이어 가지 않는다", async () => {
   // 변수 의미: 초기 조회를 멈출 Promise와 실제 앱입니다.
   const app = createApp();
   const pending = deferred();
   app.context.initialPending = pending.promise;
-  app.run("loadHealth=()=>initialPending; loadUser=loadBadges=loadNotes=loadGgumdori=loadMapConfig=loadAuthProviders=async()=>{}; var recommendationLoads=0; loadRecommendations=async()=>{recommendationLoads+=1;}");
+  app.run("loadHealth=()=>initialPending; loadUser=loadBadges=loadNotes=loadGgumdori=loadMapConfig=loadAuthProviders=async()=>{}; var laterSteps=0; loadRecommendations=async()=>{}; continueFirstVisit=loadEvents=loadCatalog=()=>{laterSteps+=1;}");
   // 변수 의미: 이전 계정의 초기 로드입니다.
   const loading = app.run("loadInitialData()");
   app.run("state.accessToken='user-b'; state.sessionVersion+=1");
   pending.resolve();
   await loading;
-  assert.equal(app.run("recommendationLoads"), 0);
+  assert.equal(app.run("laterSteps"), 0);
 });
 
 test("모드를 왕복해도 현위치와 카테고리 선택은 복원된다", async () => {
@@ -517,15 +543,15 @@ test("GPS 대기 중 계정이 바뀌면 완료 요청과 위치 변경을 하�
   assert.equal(app.run("state.location.lat"), 36.35);
 });
 
-test("실제 등록된 Escape 처리기는 열린 드로어를 닫는다", () => {
+test("실제 등록된 Escape 처리기는 맨 위에 열린 창을 닫는다", () => {
   // 변수 의미: 실제 이벤트 바인딩에서 등록한 콜백 목록과 앱입니다.
   const app = createApp();
   const listeners = {};
   app.context.window.addEventListener = (type, callback) => { listeners[type] = callback; };
   app.context.document.addEventListener = () => {};
-  app.run("var drawerClosed=false; isDrawerOpen=()=>true; closeDrawer=()=>{drawerClosed=true;}; bindEvents()");
+  app.run("var topClosed=false; overlayStack={closeTop:()=>{topClosed=true;}}; bindEvents()");
   listeners.keydown({ key: "Escape" });
-  assert.equal(app.run("drawerClosed"), true);
+  assert.equal(app.run("topClosed"), true);
 });
 
 test("관광지 조회는 중첩된 실제 장소명과 계획 좌표를 보존한다", async () => {
@@ -545,11 +571,13 @@ test("정상 빈 추천은 지도 마커와 선택 장소에도 예시 퀘스트
   const app = createApp();
   app.element("#quest-map");
   const cards = app.element("#home-recommendation-list");
-  app.run("state.recommendations=[]; var markerCount=-1; renderMockMapView=(_canvas,places)=>{markerCount=places.length;}; actualRenderMapView(); actualRenderHomeRecommendations()");
+  app.run("state.recommendations=[]; state.recommendationState='ready'; var markerCount=-1; renderMockMapView=(_canvas,places)=>{markerCount=places.length;}; actualRenderMapView(); actualRenderHomeRecommendations()");
   assert.equal(app.run("markerCount"), 0);
   assert.equal(app.run("state.selectedMapInstanceId"), "");
   assert.equal(cards.children.length, 1);
-  assert.match(cards.children[0].textContent, /추천 퀘스트가 없습니다/);
+  const [note, button] = cards.children[0].children;
+  assert.match(note.textContent, /추천 퀘스트가 없어요/);
+  assert.equal(button.textContent, "대전역 둘레에서 찾기");
 });
 
 test("서버가 시장으로 묶은 밥집·카페·숙소도 지도에서 제 그림을 쓴다", () => {
@@ -632,6 +660,39 @@ test("답을 저장하지 못하면 고른 답을 둔 채 알리고, 코스를 �
   assert.equal(app.run("state.tasteSurvey.styles[0]"), "nature");
   assert.notEqual(app.run("state.tasteSurvey.error"), "");
   assert.equal(app.run("state.courseSheet"), null);
+  // 또 실패하면 붙잡아 두지 않고, 고른 답으로 코스를 엽니다.
+  app.run("renderCourseSheet = () => {};");
+  await app.run("saveTasteSurvey({ categories: ['nature'], pace: '보통' }, 240)");
+  assert.equal(app.run("state.tasteSurvey"), null);
+  assert.notEqual(app.run("state.courseSheet"), null);
+  assert.equal(app.run("state.preference.categories.join()"), "nature");
+});
+
+test("추천을 새로 받아도 취향 조사를 다시 띄우지 않는다", () => {
+  const app = createApp();
+  app.run("renderTasteSurvey = maybeShowViewTutorial = () => {}; state.userLoadState = 'ready'; state.areViewsOpen = true; continueFirstVisit();");
+  assert.notEqual(app.run("state.tasteSurvey"), null);
+  app.run("closeTasteSurvey(); continueFirstVisit();");
+  assert.equal(app.run("state.tasteSurvey"), null);
+});
+
+test("좌표를 모르는 장소를 내 위치나 0,0에 두지 않는다", () => {
+  const app = createApp();
+  assert.equal(app.run("Number.isNaN(normalizeRecommendation({ latitude: null, longitude: null }).placeLatitude)"), true);
+  assert.equal(app.run("normalizeRecommendation({ place: { latitude: 36.3, longitude: 127.4 } }).placeLatitude"), 36.3);
+});
+
+test("기기 시계가 빨라도 서버 시계로 로그인 만료를 가린다", () => {
+  const app = createApp();
+  const token = `a.${Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) - 3600 })).toString("base64")}.b`;
+  Object.assign(app.context, { token, atob });
+  const saved = new Map();
+  app.context.localStorage = { getItem: (key) => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: (key) => saved.delete(key) };
+  app.run("isAccessTokenExpired = actualTokenCheck");
+  assert.equal(app.run("isAccessTokenExpired(token)"), true);
+  app.context.reply = { headers: new Headers({ Date: new Date(Date.now() - 86400000).toUTCString() }) };
+  app.run("rememberClockGap(reply)");
+  assert.equal(app.run("isAccessTokenExpired(token)"), false);
 });
 
 test("고른 스타일을 6개 관심사로 바꾸고, 이동과 배려 답을 함께 저장한다", () => {
@@ -685,4 +746,99 @@ test("코스를 담으면 쉬는 시간은 그다음 장소 앞에 들어가고,
   const items = run({});
   assert.deepEqual(items.map((item) => [item.placeName, item.slot, item.estimatedMinutes]), [["가", "meal", 50], ["", "rest", 15], ["나", "", 40]]);
   assert.deepEqual(run({ "2099-12-31": { items, note: "" } }), []);
+});
+
+test("추천을 새로 받지 못하면 받아 둔 목록을 남기고, 예시 퀘스트로 바꾸지 않는다", async () => {
+  const app = createApp();
+  app.run("state.recommendations = [{ instanceId: 'real-1', category: 'nature' }];");
+  app.context.fetch = async () => { throw new TypeError("Failed to fetch"); };
+  await app.run("loadRecommendations()");
+  assert.equal(app.run("state.recommendations.map((item) => item.instanceId).join()"), "real-1");
+  assert.equal(app.run("state.recommendationState"), "failed");
+  app.run("state.recommendations = [];");
+  await app.run("loadRecommendations()");
+  assert.equal(app.run("state.recommendations.length"), 0);
+});
+
+test("완료에 실패하면 권한, 신호, 연결 문제를 나눠 알린다", () => {
+  const app = createApp();
+  const say = (code) => app.run(`getRequestFailureMessage(${code}, "complete")`);
+  assert.match(say("{ code: 1 }"), /위치를 켜야/);
+  assert.match(say("{ code: 3 }"), /하늘이 보이는 곳/);
+  assert.match(say("{ name: 'TypeError', message: 'Failed to fetch' }"), /인터넷 연결/);
+  assert.match(say("{ name: 'ApiError', status: 500 }"), /완료 인증을 처리하지 못했어요/);
+});
+
+test("추천이 바뀌어도 코스에서 고른 퀘스트와 보던 상세를 찾는다", () => {
+  const app = createApp();
+  app.run("state.recommendations = []; state.courseSheet = { days: [{ stops: [{ quest: { instanceId: 'in-course' } }] }] };");
+  assert.equal(app.run("findQuest('in-course').instanceId"), "in-course");
+  app.run("state.openedQuest = { instanceId: 'opened' };");
+  assert.equal(app.run("findQuest('opened').instanceId"), "opened");
+  assert.equal(app.run("findQuest('none')"), null);
+});
+
+/**
+ * 입력: 처음 들어 있을 값.
+ * 출력: 브라우저 저장소처럼 쓰는 객체.
+ * 역할: 앱이 남기고 지우는 값을 그대로 확인합니다.
+ * 호출 예시: app.context.localStorage = createStorage({ token: "a" });
+ */
+function createStorage(initial = {}) {
+  const values = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, String(value)); },
+    removeItem: (key) => { values.delete(key); },
+  };
+}
+
+test("계정 연결을 취소하면 쓰던 체험 계정으로 돌아온다", async () => {
+  const app = createApp();
+  app.context.localStorage = createStorage();
+  app.context.sessionStorage = createStorage();
+  app.run(`
+    writeStorageValue(ACCESS_TOKEN_KEY, "user-a");
+    state.user.accountType = "guest";
+    state.authProviders.naver = true;
+    handleOAuthLogin = async () => { writeSessionValue(OAUTH_NONCE_KEY, "nonce"); };
+    setConsentPanelVisible = () => {};
+  `);
+  await app.run("startAccountLink('naver')");
+  // 제공자 화면에 다녀오면 앱이 새로 열리고, 주소에 취소했다는 표시가 붙습니다.
+  app.context.window.location.hash = "#oauth_error=access_denied";
+  app.run("consumeOAuthRedirect()");
+  assert.equal(app.run("state.accessToken"), "user-a");
+  assert.equal(app.run("readStorageValue(ACCESS_TOKEN_KEY)"), "user-a");
+  assert.equal(app.run("state.accountLinkState"), "failed");
+});
+
+test("이 브라우저에서 시작하지 않은 로그인 오류 주소는 로그인을 풀지 않는다", () => {
+  const app = createApp();
+  app.context.localStorage = createStorage();
+  app.context.sessionStorage = createStorage();
+  app.run("writeStorageValue(ACCESS_TOKEN_KEY, 'user-a')");
+  app.context.window.location.hash = "#oauth_error=access_denied";
+  app.run("consumeOAuthRedirect()");
+  assert.equal(app.run("state.accessToken"), "user-a");
+  assert.equal(app.run("readStorageValue(ACCESS_TOKEN_KEY)"), "user-a");
+});
+
+test("로그아웃하면 토큰과 앞사람의 기록을 화면과 기기에서 지운다", () => {
+  const app = createApp();
+  app.context.localStorage = createStorage();
+  app.context.sessionStorage = createStorage();
+  app.run(`
+    writeStorageValue(ACCESS_TOKEN_KEY, "user-a");
+    writeStorageValue(GUEST_TOKEN_KEY, "user-a");
+    state.notes = [{ id: "n1" }];
+    state.notePhotos = { n1: "blob:1" };
+    guideTalk.forget = () => {};
+    ensureSessionReady = setConsentPanelVisible = setActiveView = renderAccountStep = resetLoggedOutNavigation = () => {};
+    handleLogout();
+  `);
+  assert.equal(app.run("state.accessToken"), "");
+  assert.equal(app.run("state.notes.length + Object.keys(state.notePhotos).length"), 0);
+  assert.equal(app.run("readStorageValue(ACCESS_TOKEN_KEY)"), null);
+  assert.equal(app.run("readStorageValue(GUEST_TOKEN_KEY)"), null);
 });

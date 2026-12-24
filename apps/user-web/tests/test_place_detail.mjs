@@ -2,10 +2,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPlaceTip } from "../src/course-themes.js";
-import { translateText } from "../src/i18n/index.js";
+import { loadDictionary, translateText } from "../src/i18n/index.js";
 import { mergePlacePhotos } from "../src/place-detail.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "../src/place-guide.js";
 import { groupDescription, splitEmphasis, splitSentences } from "../src/readable-text.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(loadDictionary));
 
 test("대표 사진을 맨 앞에 두고 축소본과 겹치는 사진은 한 장으로 본다", () => {
   const cover = "https://t.kr/12_image3_1.jpg";

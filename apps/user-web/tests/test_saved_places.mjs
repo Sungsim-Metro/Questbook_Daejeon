@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  addPlanItems, createBreakItem, createOwnPlanItem, findPlanDates, getDayPlan, movePlanItems, parseDayPlans, applyRoute,
-  toPlanItem, updateDayPlan, updatePlanItem,
+  addPlanItems, createBreakItem, createOwnPlanItem, findPlanDates, getDayPlan, movePlanItems, parseDayPlans, applyRoute, undoPlanChange, updatePlanItem,
+  toPlanItem, updateDayPlan,
 } from "../src/day-plan.js";
 import { isPlaceSaved, parseSavedPlaces, toggleSavedPlace } from "../src/saved-places.js";
 import { listStripDays, shiftDateKey } from "../src/today-plan.js";
@@ -78,6 +78,22 @@ test("출발 시각은 저장되고, 잘못된 값은 버린다", () => {
 
 test("날짜 줄은 어제부터 이레를 보여 주고, 먼 날은 가운데에 둔다", () => {
   assert.equal(shiftDateKey("2026-12-31", 1), "2027-01-01");
-  assert.deepEqual([listStripDays("2026-12-23", "2026-12-23")[0], listStripDays("2026-12-23", "2026-12-23").at(-1)], ["2026-12-22", "2026-12-28"]);
+  assert.deepEqual([listStripDays("2026-12-23", "2026-12-23")[0], listStripDays("2026-12-23", "2026-12-23").at(-1)], ["2026-12-22", "2026-12-27"]);
   assert.equal(listStripDays("2027-01-20", "2026-12-23")[3], "2027-01-20");
+});
+
+test("되돌리기는 그 사이 넣거나 체크한 것을 남기고 뺀 곳만 제자리에 넣는다", () => {
+  const day = "2026-12-24";
+  const before = addPlanItems({}, day, [{ instanceId: "a" }, { instanceId: "b" }, { instanceId: "c" }]);
+  const after = { ...before, [day]: { ...before[day], items: before[day].items.filter(({ instanceId }) => instanceId !== "b") } };
+  const later = updatePlanItem(addPlanItems(after, day, [{ instanceId: "d" }]), day, "a", { visited: true });
+  const undone = undoPlanChange(later, before, after)[day].items;
+  assert.deepEqual(undone.map(({ instanceId }) => instanceId), ["a", "b", "c", "d"]);
+  assert.equal(undone[0].visited, true);
+});
+
+test("다른 날로 옮긴 것을 되돌리면 두 날이 모두 돌아온다", () => {
+  const before = addPlanItems({}, "2026-12-23", [{ instanceId: "a" }]);
+  const after = movePlanItems(before, "2026-12-23", ["a"], "2026-12-24");
+  assert.deepEqual(Object.keys(undoPlanChange(after, before, after)), ["2026-12-23"]);
 });

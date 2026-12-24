@@ -39,3 +39,28 @@ test("켤 때 한 번만 위치를 받고, 끄면 멈춘다", () => {
   // 모션 줄이기에서는 걷는 과정 없이 바로 옮깁니다.
   assert.deepEqual(moves, [{ lat: to.lat, lng: to.lng, isWalking: false, facing: 1 }]);
 });
+
+test("2분 넘게 가만히 있으면 덜 정확하게 받고, 멀어지면 다시 정확하게 받는다", (t) => {
+  const modes = [];
+  let receive;
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { geolocation: {
+    watchPosition: (handler, _fail, options) => { receive = handler; modes.push(options.enableHighAccuracy); return modes.length; },
+    clearWatch: () => {},
+  } } });
+  const walker = createLocationWalker({ getPosition: () => HERE, onMove: () => {}, isStill: () => true });
+  const send = (meters) => { const to = north(meters); receive({ coords: { latitude: to.lat, longitude: to.lng, accuracy: 10 } }); };
+  walker.setActive(true);
+  now = 60000;
+  send(1);
+  assert.deepEqual(modes, [true]);
+  now = 121000;
+  send(1);
+  assert.deepEqual(modes, [true, false]);
+  send(10);
+  assert.deepEqual(modes, [true, false]);
+  send(60);
+  assert.deepEqual(modes, [true, false, true]);
+  walker.setActive(false);
+});

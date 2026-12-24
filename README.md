@@ -190,8 +190,18 @@ baseline 검수 명령은 다음과 같다.
 ```bash
 docker compose up -d postgres redis
 uv run --project services/app-api pytest services/app-api/tests tests/smoke -v
-node --check apps/user-web/src/app.js
-node --check apps/user-web/public/service-worker.js
+node --test apps/user-web/tests/*.mjs tests/*.cjs
+npm install --no-save typescript playwright && npx playwright install chromium
+node tests/check-web-types.mjs
+node tests/e2e/app-smoke.mjs
+```
+
+같은 검사를 GitHub이 PR마다 자동으로 돌린다. 설정은 `.github/workflows/test.yml`에 있다.
+
+웹 앱 파일을 바꿔 배포할 때는 버전을 함께 바꾼다. 버전이 같으면 이미 쓰던 사람에게 예전 파일이 보인다.
+
+```bash
+node apps/user-web/set-release-version.mjs 20261224-polish-1
 ```
 
 PostgreSQL과 Redis만 필요한 로컬 개발 서비스는 Docker Compose의 `postgres`, `redis` 서비스로 준비한다. 접속 URL 기본값은 `.env.example`과 루트 `docker-compose.yaml`에 맞춰져 있다.

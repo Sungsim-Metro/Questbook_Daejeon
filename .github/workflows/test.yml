@@ -1,0 +1,64 @@
+# 올린 코드가 앱을 깨뜨리지 않는지 GitHub이 자동으로 확인합니다. 배포는 하지 않습니다.
+name: 자동 검사
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: 웹 앱
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: 단위 테스트
+        run: node --test apps/user-web/tests/*.mjs tests/*.cjs
+      - name: 자료 모양과 없는 이름 검사
+        run: |
+          npm install --no-save --no-audit --no-fund typescript@6.0.2
+          node tests/check-web-types.mjs
+
+  server:
+    name: 서버
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: questbook
+          POSTGRES_PASSWORD: questbook_local_password
+          POSTGRES_DB: questbook
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U questbook" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+      - name: 서버와 게이트웨이 테스트
+        run: uv run --project services/app-api pytest services/app-api/tests tests/smoke -q
+
+  browser:
+    name: 브라우저에서 켜 보기
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: 첫 방문부터 코스 담기까지
+        run: node tests/e2e/app-smoke.mjs
