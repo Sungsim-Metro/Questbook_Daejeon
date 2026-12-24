@@ -32,6 +32,7 @@ import {
 } from "./naver-tools.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 import { createHowToBody } from "./how-to.js";
+import { createReviewGuideBody } from "./review-guide.js";
 import {
   createNearbyPanel, createPlaceActivities, createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos,
   openPhotoViewer,
@@ -99,6 +100,7 @@ import {
   RECORD_SEARCH_MIN, REDUCED_MOTION_KEY, ROUTE_START_COUNT, SAVED_RECOMMENDATIONS_KEY, SAVED_RECOMMENDATIONS_LIMIT,
   SELECTED_GGUMDORI_KEY, SERVER_THEMES, SHOP_CATEGORIES, STARTED_KEY, START_SCREEN_MIN_DURATION_MS, START_SCREEN_TASKS,
   START_SCREEN_TASK_TIMEOUT_MS, START_SCREEN_TICK_MS, TRAVEL_ESTIMATE_TTL_MS, UMBRELLA_PERCENT, VIEW_META,
+  REVIEW_GUIDE_SEEN_KEY,
   VIEW_TUTORIAL_DISMISSED_KEY,
 } from "./app-config.js";
 import {
@@ -436,6 +438,8 @@ const state = {
   introCard: 0,
   // 앱을 연 뒤 취향을 이미 물었는지입니다. 새로고침 단추를 눌러도 다시 묻지 않고, 이번에는 축제 소식도 저절로 띄우지 않습니다.
   isSurveyAsked: false,
+  // 심사용 계정이 "이용 방법"에서 화면 안내를 직접 켰는지입니다.
+  isTourAsked: false,
   // 코스에서 연 퀘스트 상세를 닫으면 코스로 돌아갈지 여부입니다.
   returnToCourse: false,
   // 장소 검색에서 상세로 넘어갔는지와 찾던 말입니다. 상세를 닫으면 그 검색 결과로 돌아갑니다.
@@ -1035,6 +1039,7 @@ function resetExpiredSession(message = "로그인이 풀렸어요. 다시 시작
   state.attractions = [];
   state.accountStep = "consent";
   state.isSurveyAsked = false;
+  state.isTourAsked = false;
   clearAccountActions();
   removeStorageValue(ACCESS_TOKEN_KEY);
   removeSessionValue(OAUTH_NONCE_KEY);
@@ -2839,6 +2844,10 @@ const viewTour = createViewTour({
  */
 function maybeShowViewTutorial(viewId, isAsked = false) {
   if (!state.accessToken || IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
+    return;
+  }
+  // 심사용 계정은 "심사 둘러보기"가 처음 안내를 대신합니다. '이용 방법'에서 직접 켜면 보여 줍니다.
+  if (state.user.isReviewAccount && !isAsked && !state.isTourAsked) {
     return;
   }
   // 취향 조사를 먼저 묻습니다. 조사가 필요한지 아직 모르는 동안에도 기다립니다.
@@ -6460,7 +6469,7 @@ function refreshEventSheet() {
 function maybeShowEventPopup() {
   if (!state.areViewsOpen || !state.accessToken || state.activeView !== "home"
     || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey || state.isSurveyAsked
-    || !viewTour.isSeen("home") || select("#start-screen")?.hidden === false
+    || isReviewGuideDue() || (!state.user.isReviewAccount && !viewTour.isSeen("home")) || select("#start-screen")?.hidden === false
     || state.actionDialog || photoStudio?.isOpen() || document.body.dataset.minigameOpen
     || document.querySelector(".quest-sheet:not([hidden])")) {
     return;
@@ -8687,7 +8696,7 @@ async function switchAccount(payload) {
 /**
  * 입력: 없음. 로그인한 뒤에 부른다.
  * 출력: 심사용 계정인지 여부 Promise.
- * 역할: 심사용 주소로 들어온 사람을 빈 도감의 심사용 계정으로 바꾼다. 코드가 틀리면 지금 계정을 그대로 쓴다.
+ * 역할: 심사용 주소로 들어온 사람을 심사용 계정으로 바꾼다. 코드가 틀리면 지금 계정을 그대로 쓴다.
  * 호출 예시: if (await enterReviewAccount()) { ... }
  */
 async function enterReviewAccount() {
@@ -8826,6 +8835,9 @@ function renderInterestSettings() {
 function renderAccountPanel(isForced = false) {
   // 계정 영역 컨테이너입니다.
   const panel = select("#me-account-details");
+  document.querySelectorAll("[data-review-guide-open]").forEach((button) => {
+    button.hidden = !state.user.isReviewAccount;
+  });
 
   if (!panel || !isForced && postponeWhileHidden("me", renderAccountPanel)) {
     return;
@@ -8883,8 +8895,11 @@ function renderAccountPanel(isForced = false) {
     accountRow.append(createElement("p", "px-body", message("아이디 {id}", { id: state.user.loginId })));
     accountRow.append(createElement("p", "data-note", "다른 기기에서도 이 아이디로 로그인하면 기록이 이어져요."));
   } else if (state.user.isReviewAccount) {
-    accountRow.append(createElement("p", "px-body", "심사용 계정"));
+    accountRow.append(createElement("p", "px-body", state.user.isTeamAccount ? "팀원용 심사 계정" : "심사용 계정"));
     accountRow.append(createElement("p", "data-note", "로그아웃해도 이 기기에서 다시 시작하면 기록이 이어져요."));
+    if (state.user.isTeamAccount) {
+      accountRow.append(createRestartRow());
+    }
   } else if (isDemo) {
     accountRow.append(createElement("p", "px-body", "나만의 체험 계정"));
 
@@ -8990,6 +9005,51 @@ function renderDevicePanel() {
   });
   eraseRow.append(erase);
   panel.append(eraseRow);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 팀원용 심사 계정을 처음 상태로 되돌리는 칸.
+ * 역할: 심사위원이 처음 보는 화면을 팀원이 몇 번이든 다시 확인하게 한다. 한 번 더 물어본 뒤 되돌린다.
+ * 호출 예시: accountRow.append(createRestartRow())
+ */
+function createRestartRow() {
+  const row = createElement("div", "account-field__controls");
+  const restart = createElement("button", "px-button px-button--ghost", "처음부터 다시");
+  restart.type = "button";
+  restart.addEventListener("click", () => {
+    const note = createElement("p", "data-note account-warning", "이 기기의 팀원 기록을 지우고 처음 로그인한 상태로 돌아가요. 되돌릴 수 없어요.");
+    note.tabIndex = -1;
+    const confirm = createElement("button", "px-button px-button--danger", "처음으로 되돌리기");
+    confirm.type = "button";
+    confirm.addEventListener("click", () => restartTeamAccount(confirm));
+    const cancel = createElement("button", "px-button px-button--ghost", "취소");
+    cancel.type = "button";
+    cancel.addEventListener("click", renderAccountPanel);
+    row.replaceChildren(note, confirm, cancel);
+    note.focus({ preventScroll: true });
+  });
+  row.append(restart);
+  return row;
+}
+
+/**
+ * 입력: 눌린 단추.
+ * 출력: 처리 Promise.
+ * 역할: 서버의 기록을 되돌린 뒤 이 기기에 남은 일정, 저장, 안내 기록도 지우고 화면을 새로 연다. 로그인과 언어는 그대로 둔다.
+ * 호출 예시: restartTeamAccount(button)
+ */
+async function restartTeamAccount(button) {
+  button.disabled = true;
+  try {
+    await fetchJson("/api/me/reset", { method: "POST" });
+  } catch (error) {
+    updateSystemStatus(false, "되돌리지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
+    button.disabled = false;
+    return;
+  }
+  eraseDeviceData([localStorage, sessionStorage], [ACCESS_TOKEN_KEY, GUEST_ID_KEY, UI_LANGUAGE_KEY]);
+  window.location.replace(window.location.pathname);
 }
 
 /**
@@ -9927,6 +9987,7 @@ function openHowTo(isStuck = false) {
     onReplay() {
       // 닫은 화면 안내를 홈부터 처음처럼 보여 줍니다.
       removeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY);
+      state.isTourAsked = true;
       leaveTo("home");
       maybeShowViewTutorial("home", true);
     },
@@ -10302,10 +10363,11 @@ function closeCourseSheet() {
  * 입력: 없음.
  * 출력: 취향을 아직 묻지 않은 계정인지 여부.
  * 역할: 서버에 저장된 설정 여부로 판단해 다른 기기에서 로그인해도 다시 묻지 않는다.
+ *       심사용 계정에는 심사 둘러보기를 먼저 보여 주고, 취향은 내 정보에서 직접 고르게 둔다.
  * 호출 예시: if (needsTasteSurvey()) openTasteSurvey()
  */
 function needsTasteSurvey() {
-  return state.userLoadState === "ready" && !state.preference.isConfigured && !state.isSurveyAsked;
+  return state.userLoadState === "ready" && !state.preference.isConfigured && !state.isSurveyAsked && !state.user.isReviewAccount;
 }
 
 /**
@@ -10328,8 +10390,112 @@ function continueFirstVisit() {
     void openPendingLink();
     return;
   }
+  if (isReviewGuideDue()) {
+    openReviewGuide();
+    return;
+  }
   maybeShowViewTutorial(state.activeView);
   maybeShowEventPopup();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 이 기기에서 심사 둘러보기를 아직 보지 않은 심사용 계정인지 여부.
+ * 역할: 로그인한 뒤 한 번만 저절로 띄우고, 다른 안내가 그 앞을 가리지 않게 한다.
+ * 호출 예시: if (isReviewGuideDue()) openReviewGuide()
+ */
+function isReviewGuideDue() {
+  return state.userLoadState === "ready" && state.user.isReviewAccount === true
+    && readStorageValue(REVIEW_GUIDE_SEEN_KEY) !== state.user.id;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 핵심 기능을 하나씩 바로 여는 심사 둘러보기를 연다. (review-guide.js)
+ * 호출 예시: openReviewGuide()
+ */
+function openReviewGuide() {
+  state.reviewGuideReturnFocus = document.activeElement;
+  openSheetPanel(
+    select("#review-guide-sheet"), "심사 둘러보기", "review-guide-title", createReviewGuideBody(openReviewStep), closeReviewGuide,
+  );
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 심사 둘러보기를 닫고 본 것으로 적은 뒤, 미뤄 둔 행사 소식을 이어서 보여 준다.
+ * 호출 예시: closeReviewGuide()
+ */
+function closeReviewGuide() {
+  hideReviewGuide();
+  if (state.reviewGuideReturnFocus?.isConnected) {
+    state.reviewGuideReturnFocus.focus({ preventScroll: true });
+  }
+  maybeShowEventPopup();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 심사 둘러보기를 치우고 본 것으로 적는다.
+ * 호출 예시: hideReviewGuide()
+ */
+function hideReviewGuide() {
+  writeStorageValue(REVIEW_GUIDE_SEEN_KEY, state.user.id);
+  const sheet = select("#review-guide-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+}
+
+/**
+ * 입력: review-guide.js에 적은 단추 id.
+ * 출력: 없음.
+ * 역할: 심사 둘러보기를 닫고 그 기능이 있는 화면을 바로 연다.
+ * 호출 예시: openReviewStep("receipt")
+ */
+function openReviewStep(id) {
+  hideReviewGuide();
+  if (id === "english") {
+    // 바뀐 화면을 바로 확인하도록 관광지 상세까지 엽니다.
+    void handleUiLanguageChange("eng").then(() => openReviewQuest((quest) => /^\d+$/.test(quest.placeContentId)));
+    return;
+  }
+  const steps = {
+    map: () => setActiveView("home"),
+    list: () => openQuestSegment("find"),
+    plan() {
+      setActiveView("home");
+      setExplorationMode("planned");
+      openPlanSheet("base");
+    },
+    gps: () => openReviewQuest((quest) => quest.questType === "visit" || quest.questType === "move"),
+    receipt: () => openReviewQuest(needsReceipt),
+    collection: () => setActiveView("collection"),
+    records: () => openRecordSheet(),
+    // 관광공사 소개와 해설이 있는 곳입니다. 번호가 숫자면 관광공사 장소입니다.
+    voice: () => openReviewQuest((quest) => /^\d+$/.test(quest.placeContentId)),
+  };
+  if (id !== "plan") {
+    setExplorationMode("current");
+  }
+  steps[id]?.();
+}
+
+/**
+ * 입력: 퀘스트를 고르는 조건.
+ * 출력: 없음.
+ * 역할: 조건에 맞고 아직 끝내지 않은 가장 앞의 퀘스트를 연다. 아직 받지 못했거나 없으면 퀘스트 목록을 보여 준다.
+ * 호출 예시: openReviewQuest(needsReceipt)
+ */
+function openReviewQuest(isWanted) {
+  const quest = state.recommendations.find((item) => isWanted(item)
+    && !["completed", "done"].includes(getQuestStatus(item.instanceId, item.status)));
+  openQuestSegment("find");
+  if (quest) {
+    openQuestSheet(quest.instanceId);
+  }
 }
 
 /**
@@ -13674,6 +13840,7 @@ function createRecordList() {
       meta.append(
         createElement("span", "px-counter", formatDate(note.createdAt)),
         createElement("span", "px-counter", message("경험치 +{xp}", { xp: toNumber(note.earnedXp, 0) })),
+        ...(note.isSample ? [createElement("span", "px-tag", "심사용 예시")] : []),
       );
       main.append(meta);
 
@@ -13764,6 +13931,9 @@ function createRecordDetail(note) {
   summary.append(createElement("span", "px-label quest-sheet__eyebrow", "완료 기록"));
   summary.append(createElement("p", "px-body", `${note.placeName} · ${formatDate(note.createdAt)}`));
   summary.append(createElement("p", "data-note", message("경험치 +{xp}", { xp: toNumber(note.earnedXp, 0) })));
+  if (note.isSample) {
+    summary.append(createElement("p", "data-note", "심사용 예시: 화면을 바로 볼 수 있게 미리 채워 둔 기록이에요."));
+  }
   body.append(summary);
 
   // 행사형이면 실제 방문한 행사명과 회차를 보존해 보여 줍니다. (명세 §10 S13, §11.1)
@@ -14003,6 +14173,7 @@ function setupOverlays() {
       "taxi-sheet": closeTaxiCard,
       "guide-talk": () => guideTalk.close(),
       "travel-help-sheet": closeTravelHelp,
+      "review-guide-sheet": closeReviewGuide,
       "attractions-sheet": closeAttractions,
       "filter-sheet": closeFilterSheet,
       "place-picker-sheet": closePlacePicker,
@@ -15376,6 +15547,7 @@ async function loadUser() {
       email: String(user.email || ""),
       provider: String(user.provider || ""),
       isReviewAccount: user.isReviewAccount === true,
+      isTeamAccount: user.isTeamAccount === true,
     };
     state.festivalVisits = readFestivalVisits().filter(isMyFestivalVisit);
     state.selectedGgumdoriId = String(user.selectedGgumdoriId || state.selectedGgumdoriId || "");
@@ -16217,6 +16389,7 @@ function bindSettingEvents() {
   offerInstall = bindInstallHint(select("#me-install"), (text) => updateSystemStatus(true, text));
   bindTransferForm();
   select("#me-how-to")?.addEventListener("click", () => openHowTo());
+  document.querySelectorAll("[data-review-guide-open]").forEach((button) => button.addEventListener("click", openReviewGuide));
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:game-won", syncGameWins);
   document.addEventListener("questbook:show-quests", (event) => {

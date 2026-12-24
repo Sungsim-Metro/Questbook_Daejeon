@@ -400,6 +400,8 @@ def is_test_account_nickname(candidate: Any, secret: str) -> bool:
 
 # 변수 의미: 심사용 계정 ID의 앞부분과 화면에 보일 이름이다. 일반 계정 ID는 "usr_"로 시작해 겹치지 않는다.
 REVIEW_ACCOUNT_PREFIX = "review-"
+# 변수 의미: 팀원이 쓰는 심사용 계정 ID의 앞부분이다. 이 계정만 기록을 처음으로 되돌릴 수 있다.
+TEAM_ACCOUNT_PREFIX = f"{REVIEW_ACCOUNT_PREFIX}team-"
 REVIEW_ACCOUNT_DISPLAY_NICKNAME = "심사용 계정"
 
 
@@ -413,6 +415,16 @@ def review_account_id(user_id: str) -> str:
     return f"{REVIEW_ACCOUNT_PREFIX}{hashlib.sha256(user_id.encode('utf-8')).hexdigest()[:32]}"
 
 
+def team_account_id(device_key: str) -> str:
+    """
+    입력: 기기를 알아보는 값.
+    출력: 그 기기에서 팀원이 쓰는 심사용 계정 ID.
+    역할: 심사용 계정과 똑같이 움직이되, 한 기기에서 두 아이디를 번갈아 써도 기록이 섞이지 않게 한다.
+    호출 예시: is_review_account(team_account_id("key")) is True
+    """
+    return f"{TEAM_ACCOUNT_PREFIX}{hashlib.sha256(device_key.encode('utf-8')).hexdigest()[:32]}"
+
+
 def is_review_account(user_id: str) -> bool:
     """
     입력: 토큰에서 검증한 사용자 ID.
@@ -423,19 +435,38 @@ def is_review_account(user_id: str) -> bool:
     return user_id.startswith(REVIEW_ACCOUNT_PREFIX)
 
 
-def is_review_login(login_id: str, password: Any, settings: AppSettings) -> bool:
+def review_logins(settings: AppSettings) -> dict[str, tuple[str, str]]:
+    """
+    입력: 앱 설정.
+    출력: 쓰는 곳("review"는 심사위원, "team"은 팀원)마다 소문자로 맞춘 아이디와 비밀번호. 하나라도 비어 있으면 뺀다.
+    역할: 서버 .env에 적은 심사용 로그인을 한곳에서 읽는다. 아이디가 같으면 심사위원 것만 쓴다.
+    호출 예시: review_logins(state.settings).get("review")
+    """
+    logins = {
+        "review": (normalize_login_id(settings.review_login_id), settings.review_login_password),
+        "team": (normalize_login_id(settings.team_login_id), settings.team_login_password),
+    }
+    if logins["team"][0] == logins["review"][0]:
+        del logins["team"]
+    return {name: login for name, login in logins.items() if all(login)}
+
+
+def find_review_login(login_id: str, password: Any, settings: AppSettings) -> str:
     """
     입력: 소문자로 맞춘 아이디, 비밀번호, 앱 설정.
-    출력: 서버 .env에 적은 심사용 아이디와 비밀번호가 모두 맞는지 여부.
-    역할: 둘 다 설정했을 때만 켜지고, 비교 시간으로 값을 추측하지 못하게 한다.
-    호출 예시: is_review_login("judge", "비밀번호", state.settings)
+    출력: 맞은 심사용 로그인의 이름("review" 또는 "team"). 없으면 빈 문자열.
+    역할: 비교 시간으로 값을 추측하지 못하게 상수 시간으로 비교한다.
+    호출 예시: find_review_login("judge", "비밀번호", state.settings)
     """
-    expected_id = normalize_login_id(settings.review_login_id)
-    if not expected_id or not settings.review_login_password or not isinstance(password, str):
-        return False
-    is_id = hmac.compare_digest(login_id.encode("utf-8", "surrogatepass"), expected_id.encode("utf-8"))
-    is_password = hmac.compare_digest(password.encode("utf-8", "surrogatepass"), settings.review_login_password.encode("utf-8"))
-    return is_id and is_password
+    if not isinstance(password, str):
+        return ""
+    found = ""
+    for name, (expected_id, expected_password) in review_logins(settings).items():
+        is_id = hmac.compare_digest(login_id.encode("utf-8", "surrogatepass"), expected_id.encode("utf-8"))
+        is_password = hmac.compare_digest(password.encode("utf-8", "surrogatepass"), expected_password.encode("utf-8"))
+        if is_id and is_password:
+            found = name
+    return found
 
 
 # 변수 의미: 15분 동안 받아 주는 로그인 시도 횟수다. 한 곳에서 한 아이디로, 한 아이디로 모두, 한 곳에서 모두를 따로 센다.
@@ -723,7 +754,11 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()
                     self._send_json(HTTPStatus.OK, {
-                        "user": {**state.service.bootstrap_user(user_id), "isReviewAccount": is_review_account(user_id)},
+                        "user": {
+                            **state.service.bootstrap_user(user_id),
+                            "isReviewAccount": is_review_account(user_id),
+                            "isTeamAccount": user_id.startswith(TEAM_ACCOUNT_PREFIX),
+                        },
                     })
                     return
                 if path == "/api/recommendations":
@@ -978,6 +1013,14 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     # 변수 의미: 대표 꿈돌이 식별자를 담은 요청 본문이다.
                     payload = self._read_json_body()
                     self._send_json(HTTPStatus.OK, state.service.select_ggumdori(user_id, payload))
+                    return
+                if path_parts == ["api", "me", "reset"]:
+                    # 변수 의미: 토큰에서 검증한 사용자 ID다.
+                    user_id = self._required_user_id()
+                    if not user_id.startswith(TEAM_ACCOUNT_PREFIX):
+                        raise ValueError("팀원용 심사 계정만 처음으로 되돌릴 수 있어요.")
+                    state.repository.reset_user_records(user_id)
+                    self._send_json(HTTPStatus.OK, self._switch_to_review_account(user_id))
                     return
                 if path_parts == ["api", "me", "game-wins"]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
@@ -1351,7 +1394,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 return {"ok": False, "reason": "too_many_attempts"}
             user_id = guest_user_id or make_id("usr")
             # 심사용 아이디는 이미 쓰는 아이디와 똑같이 답한다.
-            if login_id == normalize_login_id(state.settings.review_login_id) or not state.repository.create_password_account(
+            if login_id in {review_id for review_id, _ in review_logins(state.settings).values()} or not state.repository.create_password_account(
                 user_id, login_id, hash_password(password),
             ):
                 return {"ok": False, "reason": "id_taken"}
@@ -1379,13 +1422,14 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             # 변수 의미: 로그인에 성공하면 지울 횟수다. 한 곳에서 한 모든 시도는 지우지 않는다.
             own_attempts = {f"id-client:{login_id}:{client}": LOGIN_ATTEMPTS_PER_ID_AND_CLIENT}
             # 심사용 아이디는 공모전이 형식을 공개해 누구나 짐작할 수 있다. 남이 일부러 틀려 심사위원까지 막지 못하게 한 곳의 시도만 센다.
-            if login_id != normalize_login_id(state.settings.review_login_id):
+            if login_id not in {review_id for review_id, _ in review_logins(state.settings).values()}:
                 own_attempts[f"id:{login_id}"] = LOGIN_ATTEMPTS_PER_ID
             if not state.sessions.take_attempts({**own_attempts, f"client:{client}": LOGIN_ATTEMPTS_PER_CLIENT}):
                 return {"ok": False, "reason": "too_many_attempts"}
-            if is_review_login(login_id, password, state.settings):
+            review_login = find_review_login(login_id, password, state.settings)
+            if review_login:
                 state.sessions.forget_attempts(list(own_attempts))
-                return self._open_review_login(payload)
+                return self._open_review_login(payload, review_login)
             account = state.repository.find_password_account(login_id)
             if not verify_password(password, account[1] if account else None) or account is None:
                 return {"ok": False, "reason": "invalid_credentials"}
@@ -1407,19 +1451,20 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 "user": state.repository.ensure_user(user_id),
             }
 
-        def _open_review_login(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _open_review_login(self, payload: dict[str, Any], review_login: str) -> dict[str, Any]:
             """
-            입력: 심사용 아이디와 비밀번호가 맞은 로그인 본문.
+            입력: 심사용 아이디와 비밀번호가 맞은 로그인 본문, 맞은 로그인의 이름("review" 또는 "team").
             출력: 심사용 계정 토큰과 이 기기를 알아볼 guestId. 이 기기에서 동의한 적이 없으면 ok=False.
-            역할: 여러 심사위원이 같은 아이디를 써도 기기마다 빈 도감으로 시작하고, 같은 기기는 이어서 보게 한다.
-            호출 예시: return self._open_review_login(payload)
+            역할: 여러 심사위원이 같은 아이디를 써도 기기마다 따로 시작하고, 같은 기기는 이어서 보게 한다.
+            호출 예시: return self._open_review_login(payload, "review")
             """
             guest_id = resolve_guest_id(payload.get("guestId"))
             # 변수 의미: 심사용 계정을 정하는 값이다. 게스트 ID 원문 대신 해시를 쓴다.
             device_key = guest_identity_key(guest_id)
-            if not self._has_all_consents(payload) and not state.repository.get_user_consent(review_account_id(device_key))["ready"]:
+            review_id = team_account_id(device_key) if review_login == "team" else review_account_id(device_key)
+            if not self._has_all_consents(payload) and not state.repository.get_user_consent(review_id)["ready"]:
                 return {"ok": False, "reason": "consent_required"}
-            return {"ok": True, **self._switch_to_review_account(device_key), "guestId": guest_id}
+            return {"ok": True, **self._switch_to_review_account(review_id), "guestId": guest_id}
 
         def _switch_to_test_account(self) -> dict[str, Any]:
             """
@@ -1451,7 +1496,7 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             """
             입력: 지금 로그인한 사용자 ID. 호출 전에 심사용 코드가 맞는지 확인했어야 한다.
             출력: 심사용 계정 access token과 사용자 상태.
-            역할: 기기마다 빈 도감으로 시작하는 심사용 계정을 준다. 같은 기기는 쓰던 심사용 계정으로 돌아간다.
+            역할: 기기마다 예시 기록이 조금 채워진 심사용 계정을 준다. 같은 기기는 쓰던 심사용 계정으로 돌아간다.
             호출 예시: response = self._switch_to_review_account("usr_x")
             """
             review_id = user_id if is_review_account(user_id) else review_account_id(user_id)
@@ -1463,13 +1508,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 location_consent=True,
                 consent_version="baseline-2026-07",
             )
+            state.repository.update_nickname(review_id, REVIEW_ACCOUNT_DISPLAY_NICKNAME)
+            state.service.fill_review_account(review_id)
             return {
                 "accessToken": create_access_token(review_id, "review-account", state.settings.jwt_secret),
                 "tokenType": "Bearer",
                 "provider": "review-account",
                 "user": {
-                    **state.repository.update_nickname(review_id, REVIEW_ACCOUNT_DISPLAY_NICKNAME),
+                    **state.repository.get_user(review_id),
                     "isReviewAccount": True,
+                    "isTeamAccount": review_id.startswith(TEAM_ACCOUNT_PREFIX),
                 },
             }
 

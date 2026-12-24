@@ -355,6 +355,8 @@ export function normalizeNote(rawNote) {
     badges: Array.isArray(note.badges) ? note.badges.map((badge) => badge.name || badge) : [],
     memo: note.memo || note.summary || "완료한 퀘스트를 수첩에 적었어요.",
     photoRef: String(note.photoRef || note.objectKey || ""),
+    // 심사용 계정에 미리 채워 둔 기록입니다.
+    isSample: note.isSample === true,
     entry: {
       type: entry.type === "review" ? "review" : "diary",
       title: String(entry.title || ""),

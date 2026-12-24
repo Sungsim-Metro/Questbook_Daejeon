@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 from threading import Thread
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
@@ -18,7 +19,7 @@ sys.path.insert(0, str(TESTS_ROOT.parent / "src"))
 sys.path.insert(0, str(TESTS_ROOT))
 
 import data_services  # noqa: E402
-from questbook_api.application.baseline_service import BaselineQuestbookService  # noqa: E402
+from questbook_api.application.baseline_service import REVIEW_SAMPLE_PLACES, BaselineQuestbookService  # noqa: E402
 from questbook_api.domain.auth.passwords import (  # noqa: E402
     UNUSABLE_HASH, hash_password, is_valid_login_id, is_valid_password, normalize_login_id, verify_password,
 )
@@ -27,13 +28,14 @@ from questbook_api.infrastructure.repository import QuestbookRepository  # noqa:
 from questbook_api.infrastructure.session_store import SessionStore  # noqa: E402
 from questbook_api.integrations.tourapi.client import TourApiClient  # noqa: E402
 from questbook_api.server import (  # noqa: E402
-    LOGIN_ATTEMPTS_PER_ID, LOGIN_ATTEMPTS_PER_ID_AND_CLIENT, AppState, create_handler, is_review_login,
+    LOGIN_ATTEMPTS_PER_ID, LOGIN_ATTEMPTS_PER_ID_AND_CLIENT, AppState, create_handler, find_review_login,
 )
 from test_profile_integration import build_test_settings  # noqa: E402
 
 CONSENTS = {"ageConfirmed": True, "privacyConsent": True, "locationConsent": True}
 MEMBER = {"loginId": "daejeon01", "password": "kkumdol-2026"}
 JUDGE = {"loginId": "judge01", "password": "JudgeOnly2026"}
+TEAM = {"loginId": "team01", "password": "TeamOnly2026"}
 
 
 def test_password_hash_hides_password_and_verifies() -> None:
@@ -57,12 +59,15 @@ def test_id_and_password_rules() -> None:
 
 def test_review_login_needs_both_values() -> None:
     settings = build_test_settings("postgresql://unused/questbook_test")
-    assert not is_review_login("", "", settings)
-    assert not is_review_login("judge01", "", replace(settings, review_login_id="judge01"))
+    assert not find_review_login("", "", settings)
+    assert not find_review_login("judge01", "", replace(settings, review_login_id="judge01"))
     both = replace(settings, review_login_id="Judge01", review_login_password="JudgeOnly2026")
-    assert is_review_login("judge01", "JudgeOnly2026", both)
-    assert not is_review_login("judge01", "judgeonly2026", both)
-    assert not is_review_login("other", "JudgeOnly2026", both)
+    assert find_review_login("judge01", "JudgeOnly2026", both) == "review"
+    assert not find_review_login("judge01", "judgeonly2026", both)
+    assert not find_review_login("other", "JudgeOnly2026", both)
+    # 아이디를 같게 적으면 심사위원 것만 켠다.
+    same = replace(both, team_login_id="judge01", team_login_password="TeamOnly2026")
+    assert not find_review_login("judge01", "TeamOnly2026", same)
 
 
 @pytest.fixture
@@ -85,6 +90,7 @@ def server():
         settings=replace(
             build_test_settings(database_url),
             review_login_id=JUDGE["loginId"], review_login_password=JUDGE["password"],
+            team_login_id=TEAM["loginId"], team_login_password=TEAM["password"],
         ),
         repository=repository, cache=cache,
         service=BaselineQuestbookService(repository, cache, TourApiClient("")), oauth_state=object(),
@@ -187,6 +193,57 @@ def test_others_cannot_lock_judges_out(server, monkeypatch) -> None:
             call("/api/auth/login", {**account, "password": "wrong-guess"}, client=f"198.51.100.{number}")
     assert call("/api/auth/login", MEMBER)["reason"] == "too_many_attempts"
     assert call("/api/auth/login", {**JUDGE, **CONSENTS})["ok"]
+
+
+def test_team_uses_same_kind_of_account_with_own_records(server) -> None:
+    call, _repository = server
+    judge = call("/api/auth/login", {**JUDGE, **CONSENTS})
+    # 심사위원이 쓰던 기기에서 팀원 아이디로 들어가도 기록이 섞이지 않는다.
+    assert call("/api/auth/login", {**TEAM, "guestId": judge["guestId"]})["reason"] == "consent_required"
+    team = call("/api/auth/login", {**TEAM, **CONSENTS, "guestId": judge["guestId"]})
+    assert team["user"]["isReviewAccount"] and team["user"]["id"] != judge["user"]["id"]
+    assert call("/api/auth/login", {**JUDGE, "guestId": judge["guestId"]})["user"]["id"] == judge["user"]["id"]
+    assert call("/api/auth/login", {**TEAM, "password": JUDGE["password"]})["reason"] == "invalid_credentials"
+    assert call("/api/auth/signup", {**MEMBER, **CONSENTS, "loginId": TEAM["loginId"]})["reason"] == "id_taken"
+
+
+def test_review_account_starts_partly_filled_with_marked_samples(server) -> None:
+    call, repository = server
+    judge = call("/api/auth/login", {**JUDGE, **CONSENTS})
+    assert judge["user"]["level"]["currentLevel"] == 4 and judge["user"]["stats"]["completedQuestCount"] == len(REVIEW_SAMPLE_PLACES)
+    # 예시 기록에는 표시가 있고, 다시 로그인해도 늘지 않는다.
+    call("/api/auth/login", {**JUDGE, "guestId": judge["guestId"]})
+    notes = call("/api/notes", token=judge["accessToken"])["notes"]
+    assert len(notes) == len(REVIEW_SAMPLE_PLACES) and all(note["isSample"] for note in notes)
+    # 도감은 일부만 채워 나머지를 직접 모으게 한다.
+    friends = repository.list_ggumdori(judge["user"]["id"])["variants"]
+    met = {friend["id"] for friend in friends if friend["unlocked"]}
+    assert 3 < len(met) < len(friends) / 2, met
+    # 심사용이 아닌 계정은 비어 있는 채로 시작한다.
+    member = call("/api/auth/signup", {**MEMBER, **CONSENTS})
+    assert member["user"]["stats"]["completedQuestCount"] == 0
+
+
+def test_only_team_can_start_over(server) -> None:
+    call, repository = server
+    judge = call("/api/auth/login", {**JUDGE, **CONSENTS})
+    team = call("/api/auth/login", {**TEAM, **CONSENTS, "guestId": judge["guestId"]})
+    assert call("/api/me", token=team["accessToken"])["user"]["isTeamAccount"]
+    assert not call("/api/me", token=judge["accessToken"])["user"]["isTeamAccount"]
+    for account in (judge, team):
+        call("/api/me/game-wins", {"wins": [{"game": "tashu", "level": 0}]}, account["accessToken"])
+        repository.update_preferences(account["user"]["id"], ["bakery"])
+    note = repository.list_notes(team["user"]["id"])[0]
+    repository.update_note_entry(team["user"]["id"], note["id"], "review", "제목", "본문", 5)
+    with pytest.raises(HTTPError) as refused:
+        call("/api/me/reset", {}, judge["accessToken"])
+    assert refused.value.code == 400
+    fresh = call("/api/me/reset", {}, team["accessToken"])["user"]
+    assert fresh["id"] == team["user"]["id"] and fresh["consent"]["ready"] and not fresh["preference"]["isConfigured"]
+    assert fresh["stats"]["completedQuestCount"] == len(REVIEW_SAMPLE_PLACES)
+    assert all(not note["entry"]["body"] for note in repository.list_notes(fresh["id"]))
+    wins = lambda account: call("/api/me/game-wins", {"wins": []}, account["accessToken"])["wins"]  # noqa: E731
+    assert not wins(team) and wins(judge)
 
 
 def test_login_stops_when_attempts_cannot_be_counted() -> None:

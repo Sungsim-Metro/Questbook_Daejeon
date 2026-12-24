@@ -210,6 +210,18 @@ paths:
           description: 식별자가 비어 있거나 현재 사용자가 해금하지 않은 꿈돌이
         "401":
           description: 유효한 인증 토큰 없음
+  /api/me/reset:
+    post:
+      summary: 팀원용 심사 계정의 기록을 지우고 예시 기록만 있는 처음 상태로 되돌린다.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 새 토큰과 처음 상태의 사용자
+        "400":
+          description: 팀원용 심사 계정이 아님
+        "401":
+          description: 유효한 인증 토큰 없음
   /api/me/game-wins:
     post:
       summary: 미니 게임에서 얻은 뱃지를 저장하고 게임 꿈돌이를 지급한다. 빈 목록을 보내면 저장된 뱃지만 읽는다.

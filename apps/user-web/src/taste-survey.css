@@ -221,6 +221,17 @@
 .course__guide { color: #2f5fa8; font-size: var(--fs-sub); text-align: center; }
 .course-stop__hours { margin-block-start: var(--u2); font-size: var(--fs-sub); font-weight: 700; }
 
+/* 심사 둘러보기: 심사용 계정에만 보이는 기능 목록입니다. */
+.review-guide { display: grid; gap: var(--u3); min-inline-size: 0; }
+.review-guide__list { display: grid; margin: 0; padding: 0; background: var(--px-panel); border: 2px solid var(--px-outline); list-style: none; }
+.review-guide__step { display: flex; gap: var(--u2); align-items: start; padding: var(--u3); }
+.review-guide__step + .review-guide__step { border-block-start: 2px dotted var(--px-line-soft); }
+.review-guide__step .sign { flex: none; }
+.review-guide__words { display: grid; flex: 1; gap: var(--u1); min-inline-size: 0; font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.review-guide__words strong { font-size: var(--fs-body); }
+.review-guide__words p { margin: 0; }
+.review-guide__actions { display: flex; flex-wrap: wrap; gap: var(--u2); margin-block-start: var(--u1); }
+
 /* 여행 도우미: 관광안내소, 투어, 걷기 길입니다. */
 .travel-help, .help-section { display: grid; gap: var(--u3); min-inline-size: 0; }
 .help-section { gap: var(--u2); }
