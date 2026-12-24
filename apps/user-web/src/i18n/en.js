@@ -1903,4 +1903,8 @@ export const UI_STRINGS_EN = {
   "돌아가기": "Back",
   "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.": "We couldn't save your nickname. Check your connection and tap again.",
   "다시 로그인해 주세요.": "Please sign in again.",
+  "모바일 환경을 권장해요": "Best on a phone",
+  "걸어 다니며 위치로 인증하는 앱이라 휴대폰에서 쓰기 좋아요. 휴대폰 카메라로 QR 코드를 찍어 보세요.": "You check in by location as you walk around, so a phone works best. Scan the QR code with your phone camera.",
+  "휴대폰으로 여는 QR 코드": "QR code to open on your phone",
+  "PC로 계속 보기": "Continue on PC",
 };
