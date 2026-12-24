@@ -1852,7 +1852,7 @@ def build_state(settings: AppSettings) -> AppState:
     호출 예시: state = build_state(AppSettings.from_env())
     """
     # 변수 의미: PostgreSQL 저장소다.
-    repository = QuestbookRepository(settings.database_url)
+    repository = QuestbookRepository(settings.database_url, auto_reconnect=True)
     repository.initialize()
     # 변수 의미: 유저 단위 TourAPI Redis 캐시다.
     cache = TourPlaceRedisCache(settings.redis_url, settings.cache_ttl_seconds)

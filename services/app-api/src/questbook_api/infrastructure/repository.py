@@ -377,19 +377,44 @@ class QuestbookRepository(
     호출 예시: repository = QuestbookRepository("postgresql://questbook:password@127.0.0.1:5432/questbook")
     """
 
-    def __init__(self, database_url: str) -> None:
+    def __init__(self, database_url: str, auto_reconnect: bool = False) -> None:
         """
-        입력: PostgreSQL 접속 URL.
+        입력: PostgreSQL 접속 URL과 끊긴 연결을 다시 맺을지 여부.
         출력: 없음.
-        역할: 단일 연결과 동시성 잠금을 준비한다.
+        역할: 단일 연결과 동시성 잠금을 준비한다. 계속 떠 있는 API 서버는 auto_reconnect를 켜고,
+              카탈로그 수집은 끊기면 프로세스를 끝내 재시작하므로 끈 채로 쓴다.
         호출 예시: repository = QuestbookRepository(settings.database_url)
         """
         # 변수 의미: PostgreSQL 접속 URL이다.
         self.database_url = database_url
         # 변수 의미: DB 접근 동시성을 보호하는 잠금이다.
         self._lock = RLock()
-        # 변수 의미: PostgreSQL 연결 객체다.
-        self._connection = psycopg.connect(database_url, row_factory=iso_dict_row, autocommit=True)
+        self._auto_reconnect = auto_reconnect
+        # 변수 의미: PostgreSQL 연결 객체다. 사용할 때는 아래 _connection으로 읽는다.
+        self._open_connection = self._connect()
+
+    def _connect(self) -> psycopg.Connection:
+        """
+        입력: 없음.
+        출력: 새 PostgreSQL 연결.
+        역할: 처음 연결과 다시 연결에 같은 설정을 쓴다.
+        호출 예시: connection = self._connect()
+        """
+        return psycopg.connect(self.database_url, row_factory=iso_dict_row, autocommit=True)
+
+    @property
+    def _connection(self) -> psycopg.Connection:
+        """
+        입력: 없음.
+        출력: 사용할 PostgreSQL 연결.
+        역할: DB가 재시작돼 연결이 끊겼으면 다음 사용 때 새로 맺어, 앱을 재시작하지 않아도 복구되게 한다.
+        호출 예시: self._connection.execute("SELECT 1")
+        """
+        if self._auto_reconnect and self._open_connection.closed:
+            with self._lock:
+                if self._open_connection.closed:
+                    self._open_connection = self._connect()
+        return self._open_connection
 
     def initialize(self) -> None:
         """
@@ -417,7 +442,8 @@ class QuestbookRepository(
         호출 예시: repository.close()
         """
         with self._lock:
-            self._connection.close()
+            self._auto_reconnect = False
+            self._open_connection.close()
 
     def is_healthy(self) -> bool:
         """
