@@ -52,7 +52,7 @@ MAX_PLACE_RECOMMENDATIONS = 30
 # 변수 의미: 지도 핀과 핀을 눌렀을 때 여는 상세 창에 필요한 장소 필드다. 수백 곳을 한 번에 보내므로 나머지는 뺀다.
 MAP_PLACE_FIELDS = (
     "contentId", "contentTypeId", "title", "titleKo", "address", "environment",
-    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl", "visitInfo",
+    "latitude", "longitude", "categoryCode", "placeKind", "imageUrl", "thumbnailUrl", "visitInfo",
 )
 
 
@@ -722,6 +722,17 @@ class BaselineQuestbookService:
         # 변수 의미: 갱신된 인스턴스와 퀘스트 정보다.
         instance = self.repository.accept_quest(user_id, instance_id, place=place)
         return {"quest": self._quest_payload_from_joined(instance), "status": "accepted"}
+
+    def abandon_quest(self, user_id: str, instance_id: str) -> dict[str, Any]:
+        """
+        입력: 사용자 ID와 사용자별 퀘스트 인스턴스 ID.
+        출력: 처리 결과. 이미 끝낸 퀘스트면 바꾸지 않는다.
+        역할: 잘못 시작한 퀘스트를 진행 중 목록에서 빼고 다시 추천받을 수 있는 상태로 돌린다.
+        호출 예시: result = service.abandon_quest("demo-user", instance_id)
+        """
+        if self.repository.abandon_quest(user_id, instance_id):
+            return {"ok": True, "status": "recommended"}
+        return {"ok": False, "reason": "not_in_progress"}
 
     def complete_quest(
         self,

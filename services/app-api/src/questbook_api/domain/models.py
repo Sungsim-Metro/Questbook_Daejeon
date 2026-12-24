@@ -51,6 +51,8 @@ class TourPlaceCandidate:
     # 변수 의미: 축제가 열리는 첫날과 마지막 날(YYYY-MM-DD)이다. 축제가 아니거나 날짜를 모르면 빈 문자열이다.
     event_start: str = ""
     event_end: str = ""
+    # 변수 의미: 목록처럼 작은 자리에 쓰는 대표 사진 https URL이다. TourAPI firstimage2에서 채우며 없으면 빈 문자열이다.
+    thumbnail_url: str = ""
 
     def is_open_on(self, visit_date: str) -> bool:
         """
@@ -86,6 +88,7 @@ class TourPlaceCandidate:
             "source": self.source,
             "contentTypeId": self.content_type_id,
             "imageUrl": self.image_url,
+            **({"thumbnailUrl": self.thumbnail_url} if self.thumbnail_url else {}),
             **({"visitInfo": info} if (info := visit_info(self.title)) else {}),
             **({"eventStart": self.event_start, "eventEnd": self.event_end} if self.event_start else {}),
         }

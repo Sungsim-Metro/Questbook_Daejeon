@@ -12,6 +12,7 @@ import json
 import math
 import re
 import secrets
+import time
 from threading import Lock
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,7 @@ from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
 from questbook_api.infrastructure.oauth_state import OAuthStateError, OAuthStateStore
 from questbook_api.infrastructure.repository import QuestbookRepository
+from questbook_api.infrastructure.session_store import TRANSFER_TTL_SECONDS, SessionStore
 from questbook_api.integrations.daejeon_tour.client import DaejeonTourClient
 from questbook_api.integrations.object_storage.client import ObjectStorageClient
 from questbook_api.integrations.naver_maps.directions import TaxiEstimateClient
@@ -113,6 +115,8 @@ class AppState:
     place_shorts: PlaceShortsService | None = None
     # 변수 의미: NAVER Directions 5 택시 예상 시간·요금 조회 클라이언트다.
     taxi_estimate: TaxiEstimateClient | None = None
+    # 변수 의미: 로그아웃한 토큰과 기록 옮기기 코드 저장소다.
+    sessions: SessionStore | None = None
 
 
 def build_json_bytes(payload: dict[str, Any]) -> bytes:
@@ -894,6 +898,16 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     payload = self._read_json_body()
                     self._send_json(HTTPStatus.OK, self._handle_oauth_code_redeem(payload))
                     return
+                if path_parts == ["api", "auth", "logout"]:
+                    self._send_json(HTTPStatus.OK, self._handle_logout(self._read_json_body()))
+                    return
+                if path_parts == ["api", "auth", "transfer-code"]:
+                    user_id = self._required_user_id()
+                    self._send_json(HTTPStatus.OK, self._handle_transfer_code(user_id, self._read_json_body()))
+                    return
+                if path_parts == ["api", "auth", "transfer-code", "redeem"]:
+                    self._send_json(HTTPStatus.OK, self._handle_transfer_redeem(self._read_json_body()))
+                    return
                 if path_parts == ["api", "auth", "review"]:
                     # 변수 의미: 토큰에서 검증한 사용자 ID다.
                     user_id = self._required_user_id()
@@ -961,6 +975,9 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     action = path_parts[3]
                     if action == "accept":
                         self._send_json(HTTPStatus.OK, state.service.accept_quest(user_id, instance_id))
+                        return
+                    if action == "abandon":
+                        self._send_json(HTTPStatus.OK, state.service.abandon_quest(user_id, instance_id))
                         return
                     if action == "complete":
                         # 변수 의미: JSON 요청 본문이다.
@@ -1119,7 +1136,70 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                 payload = verify_access_token(token, state.settings.jwt_secret)
             except ValueError as error:
                 raise PermissionError(str(error)) from error
+            if state.sessions is not None and state.sessions.is_revoked(token):
+                raise PermissionError("logged out token")
             return str(payload["sub"])
+
+        def _handle_logout(self, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 로그아웃 요청 본문. guestId를 함께 보내면 그 게스트 ID도 다시 쓸 수 없게 한다.
+            출력: 처리 결과.
+            역할: 이미 새어 나간 토큰도 로그아웃한 순간부터 쓰지 못하게 한다.
+            호출 예시: self._handle_logout({"guestId": "guest_x"})
+            """
+            user_id = self._required_user_id()
+            # 변수 의미: 방금 검증한 토큰이다.
+            token = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+            # 변수 의미: 만료까지 남은 초다.
+            seconds_left = int(verify_access_token(token, state.settings.jwt_secret)["exp"] - time.time())
+            # 변수 의미: 앞으로 막을 게스트 ID다. 남의 계정에 이어진 ID는 사용자 ID가 달라 지워지지 않는다.
+            guest_id = payload.get("guestId")
+            if isinstance(guest_id, str) and GUEST_ID_PATTERN.fullmatch(guest_id):
+                state.repository.unlink_identity(user_id, "demo-social", guest_identity_key(guest_id))
+            return {"ok": state.sessions is not None and state.sessions.revoke(token, seconds_left)}
+
+        def _handle_transfer_code(self, user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 사용자 ID, 함께 옮길 기기 자료(data)를 담은 본문.
+            출력: 다른 기기에 적을 코드와 유효 시간(초).
+            역할: 홈 화면에 설치한 앱처럼 저장소가 나뉜 곳에서 같은 계정을 이어 쓰게 한다.
+            호출 예시: self._handle_transfer_code("usr_x", {"data": {}})
+            """
+            if state.sessions is None:
+                raise RuntimeError("지금은 기록을 옮길 수 없어요.")
+            if state.repository.get_user(user_id)["accountType"] != "demo":
+                # 소셜 계정은 다른 기기에서 그대로 로그인하면 된다.
+                raise ValueError("transfer code is only for guest accounts.")
+            data = payload.get("data")
+            code = state.sessions.issue_transfer_code(user_id, data if isinstance(data, dict) else {})
+            return {"code": code, "expiresInSeconds": TRANSFER_TTL_SECONDS}
+
+        def _handle_transfer_redeem(self, payload: dict[str, Any]) -> dict[str, Any]:
+            """
+            입력: 옮기기 코드를 담은 본문.
+            출력: 새 access token, 이 기기의 새 게스트 ID, 함께 옮긴 자료.
+            역할: 코드를 만든 사람의 계정에 이 기기를 하나 더 잇는다. 코드는 한 번만 쓸 수 있다.
+            호출 예시: self._handle_transfer_redeem({"code": "ABCDE-FGHJK"})
+            """
+            saved = state.sessions.consume_transfer_code(payload.get("code")) if state.sessions else None
+            if saved is None:
+                return {"ok": False, "reason": "invalid_code"}
+            # 변수 의미: 이 기기만 쓰는 새 게스트 ID다. 기존 기기의 ID를 베끼지 않아 따로 끊을 수 있다.
+            guest_id = resolve_guest_id(None)
+            user_id = str(saved["user_id"])
+            user = state.repository.get_user(user_id)
+            state.repository.link_user_account(
+                user_id, "demo-social", guest_identity_key(guest_id), user["nickname"], None,
+            )
+            return {
+                "ok": True,
+                "accessToken": create_access_token(user_id, "demo-social", state.settings.jwt_secret),
+                "tokenType": "Bearer",
+                "provider": "demo-social",
+                "guestId": guest_id,
+                "user": user,
+                "data": saved["data"],
+            }
 
         def _object_storage_client(self) -> ObjectStorageClient:
             """
@@ -1980,6 +2060,7 @@ def build_state(settings: AppSettings) -> AppState:
         cache=cache,
         service=service,
         oauth_state=oauth_state,
+        sessions=SessionStore(settings.redis_url),
         object_storage=object_storage,
         ocr=ocr,
         translation=translation,

@@ -664,6 +664,19 @@ class QuestbookRepository(
                 self._delete_user_if_unlinked(user_id)
             return linked_user_id
 
+    def unlink_identity(self, user_id: str, provider: str, provider_user_id: str) -> None:
+        """
+        입력: 사용자 ID, provider, provider 사용자 ID.
+        출력: 없음.
+        역할: 이 신원으로 다시 들어올 수 없게 연결만 끊는다. 다른 기기로 옮겨 둔 연결과 기록은 그대로 둔다.
+        호출 예시: repository.unlink_identity("usr_x", "demo-social", "guest:abc")
+        """
+        with self._lock, self._connection.transaction():
+            self._connection.execute(
+                "DELETE FROM user_accounts WHERE user_id = %s AND provider = %s AND provider_user_id = %s",
+                (user_id, provider, provider_user_id),
+            )
+
     def record_user_consent(
         self,
         user_id: str,
@@ -1149,6 +1162,23 @@ class QuestbookRepository(
             if instance is None:
                 raise KeyError(f"unknown quest instance: {instance_id}")
             return instance
+
+    def abandon_quest(self, user_id: str, instance_id: str) -> bool:
+        """
+        입력: 사용자 ID와 사용자별 퀘스트 인스턴스 ID.
+        출력: 진행 중이던 퀘스트를 되돌렸는지 여부.
+        역할: 끝낸 퀘스트와 남의 퀘스트는 건드리지 않고, 진행 중인 것만 추천 상태로 바꾼다.
+        호출 예시: repository.abandon_quest("demo-user", instance_id)
+        """
+        with self._lock, self._connection.transaction():
+            return self._connection.execute(
+                """
+                UPDATE user_quest_instances
+                SET status = 'recommended', accepted_at = NULL
+                WHERE id = %s AND user_id = %s AND status IN ('accepted', 'in_progress')
+                """,
+                (instance_id, user_id),
+            ).rowcount == 1
 
     def complete_quest(
         self,
