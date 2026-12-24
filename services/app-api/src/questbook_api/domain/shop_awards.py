@@ -2,6 +2,7 @@
 
 책자(대전의 맛, 빵산책, 누들이야기)와 동구 모범음식점은 data/award_shops.csv에 이름, 주소, 좌표, 컨셉만 옮겨 적었다.
 책자에 실린 관광지는 data/award_spots.csv에 한 곳을 한 줄로 적었다. 연구소처럼 들어가 볼 수 없는 기관은 뺐다.
+책자에 적힌 영업시간, 쉬는 날, 대표 메뉴와 값은 data/shop_details.csv에 있다.
 사진과 소개 글은 저작권이 있어 옮기지 않는다. 백년가게와 착한가격업소는 일일 배치가 공공데이터포털 API로 받는다.
 """
 from __future__ import annotations
@@ -24,6 +25,9 @@ from questbook_api.domain.place_kind import classify_place_kind
 
 # 변수 의미: 책자와 동구 모범음식점을 옮겨 적은 자료다. 한 줄이 가게 한 곳의 추천·인증 하나다.
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "award_shops.csv"
+# 변수 의미: 책자 두 권(대전의 맛, 누들이야기)에 적힌 가게의 영업시간, 쉬는 시간, 쉬는 날, 안내, 메뉴다.
+# hours는 "화~일 07:30-22:00", closed는 "월"(매주)이나 "2·4수"(둘째·넷째 주, 9는 마지막 주), menus는 "칼국수:8000"을 |로 잇는다.
+DETAILS_FILE = DATA_FILE.with_name("shop_details.csv")
 # 변수 의미: 관광 책자와 대전관광공사 누리집에 실린 관광지다. 자료 이름의 열에는 그 자료가 소개한 컨셉을 |로 이어 적는다.
 SPOTS_FILE = DATA_FILE.with_name("award_spots.csv")
 
@@ -175,6 +179,39 @@ def is_similar_store(left: str, right: str) -> bool:
     return first[:2] == second[:2] and SequenceMatcher(None, first, second).ratio() >= SIMILAR_NAME_RATIO
 
 
+def read_menus(text: str) -> list[dict[str, Any]]:
+    """
+    입력: "칼국수:8000|수육(소):18000|파전"처럼 적은 메뉴.
+    출력: [{name, price?}]. 값을 모르는 메뉴에는 price가 없다.
+    역할: 메뉴 이름과 값을 화면이 바로 쓸 모양으로 나눈다.
+    호출 예시: read_menus("칼국수:8000") == [{"name": "칼국수", "price": 8000}]
+    """
+    menus = []
+    for item in filter(None, text.split("|")):
+        name, _, price = item.partition(":")
+        menus.append({"name": name, **({"price": int(price)} if price else {})})
+    return menus
+
+
+@lru_cache(maxsize=1)
+def _read_shop_details() -> dict[tuple[str, str], dict[str, Any]]:
+    """
+    입력: 없음.
+    출력: (책자, 상호)별 {hours, break, closed, notes, menus}. 책자에 없는 값은 뺀다.
+    역할: 바뀌지 않는 파일을 한 번만 읽는다.
+    호출 예시: detail = _read_shop_details()[("taste", "성심당")]
+    """
+    with DETAILS_FILE.open(encoding="utf-8", newline="") as source:
+        return {
+            (row["award"], row["title"]): {
+                **{key: row[key] for key in ("hours", "break", "closed") if row[key]},
+                **({"notes": row["notes"].split("|")} if row["notes"] else {}),
+                **({"menus": menus} if (menus := read_menus(row["menus"])) else {}),
+            }
+            for row in csv.DictReader(source)
+        }
+
+
 @lru_cache(maxsize=1)
 def load_bundled_entries() -> tuple[AwardEntry, ...]:
     """
@@ -187,7 +224,10 @@ def load_bundled_entries() -> tuple[AwardEntry, ...]:
         return tuple(
             AwardEntry(
                 row["award"], row["title"], row["address"],
-                {"asOf": BUNDLED_AS_OF[row["award"]], **({"concept": row["concept"]} if row["concept"] else {})},
+                {
+                    "asOf": BUNDLED_AS_OF[row["award"]], **({"concept": row["concept"]} if row["concept"] else {}),
+                    **_read_shop_details().get((row["award"], row["title"]), {}),
+                },
                 float(row["latitude"]), float(row["longitude"]),
                 "bread" if row["concept"] == "bread" else classify_place_kind("market", row["title"], "39"),
             )

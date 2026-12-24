@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -12,16 +13,18 @@ from typing import Any
 
 from questbook_api.application.quest_generation import build_catalog_quest
 from questbook_api.domain.onnuri import load_onnuri_directory
-from questbook_api.domain.ontong import load_ontong_directory
+from questbook_api.domain.ontong import load_ontong_directory, parse_road_address
 from questbook_api.domain.shop_awards import (
     AwardEntry, AwardShop, address_text, link_places, link_spots, load_bundled_entries, load_bundled_spots, locate,
     merge_entries, split_awards,
 )
+from questbook_api.domain.shop_license import judge_shop
 from questbook_api.infrastructure.repository import QuestbookRepository
 from questbook_api.integrations.naver_maps.geocode import GeocodeClient, GeocodeError
 from questbook_api.integrations.onnuri.client import fetch_onnuri_directory
 from questbook_api.integrations.ontong.client import OntongApiError, fetch_ontong_directory
 from questbook_api.integrations.shop_awards.client import AWARD_DATASETS, fetch_award_entries
+from questbook_api.integrations.shop_license.client import ShopLicenseClient, ShopLicenseError, TooManyLicenses
 from questbook_api.integrations.tourapi.catalog import fetch_catalog
 from questbook_api.integrations.tourapi.client import TourApiClient, normalize_match_text
 from questbook_api.integrations.tourapi.photos import PlacePhotoClient
@@ -49,6 +52,11 @@ MAX_MACHINE_NAMES_PER_RUN = 500
 GEOCODE_RETRY_DAYS = 30
 # 변수 의미: 좌표 요청이 이만큼 잇달아 실패하면 한도나 장애로 보고 그날은 그만둔다.
 MAX_GEOCODE_FAILURES = 3
+# 변수 의미: 영업 상태를 확인할 세부 종류다. 관광공사 음식점(39)은 종류를 몰라도 확인한다.
+FOOD_PLACE_KINDS = frozenset({"food", "cafe", "bread"})
+# 변수 의미: 영업 허가를 함께 찾을 연결 수와, 그만두기까지 잇달아 실패해도 되는 횟수다.
+LICENSE_WORKERS = 6
+MAX_LICENSE_FAILURES = 12
 
 # 변수 의미: 영문 외에 장소명을 미리 확보하는 언어다.
 LOCALIZED_NAME_LANGUAGES = ("jpn", "chs")
@@ -311,6 +319,51 @@ def sync_award_shops(
     return shops
 
 
+def sync_shop_statuses(
+    repository: QuestbookRepository, places: list, client: ShopLicenseClient, today: date, stop_event: Event | None = None,
+) -> int:
+    """
+    입력: 저장소, 관광공사 장소와 추천·인증 가게, 영업 허가 클라이언트, 오늘 날짜, 종료 이벤트.
+    출력: 이번에 확인한 가게 수.
+    역할: 먹을 곳마다 그 주소의 영업 허가를 확인하고, 영업 중인 허가가 없을 때만 이름으로 옮긴 곳을 찾는다.
+          활용신청을 하지 않았거나 서비스가 멈춰 계속 실패하면 그만두고 지난 결과를 남긴다.
+    호출 예시: checked = sync_shop_statuses(repository, places, ShopLicenseClient(key), date.today())
+    """
+    shops = [
+        place for place in places
+        if (place.content_type_id == "39" or place.place_kind in FOOD_PLACE_KINDS) and parse_road_address(place.address)
+    ]
+    if not shops or not client.is_configured():
+        return 0
+    failures = 0
+
+    def check(place) -> tuple[bool, dict | None]:
+        nonlocal failures
+        if failures >= MAX_LICENSE_FAILURES or (stop_event is not None and stop_event.is_set()):
+            return False, None
+        try:
+            address = address_text(place.address)
+            licenses = client.find_at(address)
+            status = judge_shop(place.title, address, licenses, today)
+            if status is None or status["code"] == "closed":
+                status = judge_shop(place.title, address, [*licenses, *client.find_named(place.title)], today)
+        except TooManyLicenses:
+            return False, None
+        except ShopLicenseError:
+            failures += 1
+            return False, None
+        failures = 0
+        return True, None if status is None else {**status, "asOf": today.isoformat()}
+
+    with ThreadPoolExecutor(LICENSE_WORKERS) as executor:
+        results = list(executor.map(check, shops))
+    found = {shop.content_id: status for shop, (is_checked, status) in zip(shops, results) if is_checked}
+    if len(found) < len(shops):
+        print(json.dumps({"status": "warning:shop_license_api", "missed": len(shops) - len(found)}), flush=True)
+    repository.save_shop_statuses(found)
+    return len(found)
+
+
 def run_catalog_sync(
     repository: QuestbookRepository,
     client: TourApiClient,
@@ -383,6 +436,13 @@ def run_catalog_sync(
                         _raise_if_database_unavailable(repository)
                     # 변수 의미: 상품권을 쓸 수 있는지 확인할 장소다. 관광공사에 없는 추천·인증 가게도 함께 본다.
                     payable_places = [*places, *(shop.to_candidate() for shop in award_shops if not shop.place_content_id)]
+                    try:
+                        sync_shop_statuses(
+                            repository, payable_places, ShopLicenseClient(ontong_service_key),
+                            run_date, stop_event,
+                        )
+                    except Exception:
+                        _raise_if_database_unavailable(repository)
                     # 변수 의미: 온통대전 가맹점 퀘스트로 바꿔 만들 장소 ID다. 실패하면 일반 퀘스트를 만든다.
                     ontong_ids: set[str] = set()
                     try:

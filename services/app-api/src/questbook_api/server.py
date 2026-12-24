@@ -290,16 +290,20 @@ def attach_place_awards(payload: dict[str, Any], repository: QuestbookRepository
     """
     입력: 추천 또는 코스 응답 딕셔너리, 저장소.
     출력: 없음. payload를 제자리에서 수정한다.
-    역할: 대전관광공사와 대전시 책자의 추천, 백년가게 등의 인증을 장소에 붙인다. awards는 종류별 기준일, 컨셉, 대표 메뉴이고 없으면 빈 객체다.
+    역할: 대전관광공사와 대전시 책자의 추천, 백년가게 등의 인증을 장소에 붙인다. awards는 종류별 기준일, 컨셉, 영업시간, 메뉴이고
+          shopStatus는 구청에 신고된 영업 상태다. 둘 다 없으면 빈 객체다.
     호출 예시: attach_place_awards(payload, state.repository)
     """
     places = [
         item["place"] for item in payload.get("recommendations", payload.get("stops", []))
         if isinstance(item.get("place"), dict)
     ]
-    awards_by_id = repository.get_place_awards([str(place.get("contentId", "")) for place in places])
-    for place in places:
-        place["awards"] = awards_by_id.get(str(place.get("contentId", "")), {})
+    content_ids = [str(place.get("contentId", "")) for place in places]
+    awards_by_id = repository.get_place_awards(content_ids)
+    statuses_by_id = repository.get_shop_statuses(content_ids)
+    for place, content_id in zip(places, content_ids):
+        place["awards"] = awards_by_id.get(content_id, {})
+        place["shopStatus"] = statuses_by_id.get(content_id, {})
 
 
 # 변수 의미: 서버가 발급한 게스트 ID의 모양이다. 추측할 수 있는 짧은 값은 받지 않는다.

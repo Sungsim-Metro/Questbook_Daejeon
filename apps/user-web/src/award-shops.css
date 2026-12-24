@@ -55,7 +55,6 @@
 .award-reason__about { font-size: 15px; line-height: 1.6; word-break: keep-all; }
 .award-reason__source { color: var(--px-ink-sub); font-size: 13px; word-break: keep-all; }
 .award-mark--large { inline-size: 36px; block-size: 36px; font-size: 18px; }
-.award-price { padding: 2px 8px; font-size: 15px; font-weight: 700; background: #c9f0d8; }
 
 .award-section { display: grid; gap: 14px; margin-block-end: 12px; min-inline-size: 0; }
 .award-section > * { min-inline-size: 0; }

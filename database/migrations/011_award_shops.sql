@@ -19,5 +19,10 @@ CREATE TABLE IF NOT EXISTS award_geocodes (
   longitude DOUBLE PRECISION,
   looked_up_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- 구청에 신고된 가게의 영업 상태(영업, 휴업, 폐업, 이전)다.
+CREATE TABLE IF NOT EXISTS shop_statuses (
+  content_id TEXT PRIMARY KEY,
+  status JSONB NOT NULL
+);
 
 COMMIT;

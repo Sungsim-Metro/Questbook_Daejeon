@@ -16,6 +16,8 @@ from questbook_api.integrations.ontong.client import OntongApiError, fetch_datas
 FOOD_BUSINESSES = {"한식", "중식", "일식", "양식", "베이커리", "기타요식업"}
 # 변수 의미: 이름에 카페라고 적지 않은 곳도 대표 메뉴로 알아보는 말이다.
 CAFE_MENU_PATTERN = re.compile(r"아메리카노|커피")
+# 변수 의미: 착한가격업소 자료에 있는 메뉴 열의 수다.
+MENU_COLUMNS = 4
 
 
 def _text(row: dict[str, Any], name: str) -> str:
@@ -45,8 +47,8 @@ def read_century_shop(row: dict[str, Any]) -> AwardEntry | None:
 def read_good_price_shop(row: dict[str, Any]) -> AwardEntry | None:
     """
     입력: 착한가격업소 목록의 한 행.
-    출력: 대전의 먹을 곳과 대표 메뉴 하나. 다른 지역이거나 음식점이 아니면 None.
-    역할: 가격이 숫자로 적힌 첫 메뉴만 남겨 얼마인지 바로 보여 준다.
+    출력: 대전의 먹을 곳과 메뉴. 다른 지역이거나 음식점이 아니면 None.
+    역할: 가격이 숫자로 적힌 메뉴만 남겨 얼마인지 바로 보여 준다.
     호출 예시: entry = read_good_price_shop(row)
     """
     business, name, address = _text(row, "업종"), _text(row, "업소명"), _text(row, "주소")
@@ -54,13 +56,16 @@ def read_good_price_shop(row: dict[str, Any]) -> AwardEntry | None:
         return None
     if not address.startswith("대전"):
         address = f"대전광역시 {_text(row, '시군')} {address}"
-    title, menu = clean_title(name), _text(row, "메뉴1")
-    price = re.sub(r"[,\s원]", "", _text(row, "가격1"))
+    title = clean_title(name)
+    menus = []
+    for index in range(1, MENU_COLUMNS + 1):
+        menu, price = _text(row, f"메뉴{index}"), re.sub(r"[,\s원]", "", _text(row, f"가격{index}"))
+        if menu and price.isdigit() and int(price) > 0:
+            menus.append({"name": menu, "price": int(price)})
     kind = "bread" if business == "베이커리" else classify_place_kind("market", title, "39")
-    if kind == "food" and CAFE_MENU_PATTERN.search(menu):
+    if kind == "food" and CAFE_MENU_PATTERN.search(_text(row, "메뉴1")):
         kind = "cafe"
-    detail = {"menu": menu, "price": int(price)} if menu and price.isdigit() and int(price) > 0 else {}
-    return AwardEntry("goodprice", title, address, detail, place_kind=kind)
+    return AwardEntry("goodprice", title, address, {"menus": menus} if menus else {}, place_kind=kind)
 
 
 # 변수 의미: 추천·인증 종류별 공공데이터포털 자료 번호와 한 행을 읽는 함수다.

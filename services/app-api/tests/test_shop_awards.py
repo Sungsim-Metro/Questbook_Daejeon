@@ -30,6 +30,11 @@ def test_bundled_file_holds_every_listed_shop() -> None:
     # 대전 밖의 좌표가 섞이면 지도에서 엉뚱한 곳에 핀이 선다.
     assert all(36.18 < item.latitude < 36.51 and 127.24 < item.longitude < 127.56 for item in entries)
     assert all(item.address.startswith("대전광역시 ") and item.detail["asOf"] for item in entries)
+    # 영업시간과 메뉴는 책자 두 권의 모든 가게에 있어야 하고, 이름이 어긋나 빠진 곳이 없어야 한다.
+    assert all(item.detail["hours"] and item.detail["menus"] for item in entries if item.award in ("taste", "noodle"))
+    jinro = next(item.detail for item in entries if item.award == "noodle" and item.title == "진로집")
+    assert (jinro["hours"], jinro["break"], jinro["closed"]) == ("수~월 11:30-22:00", "15:00-16:30", "화")
+    assert jinro["menus"][:2] == [{"name": "칼국수", "price": 5000}, {"name": "수육(소)", "price": 18000}]
     sungsimdang = next(shop for shop in merge_entries(entries) if shop.title == "성심당")
     assert set(sungsimdang.awards) == {"taste", "breadwalk"} and sungsimdang.place_kind == "bread"
 
@@ -116,8 +121,8 @@ def test_reads_only_daejeon_food_rows() -> None:
                           ("명중원단백화점", "대전광역시 동구 중앙로200번길 73"), ("대전집", "서울 중구 대전로 1")):
         assert read_century_shop({"업체명": name, "업체주소": address}) is None
     row = {"시도": "대전광역시", "시군": "중구", "업종": "중식", "업소명": "도원춘", "주소": "대전광역시 중구 대둔산로 415",
-           "메뉴1": "자장면", "가격1": "5,000"}
-    assert read_good_price_shop(row).detail == {"menu": "자장면", "price": 5000}
+           "메뉴1": "자장면", "가격1": "5,000", "메뉴2": "계절 메뉴", "가격2": "시가"}
+    assert read_good_price_shop(row).detail == {"menus": [{"name": "자장면", "price": 5000}]}
     assert read_good_price_shop({**row, "주소": "대둔산로 415"}).address == "대전광역시 중구 대둔산로 415"
     assert read_good_price_shop({**row, "업종": "기타요식업", "메뉴1": "아메리카노"}).place_kind == "cafe"
     assert read_good_price_shop({**row, "업종": "미용업"}) is None
@@ -149,7 +154,7 @@ def test_sync_keeps_last_result_when_an_api_fails(repository, monkeypatch) -> No
     rows = {
         "century": [AwardEntry("century", "백년집", "대전 중구 중앙로 1", {"asOf": "2026-08-20"}),
                     AwardEntry("century", "길 잃은 집", "대전 중구 없는길 1", {"asOf": "2026-08-20"})],
-        "goodprice": [AwardEntry("goodprice", "백년집", "대전 중구 중앙로 1 (은행동)", {"asOf": "2026-09-30", "menu": "국수", "price": 5000})],
+        "goodprice": [AwardEntry("goodprice", "백년집", "대전 중구 중앙로 1 (은행동)", {"asOf": "2026-09-30", "menus": [{"name": "국수", "price": 5000}]})],
     }
     monkeypatch.setattr(catalog_sync, "fetch_award_entries", lambda award, *_args: rows[award])
     geocoder = FakeGeocoder()

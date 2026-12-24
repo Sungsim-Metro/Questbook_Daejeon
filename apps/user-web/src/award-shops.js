@@ -1,5 +1,6 @@
 // 대전관광공사와 대전시 책자가 추천하거나 나라와 구청이 인증한 관광지와 가게의 표시, 안내, 필터, 목록 순서를 만듭니다.
 // 어느 곳이 받았는지는 서버가 공식 자료로 정합니다. 여기서는 받은 값만 보여 줍니다.
+import { isShopGone } from "./shop-info.js";
 import { straightMeters } from "./travel-estimate.js";
 
 /**
@@ -216,10 +217,13 @@ export function withNearSpots(places) {
 /**
  * 입력: 장소, 먹거리 분류를 골랐는지 여부.
  * 출력: 지도에 바로 그릴지 여부.
- * 역할: 명소에서 먼 동네 밥집 수백 곳이 지도를 덮지 않게 한다. 먹거리를 고르면 모두 보여 준다.
+ * 역할: 문을 닫았거나 옮긴 곳을 빼고, 명소에서 먼 동네 밥집 수백 곳이 지도를 덮지 않게 한다. 먹거리를 고르면 모두 보여 준다.
  * 호출 예시: places.filter((place) => isWorthPinning(place, false))
  */
 export function isWorthPinning(place, isFoodPicked) {
+  if (isShopGone(place)) {
+    return false;
+  }
   if (!isAddedShop(place) || isFoodPicked || place.nearSpot) {
     return true;
   }
@@ -229,7 +233,7 @@ export function isWorthPinning(place, isFoodPicked) {
 /**
  * 입력: 장소 목록, 기준 위치 { latitude, longitude }, 고른 필터 값.
  * 출력: 권할 순서로 놓은 추천·인증 장소.
- * 역할: 가까운 순서를 바탕으로, 대전관광공사와 대전시 추천, 백년가게, 명소 옆 가게를 조금 앞에 놓는다.
+ * 역할: 가까운 순서를 바탕으로, 대전관광공사와 대전시 추천, 백년가게, 명소 옆 가게를 조금 앞에 놓는다. 문을 닫았거나 옮긴 곳은 뺀다.
  * 호출 예시: rankAwardPlaces(state.mapPlaces, { latitude: 36.33, longitude: 127.43 }, [])
  */
 export function rankAwardPlaces(places, origin, groups) {
@@ -238,7 +242,7 @@ export function rankAwardPlaces(places, origin, groups) {
     return straightMeters(origin, toPoint(place))
       - (isChosen ? CHOSEN_BONUS_METERS : 0) - (place.nearSpot ? NEAR_SPOT_BONUS_METERS : 0);
   };
-  return filterAwards(places.filter((place) => getAwards(place).length > 0), groups)
+  return filterAwards(places.filter((place) => getAwards(place).length > 0 && !isShopGone(place)), groups)
     .map((place) => ({ place, order: rank(place) }))
     .sort((left, right) => left.order - right.order)
     .map(({ place }) => place);
@@ -307,7 +311,7 @@ export function createAwardTags(place) {
 /**
  * 입력: 장소와 숫자·날짜를 끼운 문장을 화면 언어로 바꾸는 함수.
  * 출력: 상세 시트의 안내 상자. 받은 것이 없으면 null.
- * 역할: 누가 왜 골랐는지와 자료 기준일을 함께 알린다. 착한가격업소는 대표 메뉴 값도 적는다.
+ * 역할: 누가 왜 골랐는지와 자료 기준일을 함께 알린다. 영업시간과 메뉴는 shop-info.js가 따로 보여 준다.
  * 호출 예시: const panel = createAwardPanel(place, message)
  */
 export function createAwardPanel(place, t) {
@@ -327,7 +331,7 @@ export function createAwardPanel(place, t) {
   }
   const list = element("ul", "award-panel__list");
   for (const award of awards) {
-    const { asOf, menu, price } = place.awards[award.key];
+    const { asOf } = place.awards[award.key];
     const row = element("li", `award-reason award-reason--${award.group}`);
     const mark = createMark(award);
     mark.classList.add("award-mark--large");
@@ -339,9 +343,6 @@ export function createAwardPanel(place, t) {
       body.append(topics);
     }
     body.append(element("p", "award-reason__about", award.about));
-    if (menu && Number(price) > 0) {
-      body.append(element("p", "award-price", t("{menu} {price}원", { menu, price: Number(price).toLocaleString("ko-KR") })));
-    }
     body.append(element("p", "award-reason__source", t(award.source, { date: asOf })));
     row.append(mark, body);
     list.append(row);

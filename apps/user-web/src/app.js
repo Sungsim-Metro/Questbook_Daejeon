@@ -38,6 +38,7 @@ import {
   createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isAwardSight,
   isWorthPinning, rankAwardPlaces, readAwards, withAwardPin, withNearSpots,
 } from "./award-shops.js";
+import { createShopInfoPanel, createShopSummary, withoutShopAmenities } from "./shop-info.js";
 import {
   createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
   withOntongPin,
@@ -2211,6 +2212,8 @@ function normalizeRecommendation(rawItem) {
     ...readPayments(place),
     // 대전시 책자의 추천과 백년가게, 모범음식점, 착한가격업소 인증입니다.
     awards: readAwards(place),
+    // 구청에 신고된 영업 상태(폐업, 이전, 휴업 등)입니다. 모르면 빈 객체입니다.
+    shopStatus: place.shopStatus || {},
     // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
     placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
     placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
@@ -4166,6 +4169,7 @@ function createRecommendationCard(recommendation, options = {}) {
 
   // 쓸 수 있는 상품권과 행사 안내는 번역하면 길어지므로 한 줄을 따로 씁니다.
   const notes = [
+    createShopSummary(recommendation, new Date(), message),
     createAwardTags(recommendation),
     createOntongTag(recommendation),
     ...[
@@ -4529,7 +4533,7 @@ async function loadPlaceDetail(place) {
  * 호출 예시: refreshPlaceSlots(place)
  */
 function refreshPlaceSlots(place) {
-  [["placeIntro", createIntroPanel], ["placeInfo", createInfoPanel], ["nearby", createNearbySlot]].forEach(([name, create]) => {
+  [["shopInfo", createShopPanel], ["placeIntro", createIntroPanel], ["placeInfo", createInfoPanel], ["nearby", createNearbySlot]].forEach(([name, create]) => {
     document.querySelectorAll(`[data-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}]`).forEach((slot) => {
       if (slot.dataset[name] === place.placeContentId) {
         slot.replaceWith(create(place));
@@ -4665,13 +4669,30 @@ function createIntroPanel(place) {
 
 /**
  * 입력: 장소.
+ * 출력: 영업 상태, 영업시간, 대표 메뉴와 값을 담은 칸.
+ * 역할: 헛걸음하지 않게 지금 열었는지와 얼마인지 먼저 알린다.
+ * 호출 예시: body.append(createShopPanel(quest))
+ */
+function createShopPanel(place) {
+  return createShopInfoPanel({
+    place,
+    amenities: getPlaceDetail(place).amenities,
+    now: new Date(),
+    locale: getLanguageMeta(state.uiLanguage).locale,
+    t: message,
+  });
+}
+
+/**
+ * 입력: 장소.
  * 출력: 이용 시간, 휴무일, 주차 같은 이용 정보 칸.
  * 역할: 관광공사 값의 빈칸을 대전관광 누리집 값으로 채워 보여 준다.
  * 호출 예시: body.append(createInfoPanel(quest))
  */
 function createInfoPanel(place) {
   const visit = describeVisitInfo(place.visitInfo, message, getLanguageMeta(state.uiLanguage).locale);
-  const filled = fillAmenities(getPlaceDetail(place).amenities, visit);
+  // 가게의 영업시간과 메뉴는 위쪽 메뉴 칸에 있습니다.
+  const filled = withoutShopAmenities(place, fillAmenities(getPlaceDetail(place).amenities, visit));
   const panel = createPlaceAmenities(filled);
   // 알려진 정보가 없으면 빈 칸을 남기지 않습니다.
   panel.hidden = filled.length === 0;
@@ -4763,6 +4784,7 @@ function renderPlaceDetailSheet() {
   body.append(
     createPlacePhotoSlot(place),
     createPlaceHead(place, { hasPlan: true }),
+    createShopPanel(place),
     ...[createAwardPanel(place, message)].filter(Boolean),
     createIntroPanel(place),
     createPlaceActivities({ activities: getPlaceActivities(place), tip: getExtraTip(place, getPlaceTip(place.placeNameKo)) }),
@@ -4822,6 +4844,7 @@ function createQuestSheetBody(quest, questStatus) {
   body.append(
     createPlacePhotoSlot(quest),
     createPlaceHead(quest, { hasPlan }),
+    createShopPanel(quest),
     ...[createAwardPanel(quest, message)].filter(Boolean),
     createIntroPanel(quest),
     createPlaceActivities({ activities: getPlaceActivities(quest), tip: getExtraTip(quest, getPlaceTip(quest.placeNameKo)) }),
@@ -5697,7 +5720,7 @@ function createAwardPlaces() {
         ].filter(Boolean).join(" · "),
         onOpen: () => openMapPlace(place),
         buttons: [createPlaceSaveButton(place)],
-      }), createAwardTags(place));
+      }), ...[createShopSummary(place, new Date(), message)].filter(Boolean), createAwardTags(place));
       return row;
     },
   })];

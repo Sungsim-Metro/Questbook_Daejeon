@@ -9,6 +9,7 @@ from questbook_api.domain.shop_awards import AwardShop
 
 
 # 변수 의미: award_shops는 일일 배치가 통째로 바꿔 쓴다. award_geocodes는 같은 주소를 다시 묻지 않기 위한 기록이다.
+# shop_statuses는 구청에 신고된 영업 상태다.
 AWARD_SHOPS_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS award_shops (
   shop_id TEXT PRIMARY KEY,
@@ -27,6 +28,10 @@ CREATE TABLE IF NOT EXISTS award_geocodes (
   latitude DOUBLE PRECISION,
   longitude DOUBLE PRECISION,
   looked_up_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS shop_statuses (
+  content_id TEXT PRIMARY KEY,
+  status JSONB NOT NULL
 );
 """
 
@@ -103,6 +108,35 @@ class AwardShopsRepositoryMixin:
                 if key:
                     found[key] = {**row["awards"], **found.get(key, {})}
         return found
+
+    def save_shop_statuses(self, found: dict[str, dict[str, Any] | None]) -> None:
+        """
+        입력: 장소별 영업 상태. 판단할 근거가 없는 곳은 None.
+        출력: 없음.
+        역할: 이번에 확인한 곳만 바꾼다. 확인하지 못한 곳은 지난 결과와 확인한 날이 남는다.
+        호출 예시: repository.save_shop_statuses({"126508": {"code": "open", "asOf": "2026-12-24"}})
+        """
+        with self._lock, self._connection.transaction(), self._connection.cursor() as cursor:
+            cursor.execute("DELETE FROM shop_statuses WHERE content_id = ANY(%s)", (list(found),))
+            cursor.executemany(
+                "INSERT INTO shop_statuses(content_id, status) VALUES (%s, %s)",
+                [(content_id, Jsonb(status)) for content_id, status in found.items() if status is not None],
+            )
+
+    def get_shop_statuses(self, content_ids: list[str]) -> dict[str, dict[str, Any]]:
+        """
+        입력: 장소 ID 목록.
+        출력: 상태를 아는 장소의 {code, date?, until?, address?, asOf}.
+        역할: 추천 응답에 붙일 영업 상태를 한 번의 쿼리로 읽는다.
+        호출 예시: statuses = repository.get_shop_statuses(["126508"])
+        """
+        if not content_ids:
+            return {}
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT content_id, status FROM shop_statuses WHERE content_id = ANY(%s)", (content_ids,),
+            ).fetchall()
+        return {row["content_id"]: row["status"] for row in rows}
 
     def get_award_coordinates(self, addresses: list[str], retry_days: int) -> dict[str, tuple[float, float] | None]:
         """

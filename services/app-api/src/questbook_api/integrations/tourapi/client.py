@@ -93,6 +93,9 @@ DETAIL_AMENITY_FIELD_LABELS: tuple[tuple[str, str], ...] = (
     ("infocenterlodging", "문의처"),
     ("infocentershopping", "문의처"),
     ("sponsor1tel", "문의처"),
+    # 메뉴
+    ("firstmenu", "대표 메뉴"),
+    ("treatmenu", "취급 메뉴"),
     # 기타
     ("reservationfood", "예약"),
     ("chkbabycarriage", "유모차 대여"),
