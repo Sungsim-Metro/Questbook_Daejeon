@@ -12,8 +12,9 @@ from psycopg.types.json import Jsonb
 
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import (
-    ACTIVE_VARIANT_IDS, FREE_VARIANT_IDS, GGUMDORI_SEEDS, REQUIRED_COUNTS, THEMES, badge_artwork, completion_theme,
+    ACTIVE_VARIANT_IDS, FREE_VARIANT_IDS, GGUMDORI_SEEDS, REQUIRED_COUNTS, THEME_CODES, THEMES, UNLOCK_KEYS, badge_artwork, completion_theme,
 )
+from questbook_api.domain.quest_characters import completion_keys
 from questbook_api.infrastructure.game_wins import GAME_WINS_SCHEMA_SQL, GameWinsRepositoryMixin
 from questbook_api.infrastructure.quest_catalog import CATALOG_SCHEMA_SQL, QuestCatalogRepositoryMixin
 from questbook_api.infrastructure.award_shops import AWARD_SHOPS_SCHEMA_SQL, AwardShopsRepositoryMixin
@@ -309,6 +310,8 @@ CATEGORY_SEEDS = [
     # 캐릭터 분류로만 쓰며 관광 성향이나 퀘스트 분류로는 고를 수 없다.
     ("family", "꿈씨패밀리", "처음부터 고를 수 있는 꿈씨패밀리 캐릭터", 5),
     ("game", "게임", "미니 게임 뱃지를 모으면 만나는 캐릭터", 6),
+    ("outfit", "꿈씨패밀리 옷차림", "테마 퀘스트를 더 하면 만나는 옷 입은 꿈씨패밀리", 7),
+    ("special", "특별 꿈돌이", "구·계절·시간처럼 테마와 다른 기준으로 만나는 캐릭터", 8),
     ("nature", "자연 관찰", "도심 녹지와 공원을 탐험하는 관광 성향", 10),
     ("science", "과학 문화", "전시와 과학 체험을 선호하는 관광 성향", 20),
     ("downtown", "원도심 걷기", "대전 원도심 골목과 거리를 걷는 관광 성향", 30),
@@ -939,7 +942,7 @@ class QuestbookRepository(
         """
         with self._lock:
             # 변수 의미: 정렬된 카테고리 row 목록이다.
-            rows = self._connection.execute("SELECT code FROM categories WHERE code NOT IN ('family', 'game') ORDER BY sort_order").fetchall()
+            rows = self._connection.execute("SELECT code FROM categories WHERE code NOT IN ('family', 'game', 'outfit', 'special') ORDER BY sort_order").fetchall()
             return [row["code"] for row in rows]
 
     def get_or_create_reusable_quest(self, user_id: str, quest_data: dict[str, Any]) -> dict[str, Any]:
@@ -1420,7 +1423,7 @@ class QuestbookRepository(
         return {"progressBadges": progress_badges, "earnedBadges": earned_badges}
 
     def _sync_completion_ggumdori(self, user_id: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
-        """서로 다른 완료 퀘스트를 집계하고 1·2·3회 보상을 멱등 지급한다. 게임 꿈돌이는 게임 뱃지 수로 지급한다. 호출자는 사용자 행을 잠근다."""
+        """서로 다른 완료 퀘스트를 집계하고 필요한 수를 채운 캐릭터를 멱등 지급한다. 게임 꿈돌이는 게임 뱃지 수로 지급한다. 호출자는 사용자 행을 잠근다."""
         rows = self._connection.execute(
             """
             SELECT qc.completed_at,
@@ -1429,7 +1432,8 @@ class QuestbookRepository(
                    COALESCE(uqi.quest_snapshot_json->>'category_code', rq.category_code) AS category,
                    COALESCE(uqi.quest_snapshot_json->>'place_name', rq.place_name, '') AS place_name,
                    COALESCE(uqi.quest_snapshot_json->>'title', rq.title, '') AS title,
-                   COALESCE(uqi.place_snapshot_json->>'placeKind', '') AS place_kind
+                   COALESCE(uqi.place_snapshot_json->>'placeKind', '') AS place_kind,
+                   COALESCE(uqi.place_snapshot_json->>'address', '') AS address
             FROM quest_completions qc
             JOIN user_quest_instances uqi ON uqi.id = qc.user_quest_instance_id AND uqi.user_id = qc.user_id
             LEFT JOIN reusable_quests rq ON rq.id = qc.reusable_quest_id
@@ -1450,6 +1454,8 @@ class QuestbookRepository(
             )
             if category:
                 completion_times.setdefault(category, []).append(row["completed_at"])
+            for key in completion_keys(row["completed_at"], row["address"], row["quest_type"]):
+                completion_times.setdefault(key, []).append(row["completed_at"])
         completion_times["game"] = self._game_win_times(user_id)
         variants = self._connection.execute(
             "SELECT * FROM ggumdori_variants WHERE id = ANY(%s) ORDER BY sort_order",
@@ -1457,7 +1463,7 @@ class QuestbookRepository(
         ).fetchall()
         unlocked = []
         for variant in variants:
-            times = completion_times.get(variant["theme_category"], [])
+            times = completion_times.get(UNLOCK_KEYS[variant["id"]], [])
             required = REQUIRED_COUNTS[variant["id"]]
             if variant["id"] in FREE_VARIANT_IDS or len(times) < required:
                 continue
@@ -1691,8 +1697,10 @@ class QuestbookRepository(
                         "name": row["name"],
                         "themeCategory": row["theme_category"],
                         "tier": row["tier"],
-                        "completedCount": counts.get(row["theme_category"], 0),
+                        "completedCount": counts.get(UNLOCK_KEYS[row["id"]], 0),
                         "requiredCount": REQUIRED_COUNTS[row["id"]],
+                        # 이 캐릭터를 만나려면 어떤 테마의 퀘스트를 해야 하는지다. 테마와 상관없으면 빈 문자열이다.
+                        "questTheme": UNLOCK_KEYS[row["id"]] if UNLOCK_KEYS[row["id"]] in THEME_CODES else "",
                         "unlockCondition": row["unlock_condition"],
                         "imageRef": row["image_ref"],
                         "detailImageRef": row["image_ref"].replace("_128.png", "_1024.png"),

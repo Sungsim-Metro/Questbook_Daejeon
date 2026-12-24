@@ -1,6 +1,7 @@
 // 화면 문구의 영문 사전입니다. 키는 국문 원문이고, {이름} 자리는 formatMessage()가 채웁니다.
 // 장소명·퀘스트 문구처럼 장소명이 끼워지는 글은 서버가 번역합니다(lang 파라미터).
 import { GAME_STRINGS_EN } from "../minigames/strings.js";
+import { CHARACTER_STRINGS_EN } from "./character-strings.js";
 
 export const UI_STRINGS_EN = {
   // 가고 싶은 곳과 일정
@@ -1072,6 +1073,8 @@ export const UI_STRINGS_EN = {
   "동선 다시 보기": "Replay the route",
   // 미니 게임
   ...GAME_STRINGS_EN,
+  // 퀘스트로 만나는 꿈씨패밀리 옷차림과 특별 꿈돌이
+  ...CHARACTER_STRINGS_EN,
   // 가게의 영업 상태와 메뉴입니다.
   "영업 정보와 메뉴": "Hours and menu",
   "대표 메뉴": "Signature menu",
@@ -1903,4 +1906,8 @@ export const UI_STRINGS_EN = {
   "돌아가기": "Back",
   "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.": "We couldn't save your nickname. Check your connection and tap again.",
   "다시 로그인해 주세요.": "Please sign in again.",
+  "모바일 환경을 권장해요": "Best on a phone",
+  "걸어 다니며 위치로 인증하는 앱이라 휴대폰에서 쓰기 좋아요. 휴대폰 카메라로 QR 코드를 찍어 보세요.": "You check in by location as you walk around, so a phone works best. Scan the QR code with your phone camera.",
+  "휴대폰으로 여는 QR 코드": "QR code to open on your phone",
+  "PC로 계속 보기": "Continue on PC",
 };

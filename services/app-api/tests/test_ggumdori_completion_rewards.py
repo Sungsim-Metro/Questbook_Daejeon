@@ -6,6 +6,7 @@ from threading import Barrier
 import pytest
 import data_services
 
+from questbook_api.domain.quest_characters import DISTRICTS, FAMILY_OUTFITS, SPECIALS, completion_keys
 from questbook_api.domain.ggumdori_rewards import FREE_VARIANT_IDS, GAMES, GGUMDORI_SEEDS, THEME_CODES, completion_theme
 from questbook_api.domain.models import TourPlaceCandidate
 from questbook_api.application.baseline_service import BaselineQuestbookService
@@ -26,10 +27,10 @@ def store():
     repo.close()
 
 
-def accepted(repo, key, category="science", name="과학관"):
-    place = TourPlaceCandidate(key, name, 36.3762, 127.3745, category, category, "", 0, "tourapi")
+def accepted(repo, key, category="science", name="과학관", address="", quest_type="visit"):
+    place = TourPlaceCandidate(key, name, 36.3762, 127.3745, category, category, "", 0, "tourapi", address=address)
     quest = repo.get_or_create_reusable_quest("owner", {
-        "title": f"{name} 방문", "description": "장소 방문", "type": "visit",
+        "title": f"{name} 방문", "description": "장소 방문", "type": quest_type,
         "categoryCode": category, "rewardXp": 1, "verificationType": "gps",
         "placeContentId": key, "placeName": name, "source": "template",
     })
@@ -44,12 +45,17 @@ def variants(repo, user="owner", category="science"):
     return [v for v in repo.list_ggumdori(user)["variants"] if v["themeCategory"] == category]
 
 
+def themed(result):
+    """테마 꿈돌이만 고른다. 계절·시간대 꿈돌이는 검사를 돌리는 때에 따라 함께 나올 수 있다."""
+    return [v for v in result["unlockedGgumdori"] if v["theme_category"] in THEME_CODES]
+
+
 def test_each_category_unlocks_at_one_two_three_successes_without_xp_dependency(store):
     assert not any(v["unlocked"] for v in variants(store))
     for count in (1, 2, 3):
         instance = accepted(store, f"science-{count}")
         result = store.complete_quest("owner", instance, {"decision": "approved"}, 0)
-        assert [v["tier"] for v in result["unlockedGgumdori"]] == [count]
+        assert [v["tier"] for v in themed(result)] == [count]
         assert store.complete_quest("owner", instance, {"decision": "approved"}, 0) is None
         entries = variants(store)
         assert [v["tier"] for v in entries if v["unlocked"]] == list(range(1, count + 1))
@@ -63,7 +69,7 @@ def test_each_category_unlocks_at_one_two_three_successes_without_xp_dependency(
 
 def test_repeating_the_same_quest_does_not_grow_ggumdori(store):
     first = store.complete_quest("owner", accepted(store, "same"), {"decision": "approved"}, 0)
-    assert [v["tier"] for v in first["unlockedGgumdori"]] == [1]
+    assert [v["tier"] for v in themed(first)] == [1]
     again = accepted(store, "same")
     assert store.complete_quest("owner", again, {"decision": "approved"}, 0)["unlockedGgumdori"] == []
     # 공용 퀘스트가 지워졌다 새 ID로 다시 생겨도 같은 퀘스트로 센다.
@@ -73,7 +79,7 @@ def test_repeating_the_same_quest_does_not_grow_ggumdori(store):
     assert store.complete_quest("owner", recreated, {"decision": "approved"}, 0)["unlockedGgumdori"] == []
     assert all(v["completedCount"] == 1 for v in variants(store))
     other = store.complete_quest("owner", accepted(store, "different"), {"decision": "approved"}, 0)
-    assert [v["tier"] for v in other["unlockedGgumdori"]] == [2]
+    assert [v["tier"] for v in themed(other)] == [2]
 
 
 def test_old_completion_history_backfills_from_snapshot_after_quest_deleted(store):
@@ -101,10 +107,10 @@ def test_seed_upgrade_keeps_existing_ownership_and_selection(store):
     assert payload["selectedVariantId"] == "ggumdori_science_1"
     assert variants(store)[0]["unlockedAt"] == before
     assert variants(store)[0]["imageRef"].endswith("science_lv1_128.png")
-    assert len(payload["variants"]) == 48
+    assert len(payload["variants"]) == 86
     # 꿈씨패밀리는 단계가 없으므로 모으는 꿈돌이만 분류와 단계가 겹치지 않는지 본다.
     collectible = [v for v in payload["variants"] if v["themeCategory"] != "family"]
-    assert len({(v["themeCategory"], v["tier"]) for v in collectible}) == len(collectible) == 37
+    assert len({(v["themeCategory"], v["tier"]) for v in collectible}) == len(collectible) == 75
     assert all("nightview" not in v["id"] for v in payload["variants"])
 
 
@@ -120,13 +126,13 @@ def test_simultaneous_different_quest_completions_do_not_miss_next_level(store):
             repo.close()
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(complete, [first, second]))
-    assert sorted(v["tier"] for r in results for v in r["unlockedGgumdori"]) == [1, 2]
+    assert sorted(v["tier"] for r in results for v in themed(r)) == [1, 2]
     assert [v["tier"] for v in variants(store) if v["unlocked"]] == [1, 2]
 
 
 def test_artwork_files_and_unique_variants():
     root = Path(__file__).resolve().parents[3] / "apps/user-web/public"
-    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 48
+    assert len(GGUMDORI_SEEDS) == len({row[0] for row in GGUMDORI_SEEDS}) == 86
     assert all((root / row[5].lstrip("/")).is_file() for row in GGUMDORI_SEEDS)
 
 
@@ -187,7 +193,7 @@ def test_restaurant_completion_counts_as_food_not_market(store):
     instance = store.get_or_create_user_quest_instance("owner", quest["id"], "2099-01-01T00:00:00+00:00", place=place)
     accepted_instance = store.accept_quest("owner", instance["id"])
     result = store.complete_quest("owner", accepted_instance, {"decision": "approved"}, 0)
-    assert [v["id"] for v in result["unlockedGgumdori"]] == ["ggumdori_food_1"]
+    assert [v["id"] for v in themed(result)] == ["ggumdori_food_1"]
     assert not any(v["unlocked"] for v in variants(store, category="market"))
 
 
@@ -208,7 +214,7 @@ def test_test_account_unlock_grants_everything_only_to_that_account(store):
     assert all(v["completedCount"] == 0 for v in variants(store))
     # 여러 번 불러도 오류 없이 같은 상태다.
     store.unlock_everything_for_testing("owner")
-    assert len(store.list_ggumdori("owner")["variants"]) == 48
+    assert len(store.list_ggumdori("owner")["variants"]) == 86
 
 
 def test_family_characters_are_selectable_without_any_completion(store):
@@ -255,3 +261,73 @@ def test_unknown_game_badges_are_rejected(wins):
     service = BaselineQuestbookService.__new__(BaselineQuestbookService)
     with pytest.raises(ValueError):
         service.add_game_wins("owner", {"wins": wins})
+
+
+def test_more_quests_in_a_theme_bring_family_outfits(store):
+    unlocked = []
+    for count in range(1, 7):
+        result = store.complete_quest("owner", accepted(store, f"bread-{count}", "bread", "성심당"), {"decision": "approved"}, 0)
+        unlocked.append([v["id"] for v in result["unlockedGgumdori"] if v["theme_category"] in {"bread", "outfit"}])
+    assert unlocked == [["ggumdori_bread_1"], ["ggumdori_bread_2"], ["ggumdori_bread_3"], ["family_kkumsuni_bread"], [], ["family_twins_bread"]]
+    outfits = {v["id"]: v for v in variants(store, category="outfit")}
+    baker = outfits["family_kkumsuni_bread"]
+    assert (baker["unlocked"], baker["completedCount"], baker["requiredCount"], baker["questTheme"]) == (True, 6, 4, "bread")
+    assert not outfits["family_kkumbichi_science"]["unlocked"]
+    store.select_ggumdori("owner", "family_kkumsuni_bread")
+    with pytest.raises(ValueError):
+        store.select_ggumdori("owner", "family_kkumbichi_science")
+    with pytest.raises(ValueError):
+        store.select_ggumdori("other", "family_kkumsuni_bread")
+
+
+def test_special_ggumdori_count_districts_and_quest_types_once_per_quest(store):
+    address = "대전광역시 유성구 대덕대로 481"
+    for key in ("a", "b", "b", "c"):
+        store.complete_quest("owner", accepted(store, key, address=address, quest_type="퀴즈형"), {"decision": "approved"}, 0)
+    specials = {v["id"]: v for v in variants(store, category="special")}
+    assert (specials["ggumdori_yuseong_lv1"]["unlocked"], specials["ggumdori_yuseong_lv1"]["completedCount"]) == (True, 3)
+    assert specials["ggumdori_quiz_lv1"]["unlocked"]
+    assert specials["ggumdori_explorer_lv1"]["completedCount"] == 3 and not specials["ggumdori_explorer_lv1"]["unlocked"]
+    assert not specials["ggumdori_donggu_lv1"]["unlocked"] and specials["ggumdori_donggu_lv1"]["questTheme"] == ""
+    assert not any(v["completedCount"] for v in variants(store, "other", "special"))
+
+
+def test_past_completions_bring_new_characters_without_touching_old_ones(store):
+    for count in range(5):
+        store.complete_quest("owner", accepted(store, f"old-{count}", address="대전 중구 중앙로 1"), {"decision": "approved"}, 0)
+    # 새 캐릭터가 생기기 전부터 쓰던 계정처럼 되돌린다.
+    store._connection.execute("DELETE FROM user_ggumdori WHERE variant_id IN (SELECT id FROM ggumdori_variants WHERE theme_category IN ('outfit', 'special'))")
+    store._connection.execute("DELETE FROM ggumdori_variants WHERE theme_category IN ('outfit', 'special')")
+    store.select_ggumdori("owner", "ggumdori_science_2")
+    before = variants(store)
+    badges = store.list_badges("owner")
+    store.initialize()
+    assert variants(store) == before and store.list_badges("owner") == badges
+    assert store.list_ggumdori("owner")["selectedVariantId"] == "ggumdori_science_2"
+    earned = {v["id"] for category in ("outfit", "special") for v in variants(store, category=category) if v["unlocked"]}
+    assert {"family_kkumbichi_science", "ggumdori_junggu_lv1", "ggumdori_explorer_lv1"} <= earned
+
+
+@pytest.mark.parametrize("utc,expected", [
+    ("2027-01-03T20:30:00+00:00", {"season:winter", "time:morning"}),  # 한국 시간 오전 5시 30분
+    ("2027-02-28T15:00:00+00:00", {"season:spring", "time:night"}),  # 한국 시간 3월 1일 0시
+    ("2027-07-01T03:00:00+00:00", {"season:summer"}),
+    ("2027-11-30T10:00:00+00:00", {"season:autumn", "time:night"}),
+])
+def test_season_and_time_follow_korean_clock(utc, expected):
+    assert set(completion_keys(utc, "", "")) == {"total"} | expected
+
+
+@pytest.mark.parametrize("address,district", [
+    ("대전광역시 동구 중앙로 215", "동구"), ("대전 유성구 온천로", "유성구"), ("대전광역시  서구", "서구"),
+    ("서울특별시 중구 세종대로", ""), ("대전광역시 중구청로 1", ""), ("", ""),
+])
+def test_district_comes_only_from_a_daejeon_address(address, district):
+    keys = [key for key in completion_keys("2027-01-01T03:00:00+00:00", address, "") if key.startswith("district:")]
+    assert keys == ([f"district:{district}"] if district else [])
+
+
+def test_new_character_tables_cover_every_theme_and_district():
+    assert {theme for theme, *_ in FAMILY_OUTFITS} == THEME_CODES
+    assert sorted(count for _, _, count, *_ in FAMILY_OUTFITS) == [4] * 11 + [6] * 11
+    assert {f"district:{name}" for name in DISTRICTS} <= {key for _, key, *_ in SPECIALS}
