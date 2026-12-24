@@ -6,7 +6,7 @@
 import { PHOTO_EMOTIONS } from "../ggumdori-sprite.js";
 import { EYE_HEIGHT, findFloor, getTurn, standAt, watchOrientation } from "./ar.js";
 import { createIcon } from "./camera-icons.js";
-import { closeCamera, grabFrame, openCamera, readPhoto } from "./camera.js";
+import { closeCamera, grabFrame, MAX_PHOTO_CAST, openCamera, readPhoto } from "./camera.js";
 import {
   BOOTH_LAYOUTS, clamp, createDocument, createHistory, createId, getAspect, getBoothLayout, getCellAspect, getCellRects, MAX_ITEMS, patchItem, placeInCell, RATIOS,
   SIZE_LIMITS, snap,
@@ -19,9 +19,6 @@ import { button, createFramePicker, createPanel, createToolTabs, element, emotio
 import { formatSeconds, getClipSize, getClipType, MAX_CLIP_SECONDS, openMicrophone, startClip } from "./recorder.js";
 import { FILTERS } from "./filters.js";
 import { createRenderer, exportPhoto } from "./render.js";
-
-/** 한 사진에 함께 세울 수 있는 꿈돌이 수입니다. */
-export const MAX_PHOTO_CAST = 5;
 
 const TIMERS = [0, 3, 5, 10];
 // 모드 다이얼에 놓인 순서입니다. 고른 방식이 다이얼 맨 위로 돌아옵니다.
@@ -515,8 +512,16 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   }
 
   // 화면을 끄거나 다른 앱으로 가면 그리기가 멈추므로, 거기까지를 동영상으로 남깁니다.
+  // 찍고 있지 않으면 카메라를 놓아 배터리를 아끼고, 돌아오면 다시 켭니다.
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && session?.recording) void stopRecording();
+    if (!session) return;
+    if (document.hidden) {
+      if (session.recording) void stopRecording();
+      else if (session.countdown) session.isCancelled = true;
+      if (!session.recording && session.mode === "camera" && !session.countdown) stopCamera();
+    } else if (session.mode === "camera" && session.camera === "on" && !session.stream) {
+      void startCamera();
+    }
   });
 
   // ── 촬영 ──
@@ -591,13 +596,22 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     const current = session;
     const total = getCellRects(session).length;
     try {
-      const picked = await Promise.all(files.slice(0, total).map(readPhoto));
-      if (session !== current) return;
+      // 큰 사진을 한꺼번에 풀면 메모리가 적은 폰에서 화면이 꺼집니다. 한 장씩 차례로 줄입니다.
+      const picked = [];
+      for (const file of files.slice(0, total)) {
+        // 한 장이 열리지 않아도 나머지로 꾸밀 수 있게 합니다.
+        const photo = await readPhoto(file).catch(() => null);
+        if (session !== current) return;
+        if (photo) picked.push(photo);
+      }
+      if (picked.length === 0) throw new Error("unreadable-photos");
       // 컷보다 적게 고르면 고른 사진을 차례로 되풀이합니다.
       const shots = Array.from({ length: total }, (_, i) => picked[i % picked.length]);
       const groups = shots.map((_, cut) => (isInFrame() ? [] : session.cast.map((item) =>
         (total > 1 && !item.isEmotionPicked ? { ...item, emotion: CUT_EMOTIONS[cut] } : item))));
       startEdit(shots, groups, new Date(files[0].lastModified || Date.now()));
+      const skipped = Math.min(files.length, total) - picked.length;
+      if (skipped > 0) setStatus(message("사진 {count}장은 열 수 없어 빼고 만들었어요.", { count: skipped }));
     } catch {
       if (session === current) setStatus("이 사진은 열 수 없어요. 다른 사진을 골라 주세요.");
     }
@@ -628,6 +642,7 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
       .map((item, i) => ({ ...item, emotion: session.cast[i].isEmotionPicked ? session.cast[i].emotion : "idle", isEmotionPicked: session.cast[i].isEmotionPicked }));
     session.selectedId = session.cast[0].id;
     build();
+    if (!session.frameRequest) tick();
     void startCamera();
   }
 
@@ -675,15 +690,19 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
     try {
       const blob = await exportPhoto(doc, session.shots, getAspect(doc));
       if (session !== current) return;
-      const file = new File([blob], `questbook-${doc.date.replace(/\D/g, "")}.png`, { type: "image/png" });
+      const file = new File([blob], `questbook-${doc.date.replace(/\D/g, "")}.jpg`, { type: "image/jpeg" });
       const done = await deliver(file, isSharing, {
         saved: "사진을 저장했어요.", fallback: "이 브라우저는 바로 공유할 수 없어 사진을 저장했어요.",
       });
       if (session !== current) return;
       if (done) session.savedDoc = doc;
       setStatus(done);
-    } catch {
-      if (session === current) setStatus("사진을 만들지 못했어요. 다시 눌러 주세요.");
+    } catch (error) {
+      if (session !== current) return;
+      // 아이폰은 사진을 만드는 사이 누른 효과가 끝나면 공유창을 막습니다. 사진은 만들어졌으므로 다시 누르게 합니다.
+      setStatus(error?.name === "NotAllowedError"
+        ? "사진이 준비됐어요. 공유를 한 번 더 눌러 주세요."
+        : "사진을 만들지 못했어요. 다시 눌러 주세요.");
     }
   }
 
@@ -788,7 +807,8 @@ export function createPhotoStudio({ root, getCharacter, setImageSource, openPick
   // 촬영 중에는 카메라 위에 꿈돌이만 계속 다시 그립니다.
   function tick() {
     if (!session) return;
-    session.frameRequest = window.requestAnimationFrame(tick);
+    // 편집하는 동안에는 고칠 때만 그리므로 돌지 않습니다. 다시 찍으러 가면 retake()가 잇습니다.
+    session.frameRequest = session.mode === "camera" ? window.requestAnimationFrame(tick) : 0;
     const canvas = root.querySelector(".studio-stage canvas:not(.studio-live)");
     if (session.mode !== "camera" || !canvas?.width) return;
     if (session.ar) followWorld();

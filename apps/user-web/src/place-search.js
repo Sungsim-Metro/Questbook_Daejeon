@@ -1,3 +1,4 @@
+// @ts-check
 // 대전 전체 장소를 이름으로 찾습니다. 주소와 동네 가게 검색은 서버가 맡고, 여기는 이미 받아 둔 장소만 봅니다.
 
 // 한 번에 보여 줄 장소 수입니다. 지점이 많은 가게도 모두 보이도록 넉넉하게 둡니다.
@@ -189,8 +190,23 @@ const SEARCH_DELAY = 350;
 const MIN_REMOTE_LENGTH = 2;
 
 /**
+ * 입력: 눌렀을 때 할 일.
+ * 출력: "다시 찾기" 단추.
+ * 역할: 서버에서 더 찾지 못했을 때 검색어를 고쳐 적지 않고 다시 찾게 한다.
+ * 호출 예시: results.append(createSearchRetry(() => remote.retry(query)))
+ */
+export function createSearchRetry(onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "px-button px-button--ghost";
+  button.textContent = "다시 찾기";
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+/**
  * 입력: 검색어로 찾는 함수(Promise), 결과가 바뀌었을 때 할 일.
- * 출력: { result, type(query), searchNow(query) }. result는 { status, found }이고
+ * 출력: { result, type(query), searchNow(query), retry(query) }. result는 { status, found }이고
  *       status는 "idle" | "loading" | "ready" | "failed"이다.
  * 역할: 적는 동안 서버를 자주 부르지 않고, 늦게 온 옛 결과가 지금 검색어와 섞이지 않게 한다.
  * 호출 예시: const remote = createRemoteSearch(findMore, render); input.oninput = () => remote.type(input.value)
@@ -217,6 +233,12 @@ export function createRemoteSearch(find, onChange) {
       remote.result = result;
       onChange();
     }
+  };
+  // 기다림 없이 다시 찾습니다. 누른 것을 알 수 있게 "찾는 중"부터 보여 줍니다.
+  remote.retry = (query) => {
+    remote.result = { status: isLongEnough(query) ? "loading" : "idle", found: null };
+    onChange();
+    return remote.searchNow(query);
   };
   remote.type = (query) => {
     version += 1;

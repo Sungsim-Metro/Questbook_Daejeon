@@ -1,3 +1,4 @@
+// @ts-check
 // GPS 인증 성공 연출의 DOM 조립을 담당하는 파일입니다 (지침서 T2-B).
 // 타이밍과 모션은 전부 reward-fx.css 가 가지고 있습니다. 이 파일은 노드만 만듭니다.
 //
@@ -39,7 +40,7 @@ const FALLBACK_BADGE_CATEGORY = "culture";
 // 반짝임 8방향의 각도입니다.
 const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
 
-// 떨어지는 종이꽃 조각 수입니다.
+// 뒤에 흩뿌려 둔 종이꽃 조각 수입니다.
 const CONFETTI_COUNT = 24;
 
 /**
@@ -54,22 +55,6 @@ export function getBadgeImageSrc(category, tier) {
   // 1~3 범위로 자른 등급입니다.
   const level = Math.min(3, Math.max(1, Number(tier) || 1));
   return `${BADGE_BASE}/badge_${assetCategory}_lv${level}_64.png`;
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 화면 전체 흰색 플래시를 한 번 재생하고 스스로 사라진다.
- * 호출 예시: playRewardFlash()
- */
-export function playRewardFlash() {
-  // 플래시 요소입니다. pointer-events 가 없어 화면 조작을 막지 않습니다.
-  const flash = document.createElement("div");
-  flash.className = "reward-flash";
-  document.body.append(flash);
-  flash.addEventListener("animationend", () => flash.remove(), { once: true });
-  // 모션을 끈 사용자는 animationend 가 오지 않으므로 안전망을 둡니다.
-  window.setTimeout(() => flash.remove(), 400);
 }
 
 /**
@@ -140,28 +125,30 @@ export function createRewardFx({
     const ggumdori = document.createElement("ggumdori-emote");
     ggumdori.className = "ggumdori-emote reward-ggumdori";
     ggumdori.dataset.ref = ggumdoriImageRef;
-    ggumdori.dataset.emotion = "excited";
+    ggumdori.dataset.emotion = "cheer";
+    ggumdori.dataset.still = "true";
     ggumdori.setAttribute("role", "img");
-    ggumdori.setAttribute("aria-label", `${ggumdoriName || "새 꿈돌이"} 획득`);
+    ggumdori.setAttribute("aria-label", ggumdoriName || "새 꿈돌이");
     cast.append(ggumdori);
   } else if (ggumdoriImageRef) {
     const ggumdori = document.createElement("img");
     ggumdori.className = "reward-ggumdori";
     ggumdori.src = ggumdoriImageRef;
-    ggumdori.alt = `${ggumdoriName || "새 꿈돌이"} 획득`;
+    ggumdori.alt = ggumdoriName || "새 꿈돌이";
     ggumdori.width = 96;
     ggumdori.height = 96;
     cast.append(ggumdori);
   }
 
-  // 위에서 흩날리는 도트 종이꽃입니다. 두 번만 떨어지고 멈춥니다.
+  // 뒤에 흩뿌려 둔 도트 종이꽃입니다. 움직이는 것은 뱃지 하나이므로 떨어지지 않고, 아래 글을 가리지 않게 위쪽에만 둡니다.
   const confetti = document.createElement("div");
   confetti.className = "reward-confetti";
   confetti.setAttribute("aria-hidden", "true");
   for (let i = 0; i < CONFETTI_COUNT; i += 1) {
     const piece = document.createElement("i");
     piece.style.setProperty("--x", `${(i * 37) % 100}%`);
-    piece.style.setProperty("--d", `${(i * 173) % 900}ms`);
+    piece.style.setProperty("--y", `${(i * 53) % 46}%`);
+    piece.style.setProperty("--turn", `${(i * 40) % 180}deg`);
     confetti.append(piece);
   }
 
@@ -174,7 +161,7 @@ export function createRewardFx({
 
     const xpGain = document.createElement("span");
     xpGain.className = "reward-xp__gain";
-    xpGain.textContent = `+${rewardXp} XP`;
+    xpGain.textContent = `경험치 +${rewardXp}`;
     xp.append(xpGain);
 
     if (level > 0) {
@@ -206,7 +193,7 @@ export function createRewardFx({
   // 획득 안내 요소입니다.
   const labelTier = document.createElement("span");
   labelTier.className = "reward-badge-tier";
-  labelTier.textContent = ggumdoriName ? "새 꿈돌이와 뱃지를 얻었어요" : "새 뱃지 획득";
+  labelTier.textContent = ggumdoriName ? "새 꿈돌이와 뱃지를 얻었어요" : "새 뱃지를 얻었어요";
   label.append(labelName, labelTier);
 
   root.append(label);

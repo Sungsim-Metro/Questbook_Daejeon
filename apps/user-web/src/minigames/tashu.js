@@ -139,7 +139,7 @@ const LENS = 9;
 const toScale = (ahead) => LENS / (ahead + LENS);
 
 /** 타슈 라이딩 화면을 만든다. 공통 틀(index.js)이 update·draw·press·key 를 부른다. */
-export async function createTashuGame({ figure, time, isStill, level, t, onEvent }) {
+export async function createTashuGame({ figure, time, motion, level, t, onEvent }) {
   const [rider, scene] = await Promise.all([loadRider(figure), loadScene(time)]);
   const ride = createTashuRide(level);
   const gates = STOPS.map((stop) => paintGate(t(stop.name)));
@@ -237,7 +237,7 @@ export async function createTashuGame({ figure, time, isStill, level, t, onEvent
     draw(context) {
       const { width } = size;
       // 달린 만큼 강 건너 풍경이 대전역 쪽으로 흘러갑니다.
-      drawScene(context, scene, width, getHorizon(), isStill ? 20 : 10 + ride.distance / 8, isStill ? 0 : clock);
+      drawScene(context, scene, width, getHorizon(), motion.isStill ? 20 : 10 + ride.distance / 8, motion.isStill ? 0 : clock);
       drawRoad(context);
 
       // 길가 나무와 가로등은 12m 마다 좌우로 하나씩 섭니다.
@@ -272,19 +272,20 @@ export async function createTashuGame({ figure, time, isStill, level, t, onEvent
         }
         const { x, y, scale } = toScreen(thing.lane, thing.ahead);
         if (thing.name !== "puddle") oval(context, "rgba(74, 58, 112, 0.22)", x, y - 2, 34 * scale, 7 * scale);
-        place(context, thing.name, thing.lane, thing.ahead, thing.floats ? 18 + (isStill ? 0 : Math.sin(clock / 180) * 5) : 0, getLaneWidth() / 104);
+        place(context, thing.name, thing.lane, thing.ahead, thing.floats ? 18 + (motion.isStill ? 0 : Math.sin(clock / 180) * 5) : 0, getLaneWidth() / 104);
       };
       things.filter((thing) => thing.ahead > 0).forEach(paint);
 
-      // 부딪힌 뒤에는 잠깐 깜박이며 다시 부딪히지 않습니다.
-      if (ride.over || !ride.safeFor || isStill || Math.floor(ride.safeFor / 110) % 2) {
+      // 부딪힌 뒤 잠깐은 반투명하고 다시 부딪히지 않습니다. 빠른 깜박임은 눈에 부담이 되어 쓰지 않습니다.
+      {
         const { x, y } = toScreen(ride.x, 0);
         oval(context, "rgba(74, 58, 112, 0.28)", x, y - 1, 32, 7);
         context.save();
+        if (ride.safeFor && !ride.over) context.globalAlpha = 0.55;
         context.translate(Math.round(x), Math.round(y));
-        if (!isStill) context.rotate((ride.lane - ride.x) * 0.14);
+        if (!motion.isStill) context.rotate((ride.lane - ride.x) * 0.14);
         const picture = rider[Math.floor(wheel / 1.6) % 4];
-        context.drawImage(picture, -64, -148 + (isStill ? 0 : Math.floor(wheel / 1.6) % 2));
+        context.drawImage(picture, -64, -148 + (motion.isStill ? 0 : Math.floor(wheel / 1.6) % 2));
         context.restore();
       }
       things.filter((thing) => thing.ahead <= 0).forEach(paint);
@@ -292,7 +293,7 @@ export async function createTashuGame({ figure, time, isStill, level, t, onEvent
       effects.forEach((effect) => {
         const rate = effect.age / effect.life;
         if (effect.type === "points") {
-          drawNumber(context, `+${effect.points}`, effect.x, effect.y - (isStill ? 0 : rate * 24), "#ffe08a", 4);
+          drawNumber(context, `+${effect.points}`, effect.x, effect.y - (motion.isStill ? 0 : rate * 24), "#ffe08a", 4);
           return;
         }
         const color = effect.type === "splash" ? "#8ccbf0" : "#ffffff";

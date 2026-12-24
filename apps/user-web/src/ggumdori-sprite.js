@@ -4,6 +4,7 @@
 // 눈·입·자세·기호를 그때그때 그리므로, 모든 캐릭터가 같은 코드로 감정을 표현하고 누르는 즉시 반응합니다.
 // 꿈돌이와 몸이 다른 꿈씨패밀리는 family-figures.js 의 자리표를 따릅니다.
 import { FAMILY_FIGURES } from "./family-figures.js";
+import { COVER_ATTRIBUTES, isSceneCovered } from "./scene-cover.js";
 
 // 그림 한 변의 도트 수입니다.
 const SIZE = 128;
@@ -18,6 +19,8 @@ const CHEEKS = [[45, 69], [82, 69]];
 const SOLES = [[42, 22], [64, 22]];
 // 한 장면을 그리는 간격입니다. 도트 그림은 초당 12장이면 충분합니다.
 const FRAME_MS = 1000 / 12;
+// 잠든 꿈돌이를 다시 그리는 간격입니다.
+const SLEEP_FRAME_MS = 500;
 
 // 색은 공식 꿈돌이 그림에서 골랐습니다. scripts/build_ggumdori_faces.py 의 색과 같습니다.
 const SKIN = { base: "#ffc897", shade: "#ffae7d", line: "#94564c", blush: "#ff8a86" };
@@ -430,12 +433,12 @@ export function drawGgumdoriPose(context, face, emotion, time, facing = 1) {
 }
 
 /**
- * 입력: 표시용 canvas.
+ * 입력: 표시용 canvas, { hasOutline 이면 둘레에 흰 테를 두름 }.
  * 출력: 꿈돌이 조작 객체(setFigure·play·lookAt·setStill·destroy).
  * 역할: 한 마리의 표정과 자세를 시간에 맞춰 그린다. 화면에 안 보이면 멈춘다.
  * 호출 예시: const sprite = createGgumdoriSprite(canvas); sprite.play("happy");
  */
-export function createGgumdoriSprite(canvas) {
+export function createGgumdoriSprite(canvas, { hasOutline = false } = {}) {
   canvas.width = SIZE;
   canvas.height = SIZE;
   const context = canvas.getContext("2d");
@@ -443,7 +446,21 @@ export function createGgumdoriSprite(canvas) {
   const buffer = document.createElement("canvas");
   buffer.width = SIZE;
   buffer.height = SIZE;
-  const paint = buffer.getContext("2d");
+  // 발자리를 자주 읽으므로 화소를 메모리에 두게 합니다.
+  const paint = buffer.getContext("2d", { willReadFrequently: true });
+  // 지도 위에서 잘 보이게 두르는 흰 테입니다. CSS 그림자는 장면마다 다시 계산되어 느리므로 직접 그립니다.
+  const outline = hasOutline ? buffer.cloneNode().getContext("2d") : null;
+
+  function drawOutline() {
+    outline.globalCompositeOperation = "copy";
+    outline.drawImage(canvas, 0, 0);
+    outline.globalCompositeOperation = "source-in";
+    outline.fillStyle = "#ffffff";
+    outline.fillRect(0, 0, SIZE, SIZE);
+    context.globalCompositeOperation = "destination-over";
+    [[-3, 0], [3, 0], [0, -3], [0, 3], [-2, -2], [2, -2], [-2, 2], [2, 2]].forEach(([x, y]) => context.drawImage(outline.canvas, x, y));
+    context.globalCompositeOperation = "source-over";
+  }
 
   let face = null;
   let faceRef = "";
@@ -452,12 +469,15 @@ export function createGgumdoriSprite(canvas) {
   let startedAt = 0;
   let endsAt = 0;
   let isStill = false;
-  let isVisible = true;
+  // 화면에 붙지 않은 그림은 관찰자가 알려 주지 않으므로, 보인다는 소식을 받은 뒤에 움직입니다.
+  let isVisible = false;
+  let isDestroyed = false;
   let nextBlink = 2000;
   let gaze = [0, 0];
   let facing = 1;
   let lastDraw = 0;
   let request = 0;
+  let sleepTimer = 0;
 
   function draw(now) {
     context.clearRect(0, 0, SIZE, SIZE);
@@ -476,6 +496,7 @@ export function createGgumdoriSprite(canvas) {
       else if (now > nextBlink) eye = "closed";
     }
     paintPose(context, paint, face, pose, eye, facing, gaze);
+    if (outline) drawOutline();
   }
 
   function tick(now) {
@@ -488,7 +509,13 @@ export function createGgumdoriSprite(canvas) {
   }
 
   function schedule() {
-    if (!request && isVisible && !document.hidden && !isStill && face) {
+    window.clearTimeout(sleepTimer);
+    if (!request && isVisible && !isDestroyed && !document.hidden && !isStill && face && !isSceneCovered()) {
+      // 잠든 동안에는 천천히 숨만 쉬므로 1초에 두 장이면 충분합니다. 배터리를 아낍니다.
+      if (base === "sleepy" && !reaction && performance.now() - lastDraw < SLEEP_FRAME_MS) {
+        sleepTimer = window.setTimeout(schedule, SLEEP_FRAME_MS);
+        return;
+      }
       request = window.requestAnimationFrame(tick);
     }
   }
@@ -505,6 +532,8 @@ export function createGgumdoriSprite(canvas) {
   });
   observer.observe(canvas);
   document.addEventListener("visibilitychange", schedule);
+  const coverObserver = new MutationObserver(schedule);
+  coverObserver.observe(document.body, { attributes: true, attributeFilter: COVER_ATTRIBUTES });
 
   return {
     /** 그릴 꿈돌이를 바꾼다. 지원하지 않는 그림이면 false 를 돌려준다. */
@@ -518,7 +547,8 @@ export function createGgumdoriSprite(canvas) {
       }
       try {
         const loaded = await loadFace(nextRef);
-        if (faceRef === nextRef) {
+        // 그림을 받는 사이 화면에서 뺐으면 다시 그리기 시작하지 않습니다.
+        if (faceRef === nextRef && !isDestroyed) {
           face = loaded;
           refresh();
         }
@@ -570,9 +600,12 @@ export function createGgumdoriSprite(canvas) {
       refresh();
     },
     destroy() {
+      isDestroyed = true;
       observer.disconnect();
+      coverObserver.disconnect();
       document.removeEventListener("visibilitychange", schedule);
       window.cancelAnimationFrame(request);
+      window.clearTimeout(sleepTimer);
       face = null;
     },
   };

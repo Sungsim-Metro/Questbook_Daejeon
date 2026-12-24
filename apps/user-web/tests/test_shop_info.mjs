@@ -56,7 +56,7 @@ test("폐업, 이전, 휴업 신고는 영업시간보다 먼저 알리고, 사�
   assert.deepEqual([closed, moved, paused, shop(hours, { code: "opening" })].map((place) => stateOf(place, "21T12:00")), ["폐업", "이전", "휴업", "영업 예정"]);
   assert.deepEqual([closed, moved, paused].map((place) => isWorthPinning(place, true)), [false, false, true]);
   assert.deepEqual(rankAwardPlaces([closed, moved, paused], { latitude: 36.33, longitude: 127.43 }, []), [paused]);
-  assert.equal(stateOf(shop({}, { code: "open" }), "21T12:00"), "영업하는 가게");
+  assert.equal(stateOf(shop({}, { code: "open" }), "21T12:00"), "폐업 신고 없음");
   assert.equal(stateOf(shop({}), "21T12:00"), null);
 });
 

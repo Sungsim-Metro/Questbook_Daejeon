@@ -1,8 +1,9 @@
+// @ts-check
 // 장소 상세의 짧은 영상 칸과 유튜브 재생 화면을 만듭니다.
 // 상태와 통신은 app.js가 맡고, 여기서는 받은 값으로 요소만 만듭니다.
 // 네이버 클립은 공식 검색 API가 없어 영상을 옮기지 않고 네이버 동영상 검색으로 연결합니다.
 
-import { element, externalLink } from "./naver-tools.js";
+import { createLazyPanel, element, externalLink } from "./naver-tools.js";
 import { createSectionTitle } from "./pictures.js";
 
 /**
@@ -35,11 +36,10 @@ export function formatSeconds(seconds) {
  * 역할: 쇼츠가 있으면 넘겨 보는 카드로, 없거나 키가 없으면 유튜브와 네이버 검색 링크만 보여 준다.
  * 호출 예시: body.append(createPlaceShortsPanel({ contentId, nameKo: "성심당 본점", shorts, onVisible, onPlay }))
  */
-export function createPlaceShortsPanel({ contentId, nameKo, shorts, onVisible, onPlay }) {
-  const panel = element("section", "px-panel place-shorts");
+export function createPlaceShortsPanel({ contentId, nameKo, shorts, isFolded = false, onVisible, onPlay }) {
+  const { panel, whenSeen } = createLazyPanel("place-shorts", createSectionTitle("video", "영상"), isFolded);
   // 응답이 오면 이 칸만 갈아 끼우는 데 씁니다.
   panel.dataset.placeShorts = contentId;
-  panel.append(createSectionTitle("video", "영상"));
 
   if (shorts?.available) {
     const list = element("ul", "place-shorts__list");
@@ -72,14 +72,11 @@ export function createPlaceShortsPanel({ contentId, nameKo, shorts, onVisible, o
       terms,
     );
   } else if (!shorts) {
-    new IntersectionObserver((entries, observer) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        observer.disconnect();
-        onVisible();
-      }
-    }).observe(panel);
+    whenSeen(onVisible);
   }
 
+  // 바깥 링크만 있으면 제목과 한 줄로 붙여 자리를 줄입니다.
+  panel.classList.toggle("is-links-only", !shorts?.available);
   const urls = shortsSearchUrls(nameKo);
   const links = element("div", "place-shorts__links");
   links.append(

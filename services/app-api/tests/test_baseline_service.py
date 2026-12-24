@@ -382,35 +382,57 @@ class BaselineQuestbookServiceTest(unittest.TestCase):
         self.assertFalse(optional_checks["photo_attached"]["passed"])
         self.assertTrue(optional_checks["photo_attached"]["ignoredForDecision"])
 
-    def test_market_completion_records_ignored_ocr_mismatch(self) -> None:
+    def test_market_completion_needs_receipt_when_receipt_check_is_on(self) -> None:
         """
         입력: 없음.
         출력: 없음.
-        역할: OCR 상호명이 틀려도 GPS 반경 안이면 성공하고 보조 검증 실패를 기록하는지 확인한다.
-        호출 예시: python -m unittest ...BaselineQuestbookServiceTest.test_market_completion_records_ignored_ocr_mismatch
+        역할: 영수증 확인을 켠 서버에서는 위치만으로 소비 퀘스트가 완료되지 않는지 확인한다.
+        호출 예시: python -m unittest ...BaselineQuestbookServiceTest.test_market_completion_needs_receipt_when_receipt_check_is_on
         """
-        # 변수 의미: 수락된 시장 퀘스트와 추천 장소다.
         instance_id, place, _recommendation = self._prepare_accepted_recommendation("market")
-
-        # 변수 의미: 잘못된 OCR 텍스트를 포함한 완료 결과다.
-        completion = self.service.complete_quest(
-            "demo-user",
-            instance_id,
-            {
-                "latitude": place["latitude"],
-                "longitude": place["longitude"],
-                "accuracyMeters": 10,
-                "photoAttached": True,
-                "ocrText": "다른 상점",
-            },
+        here = {"latitude": place["latitude"], "longitude": place["longitude"], "accuracyMeters": 10}
+        # 화면이 보낸 글자는 믿지 않습니다.
+        rejected = self.service.complete_quest(
+            "demo-user", instance_id, {**here, "ocrText": place["title"]}, receipt_passed=False,
         )
-
+        self.assertFalse(rejected["ok"])
+        self.assertEqual(rejected["verification"]["reason"], "receipt_required")
+        # 영수증이 맞아도 장소를 벗어나면 완료되지 않습니다.
+        away = self.service.complete_quest(
+            "demo-user", instance_id, {**here, "latitude": place["latitude"] + 0.01}, receipt_passed=True,
+        )
+        self.assertEqual(away["verification"]["reason"], "outside_radius")
+        completion = self.service.complete_quest("demo-user", instance_id, here, receipt_passed=True)
         self.assertTrue(completion["ok"])
-        # 변수 의미: 보조 검증 결과를 이름으로 조회하기 위한 맵이다.
-        optional_checks = {check["name"]: check for check in completion["verification"]["optionalChecks"]}
-        self.assertFalse(optional_checks["store_name_match"]["passed"])
-        self.assertEqual(optional_checks["store_name_match"]["reason"], "store_name_not_matched")
-        self.assertTrue(optional_checks["store_name_match"]["ignoredForDecision"])
+        self.assertTrue(completion["verification"]["receiptPassed"])
+
+    def test_review_account_completes_from_anywhere_but_still_needs_receipt(self) -> None:
+        """
+        입력: 없음.
+        출력: 없음.
+        역할: 심사용 계정은 위치 없이 완료하되 완료 기록에 심사용 위치로 남고, 영수증 조건은 그대로인지 확인한다.
+        호출 예시: python -m unittest ...BaselineQuestbookServiceTest.test_review_account_completes_from_anywhere_but_still_needs_receipt
+        """
+        instance_id, _place, _recommendation = self._prepare_accepted_recommendation("market")
+        rejected = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_passed=False)
+        self.assertEqual(rejected["verification"]["reason"], "receipt_required")
+        completion = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_passed=True)
+        self.assertTrue(completion["ok"])
+        self.assertEqual(completion["verification"]["decisionBasis"], "review_location")
+
+    def test_receipt_is_accepted_only_for_started_purchase_quests(self) -> None:
+        """
+        입력: 없음.
+        출력: 없음.
+        역할: 요금이 드는 글자 인식을 남의 퀘스트나 위치 퀘스트로 부르지 못하는지 확인한다.
+        호출 예시: python -m unittest ...BaselineQuestbookServiceTest.test_receipt_is_accepted_only_for_started_purchase_quests
+        """
+        market_id, _place, _recommendation = self._prepare_accepted_recommendation("market")
+        self.assertEqual(self.service.find_receipt_quest("demo-user", market_id)["instance_id"], market_id)
+        science_id, _place, _recommendation = self._prepare_accepted_recommendation("science")
+        for user_id, instance_id in (("other-user", market_id), ("demo-user", science_id), ("demo-user", "none")):
+            with self.subTest(instance_id=instance_id), self.assertRaises(ValueError):
+                self.service.find_receipt_quest(user_id, instance_id)
 
     def test_checklist_completion_uses_gps_when_checklist_is_incomplete(self) -> None:
         """

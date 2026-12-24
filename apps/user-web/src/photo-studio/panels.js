@@ -1,6 +1,7 @@
 // 편집 도구마다 보여 주는 단추·슬라이더·입력칸입니다. 상태는 studio.js 가 갖고, 여기서는 바꿔 달라고 알리기만 합니다.
 import { createIcon } from "./camera-icons.js";
 import { ADJUSTMENTS, applyLook, FILTERS, getDots, getLook, NO_ADJUST } from "./filters.js";
+import { listBoothWords } from "./booth.js";
 import { drawFrameSample, FRAME_GROUPS, FRAMES, getFrame } from "./frames.js";
 import {
   DATE_STYLES, drawCharacter, drawItem, drawSticker, STICKERS, TEXT_COLORS, TEXT_STYLES,
@@ -181,6 +182,29 @@ export function createFramePicker({ selected, group, layout, heroes, onGroup, on
   return box;
 }
 
+/**
+ * 입력: 고른 포토부스 프레임(다른 프레임이면 비어 있음), 여러 컷인지 여부.
+ * 출력: 사진에 찍히는 국문과 그 뜻을 적은 요소 목록. 국문 화면에서는 빈 목록.
+ * 역할: 한글 장식은 그대로 두고, 외국어 화면에서만 무슨 뜻인지 알려 준다.
+ * 호출 예시: box.append(...createWordMeanings(getFrame(doc.frame).booth, true))
+ */
+function createWordMeanings(theme, isMany) {
+  if (!theme || document.documentElement.lang === "ko") {
+    return [];
+  }
+  const box = element("p", "studio-hint studio-meanings");
+  listBoothWords(theme, isMany).forEach((word) => {
+    const korean = element("b", "", word);
+    // 앞은 사진에 찍히는 글 그대로 두고, 뒤는 화면 언어로 옮겨집니다.
+    korean.dataset.keepKorean = "true";
+    korean.lang = "ko";
+    const pair = element("span");
+    pair.append(korean, " ", element("span", "", word));
+    box.append(pair);
+  });
+  return [box];
+}
+
 function framePanel({ doc, change, rebuild, frameGroup, changeFrameGroup }) {
   // 여러 컷은 컷마다 다른 표정이 재미이므로 프레임이 표정을 하나로 맞추지 않습니다.
   const isMany = Boolean(getBoothLayout(doc.layout));
@@ -201,6 +225,7 @@ function framePanel({ doc, change, rebuild, frameGroup, changeFrameGroup }) {
         rebuild();
       },
     }),
+    ...createWordMeanings(getFrame(doc.frame).booth, isMany),
     isMany || frameGroup !== "mood" ? "" : element("p", "studio-hint", "감정 프레임을 고르면 꿈돌이 표정도 함께 바뀌어요."),
   );
   return box;

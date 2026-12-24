@@ -1,6 +1,7 @@
 // 가게가 지금 열었는지, 문을 닫았거나 옮겼는지, 대표 메뉴와 값이 얼마인지 보여 줍니다.
 // 폐업, 휴업, 이전은 구청에 신고된 자료로 서버가 판단하고, 영업 중인지는 알려진 영업시간으로 여기서 계산합니다.
 import { externalLink, naverMapSearchUrl } from "./naver-tools.js";
+import { formatAsOf } from "./readable-text.js";
 
 const WEEKDAYS = "일월화수목금토";
 const DAY_MINUTES = 24 * 60;
@@ -204,7 +205,7 @@ export function getShopState(place, info, now) {
   }
   if (info.hours.length === 0) {
     // 신고 자료로는 문을 닫지 않았다는 것까지만 알 수 있습니다.
-    return place.shopStatus?.code === "open" ? { tone: "known", label: "영업하는 가게", values: {}, about: "" } : null;
+    return place.shopStatus?.code === "open" ? { tone: "known", label: "폐업 신고 없음", values: {}, about: "" } : null;
   }
   const korea = new Date(now.getTime() + KOREA_OFFSET_MS);
   const minutes = korea.getUTCHours() * 60 + korea.getUTCMinutes();
@@ -313,7 +314,7 @@ function createStateTag({ tone, label, values }, t) {
  * 역할: 목록과 상세가 같은 모양으로 값을 적게 한다.
  * 호출 예시: formatPrice(8000, t) === "8,000원"
  */
-function formatPrice(price, t) {
+export function formatPrice(price, t) {
   return t("{price}원", { price: Number(price).toLocaleString("ko-KR") });
 }
 
@@ -326,22 +327,33 @@ function formatPrice(price, t) {
 export function createShopSummary(place, now, t) {
   const info = getShopInfo(place);
   const state = getShopState(place, info, now);
-  const menus = info.menus.slice(0, SUMMARY_MENU_COUNT).map(({ name, price }) => (price > 0 ? `${name} ${formatPrice(price, t)}` : name));
+  const picks = info.menus.slice(0, SUMMARY_MENU_COUNT);
+  // 한 줄에 두 언어가 섞이지 않게, 메뉴 이름을 모두 옮길 수 있을 때만 옮긴 이름을 씁니다.
+  const isTranslated = picks.every(({ name }) => t(name) !== name);
+  const menus = picks.map(({ name, price }) => `${isTranslated ? t(name) : name}${price > 0 ? ` ${formatPrice(price, t)}` : ""}`);
   if (!state && menus.length === 0) {
     return null;
   }
   const line = element("p", "shop-summary");
-  line.append(...(state ? [createStateTag(state, t)] : []), ...(menus.length ? [element("span", "shop-summary__menu", menus.join(" · "))] : []));
+  if (state) {
+    line.append(createStateTag(state, t));
+  }
+  if (menus.length) {
+    const text = element("span", "shop-summary__menu", menus.join(" · "));
+    // 이미 화면 언어로 적었으므로 조각마다 다시 옮기지 않습니다.
+    text.dataset.keepKorean = "true";
+    line.append(text);
+  }
   return line;
 }
 
 /**
- * 입력: { place, amenities, now, locale, t }.
+ * 입력: { place, amenities, now, locale, t, onOrder }. onOrder는 메뉴로 주문 카드를 여는 동작이고, 필요 없으면 비운다.
  * 출력: 영업 상태, 시간, 메뉴와 값, 출처를 담은 칸. 가게가 아니거나 알릴 것이 없으면 숨긴 칸.
  * 역할: 늦게 온 관광공사 정보로 갈아 끼울 수 있도록 늘 같은 자리를 차지한다.
  * 호출 예시: body.append(createShopInfoPanel({ place, amenities, now: new Date(), locale: "ko-KR", t: message }))
  */
-export function createShopInfoPanel({ place, amenities, now, locale, t }) {
+export function createShopInfoPanel({ place, amenities, now, locale, t, onOrder = null }) {
   const panel = element("section", "px-panel shop-info");
   panel.dataset.shopInfo = place.placeContentId;
   const info = getShopInfo(place, amenities);
@@ -380,6 +392,10 @@ export function createShopInfoPanel({ place, amenities, now, locale, t }) {
     });
     panel.append(list);
   }
+  if (place.placeKind === "food") {
+    // 1인분을 파는지 알려 주는 자료가 없어, 아는 척하지 않고 확인하는 방법을 알립니다.
+    panel.append(element("p", "shop-info__fact", "혼자라면 1인분도 되는지 전화로 확인해 보세요."));
+  }
   if (info.menus.length) {
     const list = element("ul", "shop-menu");
     list.append(...info.menus.slice(0, PANEL_MENU_COUNT).map(({ name, price }) => {
@@ -388,8 +404,16 @@ export function createShopInfoPanel({ place, amenities, now, locale, t }) {
       return row;
     }));
     panel.append(element("h4", "shop-info__title", "대표 메뉴"), list);
+    if (onOrder) {
+      const order = element("button", "px-button px-button--primary shop-info__link", "점원에게 보여주기");
+      order.type = "button";
+      order.addEventListener("click", () => onOrder(info.menus.slice(0, PANEL_MENU_COUNT)));
+      panel.append(order);
+    }
   }
-  const sources = [info.hoursSource, info.menuSource].filter(Boolean).map(({ key, asOf }) => t(SOURCES[key], { date: asOf }));
+  const sources = [info.hoursSource, info.menuSource].filter(Boolean)
+    // 추천한 이유 칸이 같은 자료의 이름을 밝히면 날짜만 적습니다.
+    .map(({ key, asOf }) => t(place.awards?.[key] ? "시간과 메뉴는 {date} 기준이에요." : SOURCES[key], { date: formatAsOf(asOf) }));
   panel.append(...[...new Set(sources)].map((text) => element("p", "shop-info__source", text)));
   const link = externalLink(naverMapSearchUrl(place.placeNameKo || place.placeName), "px-button px-button--ghost shop-info__link", "네이버 지도에서 지금 상태 보기");
   panel.append(element("p", "data-note", "시간과 값은 바뀔 수 있으니 가기 전에 확인해 주세요."), link);

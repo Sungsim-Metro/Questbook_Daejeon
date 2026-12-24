@@ -1,59 +1,128 @@
 <!-- 사용자 모바일 웹/PWA의 정적 진입점 파일입니다. FRONTEND_SPEC.md v2 구조를 따릅니다. -->
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="fonts-icons-ready">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
 
   <meta
           name="description"
           content="대전 관광지를 퀘스트, 뱃지, 모험가의 수첩, 꿈돌이 도감으로 연결하는 모바일 웹/PWA"
   />
-  <title>모험가의 수첩</title>
+  <title>모험가의 수첩 Travel-Qbook</title>
+  <meta name="theme-color" content="#c3b1f0" />
+  <!-- 메신저로 주소를 보냈을 때 보이는 제목, 설명, 그림입니다. -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="모험가의 수첩 Travel-Qbook" />
+  <meta property="og:description" content="대전을 퀘스트로 여행하고 꿈돌이를 모아요." />
+  <meta property="og:url" content="https://www.travel-qbook.co.kr/" />
+  <meta property="og:image" content="https://www.travel-qbook.co.kr/assets/brand/qbook-logo-512.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand/qbook-logo-32.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/brand/qbook-logo-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/qbook-logo-180.png" />
 
-  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/Galmuri11.woff2" crossorigin />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <!-- 기능 아이콘은 이모지 대신 Material Symbols 를 사용합니다. (명세 §3.2) -->
-  <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=block"
-          onload="document.documentElement.classList.add('fonts-icons-ready')"
-  />
-  <link rel="stylesheet" href="../src/styles.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/reward-fx.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/brand.css?v=20260922-logo-6" />
+  <link rel="preload" as="font" type="font/woff2" href="./assets/fonts/galmuri11-main.woff2" crossorigin />
+  <link rel="preload" as="image" href="./assets/splash/start-screen.webp" fetchpriority="high" />
+  <link rel="preconnect" href="https://oapi.map.naver.com" />
+  <!-- 본문 글꼴은 화면을 막지 않고 받습니다. 쓰는 글자 묶음만 내려받고, 늦으면 기기 글꼴로 먼저 보여 줍니다. boot-notice.js가 켭니다. -->
+  <link rel="stylesheet" href="../src/pretendard.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/fonts.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/tokens.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/styles.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/stitch-theme.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/reward-fx.css?v=20261224-polish-1" media="print" data-late-style />
   <!-- 도트 서체와 프레임은 앞선 스타일을 덮어쓰고, 화면 배치(app-shell.css)는 맨 마지막에 읽습니다. -->
-  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/ontong.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/award-shops.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/shop-info.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/map-places.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/place-detail.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/app-shell.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/pictures.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/today-plan.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/route-planner.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/event-popup.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/companion-talk.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/tashu-stations.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/taste-survey.css?v=20261224-award-3" />
-  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261224-award-3" />
+  <link rel="stylesheet" href="../src/pixel-theme.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/minigames/minigames.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/ontong.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/award-shops.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/shop-info.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/map-places.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/place-detail.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/app-shell.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/pictures.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/today-plan.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/route-planner.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/event-popup.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/companion-talk.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/tashu-stations.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/taste-survey.css?v=20261224-polish-1" media="print" data-late-style />
+  <link rel="stylesheet" href="../src/photo-studio/photo-studio.css?v=20261224-polish-1" media="print" data-late-style />
+  <!-- 가로 화면, 큰 글자처럼 자리가 모자란 때의 규칙이라 맨 마지막에 읽습니다. -->
+  <link rel="stylesheet" href="../src/screen-fit.css?v=20261224-polish-1" />
+  <link rel="stylesheet" href="../src/wide-screen.css?v=20261224-polish-1" media="(min-width: 720px)" />
+  <!-- 앱 코드의 목록입니다. 서로 부르는 순서를 기다리지 않고 한꺼번에 받게 합니다. tests/test_offline_files.mjs가 빠진 것을 알려 줍니다. -->
+  <link rel="modulepreload" href="../src/i18n/index.js" />
+  <link rel="modulepreload" href="../src/i18n/traditional.js" />
+  <link rel="modulepreload" href="../src/pixel-world.js?v=20261224-polish-1" />
+  <link rel="modulepreload" href="../src/scene-cover.js" />
+  <link rel="modulepreload" href="../src/companion.js?v=20261224-polish-1" />
+  <link rel="modulepreload" href="../src/ggumdori-sprite.js" />
+  <link rel="modulepreload" href="../src/family-figures.js" />
+  <link rel="modulepreload" href="../src/companion-actor.js" />
+  <link rel="modulepreload" href="../src/companion-lines.js" />
+  <link rel="modulepreload" href="../src/folding.js?v=20261224-polish-1" />
+  <link rel="modulepreload" href="../src/app.js?v=20261224-polish-1" />
+  <link rel="modulepreload" href="../src/reward-fx.js" />
+  <link rel="modulepreload" href="../src/ggumdori-emote.js" />
+  <link rel="modulepreload" href="../src/day-plan.js" />
+  <link rel="modulepreload" href="../src/saved-places.js" />
+  <link rel="modulepreload" href="../src/pictures.js" />
+  <link rel="modulepreload" href="../src/today-plan.js" />
+  <link rel="modulepreload" href="../src/place-picker.js" />
+  <link rel="modulepreload" href="../src/place-finder.js" />
+  <link rel="modulepreload" href="../src/place-search.js" />
+  <link rel="modulepreload" href="../src/tourist-tools.js" />
+  <link rel="modulepreload" href="../src/course-themes.js" />
+  <link rel="modulepreload" href="../src/naver-tools.js" />
+  <link rel="modulepreload" href="../src/quest-view.js" />
+  <link rel="modulepreload" href="../src/travel-help.js" />
+  <link rel="modulepreload" href="../src/taste-survey.js" />
+  <link rel="modulepreload" href="../src/route-map.js" />
+  <link rel="modulepreload" href="../src/travel-estimate.js" />
+  <link rel="modulepreload" href="../src/today-route.js" />
+  <link rel="modulepreload" href="../src/route-planner.js" />
+  <link rel="modulepreload" href="../src/route-optimizer.js" />
+  <link rel="modulepreload" href="../src/place-detail.js" />
+  <link rel="modulepreload" href="../src/readable-text.js" />
+  <link rel="modulepreload" href="../src/place-guide.js" />
+  <link rel="modulepreload" href="../src/place-shorts.js" />
+  <link rel="modulepreload" href="../src/award-shops.js" />
+  <link rel="modulepreload" href="../src/shop-info.js" />
+  <link rel="modulepreload" href="../src/overlays.js" />
+  <link rel="modulepreload" href="../src/order-card.js" />
+  <link rel="modulepreload" href="../src/receipt-check.js" />
+  <link rel="modulepreload" href="../src/ontong.js" />
+  <link rel="modulepreload" href="../src/event-popup.js" />
+  <link rel="modulepreload" href="../src/location-walker.js" />
+  <link rel="modulepreload" href="../src/tashu-stations.js" />
+  <link rel="modulepreload" href="../src/map-places.js" />
+  <link rel="modulepreload" href="../src/map-companion.js" />
+  <link rel="modulepreload" href="../src/companion-talk.js" />
+  <link rel="modulepreload" href="../src/companion-guide.js" />
+  <link rel="modulepreload" href="../src/companion-friends.js" />
+  <link rel="modulepreload" href="../src/install-hint.js" />
+  <link rel="modulepreload" href="../src/completion-queue.js" />
+  <link rel="modulepreload" href="../src/device-data.js" />
+  <link rel="modulepreload" href="../src/error-report.js" />
+  <link rel="modulepreload" href="../src/photo-studio/camera.js" />
+  <link rel="modulepreload" href="../src/plan-share.js" />
+  <link rel="modulepreload" href="../src/deep-link.js" />
+  <link rel="modulepreload" href="../src/minigames/rewards.js" />
+  <link rel="modulepreload" href="../src/browser-storage.js" />
+  <link rel="modulepreload" href="../src/api-data.js" />
+  <link rel="modulepreload" href="../src/app-config.js" />
+  <link rel="modulepreload" href="../src/request-error.js" />
 </head>
 <body data-active-view="home">
 <a class="skip-link" href="#main-content">본문으로 이동</a>
 
 <!-- ── TAP-TO-START 시작 화면. 화면 아무 곳이나 누르면 사라진다.
      .app-shell과 같은 --shell-max-width로 폭을 맞춘다 ── -->
-<div class="start-screen" id="start-screen" role="button" tabindex="0" aria-label="화면을 눌러 시작하기">
+<div class="start-screen" id="start-screen" role="button" tabindex="0" aria-disabled="true" aria-label="화면을 눌러 시작하기">
   <div class="start-screen__frame">
-    <img class="start-screen__image" src="./assets/splash/start-screen.png" alt="모험가의 수첩" />
+    <img class="start-screen__image" src="./assets/splash/start-screen.webp" alt="모험가의 수첩" fetchpriority="high" />
     <div class="start-screen__status">
       <div class="start-screen__loading" id="start-screen-loading">
         <div
@@ -65,30 +134,52 @@
                 aria-valuenow="0"
                 aria-label="로딩 중"
         >
-          <span class="progress-fill" id="start-screen-progress-fill" style="width: 0%"></span>
+          <span class="progress-fill" id="start-screen-progress-fill"></span>
         </div>
-        <p class="start-screen__loading-text" id="start-screen-loading-text">Loading... 0%</p>
+        <p class="start-screen__loading-text" id="start-screen-loading-text">불러오는 중 0%</p>
       </div>
-      <p class="start-screen__hint" id="start-screen-hint" hidden>TAP TO START</p>
+      <p class="start-screen__hint" id="start-screen-hint" hidden>화면을 눌러 시작해요</p>
     </div>
   </div>
 </div>
 
-<!-- 배경음악 오디오 엘리먼트. 컨트롤 UI는 마이페이지 설정에서 제공한다.
-     타이틀 화면을 보는 동안 미리 받아 둬서, 탭하는 즉시 재생되게 한다
-     (자동재생 정책상 소리 자체는 탭 전에 못 내지만 데이터는 미리 받을 수 있다) -->
-<audio id="bgm-audio" loop preload="auto" src="./assets/audio/bgm-travel-gogo.mp3"></audio>
+<!-- 누르면 음악이 나오므로, 그 전에 끌 수 있게 시작 화면 위에 둡니다. -->
+<button class="start-sound" id="start-sound-button" type="button" data-sound-toggle aria-pressed="true" aria-label="배경음악">
+  <img class="sign" loading="lazy" src="/assets/signs/speaker.svg" alt="" />
+</button>
+
+<!-- 앱 파일을 받지 못했거나 브라우저가 너무 오래됐을 때 0%에서 멈춘 채 두지 않습니다. 앱이 멈춰도 움직이도록 다른 코드를 부르지 않는 파일로 따로 둡니다. -->
+<div class="boot-notice" id="boot-notice" role="alert" hidden>
+  <p></p>
+  <button class="px-button px-button--primary" type="button"></button>
+</div>
+<script src="../src/boot-notice.js?v=20261224-polish-1"></script>
+
+<!-- 배경음악입니다. 시작 화면을 누른 뒤에 받기 시작합니다. 소리 단추는 시작 화면과 무대에, 음량은 마이페이지 설정에 있습니다. -->
+<audio id="bgm-audio" loop preload="none" src="./assets/audio/bgm-travel-gogo.mp3?v=2"></audio>
 
 <div class="app-shell">
   <!-- 바인더 색인 탭입니다. 평소에는 손잡이만 보이고, 누르거나 아래로 쓸면 펼쳐집니다. 탭은 app.js가 채우고 여닫기는 folding.js가 합니다. -->
   <div class="tabs-bar" id="tabs-bar">
     <button class="tabs-handle" id="tabs-handle" type="button" aria-expanded="false" aria-controls="index-tabs">
-      <span class="px-sr-only">메뉴 열기</span>
+      <span class="tabs-handle__menu">메뉴</span>
       <span class="tabs-handle__name" id="tabs-handle-name"></span>
-      <span class="tabs-handle__count" id="tabs-handle-count" hidden></span>
       <span class="fold-arrow" aria-hidden="true"></span>
     </button>
+    <!-- 메뉴를 펼치지 않고 진행 중인 퀘스트로 바로 갑니다. -->
+    <button class="tabs-active" id="tabs-active" type="button" hidden></button>
+    <!-- 목록을 내리는 동안에는 같은 탭이 화면 아래에 붙어 엄지로 누를 수 있습니다. -->
     <nav class="index-tabs" id="index-tabs" aria-label="주요 화면 이동" hidden></nav>
+    <!-- 화면이 아니라 기준을 바꾸는 단추와 내 정보입니다. 메뉴를 펼쳤을 때만 보입니다. -->
+    <div class="tabs-extra" id="tabs-extra" role="region" aria-label="보는 방식과 내 정보">
+      <div class="mode-toggle" role="group" aria-label="어디에서 볼까요?">
+        <button class="mode-toggle__button" type="button" data-context-mode="current" data-menu-mode aria-pressed="true">내 위치 모드</button>
+        <button class="mode-toggle__button" type="button" data-context-mode="planned" data-menu-mode aria-pressed="false">계획 모드</button>
+      </div>
+      <button class="tabs-extra__me" type="button" data-view-target="me">
+        <img class="sign" loading="lazy" src="/assets/signs/me.svg" alt="" /><span>내 정보</span>
+      </button>
+    </div>
   </div>
 
   <!-- 탭 바로 아래에 함께 붙어 있는 무대입니다. 배경은 pixel-world.js, 캐릭터는 companion.js가 움직입니다. -->
@@ -109,11 +200,14 @@
       <button class="profile-panel" id="profile-panel" type="button" data-view-target="me"></button>
       <div class="stage-hud__tools">
         <button class="stage-button stage-button--weather" id="home-weather-pill" type="button" aria-label="날씨 상세 보기" hidden>
-          <img class="sign" src="/assets/signs/sun.svg" alt="" />
+          <img class="sign" loading="lazy" src="/assets/signs/sun.svg" alt="" />
           <span class="px-counter" id="home-weather-text"></span>
         </button>
-        <button class="stage-button" id="character-button" type="button" aria-label="캐릭터 바꾸기">
-          <span class="px-icon px-icon--sm" aria-hidden="true">swap_horiz</span>
+        <button class="stage-button" type="button" data-sound-toggle aria-pressed="true" aria-label="배경음악">
+          <img class="sign" loading="lazy" src="/assets/signs/speaker.svg" alt="" />
+        </button>
+        <button class="stage-button" id="character-button" type="button" aria-label="캐릭터 바꾸기" title="캐릭터 바꾸기">
+          <img class="sign" loading="lazy" src="/assets/signs/hanger.svg" alt="" />
         </button>
       </div>
     </div>
@@ -122,7 +216,7 @@
   <main class="app-main" id="main-content">
     <section class="consent-panel px-panel" id="consent-panel" aria-labelledby="consent-title" hidden>
       <div class="drawer-language-row onboarding-language-row">
-        <span class="px-label">LANGUAGE</span>
+        <span class="px-label" data-keep-korean="true">Language · 언어</span>
         <select class="ui-language-select" id="onboarding-language-select" aria-label="화면 언어 선택">
           <option value="kor">한국어</option>
           <option value="eng">English</option>
@@ -132,13 +226,26 @@
         </select>
       </div>
 
-      <p class="page-kicker">시작 전 확인</p>
+      <p class="page-kicker" id="consent-kicker">시작 전 확인</p>
 
       <h2 class="page-title" id="consent-title">모험가 등록</h2>
 
-      <p class="page-copy">
-        추천과 퀘스트 인증을 위해 닉네임, 활동 기록, 현재 위치를 필요한 순간에만 사용합니다.
+      <p class="page-copy" id="consent-copy">
+        장소를 추천하고 퀘스트를 인증할 때만 닉네임, 활동 기록, 내 위치를 써요.
       </p>
+      <p class="data-note" id="consent-message" aria-live="polite"></p>
+      <!-- 처음 온 사람에게 무엇을 하는 앱인지 먼저 세 장으로 알립니다. 글과 그림은 app.js가 바꿉니다. -->
+      <div class="intro-step" id="intro-step" hidden>
+        <img class="intro-step__art" id="intro-art" src="/assets/signs/map.svg" alt="" />
+        <h3 class="section-title" id="intro-title"></h3>
+        <p class="page-copy" id="intro-copy"></p>
+        <p class="intro-step__count" id="intro-count"></p>
+        <div class="context-row">
+          <button class="px-button px-button--ghost" type="button" id="intro-skip">건너뛰기</button>
+          <button class="primary-action" type="button" id="intro-next">다음</button>
+        </div>
+      </div>
+
       <!-- 1단계 필수 동의 + 2단계 계정 선택 (명세 §10 S02, §9.5) -->
       <div id="consent-step">
         <div class="consent-check-list">
@@ -162,7 +269,7 @@
               <input type="checkbox" id="privacy-consent" />
               <span>개인정보 수집·이용에 동의합니다. (필수)</span>
             </label>
-            <a class="consent-row__view" href="/policy/privacy.html" target="_blank" rel="noopener" aria-label="개인정보 처리방침 보기">보기</a>
+            <a class="consent-row__view" href="/policy/privacy.html" target="_blank" rel="noopener" aria-label="개인정보 수집·이용 내용 보기">보기</a>
           </div>
           <div class="consent-row">
             <label class="consent-check">
@@ -172,28 +279,43 @@
             <a class="consent-row__view" href="/policy/location.html" target="_blank" rel="noopener" aria-label="위치기반서비스 이용약관 보기">보기</a>
           </div>
         </div>
+        <p class="consent-hint" id="consent-hint">네 가지에 동의하면 시작할 수 있어요.</p>
         <button class="primary-action" type="button" id="demo-login-button">로그인 없이 시작</button>
         <div class="oauth-login-list">
           <button class="social-login-button" type="button" id="naver-login-button">네이버로 시작</button>
           <button class="social-login-button" type="button" id="google-login-button">구글로 시작</button>
         </div>
-        <p class="data-note">로그인하지 않아도 나만의 기록장이 생겨요. 이 기기의 브라우저 기록을 지우면 다시 찾을 수 없어요.</p>
+        <details class="transfer-box">
+          <summary>쓰던 기록 가져오기</summary>
+          <form id="transfer-form">
+            <label class="data-note" for="transfer-code-input">쓰던 기기의 내 정보에서 만든 열 글자 코드를 적어 주세요.</label>
+            <div class="context-row">
+              <input type="text" id="transfer-code-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="ABCDE-23456" required />
+              <button class="px-button" type="submit">가져오기</button>
+            </div>
+          </form>
+        </details>
+        <p class="data-note">로그인하지 않아도 나만의 기록장이 생겨요. 이 기기의 브라우저 기록을 지우면 다시 찾을 수 없고, 나중에 로그인해도 옮겨지지 않아요.</p>
       </div>
 
 
       <!-- 3단계 공통 닉네임 설정 (명세 §9.4, §10 S02) -->
       <div id="nickname-step" hidden>
-        <h3 class="section-title">닉네임을 정해주세요</h3>
+        <h3 class="section-title">닉네임을 정해 주세요</h3>
         <label class="px-sr-only" for="nickname-input">닉네임</label>
         <input type="text" id="nickname-input" maxlength="20" placeholder="닉네임" />
-        <p class="data-note">같은 닉네임을 여러 명이 써도 괜찮아요. 홈에는 닉네임만 표시됩니다.</p>
+        <p class="data-note">같은 닉네임을 여러 명이 써도 괜찮아요. 마이페이지에서 언제든 바꿀 수 있어요.</p>
+        <!-- 처음 울리거나 움직이기 전에 한 번에 고르게 합니다. app.js가 채웁니다. -->
+        <fieldset class="first-settings" id="first-settings">
+          <legend>소리와 움직임</legend>
+        </fieldset>
         <div class="context-row">
+          <button class="px-button px-button--ghost" type="button" id="nickname-back">돌아가기</button>
           <button class="px-button px-button--ghost" type="button" id="nickname-suggest">다시 추천</button>
           <button class="primary-action" type="button" id="nickname-confirm">이 이름으로 시작</button>
         </div>
 
       </div>
-      <p class="data-note" id="consent-message" aria-live="polite"></p>
     </section>
 
     <div class="view-stack" id="app-views">
@@ -218,8 +340,8 @@
               </button>
               <div class="home-map__scroll">
                 <div class="mode-toggle" role="group" aria-label="어디에서 볼까요?">
-                  <button class="mode-toggle__button" type="button" data-context-mode="current" aria-pressed="true" aria-label="현위치" title="현위치"><span class="px-icon px-icon--sm" aria-hidden="true">my_location</span></button>
-                  <button class="mode-toggle__button" type="button" data-context-mode="planned" aria-pressed="false" aria-label="계획" title="계획"><img class="sign" src="/assets/signs/calendar.svg" alt="" /></button>
+                  <button class="mode-toggle__button" type="button" data-context-mode="current" aria-pressed="true">내 위치</button>
+                  <button class="mode-toggle__button" type="button" data-context-mode="planned" aria-pressed="false">계획 모드</button>
                 </div>
                 <!-- 계획 날짜 -->
                 <div id="home-plan-controls" hidden>
@@ -227,28 +349,38 @@
                 </div>
                 <!-- 지도에서도 같은 그림으로 고릅니다. 고른 것을 다시 누르면 전체로 돌아갑니다. -->
                 <div class="category-tiles category-tiles--row" data-category-tiles role="group" aria-label="관광 카테고리 선택"></div>
+                <button class="home-refresh" type="button" id="refresh-button" aria-label="추천 새로고침">
+                  <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span><span>새로고침</span>
+                </button>
               </div>
             </div>
+            <!-- 여행지에 있지 않은 사람에게 왜 이곳 둘레가 나오는지 알립니다. app.js가 채웁니다. -->
+            <p class="home-base" id="home-base" hidden></p>
           </div>
 
-          <div class="home-map__tools">
+          <!-- 다음 갈 곳이 있을 때는 일정과 더 보기만 남깁니다. 걷는 중에 읽을 것이 줄어듭니다. -->
+          <div class="home-map__tools" id="home-map-tools">
             <!-- 접힌 메뉴를 펼치지 않고 바로 일정으로 갑니다. 글과 남은 곳 수는 app.js가 채웁니다. -->
             <button class="map-tool map-tool--plan" type="button" id="home-plan-button"></button>
-            <button class="map-tool" type="button" id="event-open-button" aria-label="대전 축제·행사">
-              <img src="/assets/markers/icon-festival.svg" alt="" />
+            <button class="map-tool map-tool--extra" type="button" id="event-open-button" aria-label="대전 축제·행사">
+              <img src="/assets/markers/icon-festival.svg" alt="" /><span>축제</span>
             </button>
-            <button class="map-tool" type="button" data-tashu-toggle aria-pressed="false" aria-label="타슈 대여소">
-              <img src="/assets/signs/bike.svg" alt="" />
+            <button class="map-tool map-tool--extra" type="button" data-tashu-toggle aria-pressed="false" aria-label="타슈 대여소">
+              <img src="/assets/signs/bike.svg" alt="" /><span>타슈</span>
             </button>
-            <button class="map-tool" type="button" id="refresh-button" aria-label="추천 새로고침">
-              <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span>
+            <button class="map-tool map-tool--extra" type="button" id="home-help-button" aria-label="여행 도우미">
+              <img src="/assets/signs/phone.svg" alt="" /><span>도움</span>
             </button>
-            <button class="map-tool" type="button" id="map-location-button" aria-label="현재 위치로 이동">
-              <span class="px-icon px-icon--sm" aria-hidden="true">my_location</span>
+            <button class="map-tool map-tool--more" type="button" id="home-tools-more" aria-expanded="false">
+              <span class="px-icon px-icon--sm" aria-hidden="true">tune</span><span>더 보기</span>
+            </button>
+            <button class="map-tool" type="button" id="map-location-button" aria-label="내 위치로 이동">
+              <span class="px-icon px-icon--sm" aria-hidden="true">my_location</span><span>이동</span>
             </button>
           </div>
 
           <!-- 옆으로 넘기면 지도에서 그 장소를 짚어 줍니다. app.js가 채웁니다. -->
+          <h3 class="px-sr-only">추천 장소</h3>
           <div class="home-cards" id="home-recommendation-list" tabindex="-1" role="group" aria-label="추천 퀘스트"></div>
           <!-- 타슈 단추를 켜면 추천 카드 대신 가까운 대여소를 보여 줍니다. tashu-stations.js가 채웁니다. -->
           <div class="tashu-panel" data-tashu-panel role="group" aria-label="타슈 대여소" hidden></div>
@@ -266,24 +398,25 @@
 
       <!-- ── 오늘: 미리 담으면 계획, 다녀와서 체크하면 기록 ── -->
       <section class="view-panel" id="view-today" data-view-panel="today" aria-labelledby="today-title" hidden>
-        <h2 class="px-sr-only" id="today-title">오늘의 계획</h2>
+        <h2 class="px-sr-only" id="today-title">오늘 일정</h2>
 
         <!-- 날짜와 보는 방법을 한 줄에 둡니다. 날짜 줄은 날짜를 눌렀을 때만 펼칩니다. today-plan.js가 채웁니다. -->
         <div class="today-bar">
           <button class="today-bar__date" id="today-date-toggle" type="button" aria-expanded="false" aria-controls="today-date">
-            <img class="sign" src="/assets/signs/calendar.svg" alt="" />
+            <img class="sign" loading="lazy" src="/assets/signs/calendar.svg" alt="" />
             <strong id="today-date-text"></strong>
             <span class="fold-arrow" aria-hidden="true"></span>
           </button>
+          <button class="px-button px-button--ghost today-bar__return" id="today-return" type="button" hidden>오늘로</button>
           <div class="segments today-modes" id="today-modes" role="group" aria-label="보는 방법">
             <button class="segment" type="button" data-today-mode="list" aria-pressed="true" aria-label="일정">
-              <img class="sign" src="/assets/signs/note.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/note.svg" alt="" /><span class="today-modes__name">일정</span>
             </button>
             <button class="segment" type="button" data-today-mode="map" aria-pressed="false" aria-label="지도">
-              <img class="sign" src="/assets/signs/map.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/map.svg" alt="" /><span class="today-modes__name">지도</span>
             </button>
             <button class="segment" type="button" data-today-mode="saved" aria-pressed="false" aria-label="저장한 곳">
-              <img class="sign" src="/assets/signs/heart.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/heart.svg" alt="" /><span class="today-modes__name">저장한 곳</span>
               <span class="today-modes__count" id="today-saved-count" hidden></span>
             </button>
           </div>
@@ -313,6 +446,8 @@
         <div class="today-plan" id="today-plan">
           <!-- 어제 못 간 곳이 있으면 오늘로 옮길지 묻습니다. -->
           <div class="today-late" id="today-late" hidden></div>
+          <!-- 비나 더위 예보가 있는데 야외 일정이 남았으면 알립니다. -->
+          <div class="today-late" id="today-weather" hidden></div>
 
           <!-- 노트 한 장입니다. 동선 연출은 today-route.js, 줄 내용은 app.js가 그립니다. -->
           <div class="today-page" id="today-page">
@@ -320,7 +455,7 @@
             <div class="today-tools" id="today-tools">
               <p class="today-progress" id="today-progress" aria-live="polite">
                 <span class="px-sr-only" id="today-summary"></span>
-                <img class="sign" src="/assets/signs/stamp.svg" alt="" />
+                <img class="sign" loading="lazy" src="/assets/signs/stamp.svg" alt="" />
                 <strong id="today-progress-text" aria-hidden="true"></strong>
                 <span class="today-progress__bar" aria-hidden="true"><i id="today-progress-fill"></i></span>
               </p>
@@ -328,15 +463,15 @@
                 <span class="px-icon px-icon--sm" aria-hidden="true">refresh</span>
               </button>
               <button class="today-tool" type="button" id="today-sort" hidden>
-                <img class="sign" src="/assets/signs/course.svg" alt="" /><span>코스 고르기</span>
+                <img class="sign" loading="lazy" src="/assets/signs/course.svg" alt="" /><span>순서 정하기</span>
               </button>
               <button class="today-tool" type="button" id="today-edit" aria-pressed="false">
-                <span class="px-icon px-icon--sm" aria-hidden="true">tune</span>
+                <span class="px-icon px-icon--sm" aria-hidden="true">tune</span><span id="today-edit-label">편집</span>
               </button>
             </div>
             <section class="today-list" id="today-list" aria-label="갈 곳과 다녀온 곳"></section>
             <button class="today-append" type="button" id="today-append">
-              <img class="sign" src="/assets/signs/pin.svg" alt="" /><span id="today-append-label">장소 추가</span>
+              <img class="sign" loading="lazy" src="/assets/signs/pin.svg" alt="" /><span id="today-append-label">장소 추가</span>
             </button>
             <span class="today-walker" aria-hidden="true" hidden><canvas></canvas><img alt="" hidden /></span>
             <span class="today-pencil" aria-hidden="true" hidden></span>
@@ -348,22 +483,23 @@
           <!-- 비어 있을 때는 큰 카드로, 계획이 있으면 작은 버튼으로 보입니다. -->
           <div class="today-fill" id="today-fill">
             <button class="fill-card" type="button" id="today-course-button" data-course-minutes="240">
-              <img class="sign" src="/assets/signs/course.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/course.svg" alt="" />
               <strong>추천 코스로 채우기</strong>
             </button>
             <button class="fill-card" type="button" id="today-pick">
-              <img class="sign" src="/assets/signs/pin.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/pin.svg" alt="" />
               <strong>직접 골라 담기</strong>
             </button>
             <button class="fill-card" type="button" id="today-share" aria-label="일행에게 보내기" hidden>
-              <img class="sign" src="/assets/signs/send.svg" alt="" />
+              <img class="sign" loading="lazy" src="/assets/signs/send.svg" alt="" />
             </button>
           </div>
 
         <section class="today-note">
-          <label for="today-note"><img class="sign" src="/assets/signs/pencil.svg" alt="" /><span class="px-sr-only">하루 한 줄</span></label>
+          <label for="today-note"><img class="sign" loading="lazy" src="/assets/signs/pencil.svg" alt="" /><span class="px-sr-only">하루 한 줄</span></label>
           <textarea id="today-note" rows="1" placeholder="오늘 대전은 어땠나요?"></textarea>
-          <p class="data-note">저장한 곳, 계획, 기록은 이 기기에만 남아요.</p>
+          <p class="data-note today-note__state" id="today-note-state" hidden></p>
+          <p class="data-note">저장한 곳, 일정, 기록은 이 기기에만 남아요.</p>
         </section>
         </div>
       </section>
@@ -374,22 +510,15 @@
         <div class="segments" id="quest-segments" role="group" aria-label="퀘스트 상태"></div>
 
         <div class="view-section" id="quests-find">
-          <!-- 카테고리는 그림으로 한눈에 고르고, 나머지 조건은 필터 시트에 둡니다. app.js가 채웁니다. -->
-          <div class="category-tiles" data-category-tiles role="group" aria-label="관광 카테고리 선택"></div>
-
+          <!-- 첫 퀘스트가 첫 화면에 나오도록 도구와 카테고리를 한 줄씩만 씁니다. -->
           <div class="quests-toolbar">
-            <!-- 현위치 또는 계획 위치·날짜 컨텍스트를 목록과 공유합니다. (명세 §10 S05, §6.1) -->
-            <p class="quests-toolbar__context" id="quests-context-text">대전광역시청 · 오늘</p>
-            <button class="local-toggle" type="button" data-local-shops aria-pressed="false">
-              <img class="sign" src="/assets/signs/shop.svg" alt="" /><span>동네 가게만</span>
-            </button>
-            <button class="px-button px-button--ghost quests-toolbar__search" type="button" data-open-place-search aria-label="가고 싶은 곳 검색" title="가고 싶은 곳 검색">
-              <span class="px-icon px-icon--sm" aria-hidden="true">search</span>
+            <button class="px-button px-button--ghost quests-toolbar__search" type="button" data-open-place-search>
+              <span class="px-icon px-icon--sm" aria-hidden="true">search</span><span>장소·퀘스트 검색</span>
             </button>
             <label class="px-sr-only" for="quests-sort">정렬 기준</label>
             <select class="px-select" id="quests-sort">
-              <option value="recommended">추천 순</option>
               <option value="distance">가까운 순</option>
+              <option value="recommended">추천 순</option>
               <option value="duration">짧은 순</option>
               <option value="reward">보상 높은 순</option>
             </select>
@@ -399,7 +528,30 @@
             </button>
           </div>
 
-          <div class="quest-cards" id="recommendation-list" aria-live="polite"></div>
+          <!-- 카테고리는 홈 지도와 같은 그림 한 줄입니다. app.js가 채웁니다. -->
+          <div class="category-tiles category-tiles--row" data-category-tiles role="group" aria-label="관광 카테고리 선택"></div>
+
+          <!-- 지금 열리는 행사와 공식 추천으로 가는 단추입니다. 목록보다 먼저 자리를 차지하지 않게 접어 둡니다. -->
+          <div id="quests-links"></div>
+
+          <div class="quests-context">
+            <!-- 내 위치 또는 기준 위치와 날짜를 목록과 공유합니다. (명세 §10 S05, §6.1) -->
+            <h3 class="quests-toolbar__context" id="quests-context-text">대전광역시청 · 오늘</h3>
+            <button class="local-toggle" type="button" data-local-shops aria-pressed="false">
+              <img class="sign" loading="lazy" src="/assets/signs/shop.svg" alt="" /><span>동네 가게만</span>
+            </button>
+          </div>
+
+          <!-- 필터 시트에서 고른 조건입니다. 누르면 하나씩 빠집니다. -->
+          <div class="chip-row chip-row--wrap" id="quests-conditions" role="group" aria-label="켜 둔 조건" hidden></div>
+
+          <div class="quest-cards" id="recommendation-list"></div>
+          <button class="menu-row" type="button" id="attractions-open">
+            <img class="sign" loading="lazy" src="/assets/signs/map.svg" alt="" />
+            <span class="menu-row__text"><strong>대전 전체 관광지</strong></span>
+            <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
+          </button>
+          <button class="px-button to-top" type="button" id="quests-to-top">맨 위로</button>
         </div>
 
         <div class="view-section" id="quests-active" hidden>
@@ -407,7 +559,7 @@
             <button class="chip-button is-active" type="button" data-adventure-sort="distance">가까운 순</button>
             <button class="chip-button" type="button" data-adventure-sort="started">시작 순</button>
           </div>
-          <div class="quest-cards" id="adventure-list" aria-live="polite"></div>
+          <div class="quest-cards" id="adventure-list"></div>
         </div>
 
         <div class="view-section" id="quests-done" hidden></div>
@@ -421,25 +573,28 @@
 
       <!-- ── S09 꿈돌이 도감 (명세 §10 S09) ── -->
       <section class="view-panel" id="view-collection" data-view-panel="collection" aria-labelledby="collection-title" hidden>
-        <header class="view-head">
+        <header class="view-head view-head--tools">
           <h2 class="view-head__title" id="collection-title">꿈돌이 도감</h2>
-          <button class="px-button px-button--ghost icon-button" type="button" id="collection-photo-button" aria-label="같이 사진 찍기">
-            <img class="sign" src="/assets/signs/camera.svg" alt="" />
+          <button class="px-button px-button--ghost icon-button" type="button" id="collection-help" aria-label="꿈돌이를 만나는 방법" aria-expanded="false" aria-controls="collection-help-text">
+            <img class="sign" loading="lazy" src="/assets/signs/help.svg" alt="" />
           </button>
-          <!-- 획득 수 · 전체 수는 서버값을 그대로 씁니다. (명세 §5.2) -->
+          <button class="px-button px-button--ghost icon-button" type="button" id="collection-photo-button" aria-label="같이 사진 찍기">
+            <img class="sign" loading="lazy" src="/assets/signs/camera.svg" alt="" />
+          </button>
+          <!-- 만난 수 · 전체 수는 서버값을 그대로 씁니다. (명세 §5.2) -->
           <div class="collection-progress">
             <span class="collection-progress__bar" aria-hidden="true"><span id="collection-progress-fill"></span></span>
             <strong class="px-counter" id="collection-count">0 / 0</strong>
           </div>
-          <p class="view-head__copy">같은 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개 완료할 때마다 새 꿈돌이를 만나요.</p>
+          <p class="view-head__copy" id="collection-help-text" hidden>같은 종류의 퀘스트를 끝낼 때마다 새 꿈돌이를 만나요. 종류마다 셋까지 있어요.</p>
         </header>
 
         <section class="collection-filters" aria-label="도감 검색과 필터">
           <div class="collection-filters__row">
-            <div class="segments segments--compact" role="group" aria-label="획득 상태 필터">
+            <div class="segments segments--compact" role="group" aria-label="만난 꿈돌이 고르기">
               <button class="segment is-active" type="button" data-collection-filter="all" aria-pressed="true">전체</button>
-              <button class="segment" type="button" data-collection-filter="earned" aria-pressed="false">획득</button>
-              <button class="segment" type="button" data-collection-filter="locked" aria-pressed="false">미획득</button>
+              <button class="segment" type="button" data-collection-filter="earned" aria-pressed="false">만났어요</button>
+              <button class="segment" type="button" data-collection-filter="locked" aria-pressed="false">아직</button>
             </div>
             <label class="px-sr-only" for="collection-search">도감 검색</label>
             <input type="search" id="collection-search" placeholder="이름 검색" />
@@ -449,7 +604,7 @@
         </section>
 
         <section aria-label="꿈돌이 목록">
-          <div class="ggumdori-grid" id="ggumdori-grid" aria-live="polite"></div>
+          <div class="ggumdori-grid" id="ggumdori-grid"></div>
         </section>
 
       </section>
@@ -461,71 +616,88 @@
         </header>
         <div class="drawer-profile" id="me-account-panel"></div>
 
+        <!-- 한국어를 읽지 못하는 사람이 가장 먼저 찾는 설정이라 맨 위에 둡니다. -->
+        <div class="px-panel language-setting">
+          <label class="setting-row__label" data-keep-korean="true" for="ui-language-select">Language · 언어</label>
+          <select class="ui-language-select" id="ui-language-select" aria-label="화면 언어 선택">
+            <option value="kor">한국어</option>
+            <option value="eng">English</option>
+            <option value="jpn">日本語</option>
+            <option value="chs">简体中文</option>
+            <option value="cht">繁體中文</option>
+          </select>
+        </div>
+
         <!-- 모험 기록은 마이페이지와 퀘스트의 완료 목록에서 들어갑니다. (명세 §10 S13) -->
         <button class="menu-row" type="button" id="me-record-open">
-          <img class="sign" src="/assets/signs/stamp.svg" alt="" />
+          <img class="sign" loading="lazy" src="/assets/signs/book.svg" alt="" />
           <span class="menu-row__text">
             <strong>나의 모험 기록</strong>
           </span>
           <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
         </button>
         <button class="menu-row" type="button" id="me-travel-help-open">
-          <img class="sign" src="/assets/signs/flag.svg" alt="" />
+          <img class="sign" loading="lazy" src="/assets/signs/help.svg" alt="" />
           <span class="menu-row__text">
             <strong>여행 도우미</strong>
           </span>
           <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
         </button>
-        <div class="note-list px-sr-only" id="note-list" aria-live="polite"></div>
 
-        <section aria-label="계정">
-          <h3 class="section-title">계정</h3>
+        <button class="menu-row" type="button" id="me-tour-again">
+          <img class="sign" loading="lazy" src="/assets/signs/pencil.svg" alt="" />
+          <span class="menu-row__text">
+            <strong>화면 안내 다시 보기</strong>
+          </span>
+          <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <!-- 홈 화면에서 열었으면 숨깁니다. install-hint.js가 맡습니다. -->
+        <button class="menu-row" type="button" id="me-install">
+          <img class="sign" loading="lazy" src="/assets/signs/phone.svg" alt="" />
+          <span class="menu-row__text">
+            <strong>홈 화면에 두기</strong>
+          </span>
+          <span class="px-icon px-icon--sm" aria-hidden="true">chevron_right</span>
+        </button>
+
+        <!-- 한 묶음씩 접어 두어 로그아웃이나 권한을 한 화면에서 찾게 합니다. -->
+        <details class="me-group">
+          <summary>계정과 로그인</summary>
           <div class="px-panel" id="me-account-details"></div>
-        </section>
-
-        <section aria-label="설정">
-          <h3 class="section-title">설정</h3>
-          <div class="px-panel language-setting">
-            <label class="px-label" for="ui-language-select">LANGUAGE</label>
-            <select class="ui-language-select" id="ui-language-select" aria-label="화면 언어 선택">
-              <option value="kor">한국어</option>
-              <option value="eng">English</option>
-              <option value="jpn">日本語</option>
-              <option value="chs">简体中文</option>
-              <option value="cht">繁體中文</option>
-            </select>
-          </div>
+        </details>
+        <details class="me-group">
+          <summary>닉네임과 취향</summary>
+          <div class="px-panel" id="me-profile-details"></div>
+        </details>
+        <details class="me-group">
+          <summary>소리, 진동, 움직임</summary>
           <div class="px-panel" id="me-settings"></div>
-        </section>
-
-
-        <section aria-label="권한">
-          <h3 class="section-title">권한</h3>
+        </details>
+        <details class="me-group">
+          <summary>위치·카메라 권한</summary>
           <div class="px-panel" id="me-permissions"></div>
-        </section>
-
-        <section aria-label="약관과 정책">
-          <h3 class="section-title">약관과 정책</h3>
+        </details>
+        <details class="me-group">
+          <summary>이 기기의 기록</summary>
+          <div class="px-panel" id="me-device"></div>
+        </details>
+        <details class="me-group">
+          <summary>약관과 정보</summary>
           <div class="px-panel">
             <ul class="policy-list">
-              <li><a href="/policy/terms.html">서비스 이용약관</a></li>
-              <li><a href="/policy/privacy.html">개인정보 처리방침</a></li>
-              <li><a href="/policy/location.html">위치기반서비스 이용약관</a></li>
-              <li><a href="/policy/oss.html">오픈소스 라이선스</a></li>
+              <li><a target="_blank" rel="noopener" href="/policy/terms.html">서비스 이용약관</a></li>
+              <li><a target="_blank" rel="noopener" href="/policy/privacy.html">개인정보 처리방침</a></li>
+              <li><a target="_blank" rel="noopener" href="/policy/location.html">위치기반서비스 이용약관</a></li>
+              <li><a target="_blank" rel="noopener" href="/policy/oss.html">오픈소스 라이선스</a></li>
             </ul>
-          </div>
-        </section>
-
-        <section aria-label="정보와 출처">
-          <h3 class="section-title">정보</h3>
-          <div class="px-panel">
             <p class="data-note">관광정보 제공: 한국관광공사(TourAPI)</p>
             <p class="data-note">행사와 이용 정보: 대전관광 누리집(대전광역시)</p>
             <p class="data-note">지도: NAVER Maps · 날씨: 기상청</p>
             <p class="data-note">영수증 사진은 상호명 확인에만 사용하고 인증 후 원본을 보관하지 않습니다.</p>
             <p class="data-note"><span>모험가의 수첩</span> v2.0.0</p>
           </div>
-        </section>
+        </details>
       </section>
     </div>
   </main>
@@ -533,6 +705,8 @@
 
 <!-- 처리 결과와 연결 상태를 잠깐 알립니다. -->
 <p class="app-toast" id="system-status" role="status" hidden></p>
+<!-- 목록 개수처럼 화면에는 이미 보이는 변화를 화면 읽기 프로그램에만 짧게 알립니다. -->
+<p class="px-sr-only" id="app-announcer" role="status"></p>
 
 <!-- ── S06 공용 퀘스트 상세 시트. 홈·모험 중·퀘스트가 같은 컴포넌트를 쓴다. ── -->
 <div class="quest-sheet" id="quest-sheet" hidden></div>
@@ -564,6 +738,7 @@
 <section class="guide-talk" id="guide-talk" hidden></section>
 <div class="quest-sheet" id="travel-help-sheet" hidden></div>
 <div class="quest-sheet" id="filter-sheet" hidden></div>
+<div class="quest-sheet" id="attractions-sheet" hidden></div>
 
 <!-- ── 하루 계획에 장소 넣기 ── -->
 <div class="quest-sheet" id="place-picker-sheet" hidden></div>
@@ -582,11 +757,6 @@
 <!-- ── 미니 게임 화면. minigames/index.js가 열 때 채운다. ── -->
 <div class="minigame-layer" id="minigame-layer" hidden></div>
 
-<!-- app.js가 보내는 첫 이벤트를 받도록 먼저 읽습니다. -->
-<script type="module" src="../src/pixel-world.js?v=20261224-award-3"></script>
-<script type="module" src="../src/companion.js?v=20261224-award-3"></script>
-<script type="module" src="../src/folding.js?v=20261224-award-3"></script>
-<script type="module" src="../src/minigames/index.js?v=20261224-award-3"></script>
-<script type="module" src="../src/app.js?v=20261224-award-3"></script>
+<script type="module" src="../src/boot.js?v=20261224-polish-1"></script>
 </body>
 </html>

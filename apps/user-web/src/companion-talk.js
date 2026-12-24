@@ -2,6 +2,7 @@
 // 무엇이라 답할지는 companion-guide.js 가 정하고, 장소 줄과 시트 열기는 app.js 가 함수로 넘겨줍니다.
 import { answer, followUp, getTips, openTalk, readLine } from "./companion-guide.js";
 import { toTraditional } from "./i18n/traditional.js";
+import { naverMapSearchUrl } from "./naver-tools.js";
 import { createCategoryIcon, createSign } from "./pictures.js";
 
 // 대화가 길어져도 화면이 무거워지지 않게 이만큼만 남깁니다.
@@ -14,6 +15,7 @@ const TEXTS = {
   choices: ["고를 수 있는 답", "Suggested replies", "返事の候補", "可选回答"],
   walk: ["걸어서 {minutes}분", "{minutes} min walk", "徒歩{minutes}分", "步行{minutes}分钟"],
   taxi: ["택시로 {minutes}분", "{minutes} min by taxi", "タクシー{minutes}分", "打车{minutes}分钟"],
+  search: ["네이버 지도에서 찾기", "Find on NAVER Map", "NAVER地図で探す", "用NAVER地图查找"],
   loading: ["생각하는 중", "Thinking", "考え中", "思考中"],
 };
 
@@ -24,10 +26,11 @@ const ACTION_LOOKS = {
   events: ["calendar", ["행사 모두 보기", "All events", "イベント一覧", "全部活动"]],
   course: ["course", ["코스 열기", "Open the route", "コースを開く", "打开路线"]],
   saved: ["heart", ["저장한 곳 모두", "All saved", "保存した場所すべて", "全部收藏"]],
+  home: ["map", ["지도에서 내 위치 보기", "See where I am", "地図で現在地を見る", "在地图上看我的位置"]],
   help: ["note", ["여행 도우미 열기", "Open travel help", "旅行サポートを開く", "打开旅行助手"]],
   photo: ["camera", ["사진 찍기", "Take a photo", "写真を撮る", "拍照"]],
   today: ["calendar", ["오늘 일정 보기", "See today's plan", "今日の予定を見る", "查看今日行程"]],
-  quests: ["flag", ["퀘스트 보기", "See quests", "クエストを見る", "查看任务"]],
+  quests: ["quest", ["퀘스트 보기", "See quests", "クエストを見る", "查看任务"]],
   games: ["", ["게임 하러 가기", "Go play", "ゲームで遊ぶ", "去玩游戏"]],
 };
 
@@ -57,7 +60,7 @@ function createIcon(name) {
  *   createPlaceItem({ place, detail }): 저장·일정 단추가 달린 장소 줄, createEventItem(event): 행사 줄,
  *   createDirections(place, className): 길찾기 링크(없으면 null), run(action): 답에 딸린 일을 하기,
  * }.
- * 출력: { isOpen(), close() }.
+ * 출력: { isOpen(), close(), forget() }. close()는 나눈 말을 남기고, forget()은 지운다.
  * 역할: 캐릭터를 누르면 대화를 열고, 단추나 글로 물으면 답과 장소를 이어 붙인다. 다른 캐릭터를 누르면 그 캐릭터가 이어서 말한다.
  * 호출 예시: const guideTalk = createGuideTalk({ root: select("#guide-talk"), stage: select("#app-stage"), ...adapters })
  */
@@ -65,6 +68,8 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   const body = document.body;
   // 지금 말하는 캐릭터 { ref, name } 입니다.
   let speaker = null;
+  // 남아 있는 대화의 언어입니다. 언어를 바꾸면 앞의 말을 이어서 보여 주지 않습니다.
+  let logLanguage = "";
   // 바로 앞의 { message, reply } 입니다. "응", "다른 곳은?" 같은 말을 알아듣는 데 씁니다.
   let last = null;
   let returnFocus = null;
@@ -84,7 +89,7 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   title.tabIndex = -1;
   const closeButton = button("px-button px-button--ghost guide-talk__close");
   closeButton.append(createIcon("close"));
-  const head = element("header", "guide-talk__head");
+  const head = element("div", "guide-talk__head");
   head.append(title, closeButton);
 
   const log = element("div", "guide-talk__log");
@@ -159,6 +164,12 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
       link.href = `tel:${action.number}`;
       return link;
     }
+    if (action.type === "search") {
+      const link = element("a", "px-button guide-talk__action");
+      Object.assign(link, { href: naverMapSearchUrl(action.query), target: "_blank", rel: "noopener noreferrer" });
+      link.append(createSign("map"), element("span", "", say(TEXTS.search)));
+      return link;
+    }
     const [sign, label] = ACTION_LOOKS[action.view || action.type];
     const node = button("px-button guide-talk__action");
     node.append(sign ? createSign(sign) : createIcon("sports_esports"), element("span", "", say(label)));
@@ -192,8 +203,12 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
       turnNode.append(row);
     }
     append(turnNode);
+    // 추천 답을 눌러 온 답이면 새 추천 답으로 초점을 옮겨 이어서 고르게 합니다.
+    const wasChoosing = choices.contains(document.activeElement) || (document.activeElement === body && isChosen);
     choices.replaceChildren(...reply.chips.map(createChoice));
     choices.scrollLeft = 0;
+    if (wasChoosing) (choices.firstElementChild || input).focus({ preventScroll: true });
+    isChosen = false;
     if (reply.effect === "dance") document.dispatchEvent(new CustomEvent("questbook:dance"));
     else act(reply.emotion);
   }
@@ -202,6 +217,9 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   async function reply(createReply, message) {
     turn += 1;
     const mine = turn;
+    // 답을 기다리는 동안 추천 답을 또 눌러 같은 질문이 두 번 들어가지 않게 합니다. 답이 오면 새 추천 답으로 바뀝니다.
+    isChosen = choices.contains(document.activeElement);
+    [...choices.children].forEach((choice) => { choice.disabled = true; });
     const dots = element("p", "guide-talk__say guide-talk__dots", "···");
     dots.setAttribute("aria-label", say(TEXTS.loading));
     const timer = window.setTimeout(() => append(dots), 120);
@@ -215,6 +233,9 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
     appendMine(text);
     await reply((context) => answer(context, message, speaker.ref, seen), message);
   }
+
+  // 방금 보낸 말이 추천 답 단추를 누른 것인지 여부입니다. 단추를 잠그면 초점이 사라지므로 미리 기억합니다.
+  let isChosen = false;
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -245,14 +266,20 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   function close() {
     if (!speaker) return;
     speaker = null;
-    last = null;
     turn += 1;
     root.hidden = true;
     delete body.dataset.talkOpen;
+    log.querySelector(".guide-talk__dots")?.remove();
+    returnFocus?.focus?.({ preventScroll: true });
+  }
+
+  // 장소를 보러 다녀와도 추천받은 말이 남게 닫을 때는 지우지 않고, 언어나 사용자가 바뀔 때만 지웁니다.
+  function forget() {
+    close();
+    last = null;
     log.replaceChildren();
     choices.replaceChildren();
     seen.clear();
-    returnFocus?.focus?.({ preventScroll: true });
   }
 
   function open({ ref, name, tip, line }) {
@@ -262,6 +289,9 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
       append(createLine(line.text));
       return;
     }
+    const { language } = getContext();
+    if (language !== logLanguage) forget();
+    logLanguage = language;
     if (!speaker) returnFocus = document.activeElement;
     setSpeaker({ ref, name });
     root.hidden = false;
@@ -283,7 +313,7 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   window.visualViewport?.addEventListener("resize", () => speaker && fit());
   window.visualViewport?.addEventListener("scroll", () => speaker && fit());
 
-  return { isOpen: () => Boolean(speaker), close };
+  return { isOpen: () => Boolean(speaker), close, forget };
 }
 
 /** 검사에서 모든 문장이 네 언어를 갖췄는지 볼 때 쓴다. */

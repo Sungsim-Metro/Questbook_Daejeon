@@ -22,6 +22,8 @@ export const CATEGORY_ART = {
 function createImage(source, className) {
   const image = document.createElement("img");
   image.className = className;
+  // 접힌 시트와 숨은 화면의 그림까지 한꺼번에 받지 않습니다. 주소보다 먼저 정해야 통합니다.
+  image.loading = "lazy";
   image.src = source;
   image.alt = "";
   image.draggable = false;

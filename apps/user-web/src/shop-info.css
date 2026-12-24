@@ -3,34 +3,45 @@
   display: inline-flex;
   align-items: center;
   inline-size: fit-content;
-  padding: 2px 8px;
+  padding: 2px var(--u2);
   border: 2px solid #2f2748;
-  color: #2f2748;
-  background: #fff;
-  font-size: 13px;
+  color: var(--px-ink);
+  background: var(--px-panel);
+  font-size: var(--fs-sub);
   font-weight: 700;
-  line-height: 1.4;
+  line-height: var(--lh-tight);
 }
-.shop-state--open { color: #1d4b3a; background: #c9f0d8; border-color: #1d4b3a; }
-.shop-state--rest { color: #5a3410; background: #fff4cc; border-color: #5a3410; }
+.shop-state--open { color: #1d4b3a; background: var(--surface-green); border-color: #1d4b3a; }
+.shop-state--rest { color: #5a3410; background: var(--surface-gold); border-color: #5a3410; }
 .shop-state--closed { color: #fff; background: #8c2f39; border-color: #5e1a22; }
 
-.shop-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding-inline: 4px; }
-.shop-summary__menu { font-size: 14px; }
+.shop-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--u1) var(--u2); margin: 0; padding-inline: var(--u1); }
+.shop-summary__menu { font-size: var(--fs-sub); }
 
-.shop-info { display: grid; gap: 12px; }
+.shop-info { display: grid; gap: var(--u3); }
 .shop-info > * { margin: 0; }
-.shop-info__state { display: grid; gap: 4px; }
-.shop-info__state .shop-state { font-size: 16px; padding: 4px 12px; }
-.shop-info__fact { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; }
-.shop-info__hours { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; font-size: 15px; }
+.shop-info__state { display: grid; gap: var(--u1); }
+.shop-info__state .shop-state { font-size: var(--fs-body); padding: var(--u1) var(--u3); }
+.shop-info__fact { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); word-break: keep-all; }
+.shop-info__hours { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--u2) var(--u4); font-size: var(--fs-body); }
 .shop-info__hours dt { color: var(--px-ink-sub); }
 .shop-info__hours dd { display: grid; gap: 2px; margin: 0; }
-.shop-info__title { font-size: 16px; }
-.shop-info__source { color: var(--px-ink-sub); font-size: 13px; word-break: keep-all; }
+.shop-info__title { font-size: var(--fs-body); }
+.shop-info__source { color: var(--px-ink-sub); font-size: var(--fs-sub); word-break: keep-all; }
 .shop-info__link { justify-self: start; }
 
 .shop-menu { display: grid; gap: 0; padding: 0; list-style: none; }
-.shop-menu__row { display: flex; justify-content: space-between; gap: 12px; padding-block: 8px; font-size: 16px; }
+.shop-menu__row { display: flex; justify-content: space-between; gap: var(--u3); padding-block: var(--u2); font-size: var(--fs-body); }
 .shop-menu__row + .shop-menu__row { border-block-start: 2px dashed var(--px-panel-muted); }
 .shop-menu__price { flex: none; }
+
+/* 점원에게 보여 주는 주문 카드입니다. 큰 글자는 기사님 카드와 같은 판을 씁니다. */
+.order-card__board { gap: var(--u2); }
+.order-card__line { margin: 0; font-size: clamp(24px, 7.4vw, 34px); font-weight: 700; line-height: var(--lh-tight); }
+.order-card__menus { display: grid; margin: 0; padding: 0; list-style: none; }
+.order-card__menu { display: grid; grid-template-columns: minmax(0, 1fr) 44px 28px 44px; gap: var(--u1); align-items: center; padding-block: var(--u2); }
+.order-card__menu + .order-card__menu { border-block-start: 2px dashed var(--px-panel-muted); }
+.order-card__name { display: grid; gap: 2px; font-size: var(--fs-body); word-break: keep-all; }
+.order-card__meaning { color: var(--px-ink-sub); font-size: var(--fs-sub); }
+.order-card__count { font-size: var(--fs-title); font-weight: 700; text-align: center; }
+.order-card__step { inline-size: 44px; min-block-size: var(--control-sm); padding: 0; font-size: var(--fs-title); }

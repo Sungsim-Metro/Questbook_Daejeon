@@ -1,12 +1,14 @@
 // 사용자 모바일 웹/PWA의 화면 상태, API 호출, 목업 fallback 렌더링을 담당하는 파일입니다.
 
 // GPS 인증 성공 연출(지침서 T2-B)의 DOM 조립 함수입니다.
-import { createRewardFx, playRewardFlash } from "./reward-fx.js";
-import { detectUiLanguage, formatMessage, getLanguageMeta, SUPPORTED_UI_LANGUAGES, translateText } from "./i18n/index.js";
+import { createRewardFx } from "./reward-fx.js";
+import {
+  formatMessage, getLanguageMeta, loadDictionary, readStoredUiLanguage, SUPPORTED_UI_LANGUAGES, translateText, UI_LANGUAGE_KEY,
+} from "./i18n/index.js";
 import { toTraditionalPayload } from "./i18n/traditional.js";
 import {
   addPlanItems, applyRoute, createBreakItem, createOwnPlanItem, DAY_PLAN_KEY, findPlanDates, getDayPlan, groupPlanItems, isSamePlace, MEMO_MAX_LENGTH, movePlanItems,
-  parseDayPlans, removePlanItem, reorderPlanItems, toPlanItem, updateDayPlan, updatePlanItem,
+  parseDayPlans, removePlanItem, reorderPlanItems, toPlanItem, undoPlanChange, updateDayPlan, updatePlanItem,
 } from "./day-plan.js";
 import {
   createSaveButton, isPlaceSaved, parseSavedPlaces, SAVED_PLACES_KEY, toggleSavedPlace, updateSaveButton,
@@ -19,13 +21,15 @@ import {
   createCourseBody, createCrowdPanel, createTaxiCardBody, createWeatherNote, DAY_COURSE_MINUTES, DEFAULT_COURSE_MINUTES,
   getStopTimes, isIndoorFirst,
 } from "./tourist-tools.js";
-import { createTasteSurvey, getSavedStyles, getStyleCategories } from "./taste-survey.js";
+import { createTasteSurvey, getSavedStyles, getStyleCategories, TASTE_STYLES } from "./taste-survey.js";
 import { createRouteMap } from "./route-map.js";
 import { createLeg, createTodayRoute, fillLegText, renderTravelTotals } from "./today-route.js";
 import { applyNaverEstimate, buildLegs, getPlanTimes, LEG_STYLES, straightMeters, sumLegs } from "./travel-estimate.js";
 import { createRoutePlanner, MAX_ROUTE_PLACES, parseRouteChoice, ROUTE_CHOICE_KEY } from "./route-planner.js";
 import { pickNearby, toMinutes, toRouteItems } from "./route-optimizer.js";
-import { createReviewPanel, createTaxiEstimate, directionsUrl, externalLink, openKakaoPage } from "./naver-tools.js";
+import {
+  createReviewPanel, createTaxiEstimate, directionsUrl, externalLink, naverMapSearchUrl, openKakaoPage,
+} from "./naver-tools.js";
 import { createTravelHelpBody, describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 import {
   createNearbyPanel, createPlaceActivities, createPlaceAmenities, createPlaceDescription, createPlacePhotos, mergePlacePhotos,
@@ -35,14 +39,14 @@ import { splitSentences } from "./readable-text.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "./place-guide.js";
 import { createPlaceShortsPanel, openShortsPlayer } from "./place-shorts.js";
 import {
-  createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, isAddedShop, isAwardSight,
-  isWorthPinning, rankAwardPlaces, readAwards, withAwardPin, withNearSpots,
+  createAwardPanel, createAwardPin, createAwardSection, createAwardTags, filterAwards, getAwardFilters, getConceptTags,
+  isAddedShop, isAwardSight, isWorthPinning, rankAwardPlaces, withAwardPin, withNearSpots,
 } from "./award-shops.js";
-import { createShopInfoPanel, createShopSummary, withoutShopAmenities } from "./shop-info.js";
-import {
-  createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, readPayments,
-  withOntongPin,
-} from "./ontong.js";
+import { createAppHistory, createOverlayStack, installSheetDrag } from "./overlays.js";
+import { createOrderCardBody } from "./order-card.js";
+import { drawSampleReceipt, encodeReceipt, getReceiptProblems, getSampleReceiptLines } from "./receipt-check.js";
+import { createShopInfoPanel, createShopSummary, formatPrice, withoutShopAmenities } from "./shop-info.js";
+import { createOntongPanel, createOntongPin, createOntongTag, filterPayment, getPaymentFilters, withOntongPin } from "./ontong.js";
 import {
   createEventBody, describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
@@ -53,532 +57,56 @@ import "./map-companion.js";
 import { getPlaceTip } from "./course-themes.js";
 import { createGuideTalk } from "./companion-talk.js";
 import { FRIENDS_KEY, getWalkingFriends, MAX_FRIENDS, parseFriends, toggleFriend } from "./companion-friends.js";
+import { filterQuests, groupByBand, isLocalShop, stripPlaceName, TRAVEL_BANDS } from "./quest-view.js";
+import { bindInstallHint } from "./install-hint.js";
+import { keepCompletion, PENDING_COMPLETIONS_KEY, sendPendingCompletions } from "./completion-queue.js";
+import { countDeviceData, dropOldPlans, eraseDeviceData, packDeviceData, unpackDeviceData } from "./device-data.js";
+import { installErrorReport } from "./error-report.js";
 import {
-  filterQuests, groupByBand, isLocalShop, readTravel, stripPlaceName, TRAVEL_BANDS,
-} from "./quest-view.js";
-import {
-  CATEGORY_ART, createCategoryTag, createCategoryTile, createFact, createSavedTile, createSectionTitle, createShortFact,
+  CATEGORY_ART, createCategoryIcon, createCategoryTag, createCategoryTile, createFact, createSavedTile, createSectionTitle, createShortFact,
   createSign,
 } from "./pictures.js";
 import { createPlaceFinder, dropKnownPlaces } from "./place-finder.js";
-import { readShopKind, searchPlaces, suggestPlaces } from "./place-search.js";
-import { createPhotoStudio, MAX_PHOTO_CAST } from "./photo-studio/studio.js";
+import { searchPlaces, suggestPlaces } from "./place-search.js";
+import { MAX_PHOTO_CAST, readPhoto } from "./photo-studio/camera.js";
 import { buildPlanText, sharePlanText } from "./plan-share.js";
+import { createDeepLink, readDeepLink } from "./deep-link.js";
 import { syncWins } from "./minigames/rewards.js";
+import {
+  readSessionValue, readStorageValue, removeSessionValue, removeStorageValue, writeSessionValue, writeStorageValue,
+} from "./browser-storage.js";
+import {
+  approximateDistanceMeters, compareNumbers, createClientId, createEmptyWeather, createFoundPlace,
+  getFestivalTargetKey, normalizeBadge, normalizeCatalogEntry, normalizeCategory, normalizeDateKey, normalizeGgumdori,
+  normalizeMeasuredLocation, normalizeNaverMapConfig, normalizeNote, normalizePreference, normalizeRecommendation,
+  normalizeRecommendationMeta, normalizeWeather, toFoundPlaces, toKstDateKey, toNumber, toSafeImageUrl, unwrapList,
+} from "./api-data.js";
+import {
+  ACCESS_TOKEN_KEY, API_TIMEOUT_MS, APP_SETTINGS_KEY, CATALOG_CATEGORY_LABELS, CATEGORY_LABELS, CATEGORY_ORDER,
+  CATEGORY_TILES, CATEGORY_TILE_LABELS, CLOCK_GAP_KEY, DAEJEON_RADIUS_METERS, DAEJEON_STATION_LOCATION, DEEP_LINK_KEY,
+  DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES, DEFAULT_GGUMDORI_ANIMATED_IMAGE, DEFAULT_GGUMDORI_IMAGE, DEFAULT_GUEST_NICKNAME,
+  DIFFICULTY_LABELS, DRAG_SCROLL_EDGE, EMOTION_OPTIONS, ENVIRONMENT_LABELS, EVENTS_MUTED_KEY, FALLBACK_LOCATION,
+  FALLBACK_USER, FESTIVAL_SELECTION_KEY, FESTIVAL_VISIT_KEY, FEW_QUESTS, GUEST_ID_KEY, GUEST_TOKEN_KEY, INSTALL_OFFERED_KEY,
+  GUIDE_PARTY_KEY, HERE_LIMIT_METERS, HOME_CARD_LIMIT, INTRO_CARDS, INTRO_SEEN_KEY, LATE_DISMISSED_KEY,
+  LEGACY_VIEW_MAP, NAVER_MAPS_SDK_URL, NAVER_MAP_DEFAULT_ZOOM, NAVIGATION_ITEMS, NICKNAME_NOUNS, NICKNAME_NOUNS_EN,
+  NICKNAME_PREFIXES, NICKNAME_PREFIXES_EN, NOTE_DRAFTS_KEY, NOTE_ENTRY_BODY_MAX_LENGTH, NOTE_ENTRY_TITLE_MAX_LENGTH,
+  OAUTH_INTENT_KEY, OAUTH_NONCE_KEY, PENDING_LABELS, PICKER_LIMIT, PLACE_KINDS, PLANNED_QUEST_LIST_KEY,
+  PLAN_CONTEXT_KEY, PLAN_LOCATION_PRESETS, QUEST_SORT_KEY, QUEST_SORT_LABELS, QUEST_STATUS_KEY, REACH_SIGNS,
+  RECORD_SEARCH_MIN, REDUCED_MOTION_KEY, ROUTE_START_COUNT, SAVED_RECOMMENDATIONS_KEY, SAVED_RECOMMENDATIONS_LIMIT,
+  SELECTED_GGUMDORI_KEY, SERVER_THEMES, SHOP_CATEGORIES, STARTED_KEY, START_SCREEN_MIN_DURATION_MS, START_SCREEN_TASKS,
+  START_SCREEN_TASK_TIMEOUT_MS, START_SCREEN_TICK_MS, TRAVEL_ESTIMATE_TTL_MS, UMBRELLA_PERCENT, VIEW_META,
+  VIEW_TUTORIAL_DISMISSED_KEY, VIEW_TUTORIAL_TIPS,
+} from "./app-config.js";
+import {
+  canRetryQuestAction, createApiError, getEvidenceUploadFailureMessage, getRequestFailureMessage, isLocationError,
+  isUnauthorizedError,
+} from "./request-error.js";
 
-// API 요청이 실패했을 때 화면을 채우는 기본 사용자 정보입니다.
-const FALLBACK_USER = {
-  nickname: "대전 탐험가",
-  // demo | social. demo는 로그인 없이 시작한 사람마다 따로 생기는 체험 계정입니다.
-  accountType: "demo",
-  // 소셜 사용자만 값이 있습니다. 마이페이지에서만 표시합니다. (명세 §9.4)
-  email: "",
-  provider: "",
-  level: 3,
-  xp: 1240,
-  nextLevelXp: 1800,
-  completedQuestCount: 8,
-  badgeCount: 5,
-  selectedGgumdoriName: "기본 꿈돌이",
-};
+// 홈 화면에 둘 수 있으면 설치 방법을 여는 함수를 돌려줍니다. bindEvents()가 채웁니다.
+let offerInstall = () => null;
 
-// API 요청이 실패했을 때 사용할 기본 위치입니다.
-const FALLBACK_LOCATION = {
-  lat: 36.3504,
-  lng: 127.3845,
-  label: "대전광역시청",
-  // 실측 GPS 좌표인지 여부입니다. 계획 좌표로는 완료 인증을 할 수 없습니다. (명세 §19)
-  measured: false,
-};
-
-// 대전 밖에서 앱을 열면 여행이 시작되는 대전역을 기준으로 추천합니다.
-const DAEJEON_STATION_LOCATION = {
-  lat: 36.3324,
-  lng: 127.4342,
-  label: "대전역",
-  measured: false,
-};
-
-// 대전시청에서 이 거리(m)를 넘으면 대전 밖으로 봅니다. 시청에서 가장 먼 시 경계가 약 25km입니다.
-const DAEJEON_RADIUS_METERS = 30000;
-
-// 화면 언어 선택을 저장하는 localStorage 키입니다.
-const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
-
-// 퀘스트와 도감이 함께 사용하는 카테고리 이름과 표시 순서입니다.
-const CATEGORY_LABELS = {
-  all: "전체", default: "기본", family: "꿈씨패밀리", science: "과학", bread: "빵", noodle: "음식",
-  nature: "자연", sport: "스포츠", heritage: "역사", culture: "문화",
-  market: "시장·쇼핑", tashu: "타슈", spa: "온천", festival: "축제", stay: "숙소", game: "게임",
-};
-
-const CATALOG_CATEGORY_LABELS = CATEGORY_LABELS;
-
-// 카테고리 단추의 순서입니다. 여행자가 많이 찾는 먹거리와 시장을 앞에 둡니다. 한 줄에 여섯 개씩 두 줄입니다.
-const CATEGORY_ORDER = [
-  "all", "bread", "noodle", "market", "nature", "science",
-  "heritage", "culture", "festival", "sport", "tashu", "spa",
-];
-
-// 좁은 단추에서 두 줄로 넘치는 이름만 짧게 씁니다. 그림이 뜻을 함께 알립니다.
-const CATEGORY_TILE_LABELS = { market: "시장", family: "패밀리" };
-
-// 홈 지도와 퀘스트 화면의 카테고리 단추입니다. 카드에도 data-category가 있어 단추만 가리킵니다.
-const CATEGORY_TILES = "[data-category-tiles] .category-tile";
-
-// 서버가 알려 주는 세부 장소 종류입니다. 카페는 분류는 그대로 두고 그림만 따로 씁니다.
-// 숙소는 볼거리가 아니라서 역사나 문화에 섞지 않습니다. 고르는 단추가 없고 "전체"와 이름 검색에서만 나옵니다.
-const PLACE_KINDS = {
-  food: { category: "noodle", art: "food", label: "음식" },
-  cafe: { category: "noodle", art: "cafe", label: "카페" },
-  bread: { category: "bread", art: "bread", label: "빵" },
-  market: { category: "market", art: "market", label: "시장·쇼핑" },
-  stay: { category: "stay", art: "stay", label: "숙소" },
-  sport: { category: "sport", art: "sport", label: "스포츠" },
-  festival: { category: "festival", art: "festival", label: "축제" },
-  culture: { category: "culture", art: "culture", label: "문화" },
-};
-
-const DEFAULT_GGUMDORI_IMAGE = "/assets/ggumdori/default-1.svg";
-const DEFAULT_GGUMDORI_ANIMATED_IMAGE = "/assets/ggumdori/default-1.gif";
-
-// 인증 5종의 표시 이름입니다. (명세 §4.3)
-const QUEST_TYPE_LABELS = {
-  visit: "방문형",
-  move: "이동형",
-  activity: "활동형",
-  spend: "소비형",
-  theme: "테마형",
-};
-
-// 난이도 3종의 표시 이름입니다. 보상 단계가 아닙니다. (명세 §4.2)
-const DIFFICULTY_LABELS = {
-  discover: "발견",
-  explore: "탐험",
-  conquer: "정복",
-};
-
-// S05 정렬 기준의 표시 이름입니다. (명세 §10 S05)
-const QUEST_SORT_LABELS = {
-  recommended: "추천 순",
-  distance: "가까운 순",
-  duration: "짧은 순",
-  reward: "보상 높은 순",
-};
-
-// 퀘스트 카드에 쓰는 실내 여부 이름입니다. 섞인 곳은 확실하지 않아 표시하지 않습니다.
-const ENVIRONMENT_LABELS = { indoor: "실내", outdoor: "야외" };
-
-// 이동 거리 필터의 그림입니다. 키는 quest-view.js의 TRAVEL_BANDS와 같습니다.
-const REACH_SIGNS = { walk: "walk", ride: "bus", far: "taxi" };
-
-// v1 콘텐츠의 카테고리 값을 v2 8종으로 옮기는 표입니다. (명세 §4.1)
-const LEGACY_CATEGORY_MAP = {
-  downtown: "heritage",
-  mobility: "tashu",
-  hotspring: "spa",
-  food: "noodle",
-  nightview: "culture",
-};
-
-// 화면 카테고리를 서버의 도감 테마 코드로 옮깁니다. 여기에 없는 기본·꿈씨패밀리는 퀘스트가 없습니다.
-const SERVER_THEMES = {
-  science: "science", bread: "bread", noodle: "food", nature: "nature", sport: "sport",
-  heritage: "downtown", culture: "culture", market: "market", tashu: "mobility", spa: "hotspring", festival: "festival",
-};
-
-// 네이버에서 동네 가게를 더 찾을 카테고리입니다. 나머지는 관광공사 자료로 충분합니다.
-const SHOP_CATEGORIES = ["noodle", "bread", "market"];
-
-// 현재 서버가 관심사로 저장하는 6개 카테고리입니다.
-const INTEREST_CATEGORIES = ["nature", "science", "downtown", "market", "mobility", "nightview"];
-
-// 계획 위치를 빠르게 정할 수 있는 대전 주요 지점입니다.
-const PLAN_LOCATION_PRESETS = [
-  { label: "대전역", lat: 36.3321, lng: 127.4344 },
-  { label: "유성온천역", lat: 36.3538, lng: 127.3412 },
-  { label: "국립중앙과학관", lat: 36.3752, lng: 127.3764 },
-  { label: "한밭수목원", lat: 36.3664, lng: 127.3881 },
-];
-
-
-// 최상위 화면의 메타데이터입니다. (명세 §7.1)
-// icon 값은 Material Symbols 리거처 이름이며 이모지를 쓰지 않습니다. (명세 §3.2)
-const VIEW_META = {
-  home: {
-    title: "홈",
-    eyebrow: "QUESTBOOK",
-    icon: "home",
-    label: "홈",
-    description: "현위치·계획 지도와 주변 퀘스트",
-    accent: "var(--cat-festival)",
-  },
-  today: {
-    title: "오늘의 계획",
-    eyebrow: "TODAY",
-    icon: "event",
-    label: "오늘의 계획",
-    // 폭이 좁은 상단 색인 탭에서만 쓰는 짧은 이름입니다. [국문, 영문]
-    tabLabel: ["오늘", "Today"],
-    description: "가기로 한 곳과 다녀온 곳",
-    accent: "var(--cat-nature)",
-  },
-  quests: {
-    title: "퀘스트",
-    eyebrow: "QUEST",
-    icon: "explore",
-    label: "퀘스트",
-    description: "찾기, 진행 중, 완료",
-    accent: "var(--cat-science)",
-  },
-  games: {
-    title: "미니 게임",
-    eyebrow: "GAME",
-    icon: "sports_esports",
-    label: "미니 게임",
-    tabLabel: ["게임", "Games"],
-    description: "대전 이야기가 담긴 미니 게임",
-    accent: "var(--cat-bread)",
-  },
-  collection: {
-    title: "도감",
-    eyebrow: "COLLECTION",
-    icon: "auto_awesome_motion",
-    label: "도감",
-    tabLabel: ["도감", "Dex"],
-    description: "꿈돌이와 연결 뱃지",
-    accent: "var(--cat-culture)",
-  },
-  me: {
-    title: "마이페이지",
-    eyebrow: "MY PAGE",
-    icon: "person",
-    label: "마이페이지",
-    description: "계정·기록·설정·권한",
-    accent: "var(--cat-tashu)",
-  },
-};
-
-// 상단 색인 탭의 표시 순서입니다. 마이페이지는 무대의 내 정보를 눌러 들어갑니다. (명세 §7.1)
-const NAVIGATION_ITEMS = ["home", "quests", "today", "games", "collection"];
-
-// v1 해시를 v2 라우트로 넘겨 주는 표입니다. 설치된 PWA의 북마크를 깨뜨리지 않습니다.
-const LEGACY_VIEW_MAP = {
-  map: "home",
-  adventure: "quests",
-  badges: "collection",
-  customize: "collection",
-  notes: "me",
-};
-
-// 화면마다 처음 한 번만 보여 줄 스포트라이트 안내입니다.
-// targetSelector가 가리키는 요소만 밝게 남기고 나머지는 어둡게 덮어 게임 튜토리얼처럼 보여 줍니다.
-const VIEW_TUTORIAL_TIPS = {
-  home: {
-    targetSelector: "#home-recommendation-list",
-    title: "카드를 옆으로 넘겨 보세요",
-    text: "카드를 넘기면 지도가 그곳을 보여 주고, 카드를 누르면 퀘스트를 시작할 수 있어요.",
-  },
-  today: {
-    targetSelector: "#today-date-toggle",
-    title: "하루를 수첩에 적기",
-    text: "날짜를 고르고 장소를 담으면 일정이 되고, 다녀와서 체크하면 기록이 돼요.",
-  },
-};
-
-// 도감 상세에서 고를 수 있는 꿈돌이 표정입니다. ggumdori-sprite.js 의 감정 이름과 같습니다.
-const EMOTION_OPTIONS = [
-  ["happy", "기쁨", "Happy"],
-  ["love", "사랑", "Love"],
-  ["excited", "신남", "Excited"],
-  ["surprised", "놀람", "Surprised"],
-  ["sad", "슬픔", "Sad"],
-  ["sleepy", "졸림", "Sleepy"],
-];
-
-// NAVER Maps JavaScript SDK URL입니다.
-const NAVER_MAPS_SDK_URL = "https://oapi.map.naver.com/openapi/v3/maps.js";
-
-// Dynamic Map 기본 줌 레벨입니다.
-const NAVER_MAP_DEFAULT_ZOOM = 14;
-
-// 장소 선택 시 사용할 줌 레벨입니다.
-const NAVER_MAP_FOCUSED_ZOOM = 16;
-
-// API 실패 시 추천 화면을 채우는 기본 퀘스트 목록입니다.
-const FALLBACK_RECOMMENDATIONS = [
-  {
-    instanceId: "mock-science-001",
-    questId: "quest-science-001",
-    placeName: "국립중앙과학관",
-    roadAddress: "대전광역시 유성구 대덕대로 481",
-    category: "science",
-    difficulty: "explore",
-    questType: "visit",
-    distanceMeters: 1800,
-    estimatedMinutes: 45,
-    questTitle: "과학 키워드 3개 수집",
-    questDescription: "전시관을 둘러본 뒤 기억에 남는 과학 키워드 3개를 수첩에 남깁니다.",
-    rewardXp: 160,
-    badgeName: "과학 탐험가",
-    rewardPair: {
-      badgeName: "과학 탐험가",
-      badgeImageRef: "/assets/badge/badge_science_lv1_64.png",
-      ggumdoriId: "science-1",
-      ggumdoriName: "연구원 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/science_lv1_128.png",
-    },
-    verificationType: "위치 인증",
-    score: 94,
-    status: "recommended",
-  },
-  {
-    instanceId: "mock-market-001",
-    questId: "quest-bread-001",
-    placeName: "성심당 본점 거리",
-    roadAddress: "대전광역시 중구 대종로480번길 15",
-    category: "bread",
-    difficulty: "discover",
-    questType: "spend",
-    distanceMeters: 3200,
-    estimatedMinutes: 30,
-    questTitle: "원도심 빵지순례",
-    questDescription: "중앙로 주변 상권을 걸으며 대표 메뉴나 간판을 사진으로 기록합니다.",
-    rewardXp: 140,
-    badgeName: "빵지순례자",
-    rewardPair: {
-      badgeName: "빵지순례자",
-      badgeImageRef: "/assets/badge/badge_bread_lv1_64.png",
-      ggumdoriId: "market-2",
-      ggumdoriName: "빵집 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/shopping_lv2_128.png",
-    },
-    verificationType: "영수증 인증",
-    score: 88,
-    status: "recommended",
-  },
-  {
-    instanceId: "mock-nature-001",
-    questId: "quest-nature-001",
-    placeName: "한밭수목원",
-    roadAddress: "대전광역시 서구 둔산대로 169",
-    category: "nature",
-    difficulty: "discover",
-    questType: "visit",
-    distanceMeters: 900,
-    estimatedMinutes: 25,
-    questTitle: "초록 탐험 루트",
-    questDescription: "수목원 산책로에서 오늘 본 식물이나 풍경을 한 줄 메모로 남깁니다.",
-    rewardXp: 120,
-    badgeName: "초록 탐험가",
-    rewardPair: {
-      badgeName: "초록 탐험가",
-      badgeImageRef: "/assets/badge/badge_nature_lv1_64.png",
-      ggumdoriId: "nature-2",
-      ggumdoriName: "산책 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/nature_lv2_128.png",
-    },
-    verificationType: "위치 인증",
-    score: 91,
-    status: "accepted",
-    startedAt: "2026-09-10T09:20:00+09:00",
-  },
-  {
-    instanceId: "mock-night-001",
-    questId: "quest-culture-001",
-    placeName: "엑스포다리",
-    roadAddress: "대전광역시 유성구 대덕대로 480",
-    category: "culture",
-    difficulty: "explore",
-    questType: "activity",
-    distanceMeters: 2400,
-    estimatedMinutes: 40,
-    questTitle: "대전 야경 수집",
-    questDescription: "해가 진 뒤 엑스포다리 주변 야경을 감상하고 방문 기록을 남깁니다.",
-    rewardXp: 150,
-    badgeName: "전망 수집가",
-    rewardPair: {
-      badgeName: "전망 수집가",
-      badgeImageRef: "/assets/badge/badge_culture_lv1_64.png",
-      ggumdoriId: "culture-2",
-      ggumdoriName: "문화 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/culture_lv2_128.png",
-    },
-    verificationType: "사진 인증",
-    score: 83,
-    status: "recommended",
-  },
-  {
-    instanceId: "mock-festival-001",
-    questId: "quest-festival-common",
-    placeName: "대전 축제 현장",
-    roadAddress: "대전광역시 유성구 온천북로 33",
-    category: "festival",
-    difficulty: "conquer",
-    questType: "visit",
-    distanceMeters: 2100,
-    estimatedMinutes: 90,
-    questTitle: "대전 축제에 참여하기",
-    questDescription: "참여 가능한 행사 중 하나를 골라 현장에서 방문을 인증합니다.",
-    rewardXp: 220,
-    badgeName: "축제 참여자",
-    rewardPair: {
-      badgeName: "축제 참여자",
-      badgeImageRef: "/assets/badge/badge_festival_lv1_64.png",
-      ggumdoriId: "festival-1",
-      ggumdoriName: "축제 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/nature_lv1_128.png",
-    },
-    verificationType: "위치 인증",
-    score: 96,
-    status: "recommended",
-    // 공통 축제 퀘스트는 목록에서 카드 하나로만 보여 줍니다. (명세 §11.1)
-    isCommonFestival: true,
-    festivalTargetCount: 3,
-    availableFrom: "2026-09-01",
-    availableUntil: "2026-10-31",
-    // 신뢰 가능한 운영시간입니다. 이 범위 안일 때만 지금 참여 가능이 뜹니다. (명세 §6.5)
-    startTime: "10:00",
-    endTime: "21:00",
-    // 실제 수행할 수 있는 행사 회차입니다. 사용자가 하나를 고릅니다. (명세 §11.1, §16.2)
-    festivalTargets: [
-      {
-        eventId: "event-beer",
-        editionId: "2026-01",
-        title: "유성 맥주축제 2026",
-        venueName: "유성온천공원",
-        roadAddress: "대전광역시 유성구 온천북로 33",
-        latitude: 36.3546,
-        longitude: 127.3421,
-        startDate: "2026-09-04",
-        endDate: "2026-09-13",
-        startTime: "16:00",
-        endTime: "22:00",
-        availabilityLabel: "오늘 개최 중",
-        sourceContentId: "tour-1001",
-      },
-      {
-        eventId: "event-bread",
-        editionId: "2026-01",
-        title: "대전 빵축제 2026",
-        venueName: "옛 충남도청사",
-        roadAddress: "대전광역시 중구 중앙로 101",
-        latitude: 36.3283,
-        longitude: 127.4275,
-        startDate: "2026-10-17",
-        endDate: "2026-10-19",
-        startTime: "10:00",
-        endTime: "18:00",
-        availabilityLabel: "예정",
-        sourceContentId: "tour-1002",
-      },
-      {
-        eventId: "event-science",
-        editionId: "2026-01",
-        title: "대전 사이언스 페스티벌",
-        venueName: "엑스포과학공원",
-        roadAddress: "대전광역시 유성구 대덕대로 480",
-        latitude: 36.3745,
-        longitude: 127.3865,
-        startDate: "2026-09-08",
-        endDate: "2026-09-20",
-        startTime: "10:00",
-        endTime: "20:00",
-        availabilityLabel: "오늘 개최 중",
-        sourceContentId: "tour-1003",
-      },
-    ],
-  },
-  {
-    instanceId: "mock-festival-002",
-    questId: "quest-festival-hotspring",
-    placeName: "유성온천 축제 거리",
-    roadAddress: "대전광역시 유성구 봉명동 546",
-    category: "festival",
-    difficulty: "explore",
-    questType: "visit",
-    distanceMeters: 2600,
-    estimatedMinutes: 60,
-    questTitle: "유성온천 축제 즐기기",
-    questDescription: "축제 기간 중 현장을 방문하고 방문 기록을 남깁니다.",
-    rewardXp: 180,
-    badgeName: "온천 축제 참가자",
-    rewardPair: {
-      badgeName: "온천 축제 참가자",
-      badgeImageRef: "/assets/badge/badge_festival_lv2_64.png",
-      ggumdoriId: "festival-2",
-      ggumdoriName: "온천 꿈돌이",
-      ggumdoriStillImageRef: "/assets/ggumdori/festival_lv2_128.png",
-    },
-    verificationType: "위치 인증",
-    score: 72,
-    status: "recommended",
-    // 이미 끝난 회차입니다. 목록에서 행사 종료로 구분됩니다. (명세 §10 S05)
-    availableFrom: "2026-05-16",
-    availableUntil: "2026-05-24",
-  },
-];
-
-const FALLBACK_BADGES = [
-  { name: "초록 탐험가", category: "nature", tier: 2, progressXp: 420, requiredXp: 500, earnedAt: "2026-06-24" },
-  { name: "과학 탐험가", category: "science", tier: 1, progressXp: 260, requiredXp: 300, earnedAt: "2026-06-23" },
-  { name: "대전 워커", category: "downtown", tier: 1, progressXp: 180, requiredXp: 300, earnedAt: null },
-  { name: "빵지순례자", category: "market", tier: 2, progressXp: 540, requiredXp: 600, earnedAt: "2026-06-22" },
-  { name: "타슈 라이더", category: "mobility", tier: 1, progressXp: 90, requiredXp: 250, earnedAt: null },
-  { name: "전망 수집가", category: "nightview", tier: 1, progressXp: 210, requiredXp: 300, earnedAt: "2026-06-21" },
-];
-
-// API 실패 시 수첩 화면을 채우는 기본 기록 목록입니다.
-const FALLBACK_NOTES = [
-  {
-    id: "mock-note-001",
-    title: "한밭수목원 산책 완료",
-    placeName: "한밭수목원",
-    createdAt: "2026-06-24T10:40:00+09:00",
-    earnedXp: 120,
-    badges: ["초록 탐험가"],
-    memo: "습지원 근처에서 오늘의 산책 기록을 남겼습니다.",
-  },
-  {
-    id: "mock-note-002",
-    title: "중앙로 상권 방문",
-    placeName: "중앙로",
-    createdAt: "2026-06-23T16:20:00+09:00",
-    earnedXp: 140,
-    badges: ["빵지순례자", "대전 워커"],
-    memo: "원도심 골목과 지역 상점을 함께 둘러봤습니다.",
-  },
-  {
-    id: "mock-note-003",
-    title: "엑스포다리 야경 감상",
-    placeName: "엑스포다리",
-    createdAt: "2026-06-21T20:10:00+09:00",
-    earnedXp: 150,
-    badges: ["전망 수집가"],
-    memo: "야간 시간대 퀘스트 완료 기록입니다.",
-  },
-];
-
-// API 실패 시 꿈돌이 도감 화면을 채우는 기본 항목입니다.
-const FALLBACK_GGUMDORI = [
-  { id: "nature-1", name: "기본 꿈돌이", themeCategory: "nature", unlocked: true, condition: "기본 지급", imageRef: "/assets/ggumdori/nature_lv1_128.png" },
-  { id: "science-1", name: "안경 꿈돌이", themeCategory: "science", unlocked: true, condition: "science Lv.1", imageRef: "/assets/ggumdori/science_lv1_128.png" },
-  { id: "science-2", name: "플라스크 꿈돌이", themeCategory: "science", unlocked: false, condition: "science Lv.2", imageRef: "/assets/ggumdori/science_lv2_128.png" },
-  { id: "market-2", name: "제빵 꿈돌이", themeCategory: "market", unlocked: true, condition: "market Lv.2", imageRef: "/assets/ggumdori/shopping_lv2_128.png" },
-  { id: "nature-2", name: "숲 탐험 꿈돌이", themeCategory: "nature", unlocked: true, condition: "nature Lv.2", imageRef: "/assets/ggumdori/nature_lv2_128.png" },
-  { id: "tashu-1", name: "타슈 꿈돌이", themeCategory: "tashu", unlocked: false, condition: "타슈 대여소 방문", imageRef: "/assets/ggumdori/tashu_lv1_128.png" },
-  { id: "festival-2", name: "온천 꿈돌이", themeCategory: "festival", unlocked: false, condition: "유성온천 방문", imageRef: "/assets/ggumdori/festival_lv2_128.png" },
-];
-
-// 브라우저에 저장할 퀘스트 상태 키입니다.
-const QUEST_STATUS_KEY = "questbook:user-web:quest-status";
-
-// 브라우저에 저장할 선택 꿈돌이 키입니다.
-const SELECTED_GGUMDORI_KEY = "questbook:user-web:selected-ggumdori";
-
-// 계획 모드에서 사용자가 지도에서 골라 담은 퀘스트 목록을 저장하는 키입니다(1단계: 로컬
-// 상태만, 서버 저장 없음). 경로/드래그 정렬은 다음 단계에서 추가한다.
-const PLANNED_QUEST_LIST_KEY = "questbook:user-web:planned-quest-list";
+// 책장 넘김을 이미 보여 준 화면입니다. 앱을 다시 열면 비워집니다.
+const turnedViews = new Set();
 
 /**
  * 입력: 없음.
@@ -587,7 +115,7 @@ const PLANNED_QUEST_LIST_KEY = "questbook:user-web:planned-quest-list";
  * 호출 예시: const plans = readDayPlans()
  */
 function readDayPlans() {
-  const plans = parseDayPlans(readStorageValue(DAY_PLAN_KEY));
+  const plans = dropOldPlans(parseDayPlans(readStorageValue(DAY_PLAN_KEY)), toKstDateKey(new Date()));
   let legacyItems = [];
   try {
     legacyItems = JSON.parse(readStorageValue(PLANNED_QUEST_LIST_KEY) || "[]");
@@ -603,81 +131,58 @@ function readDayPlans() {
   return migrated;
 }
 
-// "어제 못 간 곳" 안내를 닫은 날짜를 저장하는 키입니다.
-const LATE_DISMISSED_KEY = "questbook:user-web:late-dismissed";
-
-// 마이페이지의 앱 설정 전체를 저장하는 키입니다. (명세 §10 S12)
-const APP_SETTINGS_KEY = "questbook:user-web:app-settings";
-
-// 마이페이지의 모션 줄이기 설정을 저장하는 키입니다.
-const REDUCED_MOTION_KEY = "questbook:user-web:reduced-motion";
-
-// 첫 안내(스포트라이트 튜토리얼)를 이미 본 화면 id 목록을 저장하는 키입니다.
-const VIEW_TUTORIAL_DISMISSED_KEY = "questbook:user-web:view-tutorial-dismissed";
-
-// 브라우저에 저장할 baseline access token 키입니다.
-const ACCESS_TOKEN_KEY = "questbook:user-web:access-token";
-
-// 브라우저 세션에 저장할 OAuth callback nonce 키입니다.
-const OAUTH_NONCE_KEY = "questbook:user-web:oauth-nonce";
-
-// 새 서비스워커로 넘어가며 이미 새로고침을 걸었는지 표시합니다. (명세 §14.1)
-let swReloading = false;
+// 이 탭에서 "새로고침"을 눌렀는지 표시합니다. 누른 탭만 새 버전으로 다시 불러옵니다. (명세 §14.1)
+let isReloadAsked = false;
 
 // 꿈돌이와 사진 찍기 화면입니다. 촬영·편집 상태와 카메라는 이 안에서만 다룹니다. (명세 §10 S11)
-const photoStudio = createPhotoStudio({
-  root: select("#photo-sheet"),
-  getCharacter: getPhotoCharacter,
-  setImageSource: setGgumdoriImageSource,
-  openPicker: () => openGgumdoriPickerSheet("add"),
-  message,
-  isMotionReduced: () => state.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-});
+// 처음 열 때 코드를 받으므로, 열기 전에는 비어 있습니다.
+let photoStudio = null;
 
-// 공통 축제에서 고른 행사 타깃을 기억하는 키입니다. (명세 §11.1)
-const FESTIVAL_SELECTION_KEY = "questbook:user-web:festival-selection";
+/**
+ * 입력: 함께 찍을 꿈돌이 식별자 목록.
+ * 출력: 촬영 화면이 열리면 끝나는 Promise.
+ * 역할: 사진 화면의 코드를 처음 열 때 한 번만 받는다. 앱을 여는 사람마다 받지 않게 한다.
+ * 호출 예시: openPhotoStudio(["science-1"])
+ */
+async function openPhotoStudio(ids) {
+  const version = ++state.requestVersions.photoStudio;
+  if (!photoStudio) {
+    try {
+      const { createPhotoStudio } = await import("./photo-studio/studio.js");
+      photoStudio ||= createPhotoStudio({
+        root: select("#photo-sheet"),
+        getCharacter: getPhotoCharacter,
+        setImageSource: setGgumdoriImageSource,
+        openPicker: () => openGgumdoriPickerSheet("add"),
+        message,
+        isMotionReduced: () => state.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      });
+    } catch (error) {
+      updateSystemStatus(false, message("사진 화면을 불러오지 못했어요. 연결을 확인하고 다시 눌러 주세요."));
+      return;
+    }
+  }
+  // 받는 동안 다시 눌렀거나 로그아웃했으면 열지 않습니다.
+  if (version === state.requestVersions.photoStudio) {
+    photoStudio.open(ids);
+  }
+}
 
-// 실제 방문한 행사 회차 기록 키입니다. 중복 기록을 막는 데 씁니다. (명세 §11.1)
-const FESTIVAL_VISIT_KEY = "questbook:user-web:festival-visits";
+// 백엔드 없이 화면만 볼 때 쓰는 미리보기입니다. 예시 보상과 수첩이 보이므로, 실제 기록으로 오해하지 않게 개발하는 컴퓨터에서만 켜집니다.
+const IS_DESIGN_PREVIEW = new URLSearchParams(window.location.search).has("prototype")
+  && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
-// 마지막 계획 위치와 날짜를 복원하는 키입니다. (명세 §6.3)
-const PLAN_CONTEXT_KEY = "questbook:user-web:plan-context";
-
-// 서버가 발급한 게스트 ID 키입니다. 이 값으로 같은 기기가 자기 체험 계정으로 돌아옵니다. (명세 §9.3)
-// 값을 아는 사람은 그 계정에 들어갈 수 있으므로 화면이나 로그에 남기지 않습니다.
-const GUEST_ID_KEY = "questbook:user-web:guest-id";
-
-// 서버가 새 체험 계정에 붙여 두는 닉네임입니다. 아직 이름을 정하지 않았다는 뜻입니다.
-const DEFAULT_GUEST_NICKNAME = "꼬마 탐험가";
-
-// 소셜 연결 중 보관하는 게스트 토큰 키입니다. 연결이 성공해야만 버립니다. (명세 §9.3)
-const GUEST_TOKEN_KEY = "questbook:user-web:guest-token";
-
-// 이번 OAuth 왕복이 신규 로그인인지 게스트 승계인지 기억하는 세션 키입니다. (명세 §9.3)
-const OAUTH_INTENT_KEY = "questbook:user-web:oauth-intent";
-
-// 닉네임 자동 추천에 쓰는 조각입니다. 중복을 허용하므로 확인 API를 부르지 않습니다. (명세 §9.4)
-const NICKNAME_PREFIXES = ["씩씩한", "느긋한", "호기심 많은", "부지런한", "용감한", "다정한", "엉뚱한", "꼼꼼한"];
-const NICKNAME_NOUNS = ["꿈돌이", "탐험가", "기록가", "산책러", "미식가", "수집가", "여행자", "모험가"];
-// NICKNAME_PREFIXES/NICKNAME_NOUNS와 같은 순서로 대응하는 영문 닉네임 조각입니다.
-// 조합이 랜덤이라 applyUiLanguage()의 문자열 정확 일치로는 못 잡아, suggestNickname()이
-// 뽑을 때 인덱스를 맞춰 직접 영문/국문 중 하나를 고른다.
-const NICKNAME_PREFIXES_EN = ["Brave", "Easygoing", "Curious", "Diligent", "Bold", "Kind", "Quirky", "Meticulous"];
-const NICKNAME_NOUNS_EN = ["Dreamdol", "Explorer", "Recorder", "Stroller", "Foodie", "Collector", "Traveler", "Adventurer"];
-
-// 사진 증빙 기본 업로드 제한 바이트 값입니다.
-const DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-
-// 백엔드 없이 배포한 디자인 초안을 바로 확인할 때 사용하는 명시적 미리보기 모드입니다.
-const IS_DESIGN_PREVIEW = new URLSearchParams(window.location.search).has("prototype");
+// 심사하는 사람에게만 알린 주소(?review=코드)로 들어왔을 때의 코드입니다.
+const REVIEW_CODE = new URLSearchParams(window.location.search).get("review") || "";
 
 // 정적 Sites 배포에서는 별도 앱 API 없이 로컬 체험 세션을 사용한다.
 const IS_HOSTED_STATIC_PREVIEW = window.location.hostname.endsWith(".chatgpt.site");
-// 수첩 기록 제목의 최대 글자 수입니다.
-const NOTE_ENTRY_TITLE_MAX_LENGTH = 100;
 
-// 수첩 기록 본문의 최대 글자 수입니다.
-const NOTE_ENTRY_BODY_MAX_LENGTH = 2000;
+// 서버 없이 예시 정보로 그리는 미리보기인지 여부입니다.
+const IS_STATIC_PREVIEW = IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW;
+
+// 미리보기에서만 불러오는 예시 정보입니다. 실제 서비스에서는 비어 있습니다.
+let exampleData = null;
 
 // 화면 전체의 현재 상태입니다.
 const state = {
@@ -704,12 +209,17 @@ const state = {
   userLoadState: "idle",
   plannedLocation: {
     ...FALLBACK_LOCATION,
-    label: translateText("계획 위치를 설정해주세요", readStoredUiLanguage()),
+    label: translateText("기준 위치를 정해 주세요", readStoredUiLanguage()),
   },
-  recommendations: [...FALLBACK_RECOMMENDATIONS],
+  // 실제 서비스에서는 예시 퀘스트를 보여 주지 않습니다. 없는 퀘스트를 믿고 찾아갈 수 있기 때문입니다.
+  recommendations: [],
+  // 추천을 받은 상태입니다. loading | ready | failed. failed면 마지막으로 받은 목록을 남겨 두고 다시 시도하게 합니다.
+  recommendationState: IS_STATIC_PREVIEW ? "ready" : "loading",
+  // 저장해 둔 목록을 보여 줄 때 그것을 받은 시각입니다.
+  recommendationSavedAt: "",
+  // 상세를 연 퀘스트입니다. 추천이 새로 와서 목록에서 빠져도 보던 상세가 사라지지 않게 합니다.
+  openedQuest: null,
   preference: { categories: [], categoriesSetAt: "", isConfigured: false },
-  interestDraft: [],
-  interestMessage: "",
   attractions: [],
   // 관심 관광지를 한 번에 보여줄 개수입니다.
   attractionLimit: 5,
@@ -718,28 +228,27 @@ const state = {
   sessionVersion: 0,
   // 하단 안내 문구를 감추는 타이머입니다.
   statusTimer: 0,
+  filterResultTimer: 0,
   // 닉네임 중복 저장을 막는 현재 세션의 처리 상태입니다.
   nicknamePending: false,
   requestVersions: {
     recommendation: 0, user: 0, preference: 0, attraction: 0, badges: 0, notes: 0, ggumdori: 0,
-    mapPlaces: 0, nearbyShops: 0, mapQuest: 0, events: 0,
+    mapPlaces: 0, nearbyShops: 0, mapQuest: 0, events: 0, language: 0, photoStudio: 0,
   },
 
-  badges: [...FALLBACK_BADGES],
-  notes: [...FALLBACK_NOTES],
-  notesSource: "fallback",
+  badges: [],
+  notes: [],
   notePhotos: {},
   noteDrafts: {},
-  ggumdori: [...FALLBACK_GGUMDORI],
+  ggumdori: [],
   questStatuses: readStoredQuestStatuses(),
   pendingQuestActions: {},
   evidenceUploads: {},
+  // 서버에 켜져 있는 인증 기능입니다. 영수증 확인이 꺼져 있으면 소비 퀘스트도 위치만 봅니다.
+  receiptCheckReady: false,
+  photoUploadReady: false,
   actionDialog: null,
   selectedGgumdoriId: readSelectedGgumdoriId(),
-  // 드로어를 열기 직전에 포커스가 있던 요소입니다. 닫을 때 되돌립니다.
-  drawerReturnFocus: null,
-  // history.back() 을 이미 요청했는지 표시합니다. 중복 되감기를 막습니다.
-  drawerClosing: false,
   // 마이페이지의 모션 줄이기 설정입니다. (명세 §12)
   reducedMotion: readAppSettings().reducedMotion,
   // 모험 중 화면의 정렬 기준입니다. (명세 §10 S04)
@@ -764,7 +273,7 @@ const state = {
   voiceRun: 0,
   // 관광지 상세 모달을 열기 직전에 포커스가 있던 요소입니다.
   placeDetailReturnFocus: null,
-  // 화면 전체 표시 언어입니다. 국문·영문·일문·중문 간체를 지원합니다. 드로어 상단 드롭다운에서 바꿉니다.
+  // 화면 전체 표시 언어입니다. 국문·영문·일문·중문 간체를 지원합니다. 마이페이지에서 바꿉니다.
   uiLanguage: readStoredUiLanguage(),
   // S12 앱 설정입니다. 소리·진동·알림·모션. (명세 §10 S12)
   appSettings: readAppSettings(),
@@ -775,13 +284,15 @@ const state = {
   // S13 모험 기록 화면 상태입니다. 마이페이지에서만 엽니다. (명세 §10 S13)
   recordSheetOpen: false,
   recordDetailId: "",
+  // 기록 목록에서 보던 자리입니다.
+  recordListScroll: 0,
   recordMessage: "",
   recordReturnFocus: null,
   // S11 꿈돌이 2D 촬영 상태입니다. (명세 §10 S11)
   // 공통 축제에서 고른 행사 타깃입니다. instanceId -> targetKey. (명세 §11.1)
   selectedFestivalTargets: readFestivalSelections(),
   // 실제 방문한 행사 회차 기록입니다. (명세 §11.1, §11.2)
-  festivalVisits: readFestivalVisits(),
+  festivalVisits: [],
   // 날씨 상태입니다. 값이 없으면 임의로 채우지 않습니다. (명세 §6.4)
   weather: {
     status: "idle",
@@ -847,6 +358,10 @@ const state = {
   // 지도에서 내 캐릭터가 걸어간 자리입니다. 화면 표시에만 쓰고 저장하지 않습니다.
   walkPosition: null,
   // 퀘스트 화면의 묶음입니다. find 찾기 | active 진행 중 | done 완료. 옛 "모험 중" 주소는 진행 중을 엽니다.
+  // 받지 못한 개인 자료의 이름("notes" | "ggumdori")입니다. "아직 없다"와 구분해 다시 시도하게 합니다.
+  failedLoads: new Set(),
+  // 화면마다 보던 자리(px)입니다. 다른 화면에 다녀와도 길게 넘긴 목록을 처음부터 다시 내리지 않게 합니다.
+  viewScroll: {},
   questSegment: window.location.hash === "#view-adventure" ? "active" : "find",
   // S05 필터입니다. 묶음마다 여러 개를 고를 수 있고, 비어 있으면 전체입니다.
   // 이동 구간 필터입니다. 값은 quest-view.js의 구간 key입니다.
@@ -865,7 +380,7 @@ const state = {
   questsAward: [],
   openAwardLists: [],
   // S05 정렬 기준입니다. (명세 §10 S05)
-  questsSort: "recommended",
+  questsSort: QUEST_SORT_LABELS[readStorageValue(QUEST_SORT_KEY)] ? readStorageValue(QUEST_SORT_KEY) : "distance",
   // 네트워크 연결 상태입니다. 오프라인이면 목록 위에 알립니다. (명세 §10 S05, §13.2)
   isOnline: typeof navigator === "undefined" || navigator.onLine !== false,
   // 탐색 컨텍스트입니다. 현위치와 계획 모드를 명시적으로 구분합니다. (명세 §6.1)
@@ -902,8 +417,21 @@ const state = {
   courseSheet: null,
   // 취향 조사 화면의 상태입니다. 닫혀 있으면 null입니다.
   tasteSurvey: null,
+  // 첫 소개에서 보고 있는 장입니다.
+  introCard: 0,
+  // 앱을 연 뒤 취향을 이미 물었는지입니다. 새로고침 단추를 눌러도 다시 묻지 않고, 이번에는 축제 소식도 저절로 띄우지 않습니다.
+  isSurveyAsked: false,
   // 코스에서 연 퀘스트 상세를 닫으면 코스로 돌아갈지 여부입니다.
   returnToCourse: false,
+  // 장소 검색에서 상세로 넘어갔는지와 찾던 말입니다. 상세를 닫으면 그 검색 결과로 돌아갑니다.
+  returnToFinder: false,
+  placeFinderQuery: "",
+  // 새 추천을 기다리는 중인지입니다.
+  isLoadingQuests: false,
+  // 이어서 뺀 일정 { dateKey, previous, count, plans }입니다. 한 번에 되돌리는 데 씁니다.
+  removal: null,
+  // 필터 시트에서 마지막으로 켠 조건 { stateKey, key }입니다. 맞는 곳이 없을 때 이것부터 뺍니다.
+  lastFilter: null,
   // 기사님께 보여 줄 카드의 장소입니다. null이면 닫힘입니다.
   taxiCard: null,
   isTravelHelpOpen: false,
@@ -925,7 +453,7 @@ const state = {
   // 전의 지도 중심/줌을 mapViewModeSavedView에 잠깐 저장해 뒀다가, 되돌아갈 때 복원한다.
   mapViewMode: "search",
   mapViewModeSavedView: null,
-  selectedMapInstanceId: FALLBACK_RECOMMENDATIONS[0]?.instanceId || "",
+  selectedMapInstanceId: "",
   accessToken: readStorageValue(ACCESS_TOKEN_KEY) || (IS_DESIGN_PREVIEW ? "design-preview" : ""),
   naverMapConfigured: false,
   naverMapConfig: {
@@ -941,6 +469,8 @@ const state = {
   mapPlaces: [],
   // 지금 열리거나 곧 시작하는 대전 축제·행사입니다.
   events: [],
+  // 행사를 받은 상태입니다. loading | ready | failed. 실패를 "행사 없음"으로 알리지 않으려고 나눕니다.
+  eventsState: "loading",
   isEventSheetOpen: false,
   // 추천 위치의 동네에서 네이버로 찾은 가게입니다. 약관에 따라 저장하지 않고 화면에 있는 동안만 둡니다.
   nearbyShops: [],
@@ -968,7 +498,7 @@ function select(selector) {
  * 입력: HTML 태그명, 클래스명, 텍스트.
  * 출력: 생성된 HTMLElement.
  * 역할: API 문자열을 textContent로 넣어 안전하게 DOM을 만든다.
- * 호출 예시: createElement("p", "empty-message", "표시할 내용이 없습니다.")
+ * 호출 예시: createElement("p", "empty-message", "보여 드릴 내용이 없어요.")
  */
 function createElement(tagName, className = "", text = "") {
   // 화면에 추가할 새 DOM 요소입니다.
@@ -998,51 +528,6 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-/**
- * 입력: ID 접두사 문자열.
- * 출력: 클라이언트에서만 쓰는 임시 ID.
- * 역할: 비보안 컨텍스트에서도 화면 렌더링용 식별자를 안전하게 만든다.
- * 호출 예시: createClientId("note")
- */
-function createClientId(prefix = "generated") {
-  if (globalThis.crypto?.randomUUID) {
-    return `${prefix}-${globalThis.crypto.randomUUID()}`;
-  }
-
-  // 임시 ID에 사용할 시간 기반 값입니다.
-  const timestamp = Date.now().toString(36);
-
-  // 임시 ID 충돌 가능성을 낮추기 위한 난수 값입니다.
-  const randomPart = Math.random().toString(36).slice(2, 10);
-
-  return `${prefix}-${timestamp}-${randomPart}`;
-}
-
-/**
- * 입력: localStorage 키.
- * 출력: 저장된 문자열 또는 null.
- * 역할: 저장소 접근이 막힌 브라우저에서도 앱 초기화를 유지한다.
- * 호출 예시: readStorageValue(QUEST_STATUS_KEY)
- */
-function readStorageValue(key) {
-  try {
-    return localStorage.getItem(key);
-  } catch (error) {
-    return null;
-  }
-}
-
-/**
- * 입력: 없음.
- * 출력: 저장된 화면 언어. 직접 고른 적이 없으면 기기 언어에서 고른 값.
- * 역할: 새로고침 후에도 사용자가 고른 화면 언어를 유지한다.
- * 호출 예시: const language = readStoredUiLanguage()
- */
-function readStoredUiLanguage() {
-  const storedLanguage = readStorageValue(UI_LANGUAGE_KEY);
-  return SUPPORTED_UI_LANGUAGES.includes(storedLanguage) ? storedLanguage : detectUiLanguage(navigator.languages);
 }
 
 /**
@@ -1104,16 +589,28 @@ function applyUiLanguage(root = document.body) {
     if (node.parentElement?.closest("[data-keep-korean]")) {
       return;
     }
-    // 변수 의미: 앞뒤 공백을 포함한 원본 텍스트입니다.
-    const original = node.nodeValue;
+    // 변수 의미: 앞뒤 공백을 포함한 원본 텍스트입니다. 앞서 우리가 옮긴 글이면 옮기기 전의 글로 다시 찾습니다.
+    const kept = translatedTexts.get(node);
+    const original = kept?.shown === node.nodeValue ? kept.source : node.nodeValue;
     const trimmed = original.trim();
     if (!trimmed) {
       return;
     }
+    const show = (text) => {
+      if (text === original) {
+        translatedTexts.delete(node);
+      } else {
+        translatedTexts.set(node, { source: original, shown: text });
+      }
+      // 같은 글을 다시 넣으면 바뀐 자리로 여겨 끝없이 훑게 됩니다.
+      if (node.nodeValue !== text) {
+        node.nodeValue = text;
+      }
+    };
     // 변수 의미: 사전에서 찾은 문구입니다. 없거나 이미 그 언어면 원문과 같습니다.
     const translated = translate(trimmed);
     if (translated !== trimmed) {
-      node.nodeValue = original.replace(trimmed, () => translated);
+      show(original.replace(trimmed, () => translated));
       return;
     }
     // 변수 의미: "대전광역시청 기준 · 36.3504, 127.3845 · 지도 준비 중"처럼
@@ -1122,15 +619,17 @@ function applyUiLanguage(root = document.body) {
       const segments = trimmed.split(" · ");
       const translatedSegments = segments.map(translate);
       if (translatedSegments.some((segment, index) => segment !== segments[index])) {
-        node.nodeValue = original.replace(trimmed, () => translatedSegments.join(" · "));
+        show(original.replace(trimmed, () => translatedSegments.join(" · ")));
+        return;
       }
     }
+    show(original);
   });
 
   // 스크린리더 전용 라벨과 툴팁도 함께 치환합니다.
-  const attributeSelector = "[aria-label], [title], [placeholder]";
+  const attributeSelector = "[aria-label], [title], [placeholder], [alt]";
   root.querySelectorAll(attributeSelector).forEach((element) => {
-    ["aria-label", "title", "placeholder"].forEach((attributeName) => {
+    ["aria-label", "title", "placeholder", "alt"].forEach((attributeName) => {
       const value = element.getAttribute(attributeName);
       if (value && translate(value) !== value) {
         element.setAttribute(attributeName, translate(value));
@@ -1143,6 +642,9 @@ function applyUiLanguage(root = document.body) {
   }
 }
 
+// 옮긴 글자 자리마다 옮기기 전의 글을 기억합니다. 여러 국문이 같은 번역으로 모여도, 언어를 다시 바꿀 때 뜻이 달라지지 않습니다.
+const translatedTexts = new WeakMap();
+
 // 언어 번역 재적용이 겹치지 않도록 다음 애니메이션 프레임까지 미루는 예약 플래그입니다.
 let uiLanguageApplyScheduled = false;
 
@@ -1154,7 +656,13 @@ let uiLanguageApplyScheduled = false;
  * 호출 예시: setupUiLanguageObserver()
  */
 function setupUiLanguageObserver() {
-  const observer = new MutationObserver(() => {
+  // 새로 바뀐 자리입니다. 문서 전체를 다시 훑지 않고 여기만 번역합니다.
+  const changed = new Set();
+  const observer = new MutationObserver((records) => {
+    if (state.uiLanguage !== "kor") {
+      // 글자나 속성이 바뀐 요소는 그 부모부터 훑어야 요소 자신도 함께 번역됩니다.
+      records.forEach(({ type, target }) => changed.add(type === "childList" ? target : target.parentElement || target));
+    }
     // 변수 의미: 탭이 백그라운드에 있으면 requestAnimationFrame 콜백이 아예 실행되지
     // 않아 예약 플래그가 영영 풀리지 않을 수 있다. setTimeout은 백그라운드 탭에서도
     // (지연될 뿐) 반드시 실행되므로 이걸 대신 쓴다.
@@ -1164,7 +672,10 @@ function setupUiLanguageObserver() {
     uiLanguageApplyScheduled = true;
     window.setTimeout(() => {
       uiLanguageApplyScheduled = false;
-      applyUiLanguage(document.body);
+      const roots = [...changed].filter((node) => node.isConnected);
+      changed.clear();
+      // 다른 자리 안에 든 것은 그 자리를 훑을 때 함께 번역됩니다.
+      roots.filter((node) => !roots.some((other) => other !== node && other.contains(node))).forEach(applyUiLanguage);
     }, 0);
   });
   observer.observe(document.body, {
@@ -1177,17 +688,31 @@ function setupUiLanguageObserver() {
 }
 
 /**
- * 입력: 사용자가 드로어에서 고른 다음 화면 언어.
+ * 입력: 사용자가 고른 다음 화면 언어.
  * 출력: 없음.
  * 역할: 화면 언어를 바꾸고, 정적 UI·동적 추천 텍스트·열려 있는 상세 모달을 모두 새 언어로 갱신한다.
  * 호출 예시: handleUiLanguageChange("eng")
  */
-function handleUiLanguageChange(nextLanguage) {
+async function handleUiLanguageChange(nextLanguage) {
   const normalizedLanguage = SUPPORTED_UI_LANGUAGES.includes(nextLanguage) ? nextLanguage : "kor";
+  // 사전을 받는 사이에 다른 언어를 다시 고르면 마지막에 고른 것만 따릅니다.
+  const version = ++state.requestVersions.language;
   if (normalizedLanguage === state.uiLanguage) {
     return;
   }
+  try {
+    await loadDictionary(normalizedLanguage);
+  } catch (error) {
+    updateSystemStatus(false, message("언어를 바꾸지 못했어요. 연결을 확인하고 다시 골라 주세요."));
+    syncLanguageSelects();
+    return;
+  }
+  if (version !== state.requestVersions.language) {
+    return;
+  }
   state.uiLanguage = normalizedLanguage;
+  // 앞 언어에서 실패해 쉬고 있던 지도 장소를 새 언어로 바로 받습니다.
+  state.mapPlacesRetryAt = 0;
   writeStorageValue(UI_LANGUAGE_KEY, normalizedLanguage);
 
   // 닉네임 입력칸이 아직 사용자가 손대지 않은 제안값 그대로면(nicknameSuggestionIndices가
@@ -1205,18 +730,13 @@ function handleUiLanguageChange(nextLanguage) {
   // renderAll()에는 온보딩 닉네임 단계가 없다(진입 액션에서만 그려짐). <input>의 value는
   // applyUiLanguage()의 DOM 스윕으로도 못 잡으니, 지금 그 단계가 보이는 중이면 직접 다시 그린다.
   renderAccountStep();
+  // 설정의 소리 끄기 단추 이름도 새 언어로 다시 만듭니다.
+  renderSettings();
   applyUiLanguage(document.body);
   // 네이티브 <input type="date"> 달력 팝업/플레이스홀더 언어를 문서 lang 속성으로 맞춘다.
   document.documentElement.lang = getLanguageMeta(normalizedLanguage).html;
 
-  // 온보딩 화면과 드로어 메뉴, 두 드롭다운이 같은 값을 보여주도록 맞춥니다.
-  // 둘 다 정적 HTML 요소라 renderAll()이 값을 다시 맞춰주지 않습니다.
-  ["#onboarding-language-select", "#ui-language-select"].forEach((selector) => {
-    const languageSelect = select(selector);
-    if (languageSelect) {
-      languageSelect.value = normalizedLanguage;
-    }
-  });
+  syncLanguageSelects();
 
   // 열어 둔 코스는 이전 언어의 장소명을 담고 있으므로 닫습니다.
   state.courseSheet = null;
@@ -1242,11 +762,30 @@ function handleUiLanguageChange(nextLanguage) {
 
 /**
  * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 시작 화면과 마이페이지의 언어 선택 칸이 같은 값을 보이게 한다. 둘 다 index.html에 있어 renderAll()이 맞춰 주지 않는다.
+ * 호출 예시: syncLanguageSelects()
+ */
+function syncLanguageSelects() {
+  ["#onboarding-language-select", "#ui-language-select"].forEach((selector) => {
+    const languageSelect = select(selector);
+    if (languageSelect) {
+      languageSelect.value = state.uiLanguage;
+    }
+  });
+}
+
+/**
+ * 입력: 없음.
  * 출력: URL 해시에서 읽은 초기 화면 ID.
  * 역할: 새로고침해도 사용자가 보던 하단 탭을 최대한 유지한다.
  * 호출 예시: const view = readInitialView()
  */
 function readInitialView() {
+  // 장소를 보다가 새로고침했으면 그 장소를 연 화면으로 돌아갑니다. 시트는 준비가 끝난 뒤 다시 엽니다.
+  if (readDeepLink(window.location.hash)) {
+    return resolveViewId(window.history.state?.questbook?.view || "home");
+  }
   // URL 해시에서 #view- 접두사를 제거한 화면 ID입니다.
   const viewFromHash = window.location.hash.replace(/^#view-/, "");
 
@@ -1279,79 +818,21 @@ function resetLoggedOutNavigation() {
 
   state.activeView = "home";
   if (window.location.hash) {
-    window.history.replaceState(null, "", cleanUrl);
+    window.history.replaceState(window.history.state, "", cleanUrl);
   }
   setActiveView("home", false);
 }
 
 /**
- * 입력: localStorage 키와 저장할 문자열.
+ * 입력: localStorage 키와 저장 값.
  * 출력: 없음.
- * 역할: 저장소 오류가 있어도 화면 흐름을 중단하지 않는다.
- * 호출 예시: writeStorageValue(QUEST_STATUS_KEY, "{}")
+ * 역할: 사용자가 직접 남긴 일정과 저장한 곳을 적고, 적지 못했으면 다시 열 때 사라진다고 알린다.
+ * 호출 예시: keepUserData(DAY_PLAN_KEY, JSON.stringify(state.dayPlans))
  */
-function writeStorageValue(key, value) {
-  try {
-    localStorage.setItem(key, value);
-  } catch (error) {
-    // 저장소 사용이 불가능한 환경에서는 현재 메모리 상태만 유지합니다.
-  }
-}
-
-/**
- * 입력: localStorage 키.
- * 출력: 없음.
- * 역할: 저장된 세션 값이 만료됐을 때 브라우저 저장소에서 제거한다.
- * 호출 예시: removeStorageValue(ACCESS_TOKEN_KEY)
- */
-function removeStorageValue(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch (error) {
-    // 저장소 사용이 불가능한 환경에서는 현재 메모리 상태만 정리합니다.
-  }
-}
-
-/**
- * 입력: sessionStorage 키와 저장할 문자열.
- * 출력: 저장 성공 여부.
- * 역할: OAuth callback을 같은 브라우저 세션에 바인딩할 nonce를 보관한다.
- * 호출 예시: writeSessionValue(OAUTH_NONCE_KEY, nonce)
- */
-function writeSessionValue(key, value) {
-  try {
-    sessionStorage.setItem(key, value);
-    return true;
-  } catch (error) {
-    return false;
-  }
-}
-
-/**
- * 입력: sessionStorage 키.
- * 출력: 저장된 문자열 또는 null.
- * 역할: OAuth callback 이후 token 교환에 사용할 nonce를 읽는다.
- * 호출 예시: const nonce = readSessionValue(OAUTH_NONCE_KEY)
- */
-function readSessionValue(key) {
-  try {
-    return sessionStorage.getItem(key);
-  } catch (error) {
-    return null;
-  }
-}
-
-/**
- * 입력: sessionStorage 키.
- * 출력: 없음.
- * 역할: OAuth nonce를 더 이상 쓰지 않을 때 제거한다.
- * 호출 예시: removeSessionValue(OAUTH_NONCE_KEY)
- */
-function removeSessionValue(key) {
-  try {
-    sessionStorage.removeItem(key);
-  } catch (error) {
-    // 세션 저장소 사용이 불가능한 환경에서는 제거할 값도 없습니다.
+function keepUserData(key, value) {
+  if (!writeStorageValue(key, value)) {
+    // 이어서 뜨는 "넣었어요" 알림에 덮이지 않게 한 박자 늦게 알립니다.
+    window.setTimeout(() => updateSystemStatus(false, "기기에 저장하지 못했어요. 저장 공간을 확인해 주세요."));
   }
 }
 
@@ -1388,19 +869,6 @@ function createOAuthNonce() {
   }
 
   return "";
-}
-
-/**
- * 입력: 숫자 후보 값, 기본값.
- * 출력: 유효한 숫자.
- * 역할: API 응답의 숫자 필드를 안전하게 보정한다.
- * 호출 예시: toNumber(item.rewardXp, 100)
- */
-function toNumber(value, fallback = 0) {
-  // 숫자로 변환한 API 값입니다.
-  const numericValue = Number(value);
-
-  return Number.isFinite(numericValue) ? numericValue : fallback;
 }
 
 /**
@@ -1466,7 +934,7 @@ function readStoredQuestStatuses() {
     // localStorage에서 읽은 원본 문자열입니다.
     const storedValue = readStorageValue(QUEST_STATUS_KEY);
 
-    return storedValue ? JSON.parse(storedValue) : {};
+    return JSON.parse(storedValue || "{}") || {};
   } catch (error) {
     return {};
   }
@@ -1493,28 +961,6 @@ function persistQuestStatuses() {
 }
 
 /**
- * 입력: 실패한 fetch Response.
- * 출력: HTTP 상태와 응답 본문을 포함한 Error Promise.
- * 역할: 401 같은 실패 상태를 호출부에서 구분할 수 있게 만든다.
- * 호출 예시: const error = await createApiError(response)
- */
-async function createApiError(response) {
-  // 호출부에 전달할 API 오류 객체입니다.
-  const error = new Error(`API 요청 실패: ${response.status}`);
-  error.name = "ApiError";
-  error.status = response.status;
-
-  try {
-    // 서버가 내려준 오류 JSON 본문입니다.
-    error.payload = await response.clone().json();
-  } catch (parseError) {
-    error.payload = null;
-  }
-
-  return error;
-}
-
-/**
  * 입력: Authorization에 쓰는 access token 문자열.
  * 출력: 만료(또는 해석 불가) 여부.
  * 역할: 서버에 물어보지 않고 토큰 payload의 exp만 디코딩해 로컬에서 판단한다. 만료된 토큰이
@@ -1530,51 +976,72 @@ function isAccessTokenExpired(token) {
 
   try {
     const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return !payload.exp || Date.now() >= Number(payload.exp) * 1000;
+    return !payload.exp || Date.now() + toNumber(readStorageValue(CLOCK_GAP_KEY)) >= Number(payload.exp) * 1000;
   } catch (error) {
     return true;
   }
 }
 
 /**
- * 입력: 오류 객체.
- * 출력: 인증 만료 오류 여부.
- * 역할: API 호출 실패 중 401만 세션 만료 처리 대상으로 구분한다.
- * 호출 예시: if (isUnauthorizedError(error)) resetExpiredSession()
+ * 입력: API 응답.
+ * 출력: 없음.
+ * 역할: 서버 시계와 이 기기 시계의 차이를 적어 둔다. 기기 시계가 빠르면 방금 받은 로그인도 만료로 보이기 때문이다.
+ * 호출 예시: rememberClockGap(response)
  */
-function isUnauthorizedError(error) {
-  return Number(error?.status) === 401;
+function rememberClockGap(response) {
+  const gap = Date.parse(response.headers?.get("Date") || "") - Date.now();
+  if (Number.isFinite(gap)) {
+    // 몇 초 차이는 통신 시간이라 0으로 봅니다.
+    const text = String(Math.abs(gap) < 60000 ? 0 : gap);
+    if (text === "0" ? toNumber(readStorageValue(CLOCK_GAP_KEY)) !== 0 : true) {
+      writeStorageValue(CLOCK_GAP_KEY, text);
+    }
+  }
 }
 
 /**
  * 입력: 사용자에게 보여줄 세션 만료 문구.
  * 출력: 없음.
  * 역할: 만료된 access token을 폐기하고 동의·로그인 화면으로 되돌린다.
- * 호출 예시: resetExpiredSession("세션이 만료되었습니다.")
+ * 호출 예시: resetExpiredSession("로그인이 풀렸어요. 다시 시작해 주세요.")
  */
 function resetExpiredSession(message = "로그인이 풀렸어요. 동의하고 다시 시작해 주세요.") {
   state.accessToken = "";
   state.sessionVersion += 1;
   tashuStations.hide();
   state.notes = [];
-  state.notesSource = "api";
   state.notePhotos = {};
   state.noteDrafts = {};
   state.badges = [];
   state.ggumdori = [];
   state.catalog = { earnedCount: 0, totalCount: 0, entries: [], nextCursor: "" };
   state.preference = { categories: [], categoriesSetAt: "", isConfigured: false };
-  state.interestDraft = [];
   state.attractions = [];
   state.accountStep = "consent";
+  state.isSurveyAsked = false;
   clearAccountActions();
   removeStorageValue(ACCESS_TOKEN_KEY);
   removeSessionValue(OAUTH_NONCE_KEY);
   resetLoggedOutNavigation();
-  renderNotes();
   setConsentPanelVisible(true);
   setConsentMessage(message);
-  updateSystemStatus(false, "다시 로그인 필요");
+  updateSystemStatus(false, "다시 로그인해 주세요.");
+}
+
+// 새 조건으로 다시 물으면 필요 없어지는 요청들입니다. 이름마다 마지막 하나만 남깁니다.
+const latestRequests = new Map();
+
+/**
+ * 입력: 요청의 이름.
+ * 출력: fetchJson()에 넘길 signal.
+ * 역할: 같은 이름의 앞 요청을 끊어, 느린 회선에서 버려질 응답이 새 결과를 늦추지 않게 한다.
+ * 호출 예시: await fetchJson(path, { signal: replaceRequest("recommendation") })
+ */
+function replaceRequest(name) {
+  latestRequests.get(name)?.abort();
+  const controller = new AbortController();
+  latestRequests.set(name, controller);
+  return controller.signal;
 }
 
 /**
@@ -1603,8 +1070,26 @@ async function fetchJson(path, options = {}) {
   // 번체 화면에서는 중국어로 받은 응답만 번체로 바꿉니다.
   const isTraditional = state.uiLanguage === "cht" && /[?&]lang=chs\b/.test(path);
 
-  // 같은 origin API에서 받은 응답입니다.
-  const response = await fetch(path, requestOptions);
+  // 야외의 약한 신호에서 "처리 중"인 채 멈추지 않게 기다리는 시간을 정해 둡니다.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
+  let response;
+  let payload;
+  try {
+    response = await fetch(path, { ...requestOptions, signal: controller.signal });
+    rememberClockGap(response);
+    payload = response.ok ? await response.json() : null;
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      throw error;
+    }
+    const timeoutError = new Error("응답이 늦어요. 잠시 뒤 다시 시도해 주세요.");
+    timeoutError.name = "TimeoutError";
+    throw timeoutError;
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     // 호출부에서 상태별로 처리할 수 있는 API 오류입니다.
@@ -1615,7 +1100,6 @@ async function fetchJson(path, options = {}) {
     throw error;
   }
 
-  const payload = await response.json();
   return isTraditional ? toTraditionalPayload(payload) : payload;
 }
 
@@ -1643,12 +1127,18 @@ function clearAccountActions() {
   state.pendingQuestActions = {};
   state.evidenceUploads = {};
   state.questStatuses = {};
+  // 이 기기에서 다른 계정으로 들어온 사람에게 앞 사람의 진행 상태가 보이지 않게 합니다.
+  persistQuestStatuses();
+  removeStorageValue(SAVED_RECOMMENDATIONS_KEY);
   state.recommendations = [];
+  state.recommendationState = "loading";
+  state.openedQuest = null;
   state.nearbyShops = [];
   state.nicknamePending = false;
+  // 다음 사람의 이름 칸에 앞사람이 지은 이름이 남지 않게 합니다.
+  state.nicknameDraft = "";
+  state.nicknameSuggestionIndices = null;
   state.selectedGgumdoriId = "";
-  state.interestDraft = [];
-  state.interestMessage = "";
   state.attractionMessage = "";
   state.recordMessage = "";
   state.actionDialog = null;
@@ -1665,7 +1155,8 @@ function clearAccountActions() {
   closePlacePicker();
   closeDayPicker();
   state.weatherSheetOpen = false;
-  photoStudio.close();
+  state.requestVersions.photoStudio += 1;
+  photoStudio?.close();
   renderRecordSheet();
 }
 
@@ -1706,13 +1197,13 @@ function setConsentPanelVisible(isVisible) {
   if (isVisible) {
     // 닉네임 단계가 남아 있으면 로그아웃·만료 뒤 다시 시작할 버튼이 보이지 않습니다.
     renderAccountStep();
-    closeDrawer();
   } else if (isOpening) {
     // 동의 화면이 사라지고 실제 화면이 처음 보이는 순간입니다. setActiveView()의
     // isSameView 판정(초기 activeView와 첫 setActiveView 호출 값이 같아 걸러짐)에
     // 걸리지 않는 유일한 지점이라, 첫 화면 소개는 여기서 직접 띄웁니다.
     maybeShowViewTutorial(state.activeView);
     maybeShowEventPopup();
+    void askLocation();
   }
 }
 
@@ -1729,6 +1220,42 @@ function setConsentMessage(message) {
   if (messageElement) {
     messageElement.textContent = message;
   }
+}
+
+/**
+ * 입력: 알릴 문구.
+ * 출력: 없음.
+ * 역할: 빠뜨린 필수 동의를 알리고 그 칸으로 데려간다. 문구가 화면 아래에 있어 놓치는 일을 막는다.
+ * 호출 예시: showMissingConsent("네 가지에 모두 동의하면 시작할 수 있어요.")
+ */
+function showMissingConsent(text) {
+  setConsentMessage(text);
+  const missing = ["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"]
+    .map((selector) => select(selector)).filter((input) => input && !input.checked);
+  document.querySelectorAll(".consent-check.is-missing").forEach((label) => label.classList.remove("is-missing"));
+  missing.forEach((input) => {
+    const label = input.closest(".consent-check");
+    label.classList.add("is-missing");
+    input.addEventListener("change", () => label.classList.remove("is-missing"), { once: true });
+  });
+  missing[0]?.focus();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 필수 동의를 마치기 전에는 시작 단추를 흐리게 하고 무엇이 남았는지 늘 보여 준다.
+ *       아주 막지는 않아, 눌러 보면 빠뜨린 칸으로 데려간다.
+ * 호출 예시: syncConsentReady()
+ */
+function syncConsentReady() {
+  const isReady = ["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"].every((selector) => select(selector)?.checked);
+  select("#consent-hint")?.toggleAttribute("hidden", isReady);
+  ["#demo-login-button", "#naver-login-button", "#google-login-button"].forEach((selector) => {
+    const button = select(selector);
+    button?.setAttribute("aria-disabled", String(!isReady));
+    button?.setAttribute("aria-describedby", "consent-hint");
+  });
 }
 
 /**
@@ -1810,7 +1337,7 @@ async function handleDemoLogin() {
   const termsInput = select("#terms-consent");
 
   if (!ageInput?.checked || !termsInput?.checked || !privacyInput?.checked || !locationInput?.checked) {
-    setConsentMessage("네 항목을 모두 확인해야 시작할 수 있습니다.");
+    showMissingConsent("네 가지에 모두 동의하면 시작할 수 있어요.");
     return;
   }
 
@@ -1822,6 +1349,11 @@ async function handleDemoLogin() {
     return;
   }
 
+  // 답을 기다리는 동안 여러 번 눌러 체험 계정이 여러 개 생기지 않게 합니다.
+  const startButton = select("#demo-login-button");
+  startButton.disabled = true;
+  startButton.setAttribute("aria-busy", "true");
+  setConsentMessage("시작하는 중이에요.");
   try {
     // demo-social 로그인 API 응답입니다.
     const payload = await fetchJson("/api/auth/demo-login", {
@@ -1842,9 +1374,12 @@ async function handleDemoLogin() {
       writeStorageValue(GUEST_ID_KEY, payload.guestId);
     }
     setConsentMessage("");
-    await loadInitialData();
+    // 이름을 정하는 동안 뒤에서 받습니다. 다 받을 때까지 동의 화면에 붙잡아 두지 않습니다.
+    const loading = loadInitialData();
+    // 심사용 주소로 들어왔으면 이름을 묻지 않고 심사용 계정으로 바꿉니다. 코드가 틀리면 평소처럼 진행합니다.
+    const isReview = Boolean(REVIEW_CODE) && await loading.then(enterReviewAccount);
     // 쓰던 체험 계정으로 돌아온 사람에게는 이름을 다시 묻지 않습니다.
-    if (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME) {
+    if (isReview || (payload.user?.nickname && payload.user.nickname !== DEFAULT_GUEST_NICKNAME)) {
       setConsentPanelVisible(false);
       renderAll();
       continueFirstVisit();
@@ -1853,7 +1388,10 @@ async function handleDemoLogin() {
     // 계정 방식을 고른 뒤 모든 사용자가 닉네임을 설정합니다. (명세 §9.4)
     enterNicknameStep();
   } catch (error) {
-    setConsentMessage("로그인 처리에 실패했습니다. 잠시 뒤 다시 시도하세요.");
+    setConsentMessage("시작하지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
+  } finally {
+    startButton.disabled = false;
+    startButton.setAttribute("aria-busy", "false");
   }
 }
 
@@ -1911,20 +1449,31 @@ async function handleOAuthLogin(provider) {
   // 서비스 이용약관 동의 체크박스입니다. (명세 §9.5)
   const termsInput = select("#terms-consent");
 
-  if (!ageInput?.checked || !termsInput?.checked || !privacyInput?.checked || !locationInput?.checked) {
-    setConsentMessage("네 항목을 모두 확인해야 로그인할 수 있습니다.");
+  // 이미 로그인한 사람은 시작할 때 동의했습니다. 새로 고친 뒤에는 동의 칸이 비어 있어 따로 봅니다.
+  const isLinking = state.accountLinkState === "pending";
+  // 연결을 시작하지 못하면 단추를 풀고, 지금 보고 있는 화면에 이유를 알립니다.
+  const failLogin = (text) => {
+    setConsentMessage(text);
+    if (isLinking) {
+      state.accountLinkState = "failed";
+      state.accountMessage = text;
+      renderAccountPanel();
+    }
+  };
+  if (!isLinking && (!ageInput?.checked || !termsInput?.checked || !privacyInput?.checked || !locationInput?.checked)) {
+    showMissingConsent("네 가지에 모두 동의하면 로그인할 수 있어요.");
     return;
   }
 
   // OAuth callback 검증에 사용할 브라우저 세션 nonce입니다.
   const oauthNonce = createOAuthNonce();
   if (!oauthNonce || !writeSessionValue(OAUTH_NONCE_KEY, oauthNonce)) {
-    setConsentMessage("현재 브라우저에서는 보안 로그인 상태를 저장할 수 없습니다.");
+    failLogin("이 브라우저에서는 로그인할 수 없어요. 크롬이나 사파리에서 다시 열어 주세요.");
     return;
   }
 
   setOAuthLoginPending(provider, true);
-  setConsentMessage("로그인 페이지로 이동합니다.");
+  setConsentMessage("로그인 화면으로 가고 있어요.");
 
   try {
     // provider 로그인 시작 API 응답입니다.
@@ -1946,11 +1495,11 @@ async function handleOAuthLogin(provider) {
 
     removeSessionValue(OAUTH_NONCE_KEY);
     setOAuthLoginPending(provider, false);
-    setConsentMessage("로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    failLogin("로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   } catch (error) {
     removeSessionValue(OAUTH_NONCE_KEY);
     setOAuthLoginPending(provider, false);
-    setConsentMessage("로그인 시작에 실패했습니다. 잠시 뒤 다시 시도하세요.");
+    failLogin("로그인을 시작하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
   }
 }
 
@@ -1984,20 +1533,30 @@ async function redeemOAuthCode(oauthCode) {
     writeStorageValue(ACCESS_TOKEN_KEY, state.accessToken);
     state.sessionVersion += 1;
     removeSessionValue(OAUTH_NONCE_KEY);
+    removeStorageValue(GUEST_TOKEN_KEY);
 
     state.accountLinkState = "idle";
-    state.accountMessage = "소셜 계정으로 로그인했습니다.";
+    state.accountMessage = "소셜 계정으로 로그인했어요.";
 
     setConsentPanelVisible(false);
     setConsentMessage("");
-    await loadInitialData();
   } catch (error) {
     removeSessionValue(OAUTH_NONCE_KEY);
+    if (restoreGuestSession()) {
+      state.accountLinkState = "failed";
+      state.accountMessage = "계정에 연결하지 못했어요. 기록은 그대로 있으니 다시 시도해 주세요.";
+      setConsentPanelVisible(false);
+      await loadInitialData();
+      return;
+    }
     state.accessToken = "";
     removeStorageValue(ACCESS_TOKEN_KEY);
     setConsentPanelVisible(true);
     setConsentMessage("로그인하지 못했어요. 다시 시도해 주세요.");
+    return;
   }
+  // 로그인은 끝났으므로, 뒤이은 자료를 받지 못해도 로그인 화면으로 돌려보내지 않습니다.
+  await loadInitialData();
 }
 
 /**
@@ -2043,14 +1602,22 @@ function consumeOAuthRedirect() {
 
   if (hash.startsWith("#oauth_error=")) {
     // fragment에서 꺼낸 오류 코드입니다.
-    const reason = decodeFragmentValue(hash.slice("#oauth_error=".length)) || "login_failed";
+    const reason = decodeFragmentValue(hash.slice("#oauth_error=".length));
+    const isPending = Boolean(readSessionValue(OAUTH_NONCE_KEY));
     removeSessionValue(OAUTH_NONCE_KEY);
     history.replaceState(null, "", window.location.pathname + window.location.search);
+    if (!isPending) {
+      // 이 브라우저에서 시작한 로그인이 아니면, 주소만 꾸민 링크로 로그인을 풀거나 글을 띄울 수 없게 무시합니다.
+      return false;
+    }
+    // 주소의 글은 화면에 그대로 옮기지 않고 정해 둔 문구만 씁니다.
+    const isDenied = ["provider_denied", "access_denied"].includes(reason);
 
     // 승계 시도였다면 게스트 세션을 그대로 되살립니다. (명세 §9.3)
     if (restoreGuestSession()) {
       state.accountLinkState = "failed";
-      state.accountMessage = message("계정 연결에 실패했어요 ({reason}). 기록은 그대로 있으니 다시 시도해주세요.", { reason });
+      state.accountMessage = isDenied
+        ? "로그인을 취소했어요. 기록은 그대로 있어요." : "계정에 연결하지 못했어요. 기록은 그대로 있으니 다시 시도해 주세요.";
       setConsentPanelVisible(false);
       return false;
     }
@@ -2058,7 +1625,7 @@ function consumeOAuthRedirect() {
     state.accessToken = "";
     removeStorageValue(ACCESS_TOKEN_KEY);
     setConsentPanelVisible(true);
-    setConsentMessage(message("로그인에 실패했습니다 ({reason}). 다시 시도하세요.", { reason }));
+    setConsentMessage(isDenied ? "로그인을 취소했어요." : "로그인하지 못했어요. 다시 시도해 주세요.");
   }
   return false;
 }
@@ -2089,191 +1656,23 @@ function ensureSessionReady() {
 }
 
 /**
- * 입력: API 원본 응답.
- * 출력: 배열 데이터.
- * 역할: 서로 다른 응답 래핑 형태에서 목록을 꺼낸다.
- * 호출 예시: unwrapList(apiResponse)
- */
-function unwrapList(payload) {
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-
-  if (!payload || typeof payload !== "object") {
-    return [];
-  }
-
-  return (
-    payload.items ||
-    payload.data ||
-    payload.results ||
-    payload.recommendations ||
-    payload.badges ||
-    payload.notes ||
-    payload.ggumdori ||
-    payload.variants ||
-    []
-  );
-}
-
-/**
- * 입력: 추천 API 전체 응답.
- * 출력: 추천 데이터 원천과 캐시 메타데이터.
- * 역할: TourAPI live/fallback 상태를 화면에 표시할 수 있게 보존한다.
- * 호출 예시: state.recommendationMeta = normalizeRecommendationMeta(payload)
- */
-function normalizeRecommendationMeta(payload) {
-  // 추천 API 전체 응답 객체입니다.
-  const response = payload || {};
-
-  // 추천 API의 캐시 메타데이터입니다.
-  const cache = response.cache || {};
-
-  return {
-    sourceStatus: String(cache.sourceStatus || response.sourceStatus || "fallback:unknown"),
-    cacheHit: Boolean(cache.hit),
-    attribution: String(response.attribution || "관광정보 제공: 한국관광공사(TourAPI)"),
-    fetchedAt: String(cache.fetchedAt || ""),
-    expiresAt: String(cache.expiresAt || ""),
-  };
-}
-
-/**
- * 입력: 없음.
- * 출력: 홈 지표에 표시할 추천 데이터 원천 이름.
- * 역할: 앱 API 연결 여부와 TourAPI live 여부를 짧은 라벨로 구분한다.
- * 호출 예시: const label = getRecommendationDataLabel()
- */
-function getRecommendationDataLabel() {
-  if (state.dataSource !== "api") {
-    return "예시 정보";
-  }
-  return state.recommendationMeta.sourceStatus === "live" ? "실시간 정보" : "기본 정보";
-}
-
-/**
  * 입력: 없음.
  * 출력: 사용자에게 표시할 TourAPI 상태 문구.
  * 역할: 실시간 정보인지, 대표 장소인지, 예시인지 여행자가 알 말로 안내한다.
  * 호출 예시: homeDataNote.textContent = getTourApiStatusText()
  */
 function getTourApiStatusText() {
-  if (state.dataSource !== "api") {
+  if (IS_STATIC_PREVIEW) {
     return "지금 연결할 수 없어 예시 장소를 보여드려요.";
+  }
+  if (state.recommendationState === "failed") {
+    return getStaleQuestText();
   }
   if (state.recommendationMeta.sourceStatus === "live") {
     return state.recommendationMeta.attribution;
   }
   // 원인(키 없음, 한도, 장애)은 운영자용 정보라 화면에는 결과만 알립니다. 자세한 상태는 응답의 cache.sourceStatus에 있습니다.
   return "실시간 관광정보를 받지 못해 대표 장소를 보여드려요.";
-}
-
-/**
- * 입력: 추천 API 원본 항목.
- * 출력: 화면에서 사용하는 추천 항목.
- * 역할: 서버 응답 필드명이 조금 달라도 동일한 카드 구조로 보정한다.
- * 호출 예시: normalizeRecommendation(rawItem)
- */
-function normalizeRecommendation(rawItem) {
-  // 추천 관광지 또는 퀘스트 원본입니다.
-  const item = rawItem || {};
-
-  // 추천 항목의 퀘스트 객체입니다.
-  const quest = item.quest || {};
-
-  // 추천 항목의 장소 객체입니다.
-  const place = item.place || {};
-
-  // 추천 항목의 인스턴스 식별자입니다.
-  const instanceId = String(
-    item.instanceId || quest.instanceId || item.id || item.questInstanceId || item.userQuestInstanceId || "",
-  );
-
-  // 퀘스트에 1:1:1 로 연결된 보상 쌍입니다. (명세 §5.1)
-  const rewardPair = item.rewardPair || quest.rewardPair || {};
-
-  return {
-    instanceId: instanceId || createClientId("recommendation"),
-    questId: String(item.questId || quest.questId || quest.id || ""),
-    placeName: item.placeName || item.title || place.name || place.title || quest.placeReference?.placeName || "추천 장소",
-    // 주소 복사에 쓰는 도로명주소입니다. 없으면 사용 가능한 주소로 대체합니다. (명세 §10 S06)
-    roadAddress: String(
-      item.roadAddress || place.roadAddress || item.address || place.address || quest.roadAddress || "",
-    ),
-    placeLatitude: toNumber(item.latitude || place.latitude, getRecommendationLocation().lat),
-    placeLongitude: toNumber(item.longitude || place.longitude, getRecommendationLocation().lng),
-    // 기사님께 보여 줄 국문 장소명입니다. 화면 언어를 바꿔도 번역하지 않습니다.
-    placeNameKo: String(place.titleKo || place.title || item.placeName || ""),
-    // 기준 위치에서 가는 방법과 시간입니다. 서버가 주지 않으면 null 이고 직선거리를 대신 보여 줍니다.
-    travel: readTravel(item),
-    // 날씨에 따라 순서를 정할 때 쓰는 실내 여부입니다. indoor | outdoor | mixed | "".
-    environment: String(place.environment || ""),
-    // 온통대전, 온누리상품권 등 쓸 수 있는 결제 수단과 자료 기준일입니다.
-    ...readPayments(place),
-    // 대전시 책자의 추천과 백년가게, 모범음식점, 착한가격업소 인증입니다.
-    awards: readAwards(place),
-    // 구청에 신고된 영업 상태(폐업, 이전, 휴업 등)입니다. 모르면 빈 객체입니다.
-    shopStatus: place.shopStatus || {},
-    // 관광지 상세 모달 조회에 쓰는 TourAPI 식별자입니다.
-    placeContentId: String(item.placeContentId || place.contentId || item.contentId || ""),
-    placeContentTypeId: String(item.placeContentTypeId || place.contentTypeId || item.contentTypeId || ""),
-    // 관광지 대표 사진입니다. 카드와 상세 시트에 쓰며, 없으면 사진 없이 그립니다.
-    placeImageUrl: toSafeImageUrl(item.placeImageUrl || place.imageUrl),
-    // 음식점과 쇼핑처럼 서버 카테고리 하나에 섞인 장소를 구분하는 세부 종류입니다.
-    placeKind: String(place.placeKind || item.placeKind || ""),
-    // 대전관광 누리집에서 확인한 운영 시간과 전화번호입니다. 없으면 null 입니다.
-    visitInfo: place.visitInfo || null,
-    // 행사 안내에서 확인한 운영 시간입니다. 행사 목록에만 있습니다.
-    eventHours: place.eventHours || null,
-    // 예전에 수락한 숙소 퀘스트는 보상 테마가 역사로 남아 있어, 숙소인지 먼저 봅니다.
-    category: place.placeKind === "stay" ? "stay" : normalizeCategory(
-      quest.rewardCategory || item.rewardCategory || PLACE_KINDS[place.placeKind]?.category || item.category || item.categoryCode || quest.categoryCode || place.categoryCode || "all",
-    ),
-    // 난이도는 보상 단계가 아니라 예상 복잡도 메타데이터입니다. (명세 §4.2)
-    difficulty: String(item.difficulty || quest.difficulty || "discover"),
-    // 인증 5종 중 하나입니다. (명세 §4.3)
-    questType: normalizeQuestType(item.questType || quest.questType || item.verificationType || quest.verificationType),
-    distanceMeters: toNumber(item.distanceMeters || item.distance || place.distanceMeters, 0),
-    estimatedMinutes: toNumber(item.estimatedMinutes || quest.estimatedMinutes, 0),
-    questTitle: item.questTitle || quest.title || item.title || "방문 퀘스트",
-    questDescription: item.questDescription || item.description || quest.description || "장소를 방문하고 수첩에 기록을 남깁니다.",
-    rewardXp: toNumber(item.rewardXp || quest.rewardXp, 100),
-    badgeName: rewardPair.badgeName || item.badgeName || item.badge?.name || "탐험 뱃지",
-    rewardPair: {
-      badgeName: rewardPair.badgeName || item.badgeName || item.badge?.name || "탐험 뱃지",
-      badgeImageRef: String(rewardPair.badgeImageRef || ""),
-      ggumdoriId: String(rewardPair.ggumdoriId || ""),
-      ggumdoriName: String(rewardPair.ggumdoriName || ""),
-      ggumdoriStillImageRef: String(rewardPair.ggumdoriStillImageRef || ""),
-    },
-    verificationType: item.verificationType || quest.verificationType || "위치 인증",
-    score: toNumber(item.score || item.recommendationScore, 0),
-    status: item.status || quest.status || "recommended",
-    startedAt: String(item.startedAt || quest.startedAt || ""),
-    // 수행 가능 기간입니다. YYYY-MM-DD 형식이며 없으면 상시 수행으로 봅니다. (명세 §16.1)
-    availableFrom: normalizeDateKey(item.availableFrom || quest.availableFrom || place.eventStart),
-    availableUntil: normalizeDateKey(item.availableUntil || quest.availableUntil || place.eventEnd),
-    // 신뢰 가능한 운영시간입니다. 둘 다 있어야 지금 참여 가능을 판정합니다. (명세 §6.5)
-    openTime: String(item.startTime || quest.startTime || ""),
-    closeTime: String(item.endTime || quest.endTime || ""),
-    // 공통 축제 퀘스트는 목록에서 카드 하나로만 보여 줍니다. (명세 §11.1, §10 S05)
-    isCommonFestival: Boolean(item.isCommonFestival || quest.isCommonFestival),
-    // 지금 참여할 수 있는 행사 타깃 수입니다. 보조 문구로 씁니다. (명세 §10 S05)
-    festivalTargetCount: toNumber(item.festivalTargetCount || quest.festivalTargetCount, 0),
-    // 실제 수행할 수 있는 행사 회차 목록입니다. (명세 §11.1, §16.2)
-    festivalTargets: unwrapList(item.festivalTargets || quest.festivalTargets).map(normalizeFestivalTarget),
-  };
-}
-
-/**
- * 입력: 서버가 준 이미지 URL 후보.
- * 출력: https 또는 같은 출처(/로 시작) URL. 아니면 "".
- * 역할: 관광지 사진 주소로 쓸 수 있는 값만 남긴다.
- * 호출 예시: toSafeImageUrl("https://tong.visitkorea.or.kr/a.jpg")
- */
-function toSafeImageUrl(rawUrl) {
-  const url = String(rawUrl || "").trim();
-  return url.startsWith("https://") || (url.startsWith("/") && !url.startsWith("//")) ? url : "";
 }
 
 /**
@@ -2292,41 +1691,6 @@ function createPlacePhoto(url, className, altText) {
   image.addEventListener("error", () => frame.remove(), { once: true });
   frame.append(image);
   return frame;
-}
-
-/**
- * 입력: 날짜처럼 쓰일 수 있는 값.
- * 출력: YYYY-MM-DD 문자열 또는 "".
- * 역할: 서버가 준 날짜를 비교 가능한 한 가지 형식으로 맞춘다. (명세 §16.1)
- * 호출 예시: normalizeDateKey("2026-10-03T00:00:00+09:00")
- */
-function normalizeDateKey(rawDate) {
-  if (!rawDate) {
-    return "";
-  }
-
-  // 이미 YYYY-MM-DD 형식이면 그대로 씁니다.
-  const text = String(rawDate);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
-    return text;
-  }
-
-  // 그 밖의 표기는 Date로 해석한 뒤 KST 기준 날짜로 바꿉니다.
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? "" : toKstDateKey(parsed);
-}
-
-/**
- * 입력: Date 객체.
- * 출력: KST 기준 YYYY-MM-DD 문자열.
- * 역할: 날짜 비교를 항상 한국 시간 기준으로 한다. (명세 §6.4)
- * 호출 예시: toKstDateKey(new Date())
- */
-function toKstDateKey(date) {
-  // KST 로 옮긴 시각입니다. UTC+9 를 더한 뒤 UTC 기준 날짜를 읽습니다.
-  const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
-
-  return kst.toISOString().slice(0, 10);
 }
 
 /**
@@ -2381,23 +1745,6 @@ function getQuestAvailability(quest) {
 }
 
 /**
- * 입력: 서버 또는 목업의 카테고리 코드.
- * 출력: v2 카테고리 8종 중 하나 또는 "all".
- * 역할: v1 카테고리 값을 v2 값으로 옮긴다. (명세 §4.1)
- * 호출 예시: normalizeCategory("downtown")
- */
-function normalizeCategory(rawCategory) {
-  // 소문자로 맞춘 카테고리 코드입니다.
-  const category = String(rawCategory || "").toLowerCase();
-
-  if (CATEGORY_LABELS[category]) {
-    return category;
-  }
-
-  return LEGACY_CATEGORY_MAP[category] || "all";
-}
-
-/**
  * 입력: 없음.
  * 출력: 현재 탐색 모드의 추천 기준 위치.
  * 역할: 현위치와 계획 위치를 서로 덮어쓰지 않고 분리합니다.
@@ -2431,28 +1778,6 @@ function getApiRecommendationMode() {
 }
 
 /**
- * 입력: preference API 원본 응답.
- * 출력: 화면에서 사용하는 관심사 상태.
- * 역할: 기존 6개 서버 카테고리만 보존하고 설정 여부를 함께 정규화합니다.
- * 호출 예시: state.preference = normalizePreference(payload)
- */
-function normalizePreference(payload) {
-  const preference = payload?.preference || payload?.data?.preference || payload?.data || payload || {};
-  const categories = Array.isArray(preference.categories)
-    ? preference.categories.filter((category) => INTEREST_CATEGORIES.includes(category))
-    : [];
-
-  return {
-    categories,
-    pace: String(preference.pace || ""),
-    // 관광 스타일, 나이대, 배려할 점, 이동 조건입니다. 자세히 답하지 않은 계정은 빈 객체입니다.
-    traveler: preference.traveler || {},
-    categoriesSetAt: String(preference.categoriesSetAt || preference.categories_set_at || ""),
-    isConfigured: Boolean(preference.isConfigured ?? preference.is_configured ?? categories.length > 0),
-  };
-}
-
-/**
  * 입력: 요청 종류, 요청 번호, 시작 세션과 선택적 모드.
  * 출력: 응답이 아직 최신인지 여부.
  * 역할: 계정이나 탐색 모드가 바뀐 뒤 도착한 이전 응답을 무시합니다.
@@ -2466,168 +1791,17 @@ function isCurrentRequest(kind, requestId, sessionVersion, mode = null) {
 }
 
 /**
- * 입력: 서버의 questType 또는 v1 verificationType 문구.
- * 출력: 인증 5종 키.
- * 역할: 인증 방식이 없거나 한국어 문구로만 온 데이터를 v2 키로 맞춘다. (명세 §4.3)
- * 호출 예시: normalizeQuestType("사진 인증")
- */
-function normalizeQuestType(rawType) {
-  // 소문자로 맞춘 인증 방식 값입니다.
-  const questType = String(rawType || "").toLowerCase();
-
-  if (QUEST_TYPE_LABELS[questType]) {
-    return questType;
-  }
-
-  // v1 데이터는 인증 방식을 한국어 문구로만 갖고 있습니다.
-  const text = String(rawType || "");
-  if (text.includes("영수증") || text.includes("OCR") || questType.includes("receipt")) {
-    return "spend";
-  }
-  if (text.includes("사진")) {
-    return "activity";
-  }
-  if (text.includes("이동") || text.includes("타슈")) {
-    return "move";
-  }
-  if (text.includes("체크리스트") || text.includes("테마")) {
-    return "theme";
-  }
-
-  return "visit";
-}
-
-/**
- * 입력: 뱃지 API 원본 항목.
- * 출력: 화면에서 사용하는 뱃지 항목.
- * 역할: 뱃지 진행도 필드를 표시 가능한 구조로 보정한다.
- * 호출 예시: normalizeBadge(rawBadge)
- */
-function normalizeBadge(rawBadge) {
-  // 뱃지 원본 응답입니다.
-  const badge = rawBadge || {};
-
-  return {
-    name: badge.name || badge.badgeName || badge.definition?.name || "탐험 뱃지",
-    category: badge.category || badge.categoryCode || badge.definition?.categoryCode || "all",
-    tier: toNumber(badge.tier || badge.definition?.tier, 1),
-    progressXp: toNumber(badge.progressXp || badge.xp, 0),
-    requiredXp: toNumber(badge.requiredXp || badge.definition?.requiredXp, 300),
-    earnedAt: badge.earnedAt || null,
-    earned: Boolean(badge.earned ?? badge.earnedAt),
-    imageRef: String(badge.imageRef || badge.image_ref || ""),
-  };
-}
-
-/**
- * 입력: 수첩 API 원본 항목.
- * 출력: 화면에서 사용하는 수첩 항목.
- * 역할: 완료 기록과 수첩 기록을 동일한 타임라인 구조로 보정한다.
- * 호출 예시: normalizeNote(rawNote)
- */
-function normalizeNote(rawNote) {
-  // 수첩 원본 응답입니다.
-  const note = rawNote || {};
-  // 사용자가 작성한 일기 또는 리뷰 원본입니다.
-  const entry = note.entry && typeof note.entry === "object" ? note.entry : {};
-  // 리뷰일 때만 사용할 별점입니다.
-  const rating = toNumber(entry.rating, 0);
-
-  return {
-    id: String(note.id || note.noteId || createClientId("note")),
-    title: note.questTitle || note.title || "퀘스트 완료 기록",
-    placeName: note.placeName || note.placeReference?.placeName || "대전 관광지",
-    createdAt: note.createdAt || note.completedAt || new Date().toISOString(),
-    earnedXp: toNumber(note.earnedXp, 0),
-    badges: Array.isArray(note.badges) ? note.badges.map((badge) => badge.name || badge) : [],
-    memo: note.memo || note.summary || "완료한 퀘스트가 수첩에 기록되었습니다.",
-    photoRef: String(note.photoRef || note.objectKey || ""),
-    entry: {
-      type: entry.type === "review" ? "review" : "diary",
-      title: String(entry.title || ""),
-      body: String(entry.body || ""),
-      rating: entry.type === "review" && Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : null,
-      updatedAt: entry.updatedAt || "",
-    },
-  };
-}
-
-/**
- * 입력: 꿈돌이 API 원본 항목.
- * 출력: 화면에서 사용하는 꿈돌이 항목.
- * 역할: 해금 상태와 조건을 도감 카드 구조로 보정한다.
- * 호출 예시: normalizeGgumdori(rawGgumdori)
- */
-function normalizeGgumdori(rawGgumdori) {
-  // 꿈돌이 원본 응답입니다.
-  const ggumdori = rawGgumdori || {};
-
-  return {
-    id: String(ggumdori.id || ggumdori.variantId || createClientId("ggumdori")),
-    name: ggumdori.name || ggumdori.variantName || "꿈돌이",
-    themeCategory: ggumdori.themeCategory || ggumdori.category || "all",
-    unlocked: Boolean(ggumdori.unlocked ?? ggumdori.earnedAt),
-    tier: toNumber(ggumdori.tier, 1),
-    completedCount: toNumber(ggumdori.completedCount, 0),
-    description: String(ggumdori.description || ""),
-    requiredCount: toNumber(ggumdori.requiredCount, ggumdori.themeCategory === "default" ? 0 : toNumber(ggumdori.tier, 1)),
-    unlockedAt: String(ggumdori.unlockedAt || ggumdori.unlocked_at || ""),
-    condition: ggumdori.condition || ggumdori.unlockCondition || "뱃지 조건 달성",
-    imageRef: ggumdori.imageRef || ggumdori.imageUrl || "",
-    detailImageRef: ggumdori.detailImageRef || ggumdori.imageRef || ggumdori.imageUrl || "",
-    badgeImageRef: String(ggumdori.badgeImageRef || ""),
-  };
-}
-
-/**
  * 입력: 퀘스트 인스턴스 식별자와 기본 상태.
  * 출력: 현재 표시할 퀘스트 상태.
  * 역할: 서버 응답 상태보다 사용자의 로컬 상호작용을 우선 반영한다.
  * 호출 예시: getQuestStatus("mock-nature-001", "recommended")
  */
 function getQuestStatus(instanceId, fallbackStatus) {
+  // 다른 기기에서 이미 끝냈다고 서버가 알려 주면 이 기기에 남은 옛 상태보다 먼저 믿습니다.
+  if (["completed", "done"].includes(fallbackStatus)) {
+    return fallbackStatus;
+  }
   return state.questStatuses[instanceId] || fallbackStatus || "recommended";
-}
-
-/**
- * 입력: 퀘스트 상태 문자열.
- * 출력: 한국어 상태 라벨.
- * 역할: 서버 상태 코드를 사용자가 읽을 수 있는 문구로 바꾼다.
- * 호출 예시: getQuestStatusLabel("accepted")
- */
-function getQuestStatusLabel(status) {
-  // 퀘스트 상태별 한국어 라벨입니다.
-  const labels = {
-    recommended: "추천 가능",
-    accepted: "진행 중",
-    in_progress: "진행 중",
-    completed: "완료",
-    done: "완료",
-  };
-
-  return labels[status] || "추천 가능";
-}
-
-/**
- * 입력: 퀘스트 상태 문자열.
- * 출력: 상태 태그 CSS 클래스.
- * 역할: 상태별 색상 표현을 통일한다.
- * 호출 예시: getQuestStatusClass("completed")
- */
-function getQuestStatusClass(status) {
-  if (status === "completed" || status === "done") {
-    return "status-badge status-badge--done";
-  }
-
-  if (status === "accepted" || status === "in_progress") {
-    return "status-badge status-badge--active";
-  }
-
-  if (status === "review" || status === "in_review") {
-    return "status-badge status-badge--locked";
-  }
-
-  return "status-badge status-badge--available";
 }
 
 /**
@@ -2637,26 +1811,7 @@ function getQuestStatusClass(status) {
  * 호출 예시: if (hasNaverMaps()) syncNaverMapMarkers()
  */
 function hasNaverMaps() {
-  return Boolean(window.naver && window.naver.maps);
-}
-
-/**
- * 입력: NAVER Maps 설정 응답.
- * 출력: 정규화된 지도 설정 객체.
- * 역할: 기존 정적 서버와 baseline 앱 API의 서로 다른 필드명을 같은 구조로 맞춘다.
- * 호출 예시: state.naverMapConfig = normalizeNaverMapConfig(payload)
- */
-function normalizeNaverMapConfig(payload) {
-  // 설정 응답 원본입니다.
-  const config = payload || {};
-  // Dynamic Map Key ID입니다.
-  const keyId = String(config.keyId || config.clientId || config.naverMapClientId || "");
-  // Dynamic Map 사용 가능 여부입니다.
-  const dynamicMapConfigured = Boolean(config.dynamicMapConfigured ?? config.configured ?? keyId);
-  // REST 프록시 사용 가능 여부입니다.
-  const restApiConfigured = Boolean(config.restApiConfigured ?? config.restProxyEnabled ?? config.restProxyConfigured);
-
-  return { keyId, dynamicMapConfigured, restApiConfigured };
+  return !state.isNaverMapRefused && Boolean(window.naver && window.naver.maps);
 }
 
 /**
@@ -2712,6 +1867,12 @@ function loadNaverMapsSdk(keyId) {
       state.naverMapLoadState = "failed";
       state.naverMapSdkPromise = null;
       reject(new Error("NAVER Maps SDK loading failed."));
+    };
+    // 키나 주소가 맞지 않으면 코드는 받아지고 이 이름의 함수만 불립니다. 빈 지도로 두지 않고 간이 지도로 바꿉니다.
+    window.navermap_authFailure = () => {
+      state.naverMapLoadState = "failed";
+      state.isNaverMapRefused = true;
+      renderMapView();
     };
     document.head.append(script);
   });
@@ -2802,7 +1963,7 @@ function buildNaverPositionMarkerIcon() {
 
 function createPlayerLocationMarker() {
   const item = getSelectedGgumdori();
-  const label = state.location.measured ? "내 위치" : "보는 위치";
+  const label = state.location.measured ? "내 위치" : "기준 위치";
   const marker = createElement("div", "player-location-marker");
   marker.setAttribute("role", "img");
   marker.setAttribute("aria-label", `${message(label)} · ${message(item?.name || "기본 꿈돌이")}`);
@@ -2857,12 +2018,19 @@ function registerServiceWorker() {
     });
 
   // 새 워커가 제어를 넘겨받으면 화면을 한 번 새로 불러옵니다.
+  // 처음 설치할 때도 같은 일이 생기는데, 그때 새로 불러오면 동의와 이름을 적던 사람의 입력이 사라집니다.
+  let isUpdate = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (swReloading) {
+    if (!isUpdate) {
+      isUpdate = true;
       return;
     }
-    swReloading = true;
-    window.location.reload();
+    // 다른 탭에서 새로고침을 누른 것이면 여기서 쓰던 글과 꾸미던 사진을 지키고 안내만 합니다.
+    if (isReloadAsked) {
+      window.location.reload();
+    } else {
+      showUpdateNotice(navigator.serviceWorker.controller);
+    }
   });
 }
 
@@ -2887,7 +2055,13 @@ function showUpdateNotice(waitingWorker) {
   const applyButton = createElement("button", "px-button px-button--primary", "새로고침");
   applyButton.type = "button";
   applyButton.addEventListener("click", () => {
+    // 다른 탭에서 이미 새 버전으로 바꿨으면 바로 새로 불러옵니다.
+    if (waitingWorker.state !== "installed") {
+      window.location.reload();
+      return;
+    }
     // 대기 중인 워커에게 즉시 활성화를 요청합니다. controllerchange 가 새로고침을 맡습니다.
+    isReloadAsked = true;
     waitingWorker.postMessage("SKIP_WAITING");
   });
 
@@ -2900,7 +2074,7 @@ function showUpdateNotice(waitingWorker) {
 }
 
 /**
- * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, onClick }(없으면 null).
+ * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, onClick, isEverywhere }(없으면 null). isEverywhere면 화면을 옮겨도 남긴다.
  * 출력: 없음.
  * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다.
  * 호출 예시: updateSystemStatus(true, "일정에서 뺐어요.", { label: "되돌리기", onClick: restore })
@@ -2912,12 +2086,16 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
   }
 
   window.clearTimeout(state.statusTimer);
-  statusElement.textContent = message;
+  // 먼저 보이게 한 뒤에 글을 넣어야 화면 읽기 프로그램이 바뀐 글을 읽습니다.
   statusElement.hidden = !message;
+  statusElement.textContent = message;
   statusElement.classList.toggle("is-error", !isHealthy);
   if (action) {
     const button = createElement("button", "app-toast__action", action.label);
     button.type = "button";
+    if (action.isEverywhere) {
+      button.dataset.everywhere = "true";
+    }
     button.addEventListener("click", () => {
       statusElement.hidden = true;
       action.onClick();
@@ -2925,8 +2103,47 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
     statusElement.append(button);
   }
   if (message) {
-    // 누를 단추가 있으면 읽고 고를 시간을 더 줍니다.
-    state.statusTimer = window.setTimeout(() => { statusElement.hidden = true; }, action ? 7000 : 4200);
+    const hideLater = () => {
+      state.statusTimer = window.setTimeout(() => {
+        // 단추에 초점이 있으면 고르는 중이므로 기다립니다.
+        if (statusElement.contains(document.activeElement)) {
+          hideLater();
+          return;
+        }
+        statusElement.hidden = true;
+      }, getStatusDuration(message, Boolean(action)));
+    };
+    hideLater();
+  }
+}
+
+/**
+ * 입력: 알릴 문구, 누를 단추가 있는지 여부.
+ * 출력: 알림을 띄워 둘 시간(밀리초).
+ * 역할: 긴 글과 단추가 있는 알림은 읽고 고를 시간을 더 준다.
+ * 호출 예시: getStatusDuration("일정에서 뺐어요.", true) === 10000
+ */
+function getStatusDuration(message, hasAction) {
+  return hasAction ? 10000 : Math.min(10000, Math.max(5000, 3000 + message.length * 90));
+}
+
+// 자리마다 마지막으로 알린 글입니다. 다시 그릴 때마다 같은 말을 되풀이하지 않게 합니다.
+const announcedTexts = {};
+
+/**
+ * 입력: 알림이 생긴 자리 이름, 알릴 글(없으면 "").
+ * 출력: 없음.
+ * 역할: 다시 그려지는 화면의 결과를 화면 읽기 프로그램에 한 번만 알린다.
+ * 호출 예시: announceChange("quests", "퀘스트 12개")
+ */
+function announceChange(place, text) {
+  if (announcedTexts[place] === text) {
+    return;
+  }
+  announcedTexts[place] = text;
+  const announcer = select("#app-announcer");
+  if (announcer && text) {
+    announcer.textContent = text;
   }
 }
 
@@ -2999,13 +2216,17 @@ function createGgumdoriEmote(ref, emotion) {
 /**
  * 입력: 정적(.png) 꿈돌이 이미지 경로.
  * 출력: 같은 이름의 움직이는(.gif) 이미지 경로(없으면 원본 그대로).
- * 역할: 캐릭터가 노출되는 모든 화면(홈 프로필 카드, 도감, 지도 마커, 드로어·마이페이지)에서
+ * 역할: 캐릭터가 노출되는 모든 화면(홈 프로필 카드, 도감, 지도 마커, 마이페이지)에서
  *       움직이는 꿈돌이를 일관되게 보여달라는 요청에 따라, DB의 image_ref(.png)를 화면
  *       표시 시점에만 .gif로 바꿔치기한다. 기본 꿈돌이(.svg)처럼 움직이는 버전이 없는
  *       이미지는 그대로 둔다.
  * 호출 예시: image.src = toAnimatedGgumdoriRef(item.imageRef)
  */
 function toAnimatedGgumdoriRef(ref) {
+  // 모션을 줄이면 움직이는 그림 대신 멈춘 그림을 씁니다.
+  if (prefersReducedMotion()) {
+    return ref;
+  }
   if (ref === DEFAULT_GGUMDORI_IMAGE) {
     return DEFAULT_GGUMDORI_ANIMATED_IMAGE;
   }
@@ -3019,11 +2240,13 @@ function toAnimatedGgumdoriRef(ref) {
 function getGgumdoriImageRef(item, detail = false, animated = false) {
   const id = item?.id || item?.ggumdoriId || "";
   if (!item || id === "ggumdori_default_1" || item.name === "기본 꿈돌이" || item.ggumdoriName === "기본 꿈돌이") {
-    return animated ? DEFAULT_GGUMDORI_ANIMATED_IMAGE : DEFAULT_GGUMDORI_IMAGE;
+    return animated ? toAnimatedGgumdoriRef(DEFAULT_GGUMDORI_IMAGE) : DEFAULT_GGUMDORI_IMAGE;
   }
   const ref = (detail && (item.detailImageRef || item.ggumdoriDetailImageRef))
     || item.imageRef || item.ggumdoriImageRef || DEFAULT_GGUMDORI_IMAGE;
-  return animated ? toAnimatedGgumdoriRef(ref) : ref;
+  // 도트 그림이라 128px을 키워도 1024px 그림과 똑같이 보이고, 받는 양은 10분의 1입니다.
+  const small = ref.replace(/_1024(\.\w+)$/, "_128$1");
+  return animated ? toAnimatedGgumdoriRef(small) : small;
 }
 
 // 새 기본 이미지까지 실패하면 기존 기본 SVG로 대체하며 무한 재요청을 막는다.
@@ -3054,6 +2277,8 @@ function renderAppHeader() {
     backButton.hidden = NAVIGATION_ITEMS.includes(state.activeView);
   }
   document.body.dataset.activeView = state.activeView;
+  // 탭 이름과 방문 기록에서도 어느 화면인지 구분되게 합니다.
+  document.title = `${message(VIEW_META[state.activeView].title)} · ${message("모험가의 수첩")}`;
 }
 
 /**
@@ -3105,199 +2330,64 @@ function renderIndexTabs() {
 
   // 탭을 접어 두어도 지금 화면 이름과 진행 중인 퀘스트 수는 손잡이에 보입니다.
   const handleName = select("#tabs-handle-name");
-  const handleCount = select("#tabs-handle-count");
-  if (handleName && handleCount) {
+  const activeButton = select("#tabs-active");
+  if (handleName && activeButton) {
     const meta = VIEW_META[state.activeView];
     handleName.textContent = meta.tabLabel ? localize(...meta.tabLabel) : meta.label;
-    handleCount.hidden = activeCount === 0;
-    handleCount.textContent = message("진행 중 {count}개", { count: activeCount });
+    activeButton.hidden = activeCount === 0;
+    activeButton.textContent = message("진행 중 {count}개", { count: activeCount });
   }
 }
 
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 드로어 상단의 사용자 요약을 채운다.
- * 호출 예시: renderDrawerProfile()
+ * 역할: 마이페이지 맨 위에 대표 캐릭터와 닉네임, 레벨을 보여 준다.
+ * 호출 예시: renderAccountSummary()
  */
-function renderDrawerProfile() {
-  // 드로어와 마이페이지가 같은 형태의 계정 요약을 공유합니다.
-  const targets = [select("#drawer-profile"), select("#me-account-panel")].filter(Boolean);
-
-  if (targets.length === 0) {
+function renderAccountSummary() {
+  const target = select("#me-account-panel");
+  if (!target) {
     return;
   }
 
   // 홈 대표로 지정한 꿈돌이입니다.
   const selected = getSelectedGgumdori();
 
-  targets.forEach((target) => {
-    target.replaceChildren();
+  target.replaceChildren();
 
-    // 대표 꿈돌이 썸네일입니다.
-    const art = createElement("div", "drawer-profile__art");
-    const image = document.createElement("img");
-    // 드로어와 마이페이지 둘 다(이 함수가 공유) 다른 곳과 동일하게 움직이는 GIF로 보여준다.
-    setGgumdoriImageSource(image, getGgumdoriImageRef(selected, false, true));
-    image.alt = `${selected?.name || "기본 꿈돌이"} 대표 캐릭터`;
-    art.append(image);
+  // 대표 꿈돌이 썸네일입니다.
+  const art = createElement("div", "drawer-profile__art");
+  const image = document.createElement("img");
+  // 다른 곳과 똑같이 움직이는 그림으로 보여 줍니다.
+  setGgumdoriImageSource(image, getGgumdoriImageRef(selected, false, true));
+  image.alt = message("대표 캐릭터 {name}", { name: message(selected?.name || "기본 꿈돌이") });
+  art.append(image);
 
-    // 닉네임과 레벨을 담는 영역입니다.
-    const meta = createElement("div", "drawer-profile__meta");
-    const nameRow = createElement("div", "context-row");
-    nameRow.append(
-      createElement("span", "nav-link__label", displayNickname(state.user.nickname) || localize("모험가", "Adventurer")),
-      createElement("span", "level-pill px-counter", `Lv.${toNumber(state.user.level, 1)}`),
-    );
-    meta.append(nameRow, createElement("span", "nav-link__desc", state.user.title || "대전 탐험가"));
+  // 닉네임과 레벨을 담는 영역입니다.
+  const meta = createElement("div", "drawer-profile__meta");
+  const nameRow = createElement("div", "context-row");
+  nameRow.append(
+    createElement("span", "nav-link__label", displayNickname(state.user.nickname) || localize("모험가", "Adventurer")),
+    createElement("span", "level-pill px-counter", `Lv.${toNumber(state.user.level, 1)}`),
+  );
+  meta.append(nameRow, createElement("span", "nav-link__desc", state.user.title || "대전 탐험가"));
 
-    target.append(art, meta);
-  });
+  target.append(art, meta);
 }
 
 /**
- * 입력: 없음.
- * 출력: 드로어가 열려 있는지 여부.
- * 역할: 뒤로가기·Esc 처리에서 드로어 상태를 한 곳에서 판단한다.
- * 호출 예시: if (isDrawerOpen()) closeDrawer()
- */
-function isDrawerOpen() {
-  return Boolean(select("#app-drawer")?.classList.contains("is-open"));
-}
-
-/**
- * 입력: 없음.
+ * 입력: 지도, 위도, 경도.
  * 출력: 없음.
- * 역할: 우측 책갈피 드로어를 열고 포커스를 드로어 안에 가둔다. (명세 §7.2)
- * 호출 예시: openDrawer()
+ * 역할: 지도를 그 자리로 옮긴다. 모션을 줄이면 미끄러지지 않고 바로 옮긴다.
+ * 호출 예시: moveMapTo(state.naverMapInstance, 36.35, 127.38)
  */
-function openDrawer() {
-  // 드로어 패널입니다.
-  const drawer = select("#app-drawer");
-  // 배경을 덮는 딤 레이어입니다.
-  const scrim = select("#drawer-scrim");
-  // 드로어를 연 책갈피 손잡이입니다.
-  const handle = select("#bookmark-handle");
-
-  if (!drawer || drawer.classList.contains("is-open")) {
-    return;
-  }
-
-  // 닫을 때 포커스를 되돌릴 요소를 기억합니다.
-  state.drawerReturnFocus = document.activeElement;
-  state.drawerClosing = false;
-
-  drawer.hidden = false;
-  if (scrim) {
-    scrim.hidden = false;
-  }
-  handle?.setAttribute("aria-expanded", "true");
-  // hidden 을 푼 직후 레이아웃을 한 번 읽어야 슬라이드가 시작 위치부터 보입니다.
-  // requestAnimationFrame 은 탭이 백그라운드일 때 멈추므로 쓰지 않습니다.
-  void drawer.offsetWidth;
-  drawer.classList.add("is-open");
-
-  document.body.dataset.drawerOpen = "true";
-  select("#drawer-close")?.focus({ preventScroll: true });
-
-  // 브라우저 뒤로가기로도 닫히도록 히스토리 항목을 하나 쌓습니다. (명세 §7.2)
-  window.history.pushState({ drawerOpen: true }, "", `#view-${state.activeView}`);
-}
-
-/**
- * 입력: 히스토리 이동으로 닫히는지 여부.
- * 출력: 없음.
- * 역할: 드로어를 닫고 포커스를 열기 전 요소로 되돌린다.
- * 호출 예시: closeDrawer()
- */
-function closeDrawer(fromHistory = false) {
-  // 드로어 패널입니다.
-  const drawer = select("#app-drawer");
-  // 배경을 덮는 딤 레이어입니다.
-  const scrim = select("#drawer-scrim");
-  // 책갈피 손잡이입니다.
-  const handle = select("#bookmark-handle");
-
-  // 이미 닫혀 있으면 아무것도 하지 않습니다.
-  // 이 검사를 history.back() 보다 먼저 해야 중복 호출이 앱 밖으로 나가지 않습니다.
-  if (!drawer || !drawer.classList.contains("is-open")) {
-    return;
-  }
-
-  // 뒤로가기가 아닌 경로로 닫을 때는 쌓아 둔 히스토리 항목을 먼저 되감습니다.
-  // popstate 가 다시 이 함수를 fromHistory 로 호출해 실제 닫기를 수행합니다.
-  if (!fromHistory && window.history.state?.drawerOpen) {
-    // history.back() 은 비동기라 popstate 전에 다시 불릴 수 있습니다.
-    // 표시를 남겨 두 번 되감아 앱 밖으로 나가는 일을 막습니다.
-    if (state.drawerClosing) {
-      return;
-    }
-    state.drawerClosing = true;
-    window.history.back();
-    return;
-  }
-
-  state.drawerClosing = false;
-
-  drawer.classList.remove("is-open");
-  if (scrim) {
-    scrim.hidden = true;
-  }
-  handle?.setAttribute("aria-expanded", "false");
-  delete document.body.dataset.drawerOpen;
-
-  // 슬라이드가 끝난 뒤에 hidden 을 돌려놓아 보조기기에서 감춥니다.
-  window.setTimeout(() => {
-    if (!drawer.classList.contains("is-open")) {
-      drawer.hidden = true;
-    }
-  }, 200);
-
-  // 포커스는 드로어를 열었던 요소로 되돌립니다.
-  const target =
-    state.drawerReturnFocus instanceof HTMLElement && state.drawerReturnFocus.isConnected
-      ? state.drawerReturnFocus
-      : handle;
-  target?.focus({ preventScroll: true });
-  state.drawerReturnFocus = null;
-}
-
-/**
- * 입력: Tab 키 이벤트.
- * 출력: 없음.
- * 역할: 드로어가 열린 동안 포커스가 드로어 밖으로 나가지 않게 한다. (명세 §7.2)
- * 호출 예시: trapDrawerFocus(event)
- */
-function trapDrawerFocus(event) {
-  // 드로어 패널입니다.
-  const drawer = select("#app-drawer");
-
-  if (!drawer || !drawer.classList.contains("is-open")) {
-    return;
-  }
-
-  // 드로어 안에서 포커스를 받을 수 있는 요소들입니다.
-  const focusable = Array.from(
-    drawer.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
-  ).filter((element) => !element.hasAttribute("disabled") && element.offsetParent !== null);
-
-  if (focusable.length === 0) {
-    return;
-  }
-
-  // 순환의 양 끝 요소입니다.
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus({ preventScroll: true });
-    return;
-  }
-
-  if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus({ preventScroll: true });
+function moveMapTo(map, latitude, longitude) {
+  const position = new window.naver.maps.LatLng(latitude, longitude);
+  if (prefersReducedMotion()) {
+    map.setCenter(position);
+  } else {
+    map.panTo(position);
   }
 }
 
@@ -3311,6 +2401,103 @@ function prefersReducedMotion() {
   return (
     state.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 지금 화면의 보던 자리를 적어 둘 이름.
+ * 역할: 퀘스트 화면은 찾기, 진행 중, 완료 목록의 길이가 서로 달라 자리를 따로 기억한다.
+ * 호출 예시: state.viewScroll[getScrollKey()] = window.scrollY
+ */
+function getScrollKey() {
+  return state.activeView === "quests" ? `quests:${state.questSegment}` : state.activeView;
+}
+
+// 숨은 화면이라 미뤄 둔 그리기입니다. 그리는 함수를 key로, 화면 ID를 값으로 둡니다.
+const postponedRenders = new Map();
+// 손이 빈 때에 미뤄 둔 것을 그리는 예약이 있는지 여부입니다.
+let isIdleRenderBooked = false;
+
+/**
+ * 입력: 없음.
+ * 출력: 시작 화면이 앱을 덮고 있으면 true.
+ * 역할: 앱을 켤 때 보이지 않는 화면까지 그리느라 시작 화면이 굳는 일을 막는다.
+ * 호출 예시: if (isStartScreenShown()) { ... }
+ */
+function isStartScreenShown() {
+  return select("#start-screen")?.matches(":not([hidden]):not(.is-dismissing)") === true;
+}
+
+/**
+ * 입력: 그릴 화면 ID, 그리는 함수.
+ * 출력: 미뤘으면 true, 지금 그려야 하면 false.
+ * 역할: 보이지 않는 목록까지 한 번에 그리느라 누른 단추가 늦게 반응하는 일을 막는다.
+ *       미룬 것은 그 화면을 열 때나 브라우저가 쉬는 때 가운데 먼저 오는 때에 그린다.
+ * 호출 예시: if (postponeWhileHidden("quests", renderRecommendations)) return
+ */
+function postponeWhileHidden(viewId, render) {
+  // 시작 화면이 덮고 있으면 지금 화면도 아직 보이지 않으므로 함께 미룹니다.
+  // 쉬는 때를 알려 주지 않는 브라우저에서는 미루지 않습니다.
+  if (state.activeView === viewId && !isStartScreenShown() || typeof window.requestIdleCallback !== "function") {
+    postponedRenders.delete(render);
+    return false;
+  }
+  postponedRenders.set(render, viewId);
+  bookIdleRender();
+  return true;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 브라우저가 쉴 때마다 미뤄 둔 것을 하나씩 그려, 화면을 열 때 기다리지 않게 한다.
+ * 호출 예시: bookIdleRender()
+ */
+function bookIdleRender() {
+  if (isIdleRenderBooked || postponedRenders.size === 0) {
+    return;
+  }
+  isIdleRenderBooked = true;
+  window.requestIdleCallback(() => {
+    isIdleRenderBooked = false;
+    const [render] = postponedRenders.keys();
+    if (render) {
+      drawPostponed(render);
+      bookIdleRender();
+    }
+  });
+}
+
+/**
+ * 입력: 그리는 함수.
+ * 출력: 없음.
+ * 역할: 미뤄 둔 것을 숨은 화면이어도 지금 그린다.
+ * 호출 예시: drawPostponed(renderRecommendations)
+ */
+function drawPostponed(render) {
+  postponedRenders.delete(render);
+  render(true);
+}
+
+// 미니 게임 코드를 받는 중이거나 받은 결과입니다.
+let minigamesLoad = null;
+
+/**
+ * 입력: 없음.
+ * 출력: 게임 목록이 준비되면 끝나는 Promise.
+ * 역할: 게임 화면을 열거나 브라우저가 쉴 때 한 번만 받아, 앱을 여는 사람을 기다리게 하지 않는다.
+ * 호출 예시: loadMinigames()
+ */
+function loadMinigames() {
+  const entry = select("#minigame-entry");
+  minigamesLoad ||= import("./minigames/index.js").then(() => {
+    // 늦게 시작한 게임 코드도 지금 대표 캐릭터를 알게 합니다.
+    renderProfile();
+  }).catch(() => {
+    minigamesLoad = null;
+    entry?.replaceChildren(createRetryNote("게임을 불러오지 못했어요.", loadMinigames));
+  });
+  return minigamesLoad;
 }
 
 /**
@@ -3328,7 +2515,7 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   // 같은 화면을 다시 고른 경우인지 여부입니다. 연출을 반복하지 않습니다.
   const isSameView = state.activeView === viewId;
   // 되돌리기 같은 단추가 있는 알림은 그 일을 한 화면에서만 뜻이 통합니다.
-  if (!isSameView && select("#system-status .app-toast__action")) {
+  if (!isSameView && select("#system-status .app-toast__action:not([data-everywhere])")) {
     updateSystemStatus(true);
   }
 
@@ -3341,6 +2528,21 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
     state.viewHistory.push(state.activeView);
   }
 
+  if (!isSameView) {
+    state.viewScroll[getScrollKey()] = window.scrollY;
+    // 켜 둔 채 다른 화면에 다녀오면 추천이 사라진 것처럼 보이므로 풀어 둡니다.
+    state.isSavedOnly = false;
+    if (state.activeView === "collection") {
+      resetCollectionFilters();
+    }
+    if (state.activeView === "today") {
+      // 다시 오면 고치던 상태나 저장한 곳이 아니라 그날 일정이 먼저 보이게 합니다. 뒤로 가면 보던 것을 그대로 둡니다.
+      state.isTodayEditing = false;
+      state.isTodayDateOpen = false;
+    } else if (viewId === "today" && !isBackNavigation && state.todayMode === "saved") {
+      state.todayMode = "list";
+    }
+  }
   state.activeView = viewId;
   if (viewId === "collection") {
     state.hasNewGgumdori = false;
@@ -3360,11 +2562,20 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
     panel.classList.remove("is-turning");
   });
 
+  if (viewId === "today") {
+    // 오늘 화면은 아래에서 늘 다시 그리므로 미뤄 둔 것을 두 번 그리지 않습니다.
+    postponedRenders.delete(renderToday);
+  }
+  // 숨어 있어 미뤄 둔 것을 보던 자리를 되찾기 전에 그립니다.
+  [...postponedRenders].filter(([, target]) => target === viewId).forEach(([render]) => drawPostponed(render));
+
   // 활성 패널입니다. 책장 넘김과 포커스 이동의 대상입니다.
   const activePanel = select(`[data-view-panel="${viewId}"]`);
 
   // 메뉴 이동에만 짧은 종이 전환을 씁니다. 모션 줄이기에서는 즉시 전환합니다.
-  if (activePanel && !isSameView && !prefersReducedMotion()) {
+  // 자주 오가는 화면이 매번 넘어가면 피로하므로 그 화면을 처음 열 때만 보여 줍니다.
+  if (activePanel && !isSameView && !turnedViews.has(viewId) && !prefersReducedMotion()) {
+    turnedViews.add(viewId);
     activePanel.classList.add("is-turning");
     activePanel.addEventListener(
       "animationend",
@@ -3377,9 +2588,12 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   renderIndexTabs();
   syncLocationWalker();
 
-  if (viewId === "home" && !state.naverMapInstance) {
-    // 다른 화면에서 새로 고쳤으면 지도를 아직 만들지 않았습니다.
+  if (viewId === "home" && !state.naverMapInstance && !select("#quest-map")?.hasChildNodes()) {
+    // 다른 화면에서 새로 고쳤으면 지도를 아직 만들지 않았습니다. 이미 그려 둔 지도는 그대로 보여 줍니다.
     renderMapView();
+  }
+  if (viewId === "games") {
+    loadMinigames();
   }
   if (viewId === "today") {
     // 숨은 화면에서는 동선을 그릴 자리를 잴 수 없어, 화면이 보인 뒤 시작합니다.
@@ -3393,8 +2607,9 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
     maybeShowEventPopup();
   }
 
-  if (shouldUpdateHash) {
-    window.history.replaceState(null, "", `#view-${viewId}`);
+  // 화면을 옮길 때마다 기록을 남겨, 휴대폰 뒤로 가기가 앱을 끄지 않고 이전 화면으로 돌아가게 합니다.
+  if (shouldUpdateHash || !appHistory?.hasEntry()) {
+    appHistory?.view(viewId, state.viewHistory, isSameView);
   }
 
   // 모바일 화면 전환 시 스크롤을 상단으로 돌린다.
@@ -3402,7 +2617,9 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
   if (main) {
     main.scrollTop = 0;
   }
-  window.scrollTo({ top: 0 });
+  // 목록 화면은 보던 자리로 돌아갑니다. 같은 메뉴를 한 번 더 누르면 맨 위로 갑니다.
+  const isList = viewId === "quests" || viewId === "collection";
+  window.scrollTo({ top: !isSameView && (isList || isBackNavigation) ? state.viewScroll[getScrollKey()] || 0 : 0 });
 
   // 새 화면 도착 후 화면 제목으로 포커스를 옮깁니다. (명세 §7.3)
   if (!isSameView) {
@@ -3422,12 +2639,10 @@ function setActiveView(viewId, shouldUpdateHash = true, isBackNavigation = false
  * 호출 예시: goToPreviousView()
  */
 function goToPreviousView() {
-  // 스택에서 꺼낸 이전 화면입니다. 없으면 아무 것도 하지 않습니다.
-  const previousView = state.viewHistory.pop();
-  if (!previousView) {
-    return;
+  // 휴대폰 뒤로 가기와 같은 길로 돌아가야 기록이 어긋나지 않습니다.
+  if (state.viewHistory.length > 0) {
+    window.history.back();
   }
-  setActiveView(previousView, true, true);
 }
 
 // 현재 열려 있는 화면 스포트라이트 튜토리얼입니다({ viewId, target } 또는 null).
@@ -3461,13 +2676,13 @@ function dismissViewTutorial(viewId) {
 }
 
 /**
- * 입력: 화면 id.
+ * 입력: 화면 id, 사용자가 안내를 다시 보겠다고 했는지 여부.
  * 출력: 없음.
  * 역할: 이 화면에 등록된 스포트라이트 안내가 있고 아직 본 적이 없다면 보여 준다.
  * 로그인 전(온보딩 화면)이나 정적 미리보기 모드에서는 계정별 설정이 의미가 없어 건너뛴다.
  * 호출 예시: maybeShowViewTutorial("home")
  */
-function maybeShowViewTutorial(viewId) {
+function maybeShowViewTutorial(viewId, isAsked = false) {
   const tip = VIEW_TUTORIAL_TIPS[viewId];
   if (!tip || !state.accessToken || IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
     return;
@@ -3476,7 +2691,7 @@ function maybeShowViewTutorial(viewId) {
     return;
   }
   // 취향 조사를 먼저 묻습니다. 조사가 필요한지 아직 모르는 동안에도 기다립니다.
-  if (state.tasteSurvey || needsTasteSurvey() || ["idle", "loading"].includes(state.userLoadState)) {
+  if (!isAsked && (state.tasteSurvey || needsTasteSurvey() || ["idle", "loading"].includes(state.userLoadState))) {
     return;
   }
 
@@ -3644,13 +2859,15 @@ function renderProfile() {
   const level = `Lv.${toNumber(state.user.level, 1)}`;
   const levelMark = createElement("span", "profile-panel__level", level);
   levelMark.append(progressTrack);
-  panel.replaceChildren(createSign("me"), levelMark);
+  // 누르면 내 정보로 넘어간다는 표시입니다.
+  const arrow = createElement("span", "px-icon profile-panel__go", "chevron_right");
+  arrow.setAttribute("aria-hidden", "true");
+  panel.replaceChildren(createSign("me"), levelMark, arrow);
   panel.setAttribute("aria-label", [
     message("마이페이지 열기"), displayNickname(state.user.nickname) || displayNickname(FALLBACK_USER.nickname), level,
     message("다음 레벨까지 {percent}%", { percent: Math.round(progressPercent) }),
   ].join(", "));
 }
-
 
 /**
  * 입력: 추천 항목(category, placeKind).
@@ -3671,28 +2888,12 @@ function getPlaceArtName(place) {
  * 입력: 추천 항목.
  * 출력: 화면 언어로 옮긴 장소 종류 이름. 모르면 빈 문자열.
  * 역할: 핀 그림만으로 종류를 알리지 않도록 접근성 이름에 덧붙인다. (명세 §3.2)
- * 호출 예시: getPlaceKindLabel({ category: "noodle" }) === "음식"
+ * 호출 예시: getPlaceKindLabel({ category: "noodle" }) === "밥"
  */
 function getPlaceKindLabel(place) {
   const label = PLACE_KINDS[place?.placeKind]?.label
     || (place?.category !== "all" && CATEGORY_LABELS[place?.category]) || "";
   return label ? message(label) : "";
-}
-
-/**
- * 입력: 뱃지 그림 경로와 CSS 클래스.
- * 출력: 뱃지 img 요소.
- * 역할: 서버가 준 뱃지 그림을 보여 준다. 경로가 없으면 기본 별 그림으로 대신한다.
- * 호출 예시: card.append(createBadgeArt(badge.imageRef, "recent-badge-card__art"))
- */
-function createBadgeArt(imageRef, className) {
-  const image = document.createElement("img");
-  image.className = className;
-  image.src = imageRef || "/assets/markers/icon-default.svg";
-  image.alt = "";
-  image.dataset.pixelArt = "true";
-  image.loading = "lazy";
-  return image;
 }
 
 /**
@@ -3711,14 +2912,14 @@ function createPlaceArt(place, shape) {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 숨은 화면이어도 지금 그릴지 여부.
  * 출력: 없음.
  * 역할: 지도 위에 옆으로 넘기는 추천 카드를 그린다. 서버가 거리별로 섞은 순서를 그대로 쓴다.
  * 호출 예시: renderHomeRecommendations()
  */
-function renderHomeRecommendations() {
+function renderHomeRecommendations(isForced = false) {
   const list = select("#home-recommendation-list");
-  if (!list) {
+  if (!list || !isForced && postponeWhileHidden("home", renderHomeRecommendations)) {
     return;
   }
 
@@ -3739,7 +2940,8 @@ function renderHomeRecommendations() {
   const selected = state.isSavedOnly ? undefined : picked;
   const places = !selected || recommended.includes(selected) ? recommended : [selected, ...recommended];
   const { scrollLeft } = list;
-  const previousLeft = findMapCard(state.selectedMapInstanceId)?.offsetLeft;
+  // 맨 앞을 보고 있으면 옮길 자리가 없으므로 카드 위치를 재지 않습니다.
+  const previousLeft = scrollLeft > 0 ? findMapCard(state.selectedMapInstanceId)?.offsetLeft : undefined;
 
   // 오늘 갈 곳이 있으면 다른 추천보다 먼저 다음 갈 곳을 보여 줍니다.
   const next = state.isSavedOnly || state.explorationMode === "planned" ? null : getNextStop();
@@ -3747,11 +2949,20 @@ function renderHomeRecommendations() {
   if (next) {
     cards.unshift(createNextStopCard(next));
   }
-  if (cards.length === 0) {
-    const savedNote = state.savedPlaces.length > 0
+  if (cards.length === 0 && !state.isSavedOnly && state.recommendationState !== "ready") {
+    cards.push(state.recommendationState === "failed"
+      ? createRetryNote(getStaleQuestText(), () => loadRecommendations())
+      : createElement("p", "home-cards__empty", "퀘스트를 불러오는 중이에요."));
+  } else if (cards.length === 0 && state.isSavedOnly) {
+    cards.push(createElement("p", "home-cards__empty", state.savedPlaces.length > 0
       ? "저장한 곳 가운데 고른 종류가 없어요."
-      : "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요.";
-    cards.push(createElement("p", "home-cards__empty", state.isSavedOnly ? savedNote : "이 위치에는 추천 퀘스트가 없습니다."));
+      : "아직 저장한 곳이 없어요. 마음에 드는 곳의 하트를 눌러 보세요."));
+  } else if (cards.length === 0 && state.isLoadingQuests) {
+    cards.push(createElement("p", "home-cards__empty", "퀘스트를 불러오는 중이에요."));
+  } else if (cards.length === 0) {
+    const empty = createElement("div", "retry-note");
+    empty.append(createElement("p", "", "이 근처에는 추천 퀘스트가 없어요."), createStationButton());
+    cards.push(empty);
   } else {
     const moreButton = createElement("button", "map-card map-card--more", state.isSavedOnly ? "저장한 곳 목록 보기" : "퀘스트 더 보기");
     moreButton.type = "button";
@@ -3760,11 +2971,13 @@ function renderHomeRecommendations() {
   }
   list.replaceChildren(...cards);
   // 다시 그려도 보던 카드가 그 자리에 있게 합니다. 앞에 카드가 늘거나 줄면 그만큼 옮깁니다.
-  const nextLeft = findMapCard(state.selectedMapInstanceId)?.offsetLeft;
+  const nextLeft = previousLeft === undefined ? undefined : findMapCard(state.selectedMapInstanceId)?.offsetLeft;
   // 다음 갈 곳이 새로 생기거나 바뀌었으면 그 카드부터 보여 줍니다.
   const isNextChanged = Boolean(next) && list.dataset.nextStop !== next.item.instanceId;
   list.dataset.nextStop = next?.item.instanceId || "";
-  list.scrollLeft = isNextChanged ? 0 : scrollLeft + (nextLeft - previousLeft || 0);
+  if (scrollLeft > 0) {
+    list.scrollLeft = isNextChanged ? 0 : scrollLeft + (nextLeft - previousLeft || 0);
+  }
 }
 
 /**
@@ -3777,9 +2990,6 @@ function findMapCard(instanceId) {
   return [...document.querySelectorAll("#home-recommendation-list [data-map-card]")]
     .find((card) => card.dataset.mapCard === instanceId);
 }
-
-// 홈 지도 위에 놓는 추천 카드 수입니다. 더 많은 퀘스트는 퀘스트 화면에서 봅니다.
-const HOME_CARD_LIMIT = 12;
 
 /**
  * 입력: 없음.
@@ -3845,13 +3055,13 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
   body.append(createQuestThumb(place, "map-card__photo"), text);
   const done = createIconButton("stamp", "다녀왔어요", () => {
     const todayKey = toKstDateKey(new Date());
-    const previous = state.dayPlans;
     toggleTodayVisit(item, todayKey, todayKey);
-    updateSystemStatus(true, message("{place} 다녀왔어요", { place: place.placeName }), { label: "되돌리기", onClick: () => saveDayPlans(previous) });
   }, "map-card__done");
   const actions = createElement("div", "map-card__actions");
   const route = createDirectionsLink(place, "map-card__done map-card__route", true);
-  actions.append(...(route ? [route] : []), done);
+  // 말이 통하지 않아도 택시를 탈 수 있게, 외국어 화면에는 국문 주소 카드를 함께 둡니다.
+  const taxi = state.uiLanguage === "kor" ? [] : [createIconButton("taxi", "기사님께 보여주기", () => openTaxiCard(place), "map-card__done")];
+  actions.append(...taxi, ...(route ? [route] : []), done);
   card.append(body, actions);
   return card;
 }
@@ -3859,20 +3069,19 @@ function createNextStopCard({ item, place, order, total, leg, arrival }) {
 /**
  * 입력: 장소 또는 일정 항목, CSS 클래스, 그림만 보일지 여부.
  * 출력: 길찾기 링크. 좌표가 없으면 null.
- * 역할: 다음 갈 곳까지 가는 길을 카카오맵에서 바로 열게 한다. 행사는 행사장 이름으로 연다.
+ * 역할: 다음 갈 곳까지 가는 길을 카카오맵에서, 외국어 화면에서는 네이버 지도에서 바로 열게 한다. 행사는 행사장 이름으로 연다.
  * 호출 예시: const link = createDirectionsLink(place, "px-button px-button--ghost")
  */
 function createDirectionsLink(place, className, isIconOnly = false) {
-  const url = directionsUrl({
-    name: getVenueName(place.venue) || place.placeNameKo || place.placeName,
-    latitude: place.placeLatitude,
-    longitude: place.placeLongitude,
-  });
+  const name = getVenueName(place.venue) || place.placeNameKo || place.placeName;
+  const kakaoUrl = directionsUrl({ name, latitude: place.placeLatitude, longitude: place.placeLongitude });
+  // 외국어 화면에서는 영어, 일본어, 중국어로 볼 수 있는 네이버 지도를 엽니다. 이름은 두 지도 모두 국문으로 찾습니다.
+  const url = kakaoUrl && state.uiLanguage !== "kor" ? naverMapSearchUrl(name) : kakaoUrl;
   if (!url) {
     return null;
   }
   const link = externalLink(url, className);
-  link.append(createSign("map"));
+  link.append(createSign("way"));
   if (isIconOnly) {
     link.setAttribute("aria-label", "길찾기");
     link.title = "길찾기";
@@ -3892,7 +3101,12 @@ function renderHomePlanButton() {
   const { items } = getDayPlan(state.dayPlans, toKstDateKey(new Date()));
   const left = items.filter((item) => !isBreakItem(item) && !item.visited).length;
   const button = select("#home-plan-button");
-  button?.replaceChildren(createSign("calendar"), ...(left > 0 ? [createElement("b", "", String(left))] : []));
+  button?.replaceChildren(
+    createSign("note"), createElement("span", "", items.length > 0 ? "오늘 일정" : "일정 짜기"),
+    ...(left > 0 ? [createElement("b", "", String(left))] : []),
+  );
+  // 다음 갈 곳이 있으면 나머지 도구는 "더 보기" 뒤로 접습니다.
+  select("#home-map-tools")?.classList.toggle("is-compact", left > 0);
   button?.setAttribute("aria-label", [
     message(items.length > 0 ? "오늘 일정" : "일정 짜기"), left > 0 ? message("{count}곳", { count: left }) : "",
   ].filter(Boolean).join(", "));
@@ -3924,11 +3138,43 @@ function createMapCard(place) {
     createElement("span", "map-card__quest", hasQuest
       ? stripPlaceName(place.questTitle, place.placeName)
       : state.nearbyShops.some((shop) => shop.instanceId === place.instanceId) ? "네이버에서 찾은 곳" : CATEGORY_LABELS[place.category] || "추천"),
-    createTravelLine(place),
+    createMapCardFacts(place, hasQuest),
   );
   body.append(createQuestThumb(place, "map-card__photo"), text);
   card.append(body, createPlaceSaveButton(place), ...createPlannedMark(place));
   return card;
+}
+
+/**
+ * 입력: 머무는 시간(분), "머물기"까지 적을지 여부.
+ * 출력: 카드에 넣을 짧은 시간 표시. 읽어 줄 때는 "약"을 붙인다.
+ * 역할: 가는 시간과 헷갈리지 않게 목록에서는 "45분 머물기"로 적는다. 좁은 지도 카드에서는 시간만 둔다.
+ * 호출 예시: meta.append(createStayFact(90, true))
+ */
+function createStayFact(minutes, isLong = false) {
+  const total = Math.round(toNumber(minutes, 0));
+  if (total <= 0) {
+    return createFact("clock", formatDuration(minutes));
+  }
+  const values = { hours: Math.floor(total / 60), minutes: total % 60 };
+  const template = values.hours === 0 ? "{minutes}분" : values.minutes === 0 ? "{hours}시간" : "{hours}시간 {minutes}분";
+  const text = message(template, values);
+  return createShortFact("clock", isLong ? message("{time} 머물기", { time: text }) : text, formatDuration(minutes));
+}
+
+/**
+ * 입력: 장소, 퀘스트가 있는 곳인지 여부.
+ * 출력: 가는 시간 한 줄. 퀘스트가 있으면 머무는 시간을 함께 적는다. 받을 경험치는 상세에서 알린다.
+ * 역할: 상세를 여러 번 열지 않고도 카드끼리 견주게 한다.
+ * 호출 예시: text.append(createMapCardFacts(quest, true))
+ */
+function createMapCardFacts(place, hasQuest) {
+  const row = createElement("span", "map-card__facts");
+  row.append(createTravelLine(place));
+  if (hasQuest) {
+    row.append(createStayFact(place.estimatedMinutes));
+  }
+  return row;
 }
 
 /**
@@ -3955,7 +3201,7 @@ function createPlannedMark(place) {
  */
 function createQuestThumb(quest, className) {
   if (quest.placeImageUrl) {
-    return createPlacePhoto(quest.placeImageUrl, className, "");
+    return createPlacePhoto(quest.placeThumbUrl || quest.placeImageUrl, className, "");
   }
   const thumb = createElement("span", `${className} is-icon`);
   thumb.append(createPlaceArt(quest, "icon"));
@@ -4012,92 +3258,45 @@ function renderRecommendationMeta() {
 
 /**
  * 입력: 추천 항목.
- * 출력: Object Storage 업로드 목적.
- * 역할: 퀘스트 인증 방식에 맞춰 영수증 또는 일반 사진 업로드 경로를 고른다.
- * 호출 예시: const purpose = getEvidencePurpose(recommendation)
+ * 출력: 영수증을 내야 완료되는 퀘스트인지 여부.
+ * 역할: 서버의 완료 조건과 화면 안내를 맞춘다.
+ * 호출 예시: if (needsReceipt(quest)) { ... }
  */
-function getEvidencePurpose(recommendation) {
-  // 퀘스트 인증 방식 표시 문자열입니다.
-  const verificationType = String(recommendation?.verificationType || "").toLowerCase();
-  if (verificationType.includes("receipt") || verificationType.includes("영수증") || recommendation?.category === "market") {
-    return "quest_receipt";
-  }
-  return "quest_photo";
+function needsReceipt(recommendation) {
+  return state.receiptCheckReady && recommendation?.questType === "spend";
 }
 
 /**
- * 입력: 업로드 목적.
- * 출력: 사용자에게 보여줄 증빙 이름.
- * 역할: 카드 안 사진 제출 컨트롤의 문구를 정한다.
- * 호출 예시: const label = getEvidenceLabel("quest_receipt")
- */
-function getEvidenceLabel(purpose) {
-  return purpose === "quest_receipt" ? "영수증 사진" : "인증 사진";
-}
-
-/**
- * 입력: OCR 요구사항 대조 결과.
- * 출력: 카드에 표시할 OCR 요약 문구.
- * 역할: 영수증 상호명, 품목, 시간 대조 결과를 짧게 보여준다.
- * 호출 예시: const text = getReceiptRequirementText(check)
- */
-function getReceiptRequirementText(requirementCheck) {
-  if (!requirementCheck) {
-    return "";
-  }
-
-  if (requirementCheck.passed) {
-    return "영수증 확인: 가게 이름·품목·시간이 맞아요.";
-  }
-
-  // 변수 의미: 누락된 구매 품목 목록입니다.
-  const missingItems = requirementCheck.missingItems || [];
-  if (missingItems.length > 0) {
-    return message("영수증에서 찾지 못한 품목: {items}", { items: missingItems.join(", ") });
-  }
-
-  return "영수증 확인: 맞지 않는 항목이 있어요.";
-}
-
-/**
- * 입력: 증빙 업로드 상태.
+ * 입력: 증빙 업로드 상태, 영수증인지 여부.
  * 출력: 카드에 표시할 상태 문구.
- * 역할: 업로드, OCR, 실패 상태를 한 줄로 정리한다.
- * 호출 예시: const text = getEvidenceStatusText(evidence)
+ * 역할: 사진 업로드와 영수증 확인의 진행과 결과를 한 줄로 정리한다.
+ * 호출 예시: const text = getEvidenceStatusText(evidence, true)
  */
-function getEvidenceStatusText(evidence) {
+function getEvidenceStatusText(evidence, isReceipt) {
   if (!evidence) {
-    return "사진을 제출하면 완료 요청에 함께 첨부됩니다.";
+    return isReceipt ? "가게 이름, 결제 시간, 합계가 보이게 찍어 주세요." : "사진을 올리면 인증할 때 함께 보내요.";
   }
   if (evidence.status === "uploading") {
-    return "사진 업로드 중";
+    return isReceipt ? "영수증을 확인하고 있어요." : "사진 업로드 중";
   }
   if (evidence.status === "failed") {
     return evidence.message || "사진 업로드 실패";
   }
-  if (evidence.ocrStatus === "running") {
-    return "사진을 올렸어요. 영수증을 확인하는 중이에요.";
-  }
-  if (evidence.ocrStatus === "failed") {
-    return "사진은 올렸지만 영수증을 읽지 못했어요.";
-  }
-  if (evidence.ocrStatus === "done") {
-    return getReceiptRequirementText(evidence.requirementCheck) || "업로드 완료";
-  }
-  return `${evidence.fileName || "사진"} 업로드 완료`;
+  return isReceipt ? "영수증을 확인했어요. 이제 완료 인증을 눌러 주세요." : "사진을 올렸어요.";
 }
 
 /**
  * 입력: 추천 항목, 액션 진행 여부.
  * 출력: 증빙 업로드 패널 HTMLElement.
- * 역할: 퀘스트 카드에서 사진 또는 영수증 사진을 선택하고 업로드하게 한다.
+ * 역할: 소비 퀘스트에서는 영수증을, 나머지 퀘스트에서는 인증 사진을 고르게 한다.
  * 호출 예시: panel = createEvidencePanel(recommendation, false)
  */
 function createEvidencePanel(recommendation, isActionPending) {
-  // 현재 추천 항목의 증빙 업로드 목적입니다.
-  const purpose = getEvidencePurpose(recommendation);
+  const isReceipt = needsReceipt(recommendation);
+  const submit = isReceipt ? handleReceipt : handleQuestEvidenceUpload;
   // 현재 추천 항목의 증빙 업로드 상태입니다.
   const evidence = state.evidenceUploads[recommendation.instanceId];
+  const isBusy = isActionPending || evidence?.status === "uploading";
   // 증빙 패널 요소입니다.
   const panel = createElement("div", "evidence-panel");
   // 파일 선택 라벨 요소입니다.
@@ -4106,18 +3305,40 @@ function createEvidencePanel(recommendation, isActionPending) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
-  input.disabled = isActionPending || evidence?.status === "uploading" || evidence?.ocrStatus === "running";
+  input.disabled = isBusy;
   input.addEventListener("change", () => {
     // 변수 의미: 사용자가 선택한 첫 번째 이미지 파일입니다.
     const file = input.files?.[0];
     if (file) {
-      handleQuestEvidenceUpload(recommendation, file);
+      submit(recommendation, file);
     }
     input.value = "";
   });
 
-  label.append(createElement("span", "", getEvidenceLabel(purpose)), input);
-  panel.append(label, createElement("p", "evidence-status", getEvidenceStatusText(evidence)));
+  label.append(createElement("span", "", isReceipt ? "영수증 사진" : "인증 사진"), input);
+  const status = createElement("p", "evidence-status", getEvidenceStatusText(evidence, isReceipt));
+  status.setAttribute("role", "status");
+  status.dataset.evidence = recommendation.instanceId;
+  panel.append(label, status);
+  // 신호가 약해 실패한 사진은 다시 고르지 않고 그대로 또 보냅니다.
+  if (evidence?.status === "failed" && evidence.file) {
+    const again = createElement("button", "px-button px-button--ghost", "같은 사진 다시 올리기");
+    again.type = "button";
+    again.disabled = isBusy;
+    again.addEventListener("click", () => submit(recommendation, evidence.file));
+    panel.append(again);
+  }
+  if (isReceipt && state.user.isReviewAccount) {
+    // 대전에 오지 않은 심사하는 사람은 이 장소의 영수증을 구할 수 없으므로 예시 영수증을 만들어 줍니다.
+    const sample = createElement("button", "px-button px-button--ghost", "심사용 예시 영수증으로 시험하기");
+    sample.type = "button";
+    sample.disabled = isBusy;
+    sample.addEventListener("click", () => submit(recommendation, drawSampleReceipt(getSampleReceiptLines({
+      name: recommendation.placeNameKo || recommendation.placeName,
+      address: recommendation.roadAddress,
+    }, new Date()))));
+    panel.append(sample);
+  }
   return panel;
 }
 
@@ -4141,7 +3362,12 @@ function createRecommendationCard(recommendation, options = {}) {
 
   const text = createElement("span", "quest-card__text");
   const kind = createElement("span", "quest-card__kind");
-  kind.append(createCategoryTag(recommendation.category, CATEGORY_LABELS[recommendation.category] || "추천"));
+  const categoryTag = createCategoryTag(recommendation.category, CATEGORY_LABELS[recommendation.category] || "추천");
+  if (!recommendation.placeImageUrl) {
+    // 사진 자리에 같은 그림이 크게 있으므로 이름표에는 글만 둡니다.
+    categoryTag.querySelector(".category-icon")?.remove();
+  }
+  kind.append(categoryTag);
   if (ENVIRONMENT_LABELS[recommendation.environment]) {
     kind.append(createFact(recommendation.environment, ENVIRONMENT_LABELS[recommendation.environment]));
   }
@@ -4150,22 +3376,33 @@ function createRecommendationCard(recommendation, options = {}) {
     kind.append(createElement("span", getAvailabilityClass(availability.code), availability.label));
   }
 
-  // 보상은 오른쪽 끝에 모아 카드끼리 견주기 쉽게 합니다.
-  kind.append(createFact("xp", `+${recommendation.rewardXp}`, "reward"));
+  // 보상은 오른쪽 끝에 모아 카드끼리 견주기 쉽게 합니다. 끝난 행사에서는 받을 수 없어 적지 않습니다.
+  if (availability.code === "event_ended") {
+    card.classList.add("is-ended");
+  } else {
+    kind.append(createFact("xp", message("경험치 {xp}", { xp: recommendation.rewardXp }), "reward"));
+  }
 
   const meta = createElement("span", "quest-card__meta");
+  // 고른 정렬의 기준 값을 굵게 해, 왜 이 순서인지 보이게 합니다.
+  card.dataset.sort = state.questsSort;
   meta.append(
     createTravelLine(recommendation),
-    createFact("clock", formatDuration(recommendation.estimatedMinutes)),
+    createStayFact(recommendation.estimatedMinutes, true),
   );
-  text.append(
-    kind,
-    createElement("strong", "quest-card__place", recommendation.placeName),
-    createElement("span", "quest-card__quest", stripPlaceName(recommendation.questTitle, recommendation.placeName)),
-    meta,
-  );
+  const place = createElement("strong", "quest-card__place", recommendation.placeName);
+  const quest = createElement("span", "quest-card__quest", stripPlaceName(recommendation.questTitle, recommendation.placeName));
+  text.append(kind, place, quest, meta);
   body.append(createQuestThumb(recommendation, "quest-card__photo"), text);
-  card.append(body, createPlaceSaveButton(recommendation), ...createPlannedMark(recommendation));
+  // 화면 낭독기로 제목만 짚어 다음 장소로 건너뛰게 합니다. 이름을 먼저 읽고 나머지는 설명으로 이어 읽습니다.
+  const cardId = `quest-card-${options.variant || "list"}-${recommendation.instanceId}`;
+  [[place, "place"], [quest, "quest"], [kind, "kind"], [meta, "meta"]].forEach(([element, part]) => { element.id = `${cardId}-${part}`; });
+  body.setAttribute("aria-labelledby", place.id);
+  body.setAttribute("aria-describedby", [quest.id, kind.id, meta.id].join(" "));
+  card.setAttribute("aria-labelledby", place.id);
+  const heading = createElement("h3", "quest-card__heading");
+  heading.append(body);
+  card.append(heading, createPlaceSaveButton(recommendation), ...createPlannedMark(recommendation));
 
   // 쓸 수 있는 상품권과 행사 안내는 번역하면 길어지므로 한 줄을 따로 씁니다.
   const notes = [
@@ -4174,7 +3411,7 @@ function createRecommendationCard(recommendation, options = {}) {
     createOntongTag(recommendation),
     ...[
       getEventStatusLabel(recommendation),
-      recommendation.isCommonFestival ? formatFestivalTargetNote(recommendation) : "",
+      recommendation.isCommonFestival && availability.code !== "event_ended" ? formatFestivalTargetNote(recommendation) : "",
       isAdventure && recommendation.startedAt ? formatStartTime(recommendation.startedAt) : "",
     ].filter(Boolean).map((note) => createElement("span", "quest-card__note", note)),
   ].filter(Boolean);
@@ -4216,7 +3453,7 @@ function createAdventureCardActions(recommendation, questStatus) {
   const cta = getQuestCta(questStatus, getQuestAvailability(recommendation), recommendation);
   const completeButton = createElement("button", "px-button px-button--primary");
   completeButton.type = "button";
-  completeButton.textContent = pendingAction ? "처리 중" : cta.label;
+  completeButton.textContent = PENDING_LABELS[pendingAction] || cta.label;
   completeButton.disabled = Boolean(pendingAction) || !cta.action;
   completeButton.setAttribute("aria-busy", pendingAction ? "true" : "false");
 
@@ -4247,9 +3484,9 @@ function formatStartTime(startedAt) {
   }
 
   const formatted = started.toLocaleString(getLanguageMeta(state.uiLanguage).locale, {
-    month: "numeric",
+    month: "long",
     day: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   });
   return message("{time} 시작", { time: formatted });
@@ -4269,10 +3506,53 @@ function openQuestSheet(instanceId) {
   // 시트를 열기 전 포커스가 있던 요소입니다. 닫을 때 되돌립니다.
   state.questSheetReturnFocus = document.activeElement;
   state.questSheetId = instanceId;
+  state.openedQuest = findQuest(instanceId);
   state.questSheetMessage = "";
   stopVoiceGuide();
   renderQuestSheet();
   loadPlaceExtras(getQuestSheetTarget());
+  syncDeepLink();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 열려 있는 장소나 코스를 주소에 적는다. 주소를 복사해 보내거나 새로고침해도 같은 것을 본다.
+ * 호출 예시: syncDeepLink()
+ */
+function syncDeepLink() {
+  const place = state.placeDetailSheet?.place || getQuestSheetTarget();
+  appHistory?.link(createDeepLink(place, state.courseSheet?.minutes || 0));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 처리 Promise. 열 것이 있었으면 true.
+ * 역할: 받은 주소나 새로고침 전에 보던 장소를 연다. 동의와 취향 조사가 끝난 뒤 한 번만 부른다.
+ * 호출 예시: await openPendingLink()
+ */
+async function openPendingLink() {
+  const link = readDeepLink(readSessionValue(DEEP_LINK_KEY));
+  removeSessionValue(DEEP_LINK_KEY);
+  if (!link) {
+    return false;
+  }
+  if (link.kind === "course") {
+    void openCourseSheet(link.minutes);
+    return true;
+  }
+  await loadMapPlaces();
+  const isSame = (place) => String(place.placeContentId) === link.id;
+  const quest = state.recommendations.find(isSame);
+  const place = state.mapPlaces.find(isSame);
+  if (quest) {
+    openQuestSheet(quest.instanceId);
+  } else if (place) {
+    openPlaceDetailSheet(place);
+  } else {
+    updateSystemStatus(false, "보내 준 장소를 찾지 못했어요. 이름으로 찾아보세요.");
+  }
+  return true;
 }
 
 /**
@@ -4312,6 +3592,10 @@ function closeQuestSheet() {
   state.questSheetMessage = "";
   renderQuestSheet();
 
+  if (!state.placeDetailSheet && reopenPlaceFinder()) {
+    return;
+  }
+
   // 코스에서 골라 본 퀘스트였으면 코스로 돌아갑니다.
   if (state.returnToCourse) {
     state.returnToCourse = false;
@@ -4328,13 +3612,24 @@ function closeQuestSheet() {
 }
 
 /**
+ * 입력: 퀘스트 인스턴스 식별자.
+ * 출력: 퀘스트. 없으면 null.
+ * 역할: 추천을 새로 받아 목록이 바뀌어도, 열어 둔 코스의 장소와 보던 상세를 계속 찾게 한다.
+ * 호출 예시: const quest = findQuest(instanceId)
+ */
+function findQuest(instanceId) {
+  const inCourse = (state.courseSheet?.days || []).flatMap((day) => day.stops || []).map((stop) => stop.quest);
+  return [...state.recommendations, ...inCourse, state.openedQuest].find((item) => item?.instanceId === instanceId) || null;
+}
+
+/**
  * 입력: 없음.
  * 출력: 현재 시트가 보여 주는 추천 항목 또는 null.
  * 역할: 시트와 CTA 처리가 같은 항목을 보게 한다.
  * 호출 예시: const quest = getQuestSheetTarget()
  */
 function getQuestSheetTarget() {
-  return state.recommendations.find((item) => item.instanceId === state.questSheetId) || null;
+  return state.questSheetId ? findQuest(state.questSheetId) : null;
 }
 
 /**
@@ -4368,7 +3663,8 @@ function renderQuestSheet() {
 
   // 완료 인증이나 사진 올리기로 다시 그려도 읽던 위치를 지킵니다. 다른 퀘스트를 열면 처음부터 보여 줍니다.
   const oldBody = sheet.querySelector(".quest-sheet__body");
-  const scrollTop = oldBody?.dataset.questId === quest.instanceId ? oldBody.scrollTop : 0;
+  const isSameQuest = !sheet.hidden && oldBody?.dataset.questId === quest.instanceId;
+  const scrollTop = isSameQuest ? oldBody.scrollTop : 0;
 
   sheet.hidden = false;
   document.body.dataset.questSheetOpen = "true";
@@ -4393,13 +3689,21 @@ function renderQuestSheet() {
   sheet.append(scrim, panel);
   const body = panel.querySelector(".quest-sheet__body");
   body.dataset.questId = quest.instanceId;
+  if (!isSameQuest && typeof window.requestIdleCallback === "function") {
+    // 보이는 윗부분을 먼저 그리고 아래 칸은 바로 이어서 그려, 누르자마자 시트가 뜨게 합니다.
+    body.classList.add("is-opening");
+    window.requestIdleCallback(() => body.classList.remove("is-opening"), { timeout: 500 });
+  }
   body.scrollTop = scrollTop;
   hideTitleWhileNameVisible(panel);
 
   // 열자마자 제목으로 포커스를 옮겨 스크린리더가 시트를 읽게 합니다.
   // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
   trapFocus(panel);
-  panel.querySelector("#quest-sheet-title")?.focus({ preventScroll: true });
+  // 뒤에서 새 자료가 와서 다시 그린 것이면 보던 단추의 초점을 빼앗지 않습니다.
+  if (!isSameQuest) {
+    panel.querySelector("#quest-sheet-title")?.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -4420,6 +3724,7 @@ function openPlaceDetailSheet(place) {
   state.placeDetailSheet = { place };
   renderPlaceDetailSheet();
   loadPlaceExtras(place);
+  syncDeepLink();
 }
 
 /**
@@ -4436,6 +3741,9 @@ function closePlaceDetailSheet() {
   state.placeDetailSheet = null;
   state.naverReviews = {};
   renderPlaceDetailSheet();
+  if (!state.questSheetId && reopenPlaceFinder()) {
+    return;
+  }
 
   const target = state.placeDetailReturnFocus;
   if (target instanceof HTMLElement && target.isConnected) {
@@ -4476,7 +3784,7 @@ function getPlaceDetailKey(place) {
  */
 function getPlaceDetailStatusText({ status, source, language, translationAvailable, machineTranslated }) {
   if (status === "error") {
-    return "상세 정보를 불러오지 못했습니다.";
+    return "상세 정보를 불러오지 못했어요.";
   }
   if (status !== "ready") {
     return "";
@@ -4504,9 +3812,11 @@ async function loadPlaceDetail(place) {
   const query = new URLSearchParams({
     contentTypeId: place.placeContentTypeId || "",
     lang: getLanguageMeta(state.uiLanguage).api,
-    lat: String(place.placeLatitude),
-    lng: String(place.placeLongitude),
   });
+  if (Number.isFinite(place.placeLatitude)) {
+    query.set("lat", String(place.placeLatitude));
+    query.set("lng", String(place.placeLongitude));
+  }
   try {
     const payload = await fetchJson(`/api/places/${encodeURIComponent(place.placeContentId)}/detail?${query}`);
     state.placeDetails[key] = {
@@ -4658,10 +3968,11 @@ function createIntroPanel(place) {
     description: detail.description || (place.questId || isAddedShop(place) ? "" : place.questDescription),
     loading: detail.status === "loading",
     voiceButton: createVoiceButton(place),
+    onRetry: detail.status === "error" ? () => loadPlaceDetail(place) : null,
   });
   panel.dataset.placeIntro = place.placeContentId;
   // 추천 이유가 바로 위에 있으므로 빈 소개 칸은 숨깁니다.
-  panel.hidden = isAddedShop(place);
+  panel.hidden = panel.hidden || isAddedShop(place);
   const notes = [getVoiceScript(place)?.label, getPlaceDetailStatusText(detail)].filter(Boolean);
   panel.append(...notes.map((note) => createElement("p", "place-detail__status", note)));
   return panel;
@@ -4680,7 +3991,22 @@ function createShopPanel(place) {
     now: new Date(),
     locale: getLanguageMeta(state.uiLanguage).locale,
     t: message,
+    // 국문을 말할 수 있으면 주문 카드가 필요 없습니다.
+    onOrder: state.uiLanguage === "kor" ? null : openOrderCard,
   });
+}
+
+/**
+ * 입력: 메뉴 목록.
+ * 출력: 없음.
+ * 역할: 고른 메뉴를 국문 문장으로 크게 띄운다. 기사님 카드와 같은 자리에 겹쳐 보인다.
+ * 호출 예시: openOrderCard([{ name: "튀김소보로", price: 1700 }])
+ */
+function openOrderCard(menus) {
+  openSheetPanel(
+    select("#taxi-sheet"), "점원에게 보여주기", "taxi-sheet-title",
+    createOrderCardBody({ menus, formatPrice, t: message }), closeTaxiCard,
+  );
 }
 
 /**
@@ -4717,7 +4043,7 @@ function createNearbySlot(place) {
       let picture = createPlaceArt(item, "icon");
       if (item.placeImageUrl) {
         picture = createElement("img");
-        picture.src = item.placeImageUrl;
+        picture.src = item.placeThumbUrl || item.placeImageUrl;
         picture.alt = "";
         picture.loading = "lazy";
         picture.addEventListener("error", () => picture.replaceWith(createPlaceArt(item, "icon")), { once: true });
@@ -4783,9 +4109,9 @@ function renderPlaceDetailSheet() {
   const body = createElement("div", "quest-sheet__body");
   body.append(
     createPlacePhotoSlot(place),
-    createPlaceHead(place, { hasPlan: true }),
+    createPlaceHead(place, { hasPlan: false }),
     createShopPanel(place),
-    ...[createAwardPanel(place, message)].filter(Boolean),
+    ...[createAwardPanel(place, message, openConceptPlaces)].filter(Boolean),
     createIntroPanel(place),
     createPlaceActivities({ activities: getPlaceActivities(place), tip: getExtraTip(place, getPlaceTip(place.placeNameKo)) }),
     createShortsPanel(place),
@@ -4795,6 +4121,10 @@ function renderPlaceDetailSheet() {
     createQuestCrowdPanel(place),
   );
   openSheetPanel(sheet, place.placeName, "place-detail-sheet-title", body, closePlaceDetailSheet);
+  // 퀘스트 상세와 같은 자리에서 일정에 넣게 합니다.
+  const footer = createElement("div", "quest-sheet__cta");
+  footer.append(createPlanButton(place));
+  sheet.querySelector(".quest-sheet__panel").append(footer);
   hideTitleWhileNameVisible(sheet.querySelector(".quest-sheet__panel"));
 }
 
@@ -4845,7 +4175,7 @@ function createQuestSheetBody(quest, questStatus) {
     createPlacePhotoSlot(quest),
     createPlaceHead(quest, { hasPlan }),
     createShopPanel(quest),
-    ...[createAwardPanel(quest, message)].filter(Boolean),
+    ...[createAwardPanel(quest, message, openConceptPlaces)].filter(Boolean),
     createIntroPanel(quest),
     createPlaceActivities({ activities: getPlaceActivities(quest), tip: getExtraTip(quest, getPlaceTip(quest.placeNameKo)) }),
     createQuestTaskPanel(quest, questStatus),
@@ -4868,6 +4198,11 @@ function createQuestSheetBody(quest, questStatus) {
   const ontongPanel = createOntongPanel(quest, message);
   if (ontongPanel) {
     body.append(ontongPanel);
+  }
+
+  // 이미 시작한 퀘스트만 그만둘 수 있습니다. 완료 단추와 헷갈리지 않게 본문 맨 아래에 둡니다.
+  if (isActiveQuest(quest)) {
+    body.append(createAbandonRow(quest));
   }
 
   // 시트 안에서 알릴 메시지입니다. 주소 복사 결과 등을 여기서 보여 줍니다.
@@ -4922,7 +4257,8 @@ function createPlaceHead(place, { hasPlan }) {
   }
 
   // Clipboard API가 막힌 환경에서는 선택 가능한 텍스트를 대신 보여 줍니다.
-  if (state.questSheetFallbackText && state.questSheetId === place.instanceId) {
+  const openedId = state.placeDetailSheet?.place.instanceId || state.questSheetId;
+  if (state.questSheetFallbackText && openedId === place.instanceId) {
     const fallback = createElement("pre", "quest-sheet__fallback", state.questSheetFallbackText);
     fallback.tabIndex = 0;
     panel.append(fallback);
@@ -4958,7 +4294,7 @@ function createKoreanName(quest) {
 function createQuestTaskPanel(quest, questStatus) {
   const panel = createElement("section", "px-panel quest-task");
   const head = createElement("div", "quest-task__head");
-  head.append(createSectionTitle("stamp", "퀘스트"), createFact("xp", `+${quest.rewardXp} XP`, "reward"));
+  head.append(createSectionTitle("quest", "퀘스트"), createFact("xp", message("경험치 {xp}", { xp: quest.rewardXp }), "reward"));
   panel.append(
     head,
     createElement("strong", "quest-task__title", quest.questTitle),
@@ -4971,9 +4307,9 @@ function createQuestTaskPanel(quest, questStatus) {
   const currentStep = isDone ? 3 : isActive ? 1 : 0;
   const steps = createElement("ol", "task-steps");
   [
-    ["flag", "모험 시작"],
+    ["quest", "퀘스트 시작"],
     ["pin", "도착하기"],
-    [{ move: "walk", activity: "camera" }[quest.questType] || "stamp", "완료 인증"],
+    [{ move: "walk", activity: "camera" }[quest.questType] || "pin", "완료 인증"],
   ].forEach(([sign, label], index) => {
     const step = createElement("li", "task-steps__step");
     step.classList.toggle("is-done", index < currentStep);
@@ -4982,25 +4318,29 @@ function createQuestTaskPanel(quest, questStatus) {
       step.setAttribute("aria-current", "step");
     }
     step.append(createSign(index < currentStep ? "stamp" : sign), createElement("span", "", label));
+    if (index < currentStep) {
+      step.append(createElement("span", "px-sr-only", "마침"));
+    }
     steps.append(step);
   });
   panel.append(steps);
 
   const work = createElement("div", "quest-task__work");
-  work.append(createElement("p", "quest-task__how", getVerificationGuide(quest.questType)));
+  work.append(createElement("p", "quest-task__how", getVerificationGuide(quest)));
   // 이동형은 경로를 저장하지 않는다는 사실을, 소비형은 영수증 개인정보 고지를 명시합니다. (명세 §10 S07)
   const notes = [
     quest.questType === "move" ? "이동 중 위치를 계속 추적하지 않아요." : "",
-    quest.questType === "spend" ? "금액·카드번호·승인번호는 저장하지 않습니다." : "",
+    needsReceipt(quest) ? "영수증 사진과 읽은 글자는 확인한 뒤 저장하지 않아요." : "",
+    state.user.isReviewAccount ? "심사용 위치: 심사용 계정이라 이 장소에 도착한 것으로 확인해요." : "",
     // 계획 좌표로는 완료할 수 없습니다. (명세 §19)
-    state.explorationMode === "planned" ? "계획 모드입니다. 완료 인증은 현장의 실제 위치에서만 할 수 있어요." : "",
+    state.explorationMode === "planned" && !state.user.isReviewAccount ? "계획 모드입니다. 완료 인증은 현장의 실제 위치에서만 할 수 있어요." : "",
   ].filter(Boolean);
   work.append(...notes.map((note) => createElement("p", "data-note", note)));
 
-  if (!isDone) {
+  if (!isDone && (needsReceipt(quest) ? isActive : state.photoUploadReady)) {
     const evidence = createEvidencePanel(quest, Boolean(state.pendingQuestActions[quest.instanceId]));
-    // 사진이 꼭 필요한 활동형만 바로 보여 주고, 나머지는 접어 둡니다.
-    if (quest.questType === "activity" || state.evidenceUploads[quest.instanceId]) {
+    // 영수증과 활동형 사진만 바로 보여 주고, 나머지는 접어 둡니다.
+    if (needsReceipt(quest) || quest.questType === "activity" || state.evidenceUploads[quest.instanceId]) {
       work.append(evidence);
     } else {
       const optional = createElement("details", "quest-task__optional");
@@ -5024,22 +4364,58 @@ function createPlaceTools(place, hasPlan) {
   const tools = createElement("div", "place-tools");
   const taxi = createSignButton("taxi", "기사님께 보여주기", () => openTaxiCard(place), "place-tools__taxi");
   taxi.title = "기사님께 보여주기";
+  if (state.uiLanguage !== "kor") {
+    // 택시 그림만으로는 호출이나 요금으로 읽히기 쉬워, 외국어 화면에서는 무엇인지 글자로도 적습니다.
+    taxi.append(createElement("b", "place-tools__name", "기사님께"));
+    taxi.lastChild.setAttribute("aria-hidden", "true");
+  }
   tools.append(createPlaceSaveButton(place));
   if (hasPlan) {
     tools.append(createPlanButton(place));
   }
-  tools.append(taxi);
+  const share = createSignButton("send", "일행에게 보내기", () => sharePlace(place), "place-tools__share");
+  share.title = "일행에게 보내기";
+  tools.append(share, taxi);
   return tools;
 }
 
 /**
  * 입력: 장소.
+ * 출력: 공유 Promise.
+ * 역할: 이름과 주소, 이 장소가 바로 열리는 주소를 일행에게 보낸다.
+ * 호출 예시: await sharePlace(quest)
+ */
+async function sharePlace(place) {
+  const text = buildPlanText({
+    title: place.placeName,
+    stops: [{ name: place.placeName, koreanName: place.placeNameKo, address: place.roadAddress }],
+    url: `${window.location.origin}/${createDeepLink(place, 0)}`,
+  });
+  announceShare(await sharePlanText(place.placeName, text), "장소를 복사했어요. 메신저에 붙여 넣어 보내세요.", "장소를 보내지 못했어요. 다시 눌러 주세요.");
+}
+
+/**
+ * 입력: sharePlanText()의 결과, 복사했을 때와 실패했을 때의 글.
+ * 출력: 없음.
+ * 역할: 공유 창이 없는 기기에서 무엇이 됐는지 알린다. 공유 창을 띄웠으면 기기가 알리므로 조용히 둔다.
+ * 호출 예시: announceShare("copied", "일정을 복사했어요.", "일정을 보내지 못했어요.")
+ */
+function announceShare(result, copiedText, failedText) {
+  if (result === "copied") {
+    updateSystemStatus(true, copiedText);
+  } else if (result === "failed") {
+    updateSystemStatus(false, failedText);
+  }
+}
+
+/**
+ * 입력: 장소, 눌렀을 때 할 일(비우면 날짜 고르기).
  * 출력: 날짜를 골라 일정에 넣는 단추.
  * 역할: 장소 상세, 화면 아래 고정 칸, 행사 목록이 같은 단추를 쓴다.
  * 호출 예시: actions.append(createPlanButton(place))
  */
-function createPlanButton(place) {
-  const button = createSignButton("calendar", "", () => openDayPicker(place), "px-button px-button--ghost plan-button");
+function createPlanButton(place, onClick = () => openDayPicker(place)) {
+  const button = createSignButton("calendar", "", onClick, "px-button px-button--ghost plan-button");
   button.placeRef = place;
   updatePlanButton(button);
   return button;
@@ -5055,8 +4431,10 @@ function updatePlanButton(button) {
   const dates = findPlanDates(state.dayPlans, button.placeRef);
   const dateKey = dates.find((key) => key >= toKstDateKey(new Date())) || dates.at(-1);
   button.classList.toggle("is-planned", Boolean(dateKey));
-  button.replaceChildren(createSign(dateKey ? "stamp" : "calendar"), createElement("span", "", dateKey
-    ? message("{day} 일정에 있어요", { day: formatDayName(dateKey) }) : "일정에 넣기"));
+  const label = dateKey ? message("{day} 일정에 있어요", { day: formatDayName(dateKey) }) : message("일정에 넣기");
+  button.replaceChildren(createSign(dateKey ? "planned" : "calendar"), createElement("span", "", label));
+  // 같은 단추가 여럿이라 어느 장소의 것인지 이름에 붙입니다.
+  button.setAttribute("aria-label", `${label}, ${button.placeRef.placeName}`);
 }
 
 /**
@@ -5087,7 +4465,10 @@ async function copyQuestAddress(quest) {
   } catch (error) {
     // Clipboard API가 없거나 막힌 환경에서는 선택 가능한 텍스트로 대체합니다.
     state.questSheetFallbackText = text;
-    state.questSheetMessage = "주소를 복사하지 못했어요. 다시 시도해주세요.";
+    if (state.placeDetailSheet?.place.instanceId === quest.instanceId) {
+      renderPlaceDetailSheet();
+    }
+    state.questSheetMessage = "주소를 복사하지 못했어요. 다시 눌러 주세요.";
   }
 
   // 모험 중 카드에서 부른 경우입니다. 시트가 닫혀 있으면 결과를 알릴 곳이 없습니다.
@@ -5098,7 +4479,7 @@ async function copyQuestAddress(quest) {
     // 퀘스트가 없는 장소는 열 시트가 없으므로 알림만 띄웁니다.
     if (!isCopied && state.recommendations.some((item) => item.instanceId === quest.instanceId)) {
       openQuestSheet(quest.instanceId);
-      state.questSheetMessage = "주소를 복사하지 못했어요. 다시 시도해주세요.";
+      state.questSheetMessage = "주소를 복사하지 못했어요. 다시 눌러 주세요.";
       renderQuestSheet();
     }
     return;
@@ -5144,7 +4525,8 @@ function createRewardPairPanel(quest, _questStatus) {
 
   const panel = createElement("details", "quest-task__reward");
   const summary = createElement("summary");
-  summary.append(createSign("heart"), createElement("span", "", "만날 수 있는 꿈돌이"));
+  // 하트는 저장에만 씁니다.
+  summary.append(createSign("xp"), createElement("span", "", "만날 수 있는 꿈돌이"));
   panel.append(
     summary,
     createElement("p", "data-note", "이 카테고리의 서로 다른 퀘스트를 1개, 2개, 3개 완료할 때마다 새 꿈돌이를 만나요."),
@@ -5153,10 +4535,10 @@ function createRewardPairPanel(quest, _questStatus) {
   if (badge || ggumdori || nextGgumdori) {
     const pair = createElement("div", "reward-pair");
     if (badge) {
-      pair.append(createRewardSlot("보유 뱃지", badge.name, badge.imageRef || "", true, category));
+      pair.append(createRewardSlot("모은 뱃지", badge.name, badge.imageRef || "", true, category));
     }
     if (ggumdori) {
-      pair.append(createRewardSlot("보유 꿈돌이", ggumdori.name, getGgumdoriImageRef(ggumdori, false, true), true, category));
+      pair.append(createRewardSlot("만난 꿈돌이", ggumdori.name, getGgumdoriImageRef(ggumdori, false, true), true, category));
     }
     // 아직 잠긴 다음 꿈돌이는 회색 GIF와 자물쇠로 미리 보여 줍니다.
     if (nextGgumdori) {
@@ -5208,7 +4590,7 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
   meta.append(
     createElement("span", "stat-cell__label", slotLabel),
     createElement("span", "px-label", rewardName),
-    createElement("span", "px-body", isEarned ? "획득함" : "미획득"),
+    createElement("span", "px-body", isEarned ? "만났어요" : "아직 못 만났어요"),
   );
   slot.append(meta);
 
@@ -5216,22 +4598,28 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
 }
 
 /**
- * 입력: 인증 5종 키.
- * 출력: 인증 방법 안내 문장.
- * 역할: 인증 방식별로 사용자가 무엇을 해야 하는지 한 줄로 설명한다. (명세 §4.3)
- * 호출 예시: getVerificationGuide("spend")
+ * 입력: 퀘스트.
+ * 출력: 인증 방법 안내 문구.
+ * 역할: 서버가 실제로 확인하는 조건만 안내한다.
+ * 호출 예시: getVerificationGuide(quest)
  */
-function getVerificationGuide(questType) {
+function getVerificationGuide(quest) {
   // 인증 5종별 안내 문구입니다.
   const guides = {
-    visit: "장소에 도착해서 완료 인증을 누르면 현재 위치로 확인해요.",
+    visit: "장소에 도착해서 완료 인증을 누르면 내 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
-    spend: "가게에 도착해서 완료 인증을 누르면 현재 위치로 확인해요. 사진은 내지 않아도 돼요.",
+    spend: needsReceipt(quest)
+      ? "가게에서 결제한 영수증을 올리고 완료 인증을 눌러 주세요. 가게 이름, 결제 시간, 금액과 내 위치를 확인해요."
+      : "가게에 도착해서 완료 인증을 누르면 내 위치로 확인해요. 사진은 내지 않아도 돼요.",
     theme: "이어진 퀘스트를 모두 마치면 완료돼요.",
   };
 
-  return guides[questType] || guides.visit;
+  // 사진을 받을 수 없는 서버에서는 활동형도 위치로만 확인합니다.
+  if (quest.questType === "activity" && !state.photoUploadReady) {
+    return guides.visit;
+  }
+  return guides[quest.questType] || guides.visit;
 }
 
 /**
@@ -5250,7 +4638,7 @@ function createQuestSheetCta(quest, questStatus, pendingAction) {
   // 주 행동 버튼입니다.
   const button = createElement("button", "px-button px-button--primary");
   button.type = "button";
-  button.textContent = pendingAction ? "처리 중" : cta.label;
+  button.textContent = PENDING_LABELS[pendingAction] || cta.label;
   button.disabled = Boolean(pendingAction) || !cta.action;
   button.setAttribute("aria-busy", pendingAction ? "true" : "false");
 
@@ -5263,8 +4651,53 @@ function createQuestSheetCta(quest, questStatus, pendingAction) {
     footer.classList.add("has-plan");
     footer.append(createPlanButton(quest));
   }
+  if (cta.action === "accept") {
+    // 할 일은 본문 아래쪽에 있어, 누르기 전에 무엇을 하면 끝나는지 단추 위에 적습니다.
+    footer.prepend(createElement("p", "quest-sheet__goal", getQuestGoal(quest)));
+  }
   footer.append(button);
   return footer;
+}
+
+/**
+ * 입력: 진행 중인 퀘스트.
+ * 출력: "그만두기" 단추가 든 줄.
+ * 역할: 잘못 시작한 퀘스트를 목록에서 뺄 수 있게 한다. 한 번 되묻고, 다시 시작할 수 있다는 것을 알린다.
+ * 호출 예시: body.append(createAbandonRow(quest))
+ */
+function createAbandonRow(quest) {
+  const row = createElement("div", "abandon-row");
+  const ask = createElement("button", "px-button px-button--ghost", "퀘스트 그만두기");
+  ask.type = "button";
+  ask.addEventListener("click", () => {
+    const note = createElement("p", "data-note", "그만둘까요? 받은 보상은 그대로이고, 나중에 다시 시작할 수 있어요.");
+    note.tabIndex = -1;
+    const confirm = createElement("button", "px-button px-button--danger", "그만두기");
+    confirm.type = "button";
+    confirm.addEventListener("click", () => handleQuestAction(quest.instanceId, "abandon"));
+    const cancel = createElement("button", "px-button px-button--ghost", "계속하기");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => row.replaceChildren(ask));
+    row.replaceChildren(note, confirm, cancel);
+    note.focus({ preventScroll: true });
+  });
+  row.append(ask);
+  return row;
+}
+
+/**
+ * 입력: 퀘스트.
+ * 출력: 무엇을 하면 끝나고 얼마를 받는지 한 문장.
+ * 역할: 시작 단추를 누르기 전에 할 일을 알게 한다. (명세 §10 S06)
+ * 호출 예시: getQuestGoal(quest) === "가서 완료 인증을 누르면 30 XP를 받아요."
+ */
+function getQuestGoal({ questType, rewardXp }) {
+  const goals = {
+    activity: "가서 찍은 사진을 올리면 경험치를 {xp} 받아요.",
+    move: "출발한 곳과 도착한 곳에서 인증하면 경험치를 {xp} 받아요.",
+    theme: "이어진 퀘스트를 모두 마치면 경험치를 {xp} 받아요.",
+  };
+  return message(goals[questType] || "가서 완료 인증을 누르면 경험치를 {xp} 받아요.", { xp: rewardXp });
 }
 
 /**
@@ -5302,43 +4735,7 @@ function getQuestCta(questStatus, availability = null, quest = null) {
     return { label: "완료됨", action: "" };
   }
 
-  return { label: "모험 시작", action: "accept" };
-}
-
-/**
- * 입력: 추천 항목.
- * 출력: 미니 뱃지 요소.
- * 역할: 퀘스트에 연결된 고유 미니 뱃지를 목록과 상세에서 같은 모양으로 보여 준다. (명세 §5.1)
- * 호출 예시: createMiniBadge(recommendation, { compact: true })
- */
-function createMiniBadge(recommendation, options = {}) {
-  // 뱃지 이미지와 이름을 담는 요소입니다. 목록형은 이름 없이 그림만 씁니다.
-  const wrapper = createElement("span", options.compact ? "mini-badge mini-badge--compact" : "mini-badge");
-  wrapper.dataset.category = recommendation.category;
-
-  // 서버가 준 명시적 뱃지 이미지 경로입니다. 클라이언트가 경로를 계산하지 않습니다. (명세 §5.1)
-  const imageRef = recommendation.rewardPair?.badgeImageRef || "";
-
-  if (imageRef) {
-    const image = document.createElement("img");
-    image.src = imageRef;
-    image.alt = "";
-    image.dataset.pixelArt = "true";
-    image.loading = "lazy";
-    wrapper.append(image);
-  } else {
-    // 아직 정해진 뱃지가 없으면 지도 핀과 같은 분류 그림으로 퀘스트를 구분합니다.
-    wrapper.append(createPlaceArt(recommendation, "icon"));
-  }
-
-  if (options.compact) {
-    // 목록형은 자리가 좁아 이름을 접근성 텍스트로만 남깁니다.
-    wrapper.append(createElement("span", "px-sr-only", recommendation.badgeName));
-    return wrapper;
-  }
-
-  wrapper.append(createElement("span", "mini-badge__name", recommendation.badgeName));
-  return wrapper;
+  return { label: "퀘스트 시작", action: "accept" };
 }
 
 /**
@@ -5424,10 +4821,11 @@ function renderQuestSegments() {
     button.type = "button";
     button.setAttribute("aria-pressed", String(isActive));
     button.addEventListener("click", () => {
+      state.viewScroll[getScrollKey()] = window.scrollY;
       state.questSegment = key;
       renderQuestSegments();
       row.querySelector(".segment.is-active")?.focus({ preventScroll: true });
-      window.scrollTo({ top: 0 });
+      window.scrollTo({ top: isActive ? 0 : state.viewScroll[getScrollKey()] || 0 });
     });
     return button;
   }));
@@ -5444,15 +4842,15 @@ function renderQuestSegments() {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 숨은 화면이어도 지금 그릴지 여부.
  * 출력: 없음.
  * 역할: 수락한 퀘스트만 모아 진행 중 묶음에 정렬해 표시한다. (명세 §10 S04)
  * 호출 예시: renderAdventure()
  */
-function renderAdventure() {
+function renderAdventure(isForced = false) {
   renderQuestSegments();
   const list = select("#adventure-list");
-  if (!list) {
+  if (!list || !isForced && postponeWhileHidden("quests", renderAdventure)) {
     return;
   }
 
@@ -5509,7 +4907,7 @@ function getAdventureSort() {
 function createAdventureEmptyState() {
   // 빈 상태를 담는 영역입니다.
   const empty = createElement("div", "empty-state");
-  empty.append(createElement("p", "empty-message", "진행 중인 퀘스트가 없습니다."));
+  empty.append(createElement("p", "empty-message", "진행 중인 퀘스트가 없어요. 찾기에서 골라 보세요."));
 
   const browseButton = createElement("button", "px-button px-button--primary", "퀘스트 찾아보기");
   browseButton.type = "button";
@@ -5544,7 +4942,19 @@ function getVisibleQuests() {
     environment: state.questsEnvironment,
   });
   const payable = filterAwards(filterPayment(filtered, state.questsPayment), state.questsAward);
-  return (state.isLocalOnly ? payable.filter(isLocalShop) : [...payable]).sort(compareQuestsForSort);
+  const sorted = (state.isLocalOnly ? payable.filter(isLocalShop) : [...payable]).sort(compareQuestsForSort);
+  // 끝난 행사는 갈 수 없으므로 어떤 순서에서든 맨 뒤에 둡니다.
+  return [...sorted.filter((quest) => !isEndedQuest(quest)), ...sorted.filter(isEndedQuest)];
+}
+
+/**
+ * 입력: 퀘스트.
+ * 출력: 행사가 끝나 더는 할 수 없으면 true.
+ * 역할: 목록 순서와 카드 모양이 같은 기준을 쓰게 한다.
+ * 호출 예시: quests.filter(isEndedQuest)
+ */
+function isEndedQuest(quest) {
+  return getQuestAvailability(quest).code === "event_ended";
 }
 
 /**
@@ -5556,16 +4966,16 @@ function getVisibleQuests() {
 function compareQuestsForSort(left, right) {
   if (state.questsSort === "duration") {
     // 소요시간 미정은 뒤로 보냅니다.
-    return toNumber(left.estimatedMinutes, Infinity) - toNumber(right.estimatedMinutes, Infinity);
+    return compareNumbers(left.estimatedMinutes, right.estimatedMinutes) || compareNumbers(left.distanceMeters, right.distanceMeters);
   }
   if (state.questsSort === "reward") {
-    return toNumber(right.rewardXp, 0) - toNumber(left.rewardXp, 0);
+    return toNumber(right.rewardXp, 0) - toNumber(left.rewardXp, 0) || compareNumbers(left.distanceMeters, right.distanceMeters);
   }
   if (state.questsSort === "recommended") {
     // 날씨가 상관없으면 서버가 장소의 매력과 거리로 정한 순서를 그대로 둡니다.
     return compareByWeather(left, right);
   }
-  return toNumber(left.distanceMeters, Infinity) - toNumber(right.distanceMeters, Infinity);
+  return compareNumbers(left.distanceMeters, right.distanceMeters);
 }
 
 /**
@@ -5594,12 +5004,12 @@ function getWeatherSituation() {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 숨은 화면이어도 지금 그릴지 여부.
  * 출력: 없음.
  * 역할: 탐색 기준, 필터 버튼, 퀘스트 카드 목록을 함께 갱신한다. (명세 §10 S05)
  * 호출 예시: renderRecommendations()
  */
-function renderRecommendations() {
+function renderRecommendations(isForced = false) {
   const list = select("#recommendation-list");
   if (!list) {
     return;
@@ -5607,30 +5017,57 @@ function renderRecommendations() {
 
   renderQuestsContext();
   renderQuestsControls();
+  if (!isForced && postponeWhileHidden("quests", renderRecommendations)) {
+    return;
+  }
   const quests = getVisibleQuests();
   list.replaceChildren();
+  select("#quests-links").replaceChildren(...createFindLinks());
+  if (state.activeView === "quests" && state.recommendationState !== "loading") {
+    announceChange("quests", quests.length === 0 ? message(getQuestEmptyMessage()) : message("퀘스트 {count}개", { count: quests.length }));
+  }
 
-  // 오프라인이면 목록 위에 먼저 알립니다. 캐시된 목록은 그대로 보여 줍니다. (명세 §13.2)
-  if (!state.isOnline) {
+  // 새로 받지 못했으면 목록 위에 먼저 알립니다. 받아 둔 목록은 그대로 보여 줍니다. (명세 §13.2)
+  if (state.recommendationState === "failed") {
+    list.append(createRetryNote(getStaleQuestText(), () => loadRecommendations()));
+    if (state.recommendations.length === 0) {
+      return;
+    }
+  } else if (!state.isOnline) {
     list.append(
-      createElement("p", "data-note quest-offline-note", "오프라인입니다. 마지막으로 받은 퀘스트를 보여 줍니다."),
+      createElement("p", "data-note quest-offline-note", "인터넷이 끊겼어요. 전에 받은 퀘스트를 보여 드려요."),
     );
+  } else if (quests.length === 0 && (state.isLoadingQuests || state.recommendationState === "loading")) {
+    // 답이 오기 전에 "없어요"라고 하지 않습니다.
+    list.append(createElement("p", "empty-message", "퀘스트를 불러오는 중이에요."));
+    return;
   }
 
   if (quests.length === 0) {
     const empty = createElement("div", "empty-state");
     empty.append(createElement("p", "empty-message", getQuestEmptyMessage()));
-    if (countQuestFilters() > 0 || state.isLocalOnly) {
+    if (getAwardPlaces().length > 0) {
+      // 그 목록은 위로 지나가 안 보일 수 있어 바로 데려갑니다.
+      const awardButton = createElement("button", "px-button px-button--ghost", "추천받은 곳 보기");
+      awardButton.type = "button";
+      awardButton.addEventListener("click", () => {
+        state.isAwardListOpen = true;
+        renderRecommendations();
+        select("[data-award-open]")?.focus();
+      });
+      empty.append(awardButton);
+    }
+    if (countQuestFilters() > 0 || state.isLocalOnly || state.selectedCategories.length > 0) {
       const resetButton = createElement("button", "px-button px-button--primary", "필터 지우기");
       resetButton.type = "button";
       resetButton.addEventListener("click", resetQuestFilters);
       empty.append(resetButton);
+    } else {
+      empty.append(createStationButton());
     }
-    list.append(...createAwardPlaces(), empty, ...createNearbyShops());
+    list.append(empty, ...createNearbyShops());
     return;
   }
-
-  list.append(...createAwardPlaces());
 
   // 추천 순에서는 거리별로 묶어, 가까운 곳에 밀려 먼 곳이 안 보이는 일을 막습니다.
   if (state.questsSort === "recommended") {
@@ -5649,6 +5086,38 @@ function renderRecommendations() {
     list.append(...quests.map((quest) => createRecommendationCard(quest)));
   }
   list.append(...createNearbyShops());
+}
+
+/**
+ * 입력: 새 추천을 기다리기 시작했으면 true, 받았으면 false.
+ * 출력: 없음.
+ * 역할: 기다리는 동안 앞의 목록을 흐리게 해, 고른 조건이 아직 반영되지 않았음을 알린다.
+ * 호출 예시: setQuestsLoading(true)
+ */
+function setQuestsLoading(isLoading) {
+  state.isLoadingQuests = isLoading;
+  ["#recommendation-list", "#home-recommendation-list"].forEach((selector) => {
+    select(selector)?.setAttribute("aria-busy", String(isLoading));
+  });
+  if (isLoading && getVisibleQuests().length === 0) {
+    renderRecommendations();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 대전역을 기준 장소로 삼는 단추.
+ * 역할: 둘레에 추천이 없을 때 할 수 있는 일을 준다.
+ * 호출 예시: empty.append(createStationButton())
+ */
+function createStationButton() {
+  const button = createElement("button", "px-button px-button--primary", "대전역 둘레에서 찾기");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    const { lat, lng } = DAEJEON_STATION_LOCATION;
+    setPlanningLocation(lat, lng, message("대전역"));
+  });
+  return button;
 }
 
 /**
@@ -5679,19 +5148,63 @@ function countVisiblePlaces() {
 
 /**
  * 입력: 없음.
+ * 출력: 퀘스트 목록 위에 놓는 한 줄짜리 바로 가기. 보여 줄 것이 없으면 빈 목록.
+ * 역할: 가까운 퀘스트가 먼저 보이게, 지금 열리는 축제와 공식 추천 목록은 단추로 접어 둔다.
+ * 호출 예시: links.replaceChildren(...createFindLinks())
+ */
+function createFindLinks() {
+  const row = createElement("div", "find-links");
+  const today = toKstDateKey(new Date());
+  const openEvents = state.events.filter((event) => event.availableFrom <= today && today <= event.availableUntil).length;
+  if (openEvents > 0) {
+    const events = createElement("button", "find-link");
+    events.type = "button";
+    events.append(createCategoryIcon("festival"), createElement("span", "", message("지금 열리는 행사 {count}개", { count: openEvents })));
+    events.addEventListener("click", () => openEventSheet());
+    row.append(events);
+  }
+  const section = createAwardPlaces();
+  if (section.length > 0) {
+    const isOpen = state.isAwardListOpen || state.questsAward.length > 0;
+    const awards = createElement("button", "find-link");
+    awards.type = "button";
+    awards.dataset.awardOpen = "";
+    awards.setAttribute("aria-expanded", String(isOpen));
+    awards.append(createSign("award"), createElement("span", "", "공식 추천·인증"), createElement("span", "fold-arrow"));
+    awards.addEventListener("click", () => {
+      state.isAwardListOpen = !isOpen;
+      if (isOpen) {
+        state.questsAward = [];
+      }
+      renderRecommendations();
+      select("[data-award-open]")?.focus({ preventScroll: true });
+    });
+    row.append(awards);
+    return [row, ...(isOpen ? section : [])];
+  }
+  return row.childElementCount > 0 ? [row] : [];
+}
+
+/**
+ * 입력: 없음.
  * 출력: "공식 추천과 인증을 받은 곳" 칸 하나. 보여 줄 것이 없으면 빈 목록.
- * 역할: 책자와 인증 자료의 관광지와 가게를 퀘스트보다 먼저 보여 준다. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 뺀다.
+ * 역할: 책자와 인증 자료의 관광지와 가게를 모아 보여 준다. 퀘스트에만 있는 조건(거리, 난이도 등)을 쓰는 동안에는 뺀다.
  * 호출 예시: list.append(...createAwardPlaces())
  */
 function createAwardPlaces() {
   const places = state.mapPlaces.filter((place) => isInCategories(place, state.selectedCategories));
   const filters = getAwardFilters(places, state.questsAward);
-  if (filters.length === 0 || state.isLocalOnly || countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
+  if (filters.length === 0 || state.isLocalOnly) {
     return [];
+  }
+  if (countQuestFilters() > state.questsAward.length + state.questsPayment.length) {
+    return [createElement("p", "data-note", "거리, 장소, 난이도를 고르는 동안에는 공식 추천 목록을 접어 둬요.")];
   }
   const { lat, lng } = getRecommendationLocation();
   const origin = { latitude: lat, longitude: lng };
-  const chosen = getAwardPlaces();
+  // 퀘스트가 있는 곳은 아래 퀘스트 카드에 같은 표식이 붙으므로 한 번만 보여 줍니다.
+  const questPlaces = new Set(state.recommendations.map(({ placeContentId }) => placeContentId).filter(Boolean));
+  const chosen = getAwardPlaces().filter(({ placeContentId }) => !questPlaces.has(placeContentId));
   return [createAwardSection({
     lists: [
       { key: "sight", title: "관광지", places: chosen.filter(isAwardSight), isOpen: state.openAwardLists.includes("sight") },
@@ -5730,16 +5243,17 @@ function createAwardPlaces() {
  * 입력: 없음.
  * 출력: "네이버에서 찾은 근처 가게" 제목과 가게 줄. 보여 줄 것이 없으면 빈 목록.
  * 역할: 관광공사 목록에 없는 동네 가게를 추천 뒤에 보탠다. 네이버 약관에 따라 추천과 섞지 않고 따로 묶는다.
- *       퀘스트가 아니라서 난이도나 동네 가게 필터를 쓰는 동안에는 뺀다.
+ *       필터는 퀘스트의 조건이라 가게에는 걸 수 없으므로, 조건에 맞는 퀘스트가 적을 때만 제목으로 밝히고 이어서 보여 준다.
  * 호출 예시: list.append(...createNearbyShops())
  */
 function createNearbyShops() {
-  if (state.nearbyShops.length === 0 || countQuestFilters() > 0 || state.isLocalOnly) {
+  const isFiltered = countQuestFilters() > 0 || state.isLocalOnly;
+  if (state.nearbyShops.length === 0 || (isFiltered && getVisibleQuests().length >= FEW_QUESTS)) {
     return [];
   }
   const { lat, lng } = getRecommendationLocation();
   return [
-    createElement("h3", "quest-cards__title", "네이버에서 찾은 근처 가게"),
+    createElement("h3", "quest-cards__title", isFiltered ? "필터와 상관없이 근처 가게도 보여 드려요" : "네이버에서 찾은 근처 가게"),
     ...state.nearbyShops.map((place) => createPlaceRow({
       name: place.placeName,
       thumb: createQuestThumb(place, "place-row__thumb"),
@@ -5767,7 +5281,7 @@ async function loadNearbyShops() {
   if (state.accessToken && (selectedCategories.length === 0 || themes.length > 0)) {
     try {
       const query = new URLSearchParams({ lat: String(lat), lng: String(lng), theme: themes.join(",") });
-      const payload = await fetchJson(`/api/places/nearby-shops?${query}`);
+      const payload = await fetchJson(`/api/places/nearby-shops?${query}`, { signal: replaceRequest("nearbyShops") });
       if (!isCurrentRequest("nearbyShops", requestId, sessionVersion)) {
         return;
       }
@@ -5790,19 +5304,19 @@ async function loadNearbyShops() {
  */
 function getQuestEmptyMessage() {
   if (state.questsAward.length > 0) {
-    return "고른 추천·인증을 받은 퀘스트는 없어요. 위의 목록을 봐 주세요.";
+    return "고른 공식 추천에 맞는 퀘스트는 없어요. 추천받은 곳은 위에 있어요.";
   }
   if (state.questsPayment.length > 0) {
-    return "조건에 맞는 상품권 사용처가 없습니다. 필터를 넓혀 보세요.";
+    return "조건에 맞는 상품권 사용처가 없어요. 필터를 넓혀 보세요.";
   }
   if (countQuestFilters() > 0 || state.isLocalOnly) {
-    return "고른 조건에 맞는 퀘스트가 없습니다. 필터를 넓혀 보세요.";
+    return "고른 조건에 맞는 퀘스트가 없어요. 필터를 넓혀 보세요.";
   }
   if (state.selectedCategories.length > 0) {
-    return "이 카테고리의 퀘스트가 아직 없습니다.";
+    return "이 종류에는 아직 퀘스트가 없어요. 다른 종류를 골라 보세요.";
   }
 
-  return "표시할 퀘스트가 없습니다.";
+  return "보여 드릴 퀘스트가 없어요.";
 }
 
 /**
@@ -5818,7 +5332,8 @@ function renderQuestsContext() {
   }
 
   const isPlanned = state.explorationMode === "planned";
-  contextText.textContent = message("{place} · {date}", {
+  contextText.textContent = message("퀘스트 {count}개 · {place} · {date}", {
+    count: getVisibleQuests().length,
     place: getShortPlaceLabel(),
     date: isPlanned ? formatContextDate(getQuestReferenceDate()) : message("오늘"),
   });
@@ -5986,11 +5501,12 @@ function buildDateFieldPopover(value, onChange, rerender) {
     const dateKey = `${viewYear}-${String(viewMonth).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     const dayButton = createElement("button", "date-field__cell date-field__day", String(day));
     dayButton.type = "button";
-    if (dateKey === value) {
-      dayButton.classList.add("is-selected");
-    }
+    dayButton.setAttribute("aria-label", formatDateFieldDisplay(dateKey));
+    dayButton.setAttribute("aria-pressed", String(dateKey === value));
+    dayButton.classList.toggle("is-selected", dateKey === value);
     if (dateKey === todayKey) {
       dayButton.classList.add("is-today");
+      dayButton.setAttribute("aria-current", "date");
     }
     dayButton.addEventListener("click", () => selectDate(dateKey));
     grid.append(dayButton);
@@ -6038,6 +5554,7 @@ function renderQuestsControls() {
     select("#quests-filter-button").setAttribute("aria-label", count > 0 ? message("필터 {count}", { count }) : message("필터"));
     select("#quests-filter-button").classList.toggle("is-active", count > 0);
   }
+  renderQuestsConditions();
 
   const sortSelect = select("#quests-sort");
   if (sortSelect instanceof HTMLSelectElement && sortSelect.value !== state.questsSort) {
@@ -6046,6 +5563,38 @@ function renderQuestsControls() {
 }
 
 /* ── 필터 시트 (명세 §10 S05) ── */
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 켜 둔 조건을 목록 위에 늘어놓아, 시트를 열지 않고 하나씩 뺄 수 있게 한다.
+ * 호출 예시: renderQuestsConditions()
+ */
+function renderQuestsConditions() {
+  const row = select("#quests-conditions");
+  if (!row) {
+    return;
+  }
+  const chosen = getQuestFilterGroups().flatMap(({ stateKey, options }) => options
+    .filter(({ key }) => state[stateKey].includes(key))
+    .map(({ key, label }) => ({ stateKey, key, label })));
+  row.hidden = chosen.length === 0;
+  row.replaceChildren(...chosen.map(({ stateKey, key, label }) => {
+    const chip = createElement("button", "chip-button is-active");
+    chip.type = "button";
+    const icon = createElement("span", "px-icon px-icon--sm", "close");
+    icon.setAttribute("aria-hidden", "true");
+    chip.append(createElement("span", "", label), icon);
+    chip.setAttribute("aria-label", message("{name} 조건 빼기", { name: message(label) }));
+    chip.addEventListener("click", () => {
+      state[stateKey] = toggleItem(state[stateKey], key);
+      renderRecommendations();
+      // 누른 칩은 사라지므로 이어서 뺄 다음 칩이나 필터 단추로 초점을 옮깁니다.
+      (row.querySelector("button") || select("#quests-filter-button"))?.focus({ preventScroll: true });
+    });
+    return chip;
+  }));
+}
 
 /**
  * 입력: 없음.
@@ -6058,7 +5607,8 @@ function getQuestFilterGroups() {
   return [
     { title: "이동 거리", stateKey: "questsReach", options: [all, ...TRAVEL_BANDS.map((band) => ({ ...band, signs: [REACH_SIGNS[band.key]] }))] },
     {
-      title: "추천·인증", stateKey: "questsAward",
+      // 목록 위의 공식 추천 칸에서 고릅니다. 시트에 또 두면 어느 쪽이 맞는지 헷갈립니다.
+      title: "공식 추천", stateKey: "questsAward", isElsewhere: true,
       options: [all, ...getAwardFilters([...state.recommendations, ...state.mapPlaces], state.questsAward)],
     },
     {
@@ -6096,6 +5646,8 @@ function countQuestFilters() {
  */
 function resetQuestFilters() {
   getQuestFilterGroups().forEach(({ stateKey }) => { state[stateKey] = []; });
+  // 종류까지 풀어야 단추 이름대로 모든 퀘스트가 다시 보입니다.
+  state.selectedCategories = [];
   state.isLocalOnly = false;
   renderRecommendations();
   syncFilterSheet();
@@ -6109,8 +5661,11 @@ function resetQuestFilters() {
  */
 function openFilterSheet() {
   state.isFilterSheetOpen = true;
+  const groups = getQuestFilterGroups().filter(({ isElsewhere }) => !isElsewhere);
+  // 이것저것 눌러 본 뒤에도 열었을 때의 조건으로 돌아갈 수 있게 적어 둡니다.
+  state.filterBefore = Object.fromEntries(groups.map(({ stateKey }) => [stateKey, state[stateKey]]));
   const body = createElement("div", "quest-sheet__body filter-sheet");
-  getQuestFilterGroups().forEach(({ title, stateKey, options }) => {
+  groups.forEach(({ title, stateKey, options }) => {
     const section = createElement("section", "filter-sheet__group");
     const row = createElement("div", "chip-row");
     row.setAttribute("role", "group");
@@ -6123,11 +5678,15 @@ function openFilterSheet() {
         chip.append(pictures);
       }
       chip.append(createElement("span", "", label));
+      if (key !== "all") {
+        chip.append(createElement("b", "chip-button__count"));
+      }
       chip.type = "button";
       chip.dataset.filterState = stateKey;
       chip.dataset.filterValue = key;
       chip.addEventListener("click", () => {
         state[stateKey] = key === "all" ? [] : toggleItem(state[stateKey], key);
+        state.lastFilter = { stateKey, key };
         renderRecommendations();
         syncFilterSheet();
       });
@@ -6141,12 +5700,39 @@ function openFilterSheet() {
   const resetButton = createElement("button", "px-button px-button--ghost", "초기화");
   resetButton.type = "button";
   resetButton.addEventListener("click", resetQuestFilters);
+  const undoButton = createElement("button", "px-button px-button--ghost", "원래대로");
+  undoButton.type = "button";
+  undoButton.id = "filter-sheet-undo";
+  undoButton.addEventListener("click", () => {
+    Object.assign(state, state.filterBefore);
+    renderRecommendations();
+    syncFilterSheet();
+    doneButton.focus({ preventScroll: true });
+  });
   const doneButton = createElement("button", "px-button px-button--primary");
   doneButton.type = "button";
   doneButton.id = "filter-sheet-done";
-  doneButton.addEventListener("click", closeFilterSheet);
-  actions.append(resetButton, doneButton);
-  body.append(actions);
+  doneButton.addEventListener("click", () => {
+    if (countVisiblePlaces() > 0) {
+      closeFilterSheet();
+      return;
+    }
+    // 맞는 곳이 없으면 닫지 않고 방금 켠 조건부터 뺍니다.
+    const { stateKey, key } = state.lastFilter || {};
+    if (!stateKey || !state[stateKey].includes(key)) {
+      resetQuestFilters();
+      return;
+    }
+    state[stateKey] = toggleItem(state[stateKey], key);
+    renderRecommendations();
+    syncFilterSheet();
+  });
+  actions.append(resetButton, undoButton, doneButton);
+  // 단추의 숫자가 바뀐 것을 화면 읽기 프로그램에 알리는 자리입니다.
+  const result = createElement("p", "px-sr-only");
+  result.id = "filter-sheet-result";
+  result.setAttribute("role", "status");
+  body.append(actions, result);
 
   openSheetPanel(select("#filter-sheet"), "필터", "filter-sheet-title", body, closeFilterSheet);
   syncFilterSheet();
@@ -6167,8 +5753,31 @@ function syncFilterSheet() {
     const isActive = filterValue === "all" ? state[filterState].length === 0 : state[filterState].includes(filterValue);
     chip.classList.toggle("is-active", isActive);
     chip.setAttribute("aria-pressed", String(isActive));
+    const countText = chip.querySelector(".chip-button__count");
+    if (countText) {
+      // 다른 묶음의 조건은 그대로 두고 이 칩만 골랐을 때의 수입니다.
+      const chosen = state[filterState];
+      state[filterState] = [filterValue];
+      const chipCount = countVisiblePlaces();
+      state[filterState] = chosen;
+      countText.textContent = String(chipCount);
+      chip.classList.toggle("is-empty", chipCount === 0);
+    }
   });
-  select("#filter-sheet-done").textContent = message("{count}곳 보기", { count: countVisiblePlaces() });
+  select("#filter-sheet-undo").hidden = Object.entries(state.filterBefore)
+    .every(([name, before]) => [...before].sort().join() === [...state[name]].sort().join());
+  const count = countVisiblePlaces();
+  const { stateKey, key } = state.lastFilter || {};
+  const emptyLabel = stateKey && state[stateKey].includes(key) ? "0곳 · 방금 고른 조건 빼기" : "0곳 · 필터 지우기";
+  select("#filter-sheet-done").textContent = count > 0 ? message("{count}곳 보기", { count }) : emptyLabel;
+  // 칩을 이어서 누르는 동안에는 읽지 않고, 멈추면 마지막 결과만 읽습니다.
+  window.clearTimeout(state.filterResultTimer);
+  state.filterResultTimer = window.setTimeout(() => {
+    const result = select("#filter-sheet-result");
+    if (result) {
+      result.textContent = count > 0 ? message("{count}곳을 찾았어요.", { count }) : "맞는 곳이 없어요.";
+    }
+  }, 500);
 }
 
 /**
@@ -6195,7 +5804,7 @@ function formatFestivalTargetNote(quest) {
   // 참여할 수 있는 행사 타깃 수입니다.
   const count = toNumber(quest.festivalTargetCount, 0);
 
-  return count > 0 ? message("참여 가능한 행사 {count}곳", { count }) : "참여 가능한 행사를 확인하세요";
+  return count > 0 ? message("참여 가능한 행사 {count}곳", { count }) : "참여 가능한 행사를 확인해 주세요";
 }
 
 /**
@@ -6271,7 +5880,7 @@ function renderMockMapView(canvas, places) {
 
   if (state.explorationMode === "planned") {
     const planMarker = createElement("span", "current-location-marker");
-    planMarker.title = "계획 위치";
+    planMarker.title = "기준 위치";
     planMarker.style.left = `${toMapPercent(getRecommendationLocation().lng, minLongitude, maxLongitude)}%`;
     planMarker.style.top = `${toMapPercent(getRecommendationLocation().lat, minLatitude, maxLatitude, true)}%`;
     canvas.append(planMarker);
@@ -6424,9 +6033,9 @@ function syncNaverPositionMarker() {
     const planPosition = new window.naver.maps.LatLng(location.lat, location.lng);
     if (!state.naverPlanningMarker) {
       state.naverPlanningMarker = new window.naver.maps.Marker({
-        map: state.naverMapInstance, position: planPosition, title: "계획 위치",
+        map: state.naverMapInstance, position: planPosition, title: "기준 위치",
         icon: {
-          content: '<div class="naver-position-marker" aria-label="계획 위치"><span></span></div>',
+          content: '<div class="naver-position-marker" aria-label="기준 위치"><span></span></div>',
           anchor: new window.naver.maps.Point(6, 34),
         },
         zIndex: 100, clickable: false,
@@ -6481,7 +6090,9 @@ const locationWalker = createLocationWalker({
  */
 function syncLocationWalker() {
   locationWalker.setActive(
-    !document.hidden && Boolean(state.accessToken) && state.activeView === "home"
+    // 시트나 게임이 지도를 덮고 있으면 캐릭터가 보이지 않으므로 위치를 받지 않습니다.
+    !document.hidden && !document.body.classList.contains("has-overlay")
+      && Boolean(state.accessToken) && state.activeView === "home"
       && state.explorationMode !== "planned" && Boolean(state.location.measured) && hasNaverMaps(),
   );
 }
@@ -6520,11 +6131,12 @@ function syncNaverPlaceMarkers(places) {
   // 계획 항목은 이미 placeName/category/좌표를 갖고 있어 그대로 쓸 수 있다.
   const isItinerary = state.mapViewMode === "itinerary";
   // 계획한 곳과 저장한 곳은 사람이 고른 목록이라 겹치더라도 빠뜨리지 않고 모두 그린다.
+  const located = places.filter((place) => Number.isFinite(place.placeLatitude));
   const chosenPlaces = isItinerary ? getPlannedQuests() : state.isSavedOnly ? getHomePlaces().filter((place) => Number.isFinite(place.placeLatitude)) : null;
   const pins = chosenPlaces ? chosenPlaces.map((place, index) => ({
     place, latitude: place.placeLatitude, longitude: place.placeLongitude, look: getPinLook(place, zoom, place.instanceId === state.selectedMapInstanceId, isItinerary ? index + 1 : null),
   })) : layoutMapPins({
-    recommendations: places,
+    recommendations: located,
     // 동네 가게는 고른 종류로 찾아 온 것이라 다시 가리지 않습니다.
     mapPlaces: [...getVisibleMapPlaces(), ...state.nearbyShops],
     bounds: readNaverMapBounds(),
@@ -6650,7 +6262,7 @@ async function loadMapPlaces() {
 /**
  * 입력: 없음.
  * 출력: 행사 로드 Promise.
- * 역할: 대전 축제·행사를 받고, 아직 알리지 않은 소식이 있으면 팝업으로 알린다. 실패하면 조용히 넘어간다.
+ * 역할: 대전 축제·행사를 받고, 아직 알리지 않은 소식이 있으면 팝업으로 알린다. 실패하면 시트에서 다시 시도하게 한다.
  * 호출 예시: loadEvents()
  */
 async function loadEvents() {
@@ -6665,11 +6277,29 @@ async function loadEvents() {
       .map((item) => normalizeRecommendation({ ...item, instanceId: `place:${item.place?.contentId}` }))
       .filter((event) => event.availableFrom && event.availableUntil);
     state.events = sortEvents([...places, ...(payload.cityEvents || []).map(toCityEvent)], toKstDateKey(new Date()));
+    state.eventsState = "ready";
     refreshRoutePlanner();
   } catch {
+    if (isCurrentRequest("events", requestId, sessionVersion)) {
+      state.eventsState = "failed";
+      refreshEventSheet();
+    }
     return;
   }
+  refreshEventSheet();
   maybeShowEventPopup();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 행사를 기다리며 비어 있던 시트를 받은 결과로 다시 그린다. 이미 목록을 보고 있으면 건드리지 않는다.
+ * 호출 예시: refreshEventSheet()
+ */
+function refreshEventSheet() {
+  if (state.isEventSheetOpen && !select("#event-sheet .event-row")) {
+    openEventSheet();
+  }
 }
 
 /**
@@ -6681,15 +6311,55 @@ async function loadEvents() {
  */
 function maybeShowEventPopup() {
   if (!state.areViewsOpen || !state.accessToken || state.activeView !== "home"
-    || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey
+    || ["idle", "loading"].includes(state.userLoadState) || needsTasteSurvey() || state.tasteSurvey || state.isSurveyAsked
     || !readDismissedViewTutorials().home || select("#start-screen")?.hidden === false
-    || state.actionDialog || photoStudio.isOpen() || document.body.dataset.minigameOpen || isDrawerOpen()
+    || state.actionDialog || photoStudio?.isOpen() || document.body.dataset.minigameOpen
     || document.querySelector(".quest-sheet:not([hidden])")) {
     return;
   }
-  if (hasNewEvents(state.events, parseSeenEvents(readStorageValue(SEEN_EVENTS_KEY)), toKstDateKey(new Date()))) {
+  const todayKey = toKstDateKey(new Date());
+  if (readStorageValue(EVENTS_MUTED_KEY) !== todayKey
+    && hasNewEvents(state.events, parseSeenEvents(readStorageValue(SEEN_EVENTS_KEY)), todayKey)) {
     openEventSheet();
+    addEventMuteRow(todayKey);
   }
+}
+
+/**
+ * 입력: 오늘 날짜.
+ * 출력: 없음.
+ * 역할: 저절로 뜬 행사 소식에만 "오늘 그만 보기"와 다시 여는 곳을 함께 적는다.
+ * 호출 예시: addEventMuteRow("2026-12-24")
+ */
+function addEventMuteRow(todayKey) {
+  const row = createElement("div", "event-mute");
+  const button = createElement("button", "px-button px-button--ghost", "오늘 그만 보기");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    writeStorageValue(EVENTS_MUTED_KEY, todayKey);
+    closeEventSheet();
+  });
+  row.append(createElement("p", "data-note", "지도의 ‘축제’ 단추로 언제든 다시 볼 수 있어요."), button);
+  select("#event-sheet .quest-sheet__body")?.prepend(row);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 행사를 받는 중이거나 받지 못했음을 알리는 줄. 다 받았으면 null.
+ * 역할: 연결이 끊긴 것을 "행사가 없다"고 알려 축제를 놓치는 일을 막는다.
+ * 호출 예시: const pendingNote = createEventsNote()
+ */
+function createEventsNote() {
+  if (state.eventsState === "ready" || IS_STATIC_PREVIEW) {
+    return null;
+  }
+  return state.eventsState === "failed"
+    ? createRetryNote("행사 소식을 받지 못했어요.", () => {
+      state.eventsState = "loading";
+      openEventSheet();
+      void loadEvents();
+    })
+    : createElement("p", "data-note", "행사 소식을 불러오는 중이에요.");
 }
 
 /**
@@ -6702,11 +6372,14 @@ function openEventSheet(eventId = "") {
   const todayKey = toKstDateKey(new Date());
   // 앱을 켜 둔 채 날이 바뀌면 끝난 행사가 남을 수 있어 열 때 한 번 더 거릅니다.
   const events = sortEvents(state.events, todayKey);
-  state.eventSheetReturnFocus = document.activeElement;
+  if (!state.isEventSheetOpen) {
+    state.eventSheetReturnFocus = document.activeElement;
+  }
   state.isEventSheetOpen = true;
   writeStorageValue(SEEN_EVENTS_KEY, JSON.stringify(events.map((event) => getEventKey(event, todayKey))));
   openSheetPanel(select("#event-sheet"), "대전 축제·행사", "event-sheet-title", createEventBody({
     events, todayKey, formatDay: formatContextDate, t: message,
+    pendingNote: createEventsNote(),
     createThumb: (event) => createQuestThumb(event, "place-row__thumb"),
     // 누리집 행사는 열리는 곳을 찾아 장소처럼 저장합니다.
     createActions: (event) => {
@@ -6878,14 +6551,14 @@ function focusMapPlace(instanceId) {
   }
   syncNaverPlaceMarkers(state.recommendations);
   const place = [...getHomePlaces(), ...state.recommendations, ...state.mapPlaces, ...state.nearbyShops].find((item) => item.instanceId === instanceId);
-  if (place) {
+  if (place && Number.isFinite(place.placeLatitude)) {
     // 지도 위아래에는 버튼과 카드가 겹쳐 있어, 가운데 부분에 들어와 있을 때만 그대로 둡니다.
     const bounds = readNaverMapBounds();
     const height = bounds.north - bounds.south;
     const isInView = place.placeLongitude > bounds.west && place.placeLongitude < bounds.east
       && place.placeLatitude > bounds.south + height * 0.3 && place.placeLatitude < bounds.north - height * 0.2;
     if (!isInView) {
-      state.naverMapInstance.panTo(new window.naver.maps.LatLng(place.placeLatitude, place.placeLongitude));
+      moveMapTo(state.naverMapInstance, place.placeLatitude, place.placeLongitude);
     }
   }
 }
@@ -6909,11 +6582,17 @@ async function openMapPlace(place) {
   }
   const requestId = ++state.requestVersions.mapQuest;
   const sessionVersion = state.sessionVersion;
-  const findQuest = () => state.recommendations.find((item) =>
+  const { activeView } = state;
+  // 기다리는 사이 다른 화면으로 갔으면 그 화면 위에 상세를 띄우지 않습니다.
+  const isStillHere = () => isCurrentRequest("mapQuest", requestId, sessionVersion) && state.activeView === activeView;
+  const findPlaceQuest = () => state.recommendations.find((item) =>
     item.instanceId === place.instanceId || (place.placeContentId && item.placeContentId === place.placeContentId));
 
-  if (!findQuest()) {
+  if (!findPlaceQuest()) {
     updateSystemStatus(true, "퀘스트를 불러오는 중이에요.");
+    // 누른 카드나 줄도 기다리는 중임을 보여 줍니다.
+    const pressed = document.activeElement?.closest("button");
+    pressed?.setAttribute("aria-busy", "true");
     try {
       const location = getRecommendationLocation();
       const query = new URLSearchParams({
@@ -6921,23 +6600,25 @@ async function openMapPlace(place) {
         mode: getApiRecommendationMode(), lang: getLanguageMeta(state.uiLanguage).api, reach: "city",
       });
       const quests = unwrapList(await fetchJson(`/api/recommendations?${query}`)).map(normalizeRecommendation);
-      if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
+      if (!isStillHere()) {
         return;
       }
       // 기다리는 사이 추천이 새로 왔을 수 있으므로 한 번 더 확인하고 담습니다.
-      if (!findQuest()) {
+      if (!findPlaceQuest()) {
         state.recommendations.push(...quests.filter((quest) => quest.placeContentId === place.placeContentId));
         renderRecommendations();
       }
     } catch {
-      if (!isCurrentRequest("mapQuest", requestId, sessionVersion)) {
+      if (!isStillHere()) {
         return;
       }
+    } finally {
+      pressed?.removeAttribute("aria-busy");
     }
     updateSystemStatus(true);
   }
 
-  const quest = findQuest();
+  const quest = findPlaceQuest();
   if (quest) {
     openQuestSheet(quest.instanceId);
   } else {
@@ -6957,6 +6638,10 @@ function bindMapCards() {
   list?.addEventListener("scroll", () => {
     window.clearTimeout(settleTimer);
     settleTimer = window.setTimeout(() => {
+      // 넓은 화면에서는 목록을 위아래로 훑으므로 가운데 카드를 짚지 않습니다.
+      if (list.scrollWidth <= list.clientWidth) {
+        return;
+      }
       const middle = list.scrollLeft + list.clientWidth / 2;
       const card = [...list.querySelectorAll("[data-map-card]")]
         .find((item) => item.offsetLeft <= middle && item.offsetLeft + item.offsetWidth >= middle);
@@ -7026,7 +6711,7 @@ function removeFromPlannedQuestList(instanceId) {
  */
 function saveDayPlans(nextPlans) {
   state.dayPlans = nextPlans;
-  writeStorageValue(DAY_PLAN_KEY, JSON.stringify(nextPlans));
+  keepUserData(DAY_PLAN_KEY, JSON.stringify(nextPlans));
   renderMapView();
   renderPlannedQuestList();
   renderToday();
@@ -7116,7 +6801,7 @@ function renderPlannedQuestList() {
       handle,
       createElement("span", "planned-quest-row__index", String(index + 1)),
       text,
-      createElement("span", "category-tag", `${item.rewardXp} XP`),
+      createElement("span", "category-tag", message("경험치 {xp}", { xp: item.rewardXp })),
     );
     const removeButton = createElement("button", "px-button px-button--ghost", localize("빼기", "Remove"));
     removeButton.type = "button";
@@ -7143,50 +6828,58 @@ function attachPlannedQuestDragHandle(handle, row, container, onReorder) {
     pointerDownEvent.preventDefault();
     handle.setPointerCapture(pointerDownEvent.pointerId);
     row.classList.add("is-dragging");
+    container.classList.add("has-dragging");
 
-    // 변수 의미: 드래그 시작 시점의 포인터 Y와 행의 화면상 위치입니다.
-    let startY = pointerDownEvent.clientY;
-    let rowTop = row.getBoundingClientRect().top;
+    // 변수 의미: 포인터의 마지막 Y와, 행 윗변에서 잡은 곳까지의 거리입니다. 행이 늘 손가락을 따라오게 합니다.
+    let pointerY = pointerDownEvent.clientY;
+    const grabOffset = pointerY - row.getBoundingClientRect().top;
+    // 변수 의미: 행에 준 이동량과, 가장자리에서 화면을 미는 반복의 번호입니다.
+    let shift = 0;
+    let scrollFrame = 0;
+
+    // 손가락이 위아래 끝에 있으면 화면을 조금씩 밀어, 화면 밖 자리로도 한 번에 옮기게 합니다.
+    const scrollAtEdge = () => {
+      const isTop = pointerY < DRAG_SCROLL_EDGE;
+      const isBottom = pointerY > window.innerHeight - DRAG_SCROLL_EDGE;
+      if (isTop || isBottom) {
+        window.scrollBy({ top: isTop ? -8 : 8, behavior: "instant" });
+        moveRow();
+      }
+      scrollFrame = window.requestAnimationFrame(scrollAtEdge);
+    };
 
     const onPointerMove = (moveEvent) => {
-      // 변수 의미: 드래그 시작 이후 포인터가 움직인 거리입니다.
-      const deltaY = moveEvent.clientY - startY;
-      row.style.transform = `translateY(${deltaY}px)`;
+      pointerY = moveEvent.clientY;
+      moveRow();
+    };
 
-      // 변수 의미: 드래그 중인 행의 현재 화면상 중심 Y입니다.
-      const draggedCenterY = rowTop + row.offsetHeight / 2 + deltaY;
-      // 변수 의미: 드래그 중인 행을 제외한 나머지 행들입니다(DOM 순서대로).
-      const siblings = Array.from(container.children).filter((el) => el !== row);
+    const middleOf = (element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    };
 
-      for (const sibling of siblings) {
-        const siblingRect = sibling.getBoundingClientRect();
-        const siblingCenterY = siblingRect.top + siblingRect.height / 2;
-        const draggedIsAfterSibling = row.compareDocumentPosition(sibling) === Node.DOCUMENT_POSITION_PRECEDING;
-
-        if (!draggedIsAfterSibling && draggedCenterY > siblingCenterY) {
-          // 드래그 중인 행이 뒤에 있는 sibling의 중심을 넘어섰으면, sibling 뒤로 옮긴다.
-          container.insertBefore(row, sibling.nextSibling);
-        } else if (draggedIsAfterSibling && draggedCenterY < siblingCenterY) {
-          // 드래그 중인 행이 앞에 있는 sibling의 중심보다 위로 올라갔으면, sibling 앞으로 옮긴다.
-          container.insertBefore(row, sibling);
-        } else {
-          continue;
-        }
-        // 변수 의미: DOM 위치를 옮긴 뒤 기준점을 다시 잡아, transform이 그 자리에서부터
-        // 이어지게 한다(자리 이동 때 시각적으로 튀지 않게 하기 위함).
-        row.style.transform = "translateY(0px)";
-        startY = moveEvent.clientY;
-        rowTop = row.getBoundingClientRect().top;
-        break;
+    const moveRow = () => {
+      // 변수 의미: 손가락을 따라간 행의 화면상 중심 Y입니다.
+      const draggedCenterY = pointerY - grabOffset + row.offsetHeight / 2;
+      // 끌던 행을 문서에서 옮기면 브라우저가 끌기를 놓치므로, 지나친 이웃 행을 반대쪽으로 옮깁니다.
+      while (row.nextElementSibling && draggedCenterY > middleOf(row.nextElementSibling)) {
+        container.insertBefore(row.nextElementSibling, row);
       }
+      while (row.previousElementSibling && draggedCenterY < middleOf(row.previousElementSibling)) {
+        container.insertBefore(row.previousElementSibling, row.nextElementSibling);
+      }
+      shift = pointerY - grabOffset - (row.getBoundingClientRect().top - shift);
+      row.style.transform = `translateY(${shift}px)`;
     };
 
     const onPointerUp = () => {
+      window.cancelAnimationFrame(scrollFrame);
       handle.releasePointerCapture(pointerDownEvent.pointerId);
       handle.removeEventListener("pointermove", onPointerMove);
       handle.removeEventListener("pointerup", onPointerUp);
       handle.removeEventListener("pointercancel", onPointerUp);
       row.classList.remove("is-dragging");
+      container.classList.remove("has-dragging");
       row.style.transform = "";
 
       // 변수 의미: 드래그로 재배치된 최종 DOM 순서입니다. instanceId 순서로 넘긴다.
@@ -7196,6 +6889,7 @@ function attachPlannedQuestDragHandle(handle, row, container, onReorder) {
       onReorder(orderedIds);
     };
 
+    scrollFrame = window.requestAnimationFrame(scrollAtEdge);
     handle.addEventListener("pointermove", onPointerMove);
     handle.addEventListener("pointerup", onPointerUp);
     handle.addEventListener("pointercancel", onPointerUp);
@@ -7233,222 +6927,83 @@ function createNoteDraft(note) {
  */
 function getNoteDraft(note) {
   if (!state.noteDrafts[note.id]) {
-    state.noteDrafts[note.id] = createNoteDraft(note);
+    state.noteDrafts[note.id] = { ...createNoteDraft(note), ...readUnsavedNotes()[note.id] };
   }
 
   return state.noteDrafts[note.id];
 }
 
 /**
- * 입력: 사진이 연결된 수첩 기록과 즉시 렌더링 여부.
- * 출력: 다운로드 URL 발급 완료 Promise.
- * 역할: 현재 사용자 사진의 짧은 presigned GET URL을 발급받아 카드 상태에 저장한다.
- * 호출 예시: await requestNotePhoto(note, true)
+ * 입력: 없음.
+ * 출력: 기록 id별로 저장하지 않은 글 { body }.
+ * 역할: 로그인이 풀리거나 앱이 꺼진 뒤에도 쓰던 글을 이어 쓰게 한다. 기록 id는 계정마다 달라 섞이지 않는다.
+ * 호출 예시: const unsaved = readUnsavedNotes()[note.id]
  */
-async function requestNotePhoto(note, shouldRender = false) {
-  if (!note.photoRef) {
-    delete state.notePhotos[note.id];
-    return;
-  }
-
-  const sessionVersion = state.sessionVersion;
-  const accessToken = state.accessToken;
-  // 동시에 진행된 요청 중 최신 응답만 반영하기 위한 요청 식별자입니다.
-  const requestId = createClientId("note-photo");
-  state.notePhotos[note.id] = {
-    status: "loading",
-    url: "",
-    objectKey: note.photoRef,
-    requestId,
-    error: "",
-  };
-
-  if (shouldRender) {
-    renderNotes();
-  }
-
+function readUnsavedNotes() {
   try {
-    // Object Storage 다운로드 URL 발급 응답입니다.
-    const payload = await fetchJson("/api/object-storage/download-url", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ objectKey: note.photoRef }),
-    });
-    // 응답을 반영할 현재 사진 요청 상태입니다.
-    const currentPhoto = state.notePhotos[note.id];
+    return JSON.parse(readStorageValue(NOTE_DRAFTS_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
 
-    if (
-      currentPhoto?.requestId !== requestId ||
-      sessionVersion !== state.sessionVersion ||
-      accessToken !== state.accessToken
-    ) {
-      return;
+/**
+ * 입력: 기록 id, 쓰고 있는 글. 저장을 마쳤으면 null.
+ * 출력: 없음.
+ * 역할: 쓰고 있는 글을 기기에 남기거나 지운다.
+ * 호출 예시: keepUnsavedNote(note.id, "오늘은")
+ */
+function keepUnsavedNote(noteId, body) {
+  const notes = readUnsavedNotes();
+  delete notes[noteId];
+  if (body !== null) {
+    notes[noteId] = { body };
+  }
+  writeStorageValue(NOTE_DRAFTS_KEY, JSON.stringify(notes));
+}
+
+/**
+ * 입력: 사진이 연결된 수첩 기록, 사진을 넣을 칸.
+ * 출력: 사진을 넣거나 실패를 알리면 끝나는 Promise.
+ * 역할: 기록을 열었을 때만 본인 사진의 짧은 다운로드 URL을 받아 보여 준다. 주소는 금방 끝나므로 이번 로그인 동안만 기억한다.
+ * 호출 예시: void showNotePhoto(note, panel)
+ */
+async function showNotePhoto(note, panel) {
+  const isCurrentSession = captureSession();
+  const showFailure = () => {
+    delete state.notePhotos[note.id];
+    panel.querySelector("img, .retry-note")?.remove();
+    panel.append(createRetryNote("사진을 불러오지 못했어요.", () => {
+      panel.querySelector(".retry-note")?.remove();
+      return showNotePhoto(note, panel);
+    }));
+  };
+  try {
+    if (!state.notePhotos[note.id]) {
+      const payload = await fetchJson("/api/object-storage/download-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ objectKey: note.photoRef }),
+      });
+      if (!isCurrentSession()) {
+        return;
+      }
+      state.notePhotos[note.id] = toSafeImageUrl(payload.url);
     }
-    if (!payload.url) {
+    if (!state.notePhotos[note.id]) {
       throw new Error("missing download url");
     }
-
-    state.notePhotos[note.id] = {
-      status: "ready",
-      url: String(payload.url),
-      objectKey: String(payload.objectKey || note.photoRef),
-      expiresInSeconds: toNumber(payload.expiresInSeconds, 0),
-      requestId,
-      error: "",
-    };
-  } catch (error) {
-    // 실패 응답을 반영할 현재 사진 요청 상태입니다.
-    const currentPhoto = state.notePhotos[note.id];
-    if (
-      isUnauthorizedError(error) ||
-      currentPhoto?.requestId !== requestId ||
-      sessionVersion !== state.sessionVersion ||
-      accessToken !== state.accessToken
-    ) {
-      return;
-    }
-
-    state.notePhotos[note.id] = {
-      status: "failed",
-      url: "",
-      objectKey: note.photoRef,
-      requestId,
-      error: "사진을 불러오지 못했습니다.",
-    };
-  } finally {
-    if (shouldRender && accessToken && accessToken === state.accessToken && sessionVersion === state.sessionVersion) {
-      renderNotes();
-    }
-  }
-}
-
-/**
- * 입력: 이미지 표시가 실패한 수첩 기록.
- * 출력: 없음.
- * 역할: 만료되거나 읽을 수 없는 사진 URL을 재발급 가능한 실패 상태로 바꾼다.
- * 호출 예시: markNotePhotoFailed(note)
- */
-function markNotePhotoFailed(note) {
-  // 브라우저가 표시하지 못한 현재 사진 상태입니다.
-  const currentPhoto = state.notePhotos[note.id];
-  if (!currentPhoto || currentPhoto.status !== "ready") {
-    return;
-  }
-
-  state.notePhotos[note.id] = {
-    ...currentPhoto,
-    status: "failed",
-    error: "사진 주소가 만료되었거나 이미지를 표시할 수 없습니다.",
-  };
-  renderNotes();
-}
-
-/**
- * 입력: 수첩 기록.
- * 출력: 사진 표시 HTMLElement.
- * 역할: 사진 로딩, 원본 열기, 실패 재시도 상태를 접근 가능한 한 영역으로 만든다.
- * 호출 예시: const photo = createNotePhoto(note)
- */
-function createNotePhoto(note) {
-  // 수첩 기록의 사진 조회 상태입니다.
-  const photoState = state.notePhotos[note.id] || { status: "loading" };
-  // 사진과 상태 문구를 감싸는 영역입니다.
-  const panel = createElement("section", "note-photo-panel");
-  panel.setAttribute("aria-label", "퀘스트 인증 사진");
-
-  if (photoState.status === "ready" && photoState.url) {
-    // 인증 사진과 설명을 묶는 요소입니다.
-    const figure = createElement("figure", "note-photo-figure");
-    // Object Storage에서 불러온 인증 사진입니다.
-    const image = document.createElement("img");
-    image.className = "note-photo-image";
-    image.src = photoState.url;
-    image.alt = message("{place} 인증 사진", { place: note.placeName });
-    image.loading = "lazy";
+    const image = createElement("img", "record-photo");
+    image.alt = message("{place} 인증 사진", { place: note.placeName || note.title });
     image.decoding = "async";
-    image.referrerPolicy = "no-referrer";
-    image.addEventListener("error", () => markNotePhotoFailed(note), { once: true });
-
-    // 사진의 용도를 알려주는 설명입니다.
-    const caption = createElement("figcaption", "note-photo-caption", "퀘스트 완료 시 첨부한 인증 사진");
-    figure.append(image, caption);
-
-    // 별도 탭에서 원본 사진을 확인하는 링크입니다.
-    const originalLink = createElement("a", "card-action card-action--secondary note-photo-link", "원본 사진 열기");
-    originalLink.href = photoState.url;
-    originalLink.target = "_blank";
-    originalLink.rel = "noopener noreferrer";
-    originalLink.referrerPolicy = "no-referrer";
-    originalLink.setAttribute("aria-label", message("{place} 인증 사진 크게 보기", { place: note.placeName }));
-    panel.append(figure, originalLink);
-    return panel;
-  }
-
-  if (photoState.status === "failed") {
-    // 사진 조회 실패 안내 문구입니다.
-    const errorMessage = createElement("p", "note-photo-status note-photo-status--error", photoState.error || "사진을 불러오지 못했습니다.");
-    // 새 presigned URL을 요청하는 재시도 버튼입니다.
-    const retryButton = createElement("button", "card-action card-action--secondary", "사진 다시 불러오기");
-    retryButton.type = "button";
-    retryButton.addEventListener("click", () => requestNotePhoto(note, true));
-    panel.append(errorMessage, retryButton);
-    if (photoState.url) {
-      // 브라우저 미지원 이미지도 별도 탭에서 확인할 수 있는 원본 링크입니다.
-      const originalLink = createElement("a", "card-action card-action--secondary note-photo-link", "원본 사진 열기");
-      originalLink.href = photoState.url;
-      originalLink.target = "_blank";
-      originalLink.rel = "noopener noreferrer";
-      originalLink.referrerPolicy = "no-referrer";
-      originalLink.setAttribute("aria-label", message("{place} 인증 사진 크게 보기", { place: note.placeName }));
-      panel.append(originalLink);
+    image.addEventListener("error", showFailure, { once: true });
+    image.src = state.notePhotos[note.id];
+    panel.append(image);
+  } catch (error) {
+    if (isCurrentSession()) {
+      showFailure();
     }
-    return panel;
   }
-
-  panel.setAttribute("aria-busy", "true");
-  panel.append(createElement("p", "note-photo-status", "인증 사진을 불러오는 중입니다…"));
-  return panel;
-}
-
-/**
- * 입력: 수첩 기록.
- * 출력: 사용자 일기·리뷰 표시 HTMLElement.
- * 역할: 시스템 완료 요약과 사용자가 작성한 기록을 구분해 읽기 화면에 표시한다.
- * 호출 예시: const entry = createNoteEntryDisplay(note)
- */
-function createNoteEntryDisplay(note) {
-  // 화면에 표시할 사용자 작성 기록입니다.
-  const entry = note.entry || {};
-  // 작성된 제목 또는 본문이 있는지 여부입니다.
-  const hasEntry = Boolean(String(entry.title || "").trim() || String(entry.body || "").trim());
-
-  if (!hasEntry) {
-    return createElement("p", "note-entry-empty", "아직 작성한 일기나 리뷰가 없습니다.");
-  }
-
-  // 사용자 기록 전체 영역입니다.
-  const section = createElement("section", "note-entry-display");
-  section.setAttribute("aria-label", entry.type === "review" ? "나의 리뷰" : "나의 일기");
-  // 기록 유형과 리뷰 별점을 표시하는 머리글입니다.
-  const header = createElement("div", "note-entry-header");
-  header.append(createElement("span", "type-chip", entry.type === "review" ? "리뷰" : "일기"));
-
-  if (entry.type === "review" && entry.rating) {
-    // 숫자 평점을 별 문자로 표현한 읽기 전용 요소입니다.
-    const rating = createElement("span", "note-entry-rating", `${"★".repeat(entry.rating)}${"☆".repeat(5 - entry.rating)}`);
-    rating.setAttribute("aria-label", message("별점 5점 만점에 {rating}점", { rating: entry.rating }));
-    header.append(rating);
-  }
-
-  section.append(header);
-  if (entry.title) {
-    section.append(createElement("h4", "note-entry-title", entry.title));
-  }
-  section.append(createElement("p", "note-entry-body", entry.body));
-  if (entry.updatedAt) {
-    section.append(createElement("p", "note-entry-updated", message("마지막 수정 {date}", { date: formatDate(entry.updatedAt) })));
-  }
-  return section;
 }
 
 /**
@@ -7481,22 +7036,18 @@ async function saveNoteEntry(noteId) {
   draft.tone = "error";
   if (title.length > NOTE_ENTRY_TITLE_MAX_LENGTH) {
     draft.message = message("제목은 {count}자까지 쓸 수 있어요.", { count: NOTE_ENTRY_TITLE_MAX_LENGTH });
-    renderNotes();
     return;
   }
   if (!body) {
-    draft.message = "일기 또는 리뷰 본문을 작성하세요.";
-    renderNotes();
+    draft.message = "내용을 적어 주세요.";
     return;
   }
   if (body.length > NOTE_ENTRY_BODY_MAX_LENGTH) {
     draft.message = message("본문은 {count}자까지 쓸 수 있어요.", { count: NOTE_ENTRY_BODY_MAX_LENGTH });
-    renderNotes();
     return;
   }
   if (entryType === "review" && (!Number.isInteger(rating) || rating < 1 || rating > 5)) {
-    draft.message = "리뷰 별점을 1점부터 5점 사이에서 선택하세요.";
-    renderNotes();
+    draft.message = "별점을 골라 주세요.";
     return;
   }
   if (!ensureSessionReady()) {
@@ -7506,7 +7057,6 @@ async function saveNoteEntry(noteId) {
   draft.pending = true;
   draft.message = "기록을 저장하는 중입니다…";
   draft.tone = "pending";
-  renderNotes();
 
   try {
     // 수첩 기록 갱신 API 응답입니다.
@@ -7518,6 +7068,7 @@ async function saveNoteEntry(noteId) {
     if (!isCurrentSession()) {
       return;
     }
+    keepUnsavedNote(noteId, null);
     // 서버가 반환한 최신 수첩 기록입니다.
     const updatedRawNote = payload.note || payload.data;
     if (!updatedRawNote || typeof updatedRawNote !== "object") {
@@ -7530,7 +7081,7 @@ async function saveNoteEntry(noteId) {
     state.noteDrafts[noteId] = {
       ...createNoteDraft(updatedNote),
       isOpen: true,
-      message: "일기·리뷰 기록을 저장했습니다.",
+      message: "기록을 저장했어요.",
       tone: "success",
     };
   } catch (error) {
@@ -7540,347 +7091,15 @@ async function saveNoteEntry(noteId) {
 
     draft.pending = false;
     draft.message = Number(error?.status) === 404
-      ? "이 수첩 기록을 찾을 수 없습니다. 목록을 새로고침하세요."
-      : "기록을 저장하지 못했습니다. 잠시 뒤 다시 시도하세요.";
+      ? "이 기록을 찾지 못했어요. 목록을 다시 열어 주세요."
+      : "기록을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.";
     draft.tone = "error";
-  } finally {
-    if (isCurrentSession()) {
-      renderNotes();
-    }
-  }
-}
-
-/**
- * 입력: 수첩 기록과 목록 순번.
- * 출력: 일기·리뷰 편집 details HTMLElement.
- * 역할: 기록 종류, 제목, 본문, 리뷰 별점을 모바일 입력 폼으로 제공한다.
- * 호출 예시: const editor = createNoteEditor(note, 0)
- */
-function createNoteEditor(note, noteIndex) {
-  // 재렌더링 사이에 보존되는 현재 편집 상태입니다.
-  const draft = getNoteDraft(note);
-  // 입력 요소 ID 중복을 피하기 위한 접두사입니다.
-  const fieldPrefix = `note-entry-${noteIndex}`;
-  // 접고 펼칠 수 있는 편집 영역입니다.
-  const details = createElement("details", "note-editor");
-  details.open = Boolean(draft.isOpen);
-  details.append(createElement("summary", "note-editor-summary", "일기·리뷰 작성 또는 수정"));
-
-  // 기록 입력을 묶는 폼입니다.
-  const form = createElement("form", "note-entry-form");
-  form.setAttribute("aria-busy", draft.pending ? "true" : "false");
-
-  // 기록 종류 선택 필드입니다.
-  const typeField = createElement("label", "note-field");
-  const typeLabel = createElement("span", "note-field-label", "기록 종류");
-  const typeSelect = document.createElement("select");
-  typeSelect.id = `${fieldPrefix}-type`;
-  typeSelect.name = "entryType";
-  [
-    ["diary", "일기"],
-    ["review", "리뷰"],
-  ].forEach(([value, label]) => {
-    // 기록 종류 선택지입니다.
-    const option = createElement("option", "", label);
-    option.value = value;
-    option.selected = draft.type === value;
-    typeSelect.append(option);
-  });
-  typeSelect.disabled = draft.pending;
-  typeField.append(typeLabel, typeSelect);
-
-  // 제목 입력 필드입니다.
-  const titleField = createElement("label", "note-field");
-  const titleLabel = createElement("span", "note-field-label", "제목 (선택)");
-  const titleInput = document.createElement("input");
-  titleInput.id = `${fieldPrefix}-title`;
-  titleInput.name = "title";
-  titleInput.type = "text";
-  titleInput.maxLength = NOTE_ENTRY_TITLE_MAX_LENGTH;
-  titleInput.value = draft.title;
-  titleInput.placeholder = "탐험에서 기억하고 싶은 제목";
-  titleInput.disabled = draft.pending;
-  // 제목 글자 수 표시입니다.
-  const titleCount = createElement("span", "note-character-count", `${draft.title.length}/${NOTE_ENTRY_TITLE_MAX_LENGTH}`);
-  titleCount.id = `${fieldPrefix}-title-count`;
-  titleInput.setAttribute("aria-describedby", titleCount.id);
-  titleField.append(titleLabel, titleInput, titleCount);
-
-  // 본문 입력 필드입니다.
-  const bodyField = createElement("label", "note-field");
-  const bodyLabel = createElement("span", "note-field-label", "본문 (필수)");
-  const bodyInput = document.createElement("textarea");
-  bodyInput.id = `${fieldPrefix}-body`;
-  bodyInput.name = "body";
-  bodyInput.rows = 6;
-  bodyInput.required = true;
-  bodyInput.maxLength = NOTE_ENTRY_BODY_MAX_LENGTH;
-  bodyInput.value = draft.body;
-  bodyInput.placeholder = "오늘의 탐험, 느낀 점, 다시 찾고 싶은 이유를 남겨보세요.";
-  bodyInput.disabled = draft.pending;
-  // 본문 글자 수 표시입니다.
-  const bodyCount = createElement("span", "note-character-count", `${draft.body.length}/${NOTE_ENTRY_BODY_MAX_LENGTH}`);
-  bodyCount.id = `${fieldPrefix}-body-count`;
-  bodyInput.setAttribute("aria-describedby", bodyCount.id);
-  bodyField.append(bodyLabel, bodyInput, bodyCount);
-
-  // 리뷰일 때만 표시하는 별점 필드입니다.
-  const ratingField = createElement("label", "note-field note-rating-field");
-  const ratingLabel = createElement("span", "note-field-label", "별점 (필수)");
-  const ratingSelect = document.createElement("select");
-  ratingSelect.id = `${fieldPrefix}-rating`;
-  ratingSelect.name = "rating";
-  // 아직 별점을 선택하지 않은 상태를 위한 안내 선택지입니다.
-  const emptyRatingOption = createElement("option", "", "별점을 선택하세요");
-  emptyRatingOption.value = "";
-  ratingSelect.append(emptyRatingOption);
-  [1, 2, 3, 4, 5].forEach((value) => {
-    // 1점부터 5점까지의 별점 선택지입니다.
-    const option = createElement("option", "", `${value}점 ${"★".repeat(value)}`);
-    option.value = String(value);
-    option.selected = Number(draft.rating) === value;
-    ratingSelect.append(option);
-  });
-  ratingField.append(ratingLabel, ratingSelect);
-
-  // 저장 처리 결과를 스크린리더에도 알리는 상태 문구입니다.
-  const status = createElement("p", `note-editor-status${draft.tone ? ` note-editor-status--${draft.tone}` : ""}`, draft.message);
-  status.setAttribute("role", "status");
-  // 수첩 기록 저장 버튼입니다.
-  const saveButton = createElement("button", "card-action card-action--primary note-save-button", draft.pending ? "저장 중…" : "기록 저장");
-  saveButton.type = "submit";
-  saveButton.disabled = draft.pending;
-  saveButton.setAttribute("aria-busy", draft.pending ? "true" : "false");
-
-  /**
-   * 입력: 없음.
-   * 출력: 없음.
-   * 역할: 기록 종류에 맞춰 별점 입력의 노출과 필수 상태를 갱신한다.
-   * 호출 예시: updateRatingField()
-   */
-  function updateRatingField() {
-    // 현재 선택된 기록이 리뷰인지 여부입니다.
-    const isReview = typeSelect.value === "review";
-    ratingField.hidden = !isReview;
-    ratingSelect.disabled = !isReview || draft.pending;
-    ratingSelect.required = isReview;
-  }
-
-  updateRatingField();
-  typeSelect.addEventListener("change", () => {
-    draft.type = typeSelect.value === "review" ? "review" : "diary";
-    draft.dirty = true;
-    draft.message = "";
-    draft.tone = "";
-    updateRatingField();
-  });
-  titleInput.addEventListener("input", () => {
-    draft.title = titleInput.value;
-    draft.dirty = true;
-    draft.message = "";
-    draft.tone = "";
-    titleCount.textContent = `${titleInput.value.length}/${NOTE_ENTRY_TITLE_MAX_LENGTH}`;
-  });
-  bodyInput.addEventListener("input", () => {
-    draft.body = bodyInput.value;
-    draft.dirty = true;
-    draft.message = "";
-    draft.tone = "";
-    bodyCount.textContent = `${bodyInput.value.length}/${NOTE_ENTRY_BODY_MAX_LENGTH}`;
-  });
-  ratingSelect.addEventListener("change", () => {
-    draft.rating = ratingSelect.value;
-    draft.dirty = true;
-    draft.message = "";
-    draft.tone = "";
-  });
-  details.addEventListener("toggle", () => {
-    draft.isOpen = details.open;
-  });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    saveNoteEntry(note.id);
-  });
-
-  form.append(typeField, titleField, bodyField, ratingField, status, saveButton);
-  details.append(form);
-  return details;
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
- * 역할: 모험가의 수첩 기록을 최신순 카드로 렌더링한다.
- * 호출 예시: renderNotes()
- */
-function renderNotes() {
-  // 수첩 목록 컨테이너입니다.
-  const list = select("#note-list");
-
-  if (!list) {
-    return;
-  }
-
-  list.replaceChildren();
-  if (state.notes.length === 0) {
-    // API가 정상 반환한 빈 수첩 상태입니다.
-    const emptyState = createElement("section", "note-empty-state");
-    emptyState.append(
-      createElement("h3", "", "아직 탐험 기록이 없습니다"),
-      createElement("p", "empty-message", "퀘스트를 완료하면 인증 사진과 일기·리뷰를 이곳에 차곡차곡 남길 수 있습니다."),
-    );
-    list.append(emptyState);
-    return;
-  }
-
-  state.notes.forEach((note, noteIndex) => {
-    // 수첩 기록 카드 요소입니다.
-    const card = createElement("article", "note-card");
-    // 수첩 아이콘 요소입니다.
-    const icon = createElement("span", "note-icon", "▤");
-    icon.setAttribute("aria-hidden", "true");
-    // 수첩 텍스트 묶음입니다.
-    const copy = createElement("div", "note-copy");
-    // 날짜와 획득 경험치를 묶는 상단 행입니다.
-    const topline = createElement("div", "note-topline");
-    topline.append(createElement("span", "note-date", formatDate(note.createdAt)), createElement("span", "category-tag", `${note.earnedXp} XP`));
-
-    // 완료한 퀘스트 제목입니다.
-    const title = createElement("h3", "", note.title);
-    // 완료 장소 이름입니다.
-    const place = createElement("p", "card-place", note.placeName);
-    // 시스템이 만든 퀘스트 완료 요약입니다.
-    const memo = createElement("p", "card-description", note.memo);
-    // 완료로 획득한 뱃지 목록입니다.
-    const badges = createElement("div", "note-badges");
-
-    note.badges.forEach((badge) => {
-      badges.append(createElement("span", "", String(badge)));
-    });
-
-    copy.append(topline, title, place, memo);
-    if (note.badges.length > 0) {
-      copy.append(badges);
-    }
-    if (note.photoRef) {
-      copy.append(createNotePhoto(note));
-    }
-    if (state.notesSource === "api") {
-      copy.append(createNoteEntryDisplay(note), createNoteEditor(note, noteIndex));
-    } else {
-      copy.append(createElement("p", "note-entry-empty", "지금은 연결이 끊겨 일기와 리뷰를 남길 수 없어요."));
-    }
-    card.append(icon, copy);
-    list.append(card);
-  });
-}
-
-/**
- * 입력: 꿈돌이 img 요소와 화면별 클래스 이름.
- * 출력: 없음.
- * 역할: 이미지의 실제 크기를 읽어 세로형과 일반형 표시 규칙을 자동 적용한다.
- * 호출 예시: configureGgumdoriArtwork(image, "ggumdori-card-art")
- */
-function configureGgumdoriArtwork(image, contextClass) {
-  image.classList.add("ggumdori-art", contextClass);
-
-  const applyAspectClass = () => {
-    if (!image.naturalWidth || !image.naturalHeight) {
-      return;
-    }
-
-    const isPortrait = image.naturalHeight / image.naturalWidth >= 1.25;
-    image.classList.toggle("ggumdori-art--portrait", isPortrait);
-    image.classList.toggle("ggumdori-art--standard", !isPortrait);
-    image.classList.add("is-aspect-ready");
-  };
-
-  image.addEventListener("load", applyAspectClass, { once: true });
-  if (image.complete) {
-    applyAspectClass();
   }
 }
 
 /* ──────────────────────────────────────────────
    S09 꿈돌이 도감 · S10 도감 상세 (명세 §5.2, §5.3, §5.4, §10 S09·S10)
    ────────────────────────────────────────────── */
-
-/**
- * 입력: 도감 API 원본 항목.
- * 출력: 화면에서 사용하는 도감 항목.
- * 역할: 서버 CatalogEntry 를 한 가지 모양으로 맞춘다. (명세 §16.3)
- * 호출 예시: normalizeCatalogEntry(rawEntry)
- */
-function normalizeCatalogEntry(rawEntry) {
-  // 도감 항목 원본입니다.
-  const entry = rawEntry || {};
-  // 퀘스트에 1:1:1 로 묶인 보상 쌍입니다. (명세 §5.1)
-  const rewardPair = entry.rewardPair || {};
-
-  return {
-    questId: String(entry.questId || ""),
-    // 도감의 식별자는 꿈돌이 id 입니다. 대표 설정과 홈 표시가 이 값을 씁니다.
-    ggumdoriId: String(rewardPair.ggumdoriId || entry.ggumdoriId || ""),
-    ggumdoriName: String(rewardPair.ggumdoriName || entry.ggumdoriName || "꿈돌이"),
-    ggumdoriImageRef: String(rewardPair.ggumdoriStillImageRef || entry.ggumdoriStillImageRef || ""),
-    ggumdoriDetailImageRef: String(entry.ggumdoriDetailImageRef || rewardPair.ggumdoriStillImageRef || entry.ggumdoriStillImageRef || ""),
-    completedCount: toNumber(entry.completedCount, 0),
-    requiredCount: toNumber(entry.requiredCount, 0),
-    badgeName: String(rewardPair.badgeName || entry.badgeName || "탐험 뱃지"),
-    badgeImageRef: String(rewardPair.badgeImageRef || entry.badgeImageRef || ""),
-    category: CATALOG_CATEGORY_LABELS[entry.category || rewardPair.category]
-      ? (entry.category || rewardPair.category)
-      : normalizeCategory(entry.category || rewardPair.category || "all"),
-    // locked | earned | unavailable. 종료된 퀘스트도 슬롯을 유지합니다. (명세 §5.2)
-    state: normalizeCatalogState(entry.state),
-    unlockedAt: String(entry.unlockedAt || ""),
-    equipped: Boolean(entry.equipped),
-    questTitle: String(entry.questTitle || ""),
-    placeName: String(entry.placeName || ""),
-    description: String(entry.description || ""),
-    unlockDescription: String(entry.unlockDescription || "연결된 퀘스트를 완료하면 얻을 수 있어요."),
-    catalogOrder: toNumber(entry.catalogOrder, 0),
-    // 이 도감 항목으로 이동할 수 있는 퀘스트 인스턴스입니다. "이 퀘스트 보기"에 씁니다.
-    instanceId: String(entry.instanceId || ""),
-  };
-}
-
-/**
- * 입력: 서버가 준 도감 상태 값.
- * 출력: locked | earned | unavailable 중 하나.
- * 역할: 상태 값을 세 가지로 좁힌다. (명세 §16.3)
- * 호출 예시: normalizeCatalogState("earned")
- */
-function normalizeCatalogState(rawState) {
-  // 소문자로 맞춘 상태 값입니다.
-  const value = String(rawState || "").toLowerCase();
-
-  if (value === "earned" || value === "unavailable") {
-    return value;
-  }
-
-  return "locked";
-}
-
-/**
- * 입력: 도감 API 응답 본문.
- * 출력: 화면에서 사용하는 CatalogPage.
- * 역할: 전체 수를 클라이언트가 세지 않고 서버값을 그대로 쓴다. (명세 §5.2)
- * 호출 예시: normalizeCatalogPage(payload)
- */
-function normalizeCatalogPage(payload) {
-  // 응답이 data 로 감싸여 온 경우의 실제 본문입니다.
-  const body = payload?.data || payload || {};
-  // 정규화한 도감 항목 목록입니다.
-  const entries = unwrapList(body.entries || body).map(normalizeCatalogEntry);
-
-  return {
-    earnedCount: toNumber(body.earnedCount, entries.filter((item) => item.state === "earned").length),
-    totalCount: toNumber(body.totalCount, entries.length),
-    entries,
-    nextCursor: String(body.nextCursor || ""),
-  };
-}
 
 /**
  * 입력: 없음.
@@ -7938,9 +7157,9 @@ function buildServerCatalog() {
  * 입력: 없음.
  * 출력: 목업 도감 페이지.
  * 역할: 서버가 없을 때 퀘스트의 rewardPair 로 도감을 만든다. 도감은 퀘스트에서 파생된다. (명세 §5.1, §5.2)
- * 호출 예시: state.catalog = buildFallbackCatalog()
+ * 호출 예시: state.catalog = buildExampleCatalog()
  */
-function buildFallbackCatalog() {
+function buildExampleCatalog() {
   // 도감 항목 목록입니다. 등록 순서를 안정적으로 유지합니다. (명세 §10 S09)
   const entries = [];
   // 이미 담은 꿈돌이 id 모음입니다. 같은 꿈돌이를 두 번 넣지 않습니다.
@@ -7976,7 +7195,7 @@ function buildFallbackCatalog() {
   });
 
   // 2. 퀘스트에 아직 연결되지 않은 기존 꿈돌이 에셋도 슬롯을 유지합니다. (명세 §5.2)
-  FALLBACK_GGUMDORI.forEach((item) => {
+  exampleData.EXAMPLE_GGUMDORI.forEach((item) => {
     if (seen.has(item.id)) {
       return;
     }
@@ -8023,22 +7242,18 @@ async function loadCatalog(_cursor = "") {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 홈 대표 꿈돌이 표시가 도감과 같은 목록을 보게 맞춘다. (명세 §5.4)
- * 호출 예시: syncGgumdoriFromCatalog()
+ * 역할: 도감의 검색어, 획득 여부, 분류를 한 번에 지운다.
+ * 호출 예시: button.addEventListener("click", resetCollectionFilters)
  */
-function syncGgumdoriFromCatalog() {
-  if (state.catalog.entries.length === 0) {
-    return;
+function resetCollectionFilters() {
+  state.catalogSearch = "";
+  state.catalogStatusFilter = "all";
+  state.catalogCategory = "all";
+  const search = select("#collection-search");
+  if (search) {
+    search.value = "";
   }
-
-  state.ggumdori = state.catalog.entries.map((entry) => ({
-    id: entry.ggumdoriId,
-    name: entry.ggumdoriName,
-    themeCategory: entry.category,
-    unlocked: entry.state === "earned",
-    condition: entry.unlockDescription,
-    imageRef: entry.ggumdoriImageRef,
-  }));
+  renderCollection();
 }
 
 /**
@@ -8075,16 +7290,16 @@ function getVisibleCatalogEntries() {
 }
 
 /**
- * 입력: 없음.
+ * 입력: 숨은 화면이어도 지금 그릴지 여부.
  * 출력: 없음.
  * 역할: 획득 수·전체 수, 필터, 3열 그리드를 그린다. (명세 §10 S09)
  * 호출 예시: renderCollection()
  */
-function renderCollection() {
+function renderCollection(isForced = false) {
   // 꿈돌이 그리드 컨테이너입니다.
   const grid = select("#ggumdori-grid");
 
-  if (!grid) {
+  if (!grid || !isForced && postponeWhileHidden("collection", renderCollection)) {
     return;
   }
 
@@ -8118,11 +7333,32 @@ function renderCollection() {
 
   // 현재 필터를 통과한 도감 항목입니다.
   const entries = getVisibleCatalogEntries();
+  if (state.activeView === "collection") {
+    announceChange("collection", message("꿈돌이 {count}종", { count: entries.length }));
+  }
 
   grid.replaceChildren();
 
+  if (state.failedLoads.has("ggumdori")) {
+    const note = createRetryNote("모은 꿈돌이를 받지 못했어요.", retryFailedLoads);
+    note.classList.add("retry-note--wide");
+    grid.append(note);
+    // 받은 것이 하나도 없으면 "조건에 맞는 것이 없다"고 하지 않습니다.
+    if (state.catalog.entries.length === 0) {
+      return;
+    }
+  }
   if (entries.length === 0) {
-    grid.append(createElement("p", "empty-message", "조건에 맞는 꿈돌이가 없습니다."));
+    const note = createElement("div", "retry-note retry-note--wide");
+    const button = createElement("button", "px-button px-button--ghost", "전체 보기");
+    button.type = "button";
+    button.addEventListener("click", resetCollectionFilters);
+    // 하나도 만나지 못한 사람에게 "조건에 맞는 것이 없다"고 하면 고장으로 읽힙니다.
+    const hasEarned = state.catalog.entries.some((entry) => entry.state === "earned");
+    note.append(createElement("p", "", state.catalogStatusFilter === "earned" && !hasEarned
+      ? "아직 만난 꿈돌이가 없어요. 퀘스트를 끝내면 첫 꿈돌이를 만나요."
+      : "조건에 맞는 꿈돌이가 없어요."), button);
+    grid.append(note);
     return;
   }
 
@@ -8210,18 +7446,18 @@ function createCatalogCard(entry) {
 /**
  * 입력: 도감 상태 값.
  * 출력: 화면에 표시할 상태 문구.
- * 역할: 획득·미획득·획득 불가를 한국어로 알린다. (명세 §5.2, §5.3)
+ * 역할: 만났는지, 아직인지, 지금은 만날 수 없는지를 한국어로 알린다. (명세 §5.2, §5.3)
  * 호출 예시: getCatalogStateLabel("unavailable")
  */
 function getCatalogStateLabel(catalogState) {
   if (catalogState === "earned") {
-    return "획득";
+    return "만났어요";
   }
   if (catalogState === "unavailable") {
-    return "현재 획득 불가";
+    return "지금은 만날 수 없어요";
   }
 
-  return "미획득";
+  return "아직 못 만났어요";
 }
 
 /**
@@ -8327,7 +7563,7 @@ function openGgumdoriPickerSheet(mode = "new") {
  * 호출 예시: getGgumdoriPickerRoom()
  */
 function getGgumdoriPickerRoom() {
-  return state.ggumdoriPickerMode === "add" ? photoStudio.getRoom() : MAX_PHOTO_CAST;
+  return state.ggumdoriPickerMode === "add" && photoStudio ? photoStudio.getRoom() : MAX_PHOTO_CAST;
 }
 
 /**
@@ -8368,10 +7604,10 @@ function confirmGgumdoriPickerSelection() {
     return;
   }
   closeGgumdoriPickerSheet();
-  if (mode === "add" && photoStudio.isOpen()) {
+  if (mode === "add" && photoStudio?.isOpen()) {
     void photoStudio.addCharacters(selection);
   } else {
-    photoStudio.open(selection);
+    void openPhotoStudio(selection);
   }
 }
 
@@ -8419,7 +7655,12 @@ function renderGgumdoriPickerSheet() {
   sheet.replaceChildren();
 
   const scrim = createElement("div", "quest-sheet__scrim");
-  scrim.addEventListener("click", closeGgumdoriPickerSheet);
+  scrim.addEventListener("click", () => {
+    // 여럿 고르다 배경을 스쳐도 고른 것을 잃지 않게, 고른 뒤에는 닫기 단추로만 닫습니다.
+    if (state.ggumdoriPickerSelection.length === 0) {
+      closeGgumdoriPickerSheet();
+    }
+  });
 
   const panel = createElement("section", "quest-sheet__panel");
   panel.setAttribute("role", "dialog");
@@ -8459,7 +7700,7 @@ function renderGgumdoriPickerSheet() {
 
   if (earnedEntries.length === 0) {
     body.append(
-      createElement("p", "empty-message", "아직 획득한 꿈돌이가 없어요. 퀘스트를 완료해 꿈돌이를 모아보세요."),
+      createElement("p", "empty-message", "아직 만난 꿈돌이가 없어요. 퀘스트를 마치면 새 꿈돌이를 만나요."),
     );
   } else {
     body.append(createElement(
@@ -8570,6 +7811,13 @@ async function chooseCharacter(entry) {
     return;
   }
   state.isSavingCharacter = true;
+  // 저장을 기다리는 동안에도 고른 카드를 바로 표시합니다. 실패하면 아래에서 다시 그려 되돌립니다.
+  select("#character-sheet")?.querySelectorAll("[data-character]").forEach((card) => {
+    const isPicked = card.dataset.character === entry.ggumdoriId;
+    card.classList.toggle("is-selected", isPicked);
+    card.setAttribute("aria-pressed", String(isPicked));
+    card.toggleAttribute("aria-busy", isPicked);
+  });
   try {
     await setFeaturedGgumdori(entry);
   } finally {
@@ -8826,7 +8074,7 @@ function renderCatalogSheet() {
   } else if (entry.ggumdoriImageRef) {
     const image = document.createElement("img");
     setGgumdoriImageSource(image, getGgumdoriImageRef(entry, true, true));
-    image.alt = message("{name} 미획득", { name: message(entry.ggumdoriName) });
+    image.alt = message("{name}, 아직 못 만났어요", { name: message(entry.ggumdoriName) });
     figure.append(image);
   }
   if (!isEarned) {
@@ -8853,7 +8101,7 @@ function renderCatalogSheet() {
     createElement(
       "span",
       "px-body",
-      isEarned ? (entry.unlockedAt ? `${formatDate(entry.unlockedAt)} 획득` : "획득함") : "미획득",
+      isEarned ? (entry.unlockedAt ? message("{date}에 만났어요", { date: formatDate(entry.unlockedAt) }) : "만났어요") : "아직 못 만났어요",
     ),
   );
   badgeRow.append(badgeMeta);
@@ -8872,9 +8120,9 @@ function renderCatalogSheet() {
     body.append(questPanel);
   }
 
-  // 미획득은 해금 조건을, 보유 보상은 서버에 기록된 획득일을 보여 줍니다.
+  // 아직이면 만나는 방법을, 만났으면 서버에 기록된 날을 보여 줍니다.
   const conditionPanel = createElement("section", "px-panel");
-  conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "획득 기록" : "해금 조건"));
+  conditionPanel.append(createElement("h3", "section-title", entry.category === "family" ? "소개" : isEarned ? "만난 날" : "만나는 방법"));
   conditionPanel.append(
     createElement(
       "p",
@@ -8882,7 +8130,7 @@ function renderCatalogSheet() {
       isEarned
         ? entry.unlockedAt
           ? message("{date}에 이 꿈돌이를 만났어요.", { date: formatDate(entry.unlockedAt) })
-          : (entry.category === "family" && entry.description) || "보유한 꿈돌이입니다."
+          : (entry.category === "family" && entry.description) || "이미 만난 꿈돌이예요."
         : entry.unlockDescription,
     ),
   );
@@ -8918,7 +8166,7 @@ function renderCatalogSheet() {
       // 도감 상세를 닫고 촬영 화면으로 넘어갑니다.
       const targetId = entry.ggumdoriId;
       closeCatalogSheet();
-      photoStudio.open([targetId]);
+      void openPhotoStudio([targetId]);
     });
 
     footer.append(featureButton, photoButton);
@@ -8944,6 +8192,17 @@ function renderCatalogSheet() {
     footer.append(gameButton);
   } else {
     footer.append(createElement("p", "data-note", "아직 연결된 퀘스트가 없어요."));
+    if (SERVER_THEMES[entry.category]) {
+      // 같은 종류의 퀘스트를 끝내면 만날 수 있으므로 그 목록으로 이어 줍니다.
+      const listButton = createElement("button", "px-button px-button--primary", "같은 종류 퀘스트 보기");
+      listButton.type = "button";
+      listButton.addEventListener("click", () => {
+        closeCatalogSheet();
+        openQuestSegment("find");
+        setCategories([entry.category]);
+      });
+      footer.append(listButton);
+    }
   }
 
   panel.append(head, body, footer);
@@ -9045,7 +8304,8 @@ function suggestNickname() {
 function formatNicknameSuggestion(prefixIndex, nounIndex) {
   const prefix = localize(NICKNAME_PREFIXES[prefixIndex], NICKNAME_PREFIXES_EN[prefixIndex]);
   const noun = localize(NICKNAME_NOUNS[nounIndex], NICKNAME_NOUNS_EN[nounIndex]);
-  return `${prefix} ${noun}`;
+  // 일본어와 중국어는 띄어 쓰지 않습니다.
+  return ["jpn", "chs", "cht"].includes(state.uiLanguage) ? `${prefix}${noun}` : `${prefix} ${noun}`;
 }
 
 /**
@@ -9066,6 +8326,8 @@ function displayNickname(nickname) {
   const nounLists = [
     { nouns: NICKNAME_NOUNS, prefixes: NICKNAME_PREFIXES },
     { nouns: NICKNAME_NOUNS_EN, prefixes: NICKNAME_PREFIXES_EN },
+    // 예전에 꿈돌이를 Dreamdol로 적어 저장한 이름도 알아봅니다.
+    { nouns: ["Dreamdol"], prefixes: NICKNAME_PREFIXES_EN },
   ];
   for (const { nouns, prefixes } of nounLists) {
     for (let nounIndex = 0; nounIndex < nouns.length; nounIndex += 1) {
@@ -9094,6 +8356,9 @@ function enterNicknameStep() {
   state.accountStep = "nickname";
   state.nicknameDraft = state.nicknameDraft || suggestNickname();
   renderAccountStep();
+  // 동의 칸이 사라진 자리에 초점을 남기지 않고 이름 칸부터 보이게 합니다.
+  select("#consent-panel")?.scrollIntoView({ block: "start" });
+  select("#nickname-input")?.focus({ preventScroll: true });
 }
 
 /**
@@ -9114,15 +8379,94 @@ function renderAccountStep() {
 
   // 닉네임 단계인지 여부입니다.
   const isNicknameStep = state.accountStep === "nickname";
+  // 이 기기에서 처음 연 사람인지 여부입니다. 한 번 본 소개는 다시 보여 주지 않습니다.
+  const isIntroStep = !isNicknameStep && !state.accessToken && readStorageValue(INTRO_SEEN_KEY) !== "true";
 
-  consentStep.hidden = isNicknameStep;
+  consentStep.hidden = isNicknameStep || isIntroStep;
   nicknameStep.hidden = !isNicknameStep;
+  // 앞 단계의 안내가 남으면 다음으로 넘어간 줄 모르므로 함께 감춥니다.
+  select("#consent-kicker").hidden = isNicknameStep || isIntroStep;
+  select("#consent-copy").hidden = isNicknameStep || isIntroStep;
+  renderIntroStep(isIntroStep);
+  if (isNicknameStep) {
+    renderFirstSettings();
+  }
 
   // 닉네임 입력 칸입니다.
   const input = select("#nickname-input");
   if (input instanceof HTMLInputElement && input.value !== state.nicknameDraft) {
     input.value = state.nicknameDraft;
   }
+}
+
+/**
+ * 입력: 소개를 보여 줄 차례인지 여부.
+ * 출력: 없음.
+ * 역할: 동의를 받기 전에 이 앱에서 할 수 있는 일을 세 장으로 알린다. (명세 §10 S01)
+ * 호출 예시: renderIntroStep(true)
+ */
+function renderIntroStep(isShown) {
+  select("#intro-step").hidden = !isShown;
+  if (!isShown) {
+    return;
+  }
+  const { art, title, copy } = INTRO_CARDS[state.introCard];
+  select("#intro-art").src = art;
+  select("#intro-title").textContent = title;
+  select("#intro-copy").textContent = copy;
+  select("#intro-count").textContent = message("{page} / {total}", { page: state.introCard + 1, total: INTRO_CARDS.length });
+  select("#intro-next").textContent = state.introCard === INTRO_CARDS.length - 1 ? "시작하기" : "다음";
+}
+
+/**
+ * 입력: 바로 끝낼지 여부.
+ * 출력: 없음.
+ * 역할: 소개를 한 장 넘기거나 마치고 동의 화면으로 간다.
+ * 호출 예시: moveIntro(false)
+ */
+function moveIntro(isDone) {
+  state.introCard += 1;
+  if (isDone || state.introCard >= INTRO_CARDS.length) {
+    state.introCard = 0;
+    writeStorageValue(INTRO_SEEN_KEY, "true");
+  }
+  renderAccountStep();
+  const heading = select("#intro-step").hidden ? select("#consent-title") : select("#intro-title");
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 소리, 진동, 움직임을 처음 울리기 전에 한 번에 고르게 한다. 설정 화면과 같은 값을 쓴다.
+ * 호출 예시: renderFirstSettings()
+ */
+function renderFirstSettings() {
+  const group = select("#first-settings");
+  const choices = [
+    ["musicEnabled", "배경음악"], ["effectEnabled", "효과음"],
+    ...(canVibrate() ? [["vibration", "진동"]] : []), ["reducedMotion", "움직임 줄이기"],
+  ];
+  group.replaceChildren(group.querySelector("legend"), ...choices.map(([key, label]) => {
+    const row = createElement("label", "first-settings__item");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = Boolean(state.appSettings[key]);
+    input.addEventListener("change", () => changeAppSetting(key, input.checked));
+    row.append(input, createElement("span", "", label));
+    return row;
+  }));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 진동을 낼 수 있는 기기이면 true.
+ * 역할: 아이폰처럼 진동 기능이 없는 곳에서는 아무 일도 없는 스위치를 보여 주지 않는다.
+ * 호출 예시: if (canVibrate()) items.push(...)
+ */
+function canVibrate() {
+  return typeof navigator.vibrate === "function";
 }
 
 /**
@@ -9148,6 +8492,48 @@ async function confirmNickname() {
   setConsentMessage("");
   renderAll();
   continueFirstVisit();
+}
+
+/**
+ * 입력: 서버가 준 다른 계정의 토큰과 사용자.
+ * 출력: 새 계정의 자료를 다시 불러오는 Promise.
+ * 역할: 테스트 계정이나 심사용 계정으로 세션을 바꾼다.
+ * 호출 예시: await switchAccount(payload)
+ */
+async function switchAccount(payload) {
+  state.sessionVersion += 1;
+  state.accessToken = payload.accessToken;
+  writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
+  state.user = { ...state.user, nickname: payload.user.nickname };
+  state.accountMessage = payload.user.isReviewAccount ? "심사용 계정으로 전환했어요." : "테스트 계정으로 전환했어요.";
+  await loadInitialData(true);
+}
+
+/**
+ * 입력: 없음. 로그인한 뒤에 부른다.
+ * 출력: 심사용 계정인지 여부 Promise.
+ * 역할: 심사용 주소로 들어온 사람을 빈 도감의 심사용 계정으로 바꾼다. 코드가 틀리면 지금 계정을 그대로 쓴다.
+ * 호출 예시: if (await enterReviewAccount()) { ... }
+ */
+async function enterReviewAccount() {
+  if (!REVIEW_CODE || state.user.isReviewAccount) {
+    return state.user.isReviewAccount === true;
+  }
+  const isCurrentSession = captureSession();
+  try {
+    const payload = await fetchJson("/api/auth/review", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: REVIEW_CODE }),
+    });
+    if (!isCurrentSession()) {
+      return false;
+    }
+    await switchAccount(payload);
+    return true;
+  } catch (error) {
+    return false;
+  }
 }
 
 /**
@@ -9183,12 +8569,7 @@ async function saveNickname(nickname) {
     // 그 계정의 도감·뱃지를 다시 불러옵니다.
     if (payload.accessToken) {
       state.nicknamePending = false;
-      state.sessionVersion += 1;
-      state.accessToken = payload.accessToken;
-      writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
-      state.user = { ...state.user, nickname: payload.user.nickname };
-      state.accountMessage = "테스트 계정으로 전환했어요.";
-      await loadInitialData(true);
+      await switchAccount(payload);
       return true;
     }
     state.requestVersions.user += 1;
@@ -9197,7 +8578,10 @@ async function saveNickname(nickname) {
     return true;
   } catch (error) {
     if (isCurrentSession()) {
-      state.accountMessage = "닉네임을 저장하지 못했어요. 20자 이내로 입력하고 다시 시도해주세요.";
+      // 서버가 이름을 거절한 것과 연결이 끊긴 것은 고칠 방법이 다릅니다.
+      state.accountMessage = [400, 422].includes(error.status)
+        ? "닉네임을 저장하지 못했어요. 20자 이내로 적고 다시 눌러 주세요."
+        : "닉네임을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.";
       setConsentMessage(state.accountMessage);
       renderAccountPanel();
     }
@@ -9225,6 +8609,8 @@ async function startAccountLink(provider) {
   }
 
   state.accountLinkState = "pending";
+  // 연결을 취소하거나 실패하면 지금 쓰던 체험 계정으로 돌아옵니다. (명세 §9.3)
+  writeStorageValue(GUEST_TOKEN_KEY, state.accessToken);
   state.accountMessage = "소셜 계정으로 로그인해요. 체험 계정 기록은 옮겨지지 않아요.";
   renderAccountPanel();
   await handleOAuthLogin(provider);
@@ -9232,96 +8618,41 @@ async function startAccountLink(provider) {
 
 /**
  * 입력: 없음.
- * 출력: 관심사 저장과 대전 전체 관광지 조회 패널.
- * 역할: 기존 6개 관심사를 마이페이지의 기존 시각 스타일로 제공합니다.
+ * 출력: 고른 취향과 다시 고르는 단추가 있는 칸.
+ * 역할: 취향을 한 곳에서만 고르게 한다. 종류의 이름과 그림은 지도, 목록, 취향 조사가 모두 같다.
  * 호출 예시: panel.append(renderInterestSettings())
  */
 function renderInterestSettings() {
   const section = createElement("div", "account-field");
-  section.append(createElement("span", "account-field__label", "관심사"));
   section.append(
-    createElement("p", "data-note", "관심사는 주변 추천과 대전 전체 관광지 탐색에 사용합니다."),
+    createElement("span", "account-field__label", "내 취향"),
+    createElement("p", "data-note", "고른 종류를 추천과 코스에서 먼저 보여 드려요."),
   );
-
-  const labels = {
-    nature: "자연·산책",
-    science: "과학·우주",
-    downtown: "원도심·역사",
-    market: "시장·상권",
-    mobility: "이동·타슈",
-    nightview: "문화·야경",
-  };
-  const chips = createElement("div", "chip-row");
-  INTEREST_CATEGORIES.forEach((category) => {
-    const active = state.interestDraft.includes(category);
-    const button = createElement("button", `chip-button${active ? " is-active" : ""}`, labels[category]);
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(active));
-    button.addEventListener("click", () => {
-      state.interestDraft = active
-        ? state.interestDraft.filter((item) => item !== category)
-        : [...state.interestDraft, category];
-      renderAccountPanel();
-    });
-    chips.append(button);
-  });
-  section.append(chips);
-
-  const actions = createElement("div", "account-field__controls");
-  const saveButton = createElement("button", "px-button px-button--primary", "관심사 저장");
-  saveButton.type = "button";
-  saveButton.addEventListener("click", savePreferences);
-  const attractionsButton = createElement("button", "px-button px-button--ghost", "대전 전체 관광지");
-  attractionsButton.type = "button";
-  attractionsButton.addEventListener("click", loadAttractions);
-  const surveyButton = createElement("button", "px-button px-button--ghost", "그림으로 다시 고르기");
+  const codes = getSavedStyles(state.preference);
+  const styles = TASTE_STYLES.filter(({ code }) => codes.includes(code));
+  if (styles.length > 0) {
+    const list = createElement("p", "taste-tags");
+    list.append(...styles.map(({ art, label }) => createCategoryTag(art, label)));
+    section.append(list);
+  }
+  const surveyButton = createElement("button", "px-button px-button--ghost", styles.length > 0 ? "취향 다시 고르기" : "취향 고르기");
   surveyButton.type = "button";
   surveyButton.addEventListener("click", openTasteSurvey);
-  actions.append(saveButton, surveyButton, attractionsButton);
-  section.append(actions);
-
-  if (state.interestMessage) {
-    section.append(createElement("p", "data-note", state.interestMessage));
-  }
-  if (state.attractionMessage) {
-    section.append(createElement("p", "data-note", state.attractionMessage));
-  }
-  state.attractions.slice(0, state.attractionLimit).forEach((item) => {
-    const button = createElement("button", "quest-line");
-    button.type = "button";
-    button.append(createElement("span", "quest-line__title", item.placeName));
-    button.disabled = !Number.isFinite(item.lat) || !Number.isFinite(item.lng);
-    button.addEventListener("click", () => {
-      state.plannedCategories = [normalizeCategory(item.category)];
-      setActiveView("home");
-      setPlanningLocation(item.lat, item.lng, item.placeName);
-    });
-    section.append(button);
-  });
-  if (state.attractions.length > state.attractionLimit) {
-    // 뒤쪽 추천도 기존 버튼 스타일로 계속 조회할 수 있습니다.
-    const moreButton = createElement("button", "px-button px-button--ghost", "관광지 더 보기");
-    moreButton.type = "button";
-    moreButton.addEventListener("click", () => {
-      state.attractionLimit += 5;
-      renderAccountPanel();
-    });
-    section.append(moreButton);
-  }
+  section.append(surveyButton);
   return section;
 }
 
 /**
- * 입력: 없음.
+ * 입력: 숨은 화면이어도 지금 그릴지 여부.
  * 출력: 없음.
  * 역할: 마이페이지 계정 영역을 현재 계정 종류에 맞게 그린다. (명세 §10 S12 계정)
  * 호출 예시: renderAccountPanel()
  */
-function renderAccountPanel() {
+function renderAccountPanel(isForced = false) {
   // 계정 영역 컨테이너입니다.
   const panel = select("#me-account-details");
 
-  if (!panel) {
+  if (!panel || !isForced && postponeWhileHidden("me", renderAccountPanel)) {
     return;
   }
 
@@ -9329,6 +8660,7 @@ function renderAccountPanel() {
   const isDemo = state.user.accountType !== "social";
 
   panel.replaceChildren();
+  const profilePanel = select("#me-profile-details");
 
   // 닉네임 변경 줄입니다. 중복을 허용한다는 점을 함께 알립니다. (명세 §9.4)
   const nicknameRow = createElement("div", "account-field");
@@ -9348,7 +8680,7 @@ function renderAccountPanel() {
     // 사용자가 입력한 새 닉네임입니다.
     const next = nicknameInput.value.trim();
     if (!next) {
-      state.accountMessage = "닉네임을 입력해주세요.";
+      state.accountMessage = "닉네임을 적어 주세요.";
       renderAccountPanel();
       return;
     }
@@ -9360,11 +8692,13 @@ function renderAccountPanel() {
   nicknameControls.append(nicknameInput, nicknameSave);
   nicknameRow.append(nicknameControls);
   nicknameRow.append(createElement("p", "data-note", "같은 닉네임을 여러 명이 써도 괜찮아요."));
-  panel.append(nicknameRow);
+  profilePanel.replaceChildren(
+    nicknameRow, createElement("p", "data-note account-message", state.accountMessage), renderInterestSettings(),
+  );
 
   // 계정 연결 상태입니다. 소셜과 게스트를 다르게 보여 줍니다. (명세 §9.4, §10 S12)
   const accountRow = createElement("div", "account-field");
-  accountRow.append(createElement("span", "account-field__label", "계정"));
+  accountRow.append(createElement("span", "account-field__label", "로그인 상태"));
 
   if (isDemo) {
     accountRow.append(createElement("p", "px-body", "나만의 체험 계정"));
@@ -9407,26 +8741,174 @@ function renderAccountPanel() {
   }
 
   panel.append(accountRow);
-  panel.append(renderInterestSettings());
 
   // 연결 결과 등을 알리는 문구입니다.
-  const notice = createElement("p", "data-note account-message", state.accountMessage);
-  notice.setAttribute("aria-live", "polite");
-  panel.append(notice);
+  panel.append(createElement("p", "data-note account-message", state.accountMessage));
+  announceChange("account", message(state.accountMessage));
 
   // 로그아웃과 회원 탈퇴입니다. (명세 §10 S12)
   const dangerRow = createElement("div", "account-field__controls");
   const logoutButton = createElement("button", "px-button px-button--ghost", "로그아웃");
   logoutButton.type = "button";
-  logoutButton.addEventListener("click", handleLogout);
+  logoutButton.addEventListener("click", () => askLogout(dangerRow));
 
-  const withdrawButton = createElement("button", "px-button px-button--danger", "회원 탈퇴 · 준비 중");
-  withdrawButton.type = "button";
-  withdrawButton.disabled = true;
-  withdrawButton.title = "계정 삭제 기능은 현재 제공하지 않습니다.";
+  dangerRow.append(logoutButton);
+  // 탈퇴는 서버 기능이 생기면 단추로 바꿉니다. 그전에는 지금 할 수 있는 일을 글로 알립니다.
+  panel.append(dangerRow, createElement("p", "data-note", "회원 탈퇴는 준비하고 있어요. 이 기기의 기록은 아래 ‘이 기기의 기록’에서 지금 지울 수 있어요."));
+  renderDevicePanel();
+}
 
-  dangerRow.append(logoutButton, withdrawButton);
-  panel.append(dangerRow);
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 이 기기에 무엇이 저장되어 있는지 보여 주고, 다른 기기로 옮기거나 모두 지울 수 있게 한다.
+ * 호출 예시: renderDevicePanel()
+ */
+function renderDevicePanel() {
+  const panel = select("#me-device");
+  if (!panel) {
+    return;
+  }
+  const { days, saved, bytes } = countDeviceData(localStorage);
+  const summary = message("일정 {days}일, 저장한 곳 {saved}곳, 모두 {size}KB", { days, saved, size: Math.max(1, Math.round(bytes / 1024)) });
+  const isGuest = state.user.accountType !== "social";
+  panel.replaceChildren(
+    createElement("p", "px-body", summary),
+    createElement("p", "data-note", "일정, 저장한 곳, 화면 설정, 게임 기록은 이 기기에만 남아요. 완료한 퀘스트와 꿈돌이는 서버에 남아요."),
+  );
+  if (isGuest && window.matchMedia("(display-mode: browser)").matches) {
+    panel.append(createElement("p", "data-note account-warning", "아이폰의 사파리는 7일 동안 열지 않으면 기록을 지울 수 있어요. 홈 화면에 두면 오래 남아요."));
+  }
+  if (isGuest) {
+    panel.append(createTransferRow());
+  }
+
+  const eraseRow = createElement("div", "account-field__controls");
+  const erase = createElement("button", "px-button px-button--ghost", "이 기기에서 모두 지우기");
+  erase.type = "button";
+  erase.addEventListener("click", () => {
+    const note = createElement("p", "data-note account-warning", isGuest
+      ? "일정과 저장한 곳을 지우고, 이 기기에서 지금 계정으로 다시 들어올 수 없게 해요. 되돌릴 수 없어요."
+      : "일정과 저장한 곳을 지우고 로그아웃해요. 되돌릴 수 없어요.");
+    note.tabIndex = -1;
+    const confirm = createElement("button", "px-button px-button--danger", "모두 지우기");
+    confirm.type = "button";
+    confirm.addEventListener("click", () => eraseThisDevice(confirm));
+    const cancel = createElement("button", "px-button px-button--ghost", "취소");
+    cancel.type = "button";
+    cancel.addEventListener("click", renderDevicePanel);
+    eraseRow.replaceChildren(note, confirm, cancel);
+    note.focus({ preventScroll: true });
+  });
+  eraseRow.append(erase);
+  panel.append(eraseRow);
+}
+
+/**
+ * 입력: 눌린 단추.
+ * 출력: 처리 Promise.
+ * 역할: 서버에서 이 기기의 로그인을 끊은 뒤 저장한 것을 모두 지우고 처음 화면으로 돌아간다.
+ * 호출 예시: eraseThisDevice(button)
+ */
+async function eraseThisDevice(button) {
+  button.disabled = true;
+  if (!await revokeSession(readStorageValue(GUEST_ID_KEY) || "")) {
+    updateSystemStatus(false, "지우지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
+    button.disabled = false;
+    return;
+  }
+  eraseDeviceData([localStorage, sessionStorage]);
+  window.location.replace(window.location.pathname);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 기록을 다른 기기로 옮기는 코드를 만드는 칸.
+ * 역할: 홈 화면에 설치한 앱이나 다른 휴대폰에서 같은 계정을 이어 쓰게 한다.
+ * 호출 예시: panel.append(createTransferRow())
+ */
+function createTransferRow() {
+  const row = createElement("div", "account-field");
+  const button = createElement("button", "px-button px-button--ghost", "다른 기기로 옮기기");
+  button.type = "button";
+  const result = createElement("p", "data-note", "홈 화면에 둔 앱이나 다른 휴대폰에서 이어 쓰려면 코드를 만들어 주세요.");
+  result.setAttribute("aria-live", "polite");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const { code, expiresInSeconds } = await fetchJson("/api/auth/transfer-code", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: packDeviceData(localStorage) }),
+      });
+      const text = createElement("strong", "transfer-code", `${code.slice(0, 5)}-${code.slice(5)}`);
+      text.translate = false;
+      result.replaceChildren(text, createElement("span", "", message("{minutes}분 안에 새 기기의 시작 화면에서 ‘쓰던 기록 가져오기’를 눌러 적어 주세요. 한 번만 쓸 수 있어요.", {
+        minutes: Math.round(expiresInSeconds / 60),
+      })));
+    } catch (error) {
+      result.textContent = "코드를 만들지 못했어요. 연결을 확인하고 다시 눌러 주세요.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+  row.append(button, result);
+  return row;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 시작 화면의 "쓰던 기록 가져오기"에서 코드를 받아 같은 계정으로 들어간다. 필수 동의는 똑같이 받는다.
+ * 호출 예시: bindTransferForm()
+ */
+function bindTransferForm() {
+  const form = select("#transfer-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (["#age-confirmed", "#terms-consent", "#privacy-consent", "#location-consent"].some((selector) => !select(selector)?.checked)) {
+      showMissingConsent("네 가지에 모두 동의하면 시작할 수 있어요.");
+      return;
+    }
+    const input = select("#transfer-code-input");
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const payload = await fetchJson("/api/auth/transfer-code/redeem", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: input.value }),
+      });
+      if (!payload.ok) {
+        setConsentMessage("코드가 맞지 않거나 시간이 지났어요. 새 코드를 만들어 다시 적어 주세요.");
+        return;
+      }
+      writeStorageValue(ACCESS_TOKEN_KEY, payload.accessToken);
+      writeStorageValue(GUEST_ID_KEY, payload.guestId);
+      unpackDeviceData(localStorage, payload.data);
+      // 일정과 저장한 곳을 처음부터 다시 읽게 합니다.
+      window.location.reload();
+    } catch (error) {
+      setConsentMessage("기록을 가져오지 못했어요. 연결을 확인하고 다시 눌러 주세요.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+/**
+ * 입력: 로그아웃 단추가 있는 줄.
+ * 출력: 없음.
+ * 역할: 잘못 눌러도 바로 나가지 않게 그 자리에서 한 번 되묻고, 기기에 남는 것을 알린다.
+ * 호출 예시: logoutButton.addEventListener("click", () => askLogout(row))
+ */
+function askLogout(row) {
+  const note = createElement("p", "data-note account-warning", "로그아웃할까요? 일정과 저장한 곳은 이 기기에 남아요.");
+  note.tabIndex = -1;
+  const confirmButton = createElement("button", "px-button px-button--primary", "로그아웃");
+  confirmButton.type = "button";
+  confirmButton.addEventListener("click", handleLogout);
+  const cancelButton = createElement("button", "px-button px-button--ghost", "취소");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", renderAccountPanel);
+  row.replaceChildren(note, confirmButton, cancelButton);
+  note.focus({ preventScroll: true });
 }
 
 /**
@@ -9449,6 +8931,8 @@ function getProviderLabel(provider) {
  * 호출 예시: handleLogout()
  */
 function handleLogout() {
+  // 이미 새어 나갔을지 모를 토큰도 서버에서 끊습니다. 답을 기다리지 않습니다.
+  void revokeSession();
   state.accessToken = "";
   state.user = { ...FALLBACK_USER };
   state.badges = [];
@@ -9464,6 +8948,15 @@ function handleLogout() {
   removeStorageValue(ACCESS_TOKEN_KEY);
   // 로그아웃은 연결 대기 중인 게스트 토큰까지 정리합니다. 게스트 ID는 남겨 다시 이어 쓰게 합니다.
   removeStorageValue(GUEST_TOKEN_KEY);
+  removeStorageValue(NOTE_DRAFTS_KEY);
+  removeStorageValue(PENDING_COMPLETIONS_KEY);
+  // 다음 사람에게 앞사람이 다녀온 축제가 "한 번 더 방문"으로 보이지 않게 합니다.
+  // 방문 기록은 계정마다 적혀 있어 지우지 않고, 고른 회차만 지웁니다.
+  removeStorageValue(FESTIVAL_SELECTION_KEY);
+  state.festivalVisits = [];
+  state.selectedFestivalTargets = {};
+  // 다음에 들어온 사람에게 앞사람이 나눈 말을 보이지 않습니다.
+  guideTalk.forget();
   removeSessionValue(OAUTH_INTENT_KEY);
   state.accountStep = "consent";
   state.accountLinkState = "idle";
@@ -9473,14 +8966,25 @@ function handleLogout() {
 }
 
 /**
- * 입력: 없음.
- * 출력: 탈퇴 처리 Promise.
- * 역할: 되돌릴 수 없는 탈퇴를 한 번 더 확인한 뒤 처리한다. (명세 §10 S12)
- * 호출 예시: await handleWithdraw()
+ * 입력: 함께 끊을 게스트 ID. 로그아웃만 할 때는 비운다.
+ * 출력: 서버가 처리했는지 여부.
+ * 역할: 지금 토큰을 서버에서 쓸 수 없게 한다. 게스트 ID를 주면 그 ID로 다시 들어오는 것도 막는다.
+ * 호출 예시: await revokeSession(readStorageValue(GUEST_ID_KEY))
  */
-async function handleWithdraw() {
-  state.accountMessage = "계정 삭제 기능은 현재 제공하지 않습니다.";
-  renderAccountPanel();
+async function revokeSession(guestId = "") {
+  if (!state.accessToken || IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
+    return true;
+  }
+  try {
+    const { ok } = await fetchJson("/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(guestId ? { guestId } : {}),
+    });
+    return ok;
+  } catch (error) {
+    return isUnauthorizedError(error);
+  }
 }
 
 /* ──────────────────────────────────────────────
@@ -9507,40 +9011,6 @@ function buildWeatherCacheKey() {
 }
 
 /**
- * 입력: 날씨 API 원본 응답.
- * 출력: 화면에서 사용하는 날씨 정보.
- * 역할: 없는 값을 임의로 채우지 않고 비운 채로 넘긴다. (명세 §6.4)
- * 호출 예시: normalizeWeather(payload)
- */
-function normalizeWeather(payload) {
-  // 응답이 data 로 감싸여 온 경우의 실제 본문입니다.
-  const body = payload?.data || payload || {};
-
-  // 기온과 강수확률은 값이 없으면 null 로 둡니다. 0 으로 대체하지 않습니다.
-  const temperature = body.temperatureC ?? body.temperature ?? null;
-  const precipitation = body.precipitationProbability ?? body.pop ?? null;
-
-  return {
-    temperatureC: temperature === null || temperature === "" ? null : Number(temperature),
-    precipitationProbability:
-      precipitation === null || precipitation === "" ? null : Number(precipitation),
-    condition: String(body.condition || body.summary || ""),
-    // 시간대별 예보입니다. S14 상세에서 씁니다.
-    hourly: unwrapList(body.hourly || body.forecast).map((slot) => ({
-      time: String(slot.time || slot.hour || ""),
-      temperatureC: slot.temperatureC ?? slot.temperature ?? null,
-      precipitationProbability: slot.precipitationProbability ?? slot.pop ?? null,
-    })),
-    // 야외활동 참고 문구입니다. (명세 §10 S14)
-    outdoorNote: String(body.outdoorNote || body.advisory || ""),
-    // 실내를 먼저 권할지 정하는 상황 코드입니다. rain | snow | hot | cold | clear | "".
-    situation: String(body.situation || ""),
-    // 서버가 예보 제공 범위 밖이라고 알린 경우입니다. (명세 §6.4)
-    unavailable: Boolean(body.unavailable || body.outOfRange),
-  };
-}
-
-/**
  * 입력: 없음.
  * 출력: 날씨 로드 Promise.
  * 역할: 현위치·오늘 또는 계획 위치·선택일의 날씨를 받는다. 실패해도 지도와 추천은 건드리지 않는다. (명세 §6.4)
@@ -9561,16 +9031,18 @@ async function loadWeather(_forceRefresh = false) {
   // 날씨를 조회할 기준 위치입니다. 계획 모드면 계획 위치, 아니면 현재 위치입니다.
   const location = getRecommendationLocation();
   // 서버에 보낼 쿼리 파라미터입니다. date는 계획 모드면 선택일, 아니면 오늘(KST)입니다.
+  // 날씨는 동네 단위면 충분해 정확한 자리는 보내지 않습니다.
   const params = new URLSearchParams({
-    lat: String(location.lat),
-    lng: String(location.lng),
+    lat: toNumber(location.lat, 0).toFixed(3),
+    lng: toNumber(location.lng, 0).toFixed(3),
     date: getQuestReferenceDate(),
   });
 
   try {
     const payload = await fetchJson(`/api/weather?${params.toString()}`);
     if (requestCacheKey !== buildWeatherCacheKey()) {
-      // 응답이 오는 동안 위치나 날짜가 바뀌어서 이미 낡은 응답입니다. 화면을 덮어쓰지 않습니다.
+      // 응답이 오는 동안 위치나 날짜가 바뀌어서 이미 낡은 응답입니다. 바뀐 곳의 날씨를 다시 받습니다.
+      refreshWeather();
       return;
     }
     // 변수 의미: 서버 응답을 화면 형태로 정리한 값입니다.
@@ -9582,6 +9054,7 @@ async function loadWeather(_forceRefresh = false) {
     };
   } catch (error) {
     if (requestCacheKey !== buildWeatherCacheKey()) {
+      refreshWeather();
       return;
     }
     state.weather = {
@@ -9598,22 +9071,14 @@ async function loadWeather(_forceRefresh = false) {
 
 /**
  * 입력: 없음.
- * 출력: 빈 날씨 상태 객체.
- * 역할: 값이 없는 상태를 한 곳에서 정의한다.
- * 호출 예시: state.weather = createEmptyWeather()
+ * 출력: 없음.
+ * 역할: 위치, 날짜, 시각이 바뀌어 지금 날씨가 다른 곳의 것이 되었을 때만 다시 받는다.
+ * 호출 예시: refreshWeather()
  */
-function createEmptyWeather() {
-  return {
-    status: "idle",
-    temperatureC: null,
-    precipitationProbability: null,
-    condition: "",
-    hourly: [],
-    outdoorNote: "",
-    situation: "",
-    unavailable: false,
-    cacheKey: "",
-  };
+function refreshWeather() {
+  if (state.accessToken && state.weather.cacheKey !== buildWeatherCacheKey()) {
+    void loadWeather();
+  }
 }
 
 /**
@@ -9634,17 +9099,38 @@ function renderWeather() {
   document.body.dataset.weather = { rainy: "rain", weather_snowy: "snow", cloud: "cloud" }[weatherIcon] || "";
 
   const { status, temperatureC, precipitationProbability } = state.weather;
+  // 우산이 필요할 만큼이면 시트를 열지 않아도 보이게 확률을 함께 적습니다.
+  const rain = temperatureC !== null && precipitationProbability >= UMBRELLA_PERCENT ? ` ☂${Math.round(precipitationProbability)}%` : "";
   // 새 예보를 받는 동안에는 보던 값을 그대로 둡니다.
   if (status === "loading") {
     return;
   }
   // 기온을 모르면 강수확률이라도 보여 줍니다. 둘 다 없으면 보여 줄 것이 없습니다. (명세 §6.4)
   const value = temperatureC !== null
-    ? `${Math.round(temperatureC)}℃`
+    ? `${Math.round(temperatureC)}℃${rain}`
     : precipitationProbability !== null ? `${Math.round(precipitationProbability)}%` : "";
   pill.hidden = status !== "ready" || !value;
   pill.querySelector(".sign").src = `/assets/signs/${{ rainy: "rain", weather_snowy: "snow", cloud: "cloud" }[weatherIcon] || "sun"}.svg`;
   text.textContent = value;
+  // 이름에 기온을 함께 넣어, 누르지 않아도 지금 날씨를 들을 수 있게 합니다.
+  pill.setAttribute("aria-label", message("날씨 {value}, 자세히 보기", {
+    value: [
+      message(state.weather.condition || ""),
+      temperatureC !== null ? `${Math.round(temperatureC)}℃` : "",
+      precipitationProbability !== null ? `${message("비 올 확률")} ${Math.round(precipitationProbability)}%` : "",
+    ].filter(Boolean).join(", "),
+  }));
+}
+
+/**
+ * 입력: 섭씨 기온.
+ * 출력: 화면에 적을 기온. 영어에서는 화씨도 함께 적는다.
+ * 역할: 화씨에 익숙한 여행자도 옷차림을 정하게 한다. 좁은 곳에는 섭씨만 쓴다.
+ * 호출 예시: formatTemperature(21) === "21℃ / 70℉"
+ */
+function formatTemperature(celsius) {
+  const text = `${Math.round(celsius)}℃`;
+  return state.uiLanguage === "eng" ? `${text} / ${Math.round(celsius * 1.8 + 32)}℉` : text;
 }
 
 /**
@@ -9663,7 +9149,7 @@ function getWeatherIcon() {
 
   if (condition.includes("rain") || condition.includes("비")) return "rainy";
   if (condition.includes("snow") || condition.includes("눈")) return "weather_snowy";
-  if (condition.includes("cloud") || condition.includes("흐")) return "cloud";
+  if (condition.includes("cloud") || condition.includes("흐") || condition.includes("구름")) return "cloud";
 
   return "wb_sunny";
 }
@@ -9682,7 +9168,7 @@ function formatForecastHour(time) {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 시간대별 예보와 야외활동 참고를 작은 시트로 보여 준다. (명세 §6.4, §10 S14)
+ * 역할: 시간대별 예보와 밖에 나갈 때 참고할 말를 작은 시트로 보여 준다. (명세 §6.4, §10 S14)
  * 호출 예시: renderWeatherSheet()
  */
 function renderWeatherSheet() {
@@ -9735,7 +9221,7 @@ function renderWeatherSheet() {
   // 어느 위치·어느 날짜의 예보인지 먼저 밝힙니다. (명세 §10 S14)
   const contextPanel = createElement("section", "px-panel px-panel--inset");
   contextPanel.append(
-    createElement("span", "px-label quest-sheet__eyebrow", state.explorationMode === "planned" ? "계획 위치" : "현위치"),
+    createElement("span", "px-label quest-sheet__eyebrow", state.explorationMode === "planned" ? "기준 위치" : "내 위치"),
     createElement("p", "px-body", `${getRecommendationLocation().label || "대전광역시청"} · ${formatContextDate(getQuestReferenceDate())}`),
   );
   body.append(contextPanel);
@@ -9757,15 +9243,16 @@ function renderWeatherSheet() {
     // 대표 값입니다.
     const stats = createElement("div", "stat-row");
     stats.append(
-      createStatCell("기온", state.weather.temperatureC === null ? "정보 없음" : `${Math.round(state.weather.temperatureC)}℃`),
+      createStatCell("기온", state.weather.temperatureC === null ? "정보 없음" : formatTemperature(state.weather.temperatureC)),
       createStatCell(
         "강수확률",
         state.weather.precipitationProbability === null
           ? "정보 없음"
           : `${Math.round(state.weather.precipitationProbability)}%`,
       ),
-      createStatCell("상태", state.weather.condition || "정보 없음"),
+      createStatCell("하늘", state.weather.condition || "정보 없음"),
     );
+    stats.querySelector(".stat-cell__value")?.classList.add("stat-cell__value--large");
     body.append(stats);
 
     // 시간대별 예보입니다. (명세 §10 S14)
@@ -9794,22 +9281,24 @@ function renderWeatherSheet() {
               : `${Math.round(slot.precipitationProbability)}%`,
           ),
         );
+        // 숫자 둘만 나란히 있으면 무엇인지 알 수 없어, 비 올 확률이라고 붙입니다.
+        cell.lastChild.prepend(createSign("rain"), createElement("span", "px-sr-only", "비 올 확률"));
         list.append(cell);
       });
       hourlyPanel.append(list);
     }
     body.append(hourlyPanel);
 
-    // 야외활동 참고입니다. (명세 §10 S14)
+    // 밖에 나갈 때 참고할 말입니다. (명세 §10 S14)
     if (state.weather.outdoorNote) {
       const notePanel = createElement("section", "px-panel");
       notePanel.append(
-        createElement("h3", "section-title", "야외활동 참고"),
+        createElement("h3", "section-title", "밖에 나갈 때"),
         createElement(
           "p",
           "px-body",
           // 서버는 안내 문장을 이어 붙여 보내므로 한 문장씩 옮깁니다.
-          state.weather.outdoorNote.split(/(?<=[.!?])\s+/).map((sentence) => message(sentence)).join(" "),
+          splitSentences(state.weather.outdoorNote).map((sentence) => message(sentence)).join(" "),
         ),
       );
       body.append(notePanel);
@@ -9857,6 +9346,9 @@ function closeWeatherSheet() {
  * 호출 예시: openSheetPanel(select("#taxi-sheet"), "기사님께 보여주기", "taxi-sheet-title", body, closeTaxiCard)
  */
 function openSheetPanel(sheet, titleText, titleId, body, onClose) {
+  // 이미 열린 시트를 다시 그릴 때는 보던 자리를 지킵니다. 초점은 overlays.js가 같은 단추로 돌려줍니다.
+  const isRefresh = !sheet.hidden && Boolean(sheet.querySelector(`#${titleId}`));
+  const scrollTop = isRefresh ? sheet.querySelector(".quest-sheet__body")?.scrollTop || 0 : 0;
   sheet.hidden = false;
   sheet.replaceChildren();
   const scrim = createElement("div", "quest-sheet__scrim");
@@ -9885,6 +9377,13 @@ function openSheetPanel(sheet, titleText, titleId, body, onClose) {
   panel.append(head, body);
   sheet.append(scrim, panel);
   trapFocus(panel);
+  if (isRefresh) {
+    const scroller = panel.querySelector(".quest-sheet__body");
+    if (scroller) {
+      scroller.scrollTop = scrollTop;
+    }
+    return;
+  }
   title.focus({ preventScroll: true });
 }
 
@@ -9912,7 +9411,7 @@ function openTaxiCard(place) {
           await navigator.clipboard.writeText(`${place.placeNameKo || place.placeName}\n${place.roadAddress}`);
           copyButton.textContent = "주소를 복사했어요";
         } catch (error) {
-          copyButton.textContent = "주소를 복사하지 못했어요. 다시 시도해주세요.";
+          copyButton.textContent = "주소를 복사하지 못했어요. 다시 눌러 주세요.";
         }
       },
     }),
@@ -10010,7 +9509,7 @@ async function loadKakaoPage(place) {
 function refreshReviewPanels(place) {
   document.querySelectorAll("[data-place-reviews]").forEach((panel) => {
     if (panel.dataset.placeReviews === place.placeContentId) {
-      panel.replaceWith(createPlaceReviewPanel(place));
+      replaceLazyPanel(panel, createPlaceReviewPanel(place));
     }
   });
 }
@@ -10032,8 +9531,19 @@ async function loadPlacePhotos(place) {
     const payload = await fetchJson(`/api/places/${encodeURIComponent(contentId)}/photos?${query}`);
     state.placePhotos[contentId] = payload.photos.filter((photo) => toSafeImageUrl(photo.url));
   } catch (error) {
-    // 지우면 다음에 상세를 열 때 다시 받습니다. 그동안은 대표 사진만 보입니다.
+    // 지우면 다음에 상세를 열 때 다시 받습니다. 대표 사진도 없으면 사진이 없는 곳과 구별되게 알립니다.
     delete state.placePhotos[contentId];
+    if (!place.placeImageUrl) {
+      document.querySelectorAll("[data-place-photos]").forEach((slot) => {
+        if (slot.dataset.placePhotos === contentId && !slot.querySelector(".retry-note")) {
+          const note = createRetryNote("사진을 받지 못했어요.", () => {
+            note.remove();
+            void loadPlacePhotos(place);
+          });
+          slot.append(note);
+        }
+      });
+    }
     return;
   }
   if (state.placePhotos[contentId].length === 0) {
@@ -10079,6 +9589,19 @@ function createPlacePhotoSlot(place) {
 }
 
 /**
+ * 입력: 화면에 있는 후기·영상 칸, 새로 만든 칸.
+ * 출력: 없음.
+ * 역할: 펼쳐 둔 칸은 펼친 채로 갈아 끼운다.
+ * 호출 예시: replaceLazyPanel(panel, createShortsPanel(place))
+ */
+function replaceLazyPanel(panel, next) {
+  if (panel.open) {
+    next.open = true;
+  }
+  panel.replaceWith(next);
+}
+
+/**
  * 입력: 추천 항목.
  * 출력: 카카오맵과 블로그 후기 칸.
  * 역할: 퀘스트 상세와 지도 장소 상세가 같은 후기 패널을 쓰게 한다.
@@ -10091,6 +9614,7 @@ function createPlaceReviewPanel(place) {
     nameKo: place.placeNameKo || place.placeName,
     reviews: state.naverReviews[place.placeContentId],
     kakaoPage,
+    isFolded: state.uiLanguage !== "kor",
     onVisible: () => loadNaverReviews(place),
     onOpenKakao: () => {
       stopVoiceGuide();
@@ -10119,12 +9643,14 @@ async function loadPlaceShorts(place) {
     delete state.placeShorts[contentId];
     return;
   }
-  if (!state.placeShorts[contentId].available) {
+  if (!state.placeShorts[contentId]?.available) {
+    // 답이 비어 있어도 "영상 없음"으로 기억해 다시 묻지 않습니다.
+    state.placeShorts[contentId] ||= { available: false };
     return;
   }
   document.querySelectorAll("[data-place-shorts]").forEach((panel) => {
     if (panel.dataset.placeShorts === contentId) {
-      panel.replaceWith(createShortsPanel(place));
+      replaceLazyPanel(panel, createShortsPanel(place));
     }
   });
 }
@@ -10140,6 +9666,7 @@ function createShortsPanel(place) {
     contentId: place.placeContentId || "",
     nameKo: place.placeNameKo || place.placeName,
     shorts: state.placeShorts[place.placeContentId],
+    isFolded: state.uiLanguage !== "kor",
     onVisible: () => loadPlaceShorts(place),
     onPlay: (items, index) => {
       stopVoiceGuide();
@@ -10169,6 +9696,9 @@ function closeTaxiCard() {
  * 호출 예시: openTravelHelp()
  */
 function openTravelHelp() {
+  if (!state.isTravelHelpOpen) {
+    state.travelHelpReturnFocus = document.activeElement;
+  }
   state.isTravelHelpOpen = true;
   openSheetPanel(
     select("#travel-help-sheet"), "여행 도우미", "travel-help-title",
@@ -10187,7 +9717,103 @@ function closeTravelHelp() {
   const sheet = select("#travel-help-sheet");
   sheet.hidden = true;
   sheet.replaceChildren();
-  select("#me-travel-help-open")?.focus({ preventScroll: true });
+  if (state.travelHelpReturnFocus?.isConnected) {
+    state.travelHelpReturnFocus.focus({ preventScroll: true });
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 대전 전체 관광지 목록을 연다. 퀘스트가 없는 곳도 찾을 수 있게 찾기 화면에 둔다.
+ * 호출 예시: openAttractions()
+ */
+function openAttractions() {
+  state.isAttractionsOpen = true;
+  renderAttractions();
+  if (state.attractions.length === 0) {
+    void loadAttractions();
+  }
+}
+
+/**
+ * 입력: 상세에서 누른 해시태그("#야경").
+ * 출력: 없음.
+ * 역할: 같은 주제로 추천받은 곳을 모아 보여 준다. 고르면 그곳의 상세를 연다.
+ * 호출 예시: openConceptPlaces("#야경")
+ */
+function openConceptPlaces(tag) {
+  const places = state.mapPlaces.filter((place) => getConceptTags(place).includes(tag));
+  const body = createElement("div", "quest-sheet__body place-finder__results");
+  body.append(
+    createElement("p", "data-note", message("같은 주제로 추천받은 {count}곳이에요.", { count: places.length })),
+    ...places.map((place) => createPlaceRow({
+      name: place.placeName,
+      thumb: createQuestThumb(place, "place-row__thumb"),
+      detail: getPlaceKindLabel(place),
+      onOpen: () => {
+        closeAttractions();
+        closeQuestSheet();
+        openPlaceDetailSheet(place);
+      },
+      buttons: [createPlaceSaveButton(place)],
+    })),
+  );
+  openSheetPanel(select("#attractions-sheet"), tag, "attractions-title", body, closeAttractions);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 받은 관광지를 몇 곳씩 보여 준다. 고르면 그곳을 기준 위치로 삼아 둘레를 추천한다.
+ * 호출 예시: renderAttractions()
+ */
+function renderAttractions() {
+  if (!state.isAttractionsOpen) {
+    return;
+  }
+  const body = createElement("div", "quest-sheet__body");
+  body.append(createElement("p", "data-note", "고르면 그 둘레의 퀘스트를 지도에서 보여 드려요."));
+  if (state.attractionMessage) {
+    body.append(createElement("p", "data-note", state.attractionMessage));
+  }
+  state.attractions.slice(0, state.attractionLimit).forEach((item) => {
+    const button = createElement("button", "quest-line");
+    button.type = "button";
+    button.append(createElement("span", "quest-line__title", item.placeName));
+    button.disabled = !Number.isFinite(item.lat) || !Number.isFinite(item.lng);
+    button.addEventListener("click", () => {
+      state.plannedCategories = [normalizeCategory(item.category)];
+      closeAttractions();
+      setActiveView("home");
+      setPlanningLocation(item.lat, item.lng, item.placeName);
+    });
+    body.append(button);
+  });
+  if (state.attractions.length > state.attractionLimit) {
+    const moreButton = createElement("button", "px-button px-button--ghost", "관광지 더 보기");
+    moreButton.type = "button";
+    moreButton.addEventListener("click", () => {
+      state.attractionLimit += 20;
+      renderAttractions();
+    });
+    body.append(moreButton);
+  }
+  openSheetPanel(select("#attractions-sheet"), "대전 전체 관광지", "attractions-title", body, closeAttractions);
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 전체 관광지 목록을 닫고 열었던 단추로 돌아간다.
+ * 호출 예시: closeAttractions()
+ */
+function closeAttractions() {
+  state.isAttractionsOpen = false;
+  const sheet = select("#attractions-sheet");
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  select("#attractions-open")?.focus({ preventScroll: true });
 }
 
 /**
@@ -10359,10 +9985,14 @@ function renderCourseSheet() {
     return;
   }
   if (!state.courseSheet || state.returnToCourse) {
+    if (state.courseSheet && !sheet.hidden) {
+      state.courseSheet.scrollTop = sheet.querySelector(".quest-sheet__body")?.scrollTop || 0;
+    }
     sheet.hidden = true;
     sheet.replaceChildren();
     return;
   }
+  const isReturning = sheet.hidden;
   openSheetPanel(sheet, "추천 코스", "course-sheet-title", createCourseBody({
     view: state.courseSheet,
     t: message,
@@ -10371,6 +10001,12 @@ function renderCourseSheet() {
     saveLabel: getCourseSaveLabel(state.courseSheet),
     onMinutes: (minutes) => openCourseSheet(minutes, state.courseSheet.requestedDate, state.courseSheet.theme),
     onTheme: (theme) => openCourseSheet(state.courseSheet.minutes, state.courseSheet.requestedDate, theme),
+    // 다른 화면과 같은 장소 그림을 씁니다.
+    createArt: (quest) => createPlaceArt(quest, "icon"),
+    onSurvey: () => {
+      closeCourseSheet();
+      openTasteSurvey();
+    },
     onDay: (day) => {
       Object.assign(state.courseSheet, state.courseSheet.days[day], { day });
       renderCourseSheet();
@@ -10386,14 +10022,30 @@ function renderCourseSheet() {
     onSave: () => {
       const { days } = state.courseSheet;
       const [{ dateKey }] = days;
-      saveDayPlans(days.reduce((plans, day) => addPlanItems(plans, day.dateKey, createCoursePlanItems(day, plans)), state.dayPlans));
+      const countAll = (plans) => days.reduce((sum, day) => sum + getDayPlan(plans, day.dateKey).items.length, 0);
+      const nextPlans = days.reduce((plans, day) => addPlanItems(plans, day.dateKey, createCoursePlanItems(day, plans)), state.dayPlans);
+      const added = countAll(nextPlans) - countAll(state.dayPlans);
       closeCourseSheet();
       selectTodayDate(dateKey);
       state.todayMode = "list";
-      renderToday();
+      // 되돌리기 알림은 화면을 옮기면 사라지므로 먼저 옮긴 뒤에 담습니다.
       setActiveView("today");
+      if (added > 0) {
+        savePlansWithUndo(nextPlans, message("{count}곳을 일정에 넣었어요.", { count: added }));
+      } else {
+        renderToday();
+        updateSystemStatus(true, "이 코스는 이미 일정에 있어요.");
+      }
     },
   }), closeCourseSheet);
+  if (isReturning) {
+    // 상세를 보고 돌아왔으면 보던 정류장부터 이어 보여 줍니다.
+    sheet.querySelector(".quest-sheet__body").scrollTop = state.courseSheet.scrollTop || 0;
+  }
+  if (state.courseSheet.status === "loading") {
+    // 만드는 중이라는 글이 긴 선택 줄 아래에 있어, 첫 화면에서도 보이게 올립니다.
+    sheet.querySelector(".course > .empty-message")?.scrollIntoView({ block: "nearest" });
+  }
   // 옆으로 넘겨 고른 테마가 다시 그린 뒤에도 보이게 합니다.
   const pickedTheme = sheet.querySelector(".course-theme[aria-pressed='true']");
   if (pickedTheme) {
@@ -10426,7 +10078,7 @@ function closeCourseSheet() {
  * 호출 예시: if (needsTasteSurvey()) openTasteSurvey()
  */
 function needsTasteSurvey() {
-  return state.userLoadState === "ready" && !state.preference.isConfigured;
+  return state.userLoadState === "ready" && !state.preference.isConfigured && !state.isSurveyAsked;
 }
 
 /**
@@ -10440,7 +10092,13 @@ function continueFirstVisit() {
     return;
   }
   if (needsTasteSurvey()) {
+    state.isSurveyAsked = true;
     openTasteSurvey();
+    return;
+  }
+  // 보내 준 장소를 보러 온 사람에게는 그 장소부터 보여 주고, 다른 안내로 가리지 않습니다.
+  if (readSessionValue(DEEP_LINK_KEY)) {
+    void openPendingLink();
     return;
   }
   maybeShowViewTutorial(state.activeView);
@@ -10463,6 +10121,8 @@ function openTasteSurvey() {
     maxTravelMinutes: traveler.maxTravelMinutes || 0,
     ageGroup: traveler.ageGroup || "",
     needs: [...(traveler.needs || [])],
+    // 앞서 동의했으면 다시 묻지 않습니다. 동의를 받기 전에 저장한 답이면 이어 가기 전에 묻습니다.
+    healthConsent: Boolean(traveler.healthConsentAt),
     // 처음에는 서버 기본값을 고른 것처럼 보이지 않게 비워 둡니다.
     pace: state.preference.isConfigured ? state.preference.pace : "",
     isSaving: false,
@@ -10500,7 +10160,13 @@ function renderTasteSurvey() {
       survey[field] = value;
       // 이동 방법은 이동 시간과 함께 묻고, 나머지는 누르면 바로 다음으로 넘어갑니다.
       if (field === "ageGroup" || field === "pace") {
-        moveTasteSurvey(survey.step + 1);
+        // 무엇을 골랐는지 볼 틈을 잠깐 두고 넘어갑니다. 그 사이 뒤로 가거나 닫았으면 그대로 둡니다.
+        const { step } = survey;
+        window.setTimeout(() => {
+          if (state.tasteSurvey === survey && survey.step === step) {
+            moveTasteSurvey(step + 1);
+          }
+        }, 250);
       }
     },
     onMinutes: (minutes) => saveTasteSurvey(getTasteAnswers(survey), minutes),
@@ -10542,7 +10208,7 @@ function closeTasteSurvey() {
 /**
  * 입력: 없음.
  * 출력: 저장 Promise.
- * 역할: 처음이면 답하지 않기로 한 것도 저장해 다시 묻지 않고, 다시 고르던 중이면 기존 답을 그대로 둔다.
+ * 역할: 처음이면 앞에서 "다음"으로 넘긴 답만 저장해 다시 묻지 않고, 다시 고르던 중이면 기존 답을 그대로 둔다.
  * 호출 예시: skipTasteSurvey()
  */
 async function skipTasteSurvey() {
@@ -10551,6 +10217,9 @@ async function skipTasteSurvey() {
     return;
   }
   const isCurrentSession = captureSession();
+  const { step, styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace } = state.tasteSurvey;
+  // 지금 보던 질문에서 고르다 만 답은 저장하지 않습니다. 처음에는 좋아하는 것과 머무는 시간만 묻습니다.
+  const answers = getTasteAnswers({ styles: step > 0 ? styles : [], transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace });
   closeTasteSurvey();
   state.preference.isConfigured = true;
   maybeShowViewTutorial(state.activeView);
@@ -10558,7 +10227,7 @@ async function skipTasteSurvey() {
     const payload = await fetchJson("/api/me/preferences", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ categories: [] }),
+      body: JSON.stringify(answers),
     });
     if (isCurrentSession()) {
       state.preference = normalizePreference(payload);
@@ -10574,11 +10243,11 @@ async function skipTasteSurvey() {
  * 역할: 화면 상태와 저장 형식을 잇는다. 속도를 고르지 않았으면 빼서 저장된 값을 그대로 둔다.
  * 호출 예시: saveTasteSurvey(getTasteAnswers(state.tasteSurvey), 240)
  */
-function getTasteAnswers({ styles, transport, maxTravelMinutes, ageGroup, needs, pace }) {
+function getTasteAnswers({ styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent, pace }) {
   return {
     categories: getStyleCategories(styles),
     ...(pace ? { pace } : {}),
-    traveler: { styles, transport, maxTravelMinutes, ageGroup, needs },
+    traveler: { styles, transport, maxTravelMinutes, ageGroup, needs, healthConsent },
   };
 }
 
@@ -10605,14 +10274,18 @@ async function saveTasteSurvey(answers, minutes) {
     }
     state.requestVersions.preference += 1;
     state.preference = normalizePreference(payload);
-    state.interestDraft = [...state.preference.categories];
   } catch (error) {
-    if (isCurrentSession() && state.tasteSurvey === survey) {
-      survey.isSaving = false;
-      survey.error = "답을 저장하지 못했어요. 다시 눌러 주세요.";
-      renderTasteSurvey();
+    if (!isCurrentSession() || state.tasteSurvey !== survey) {
+      return;
     }
-    return;
+    if (!survey.hasFailed) {
+      Object.assign(survey, { isSaving: false, hasFailed: true, error: "답을 저장하지 못했어요. 다시 눌러 주세요." });
+      renderTasteSurvey();
+      return;
+    }
+    // 두 번 실패하면 붙잡아 두지 않고 코스로 넘어갑니다. 답은 이번에 쓰는 동안만 남습니다.
+    state.preference = normalizePreference({ ...answers, isConfigured: true });
+    updateSystemStatus(true, "답을 저장하지 못해 이번에만 쓸게요. 마이페이지에서 다시 고를 수 있어요.");
   }
   closeTasteSurvey();
   renderAccountPanel();
@@ -10630,20 +10303,17 @@ async function saveTasteSurvey(answers, minutes) {
  * 호출 예시: await sharePlan("2026-12-27", items)
  */
 async function sharePlan(dateKey, items) {
-  const title = message("대전 여행 {date} 계획", { date: formatContextDate(dateKey) });
+  const title = message("대전 여행 {date} 일정", { date: formatContextDate(dateKey) });
   const text = buildPlanText({
     title,
     stops: items.map((item) => ({
-      time: item.time, name: item.placeName, koreanName: item.placeNameKo, address: item.roadAddress, note: item.memo,
+      time: item.time, name: item.placeName, koreanName: item.placeNameKo, address: item.roadAddress,
+      // 일행이 이름을 하나씩 찾지 않게 지도 주소를 함께 적습니다.
+      note: item.placeNameKo && Number.isFinite(item.placeLatitude) ? naverMapSearchUrl(item.placeNameKo) : "",
     })),
     url: window.location.origin,
   });
-  const result = await sharePlanText(title, text);
-  if (result === "copied") {
-    updateSystemStatus(true, "계획을 복사했어요. 메신저에 붙여 넣어 보내세요.");
-  } else if (result === "failed") {
-    updateSystemStatus(false, "계획을 보내지 못했어요. 다시 시도해주세요.");
-  }
+  announceShare(await sharePlanText(title, text), "일정을 복사했어요. 메신저에 붙여 넣어 보내세요.", "일정을 보내지 못했어요. 다시 눌러 주세요.");
 }
 
 /* ──────────────────────────────────────────────
@@ -10724,7 +10394,7 @@ function createPlaceSaveButton(place) {
  */
 function setSavedPlaces(nextPlaces) {
   state.savedPlaces = nextPlaces;
-  writeStorageValue(SAVED_PLACES_KEY, JSON.stringify(nextPlaces));
+  keepUserData(SAVED_PLACES_KEY, JSON.stringify(nextPlaces));
   document.querySelectorAll(".save-button").forEach((button) => {
     updateSaveButton(button, isPlaceSaved(nextPlaces, button.placeRef), message);
   });
@@ -10745,11 +10415,16 @@ function togglePlaceSaved(place) {
   setSavedPlaces(toggleSavedPlace(previous, place));
   void locateEventPlace(place);
   if (state.savedPlaces.length < previous.length) {
-    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", onClick: () => setSavedPlaces(previous) });
+    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", onClick: () => {
+      const index = previous.findIndex((saved) => isSamePlace(saved, place));
+      if (index >= 0 && !isPlaceSaved(state.savedPlaces, place)) {
+        setSavedPlaces([...state.savedPlaces.slice(0, index), previous[index], ...state.savedPlaces.slice(index)]);
+      }
+    } });
     return;
   }
   const isPlanned = findPlanDates(state.dayPlans, place).some((key) => key >= toKstDateKey(new Date()));
-  updateSystemStatus(true, "가고 싶은 곳에 저장했어요.", isPlanned
+  updateSystemStatus(true, "저장했어요.", isPlanned
     ? { label: "저장한 곳 보기", onClick: openSavedPlaces }
     : { label: "일정에 넣기", onClick: () => openDayPicker(place) });
 }
@@ -10761,6 +10436,7 @@ function togglePlaceSaved(place) {
  * 호출 예시: openSavedPlaces()
  */
 function openSavedPlaces() {
+  state.returnToFinder = false;
   closeQuestSheet();
   closePlaceDetailSheet();
   closeEventSheet();
@@ -10799,13 +10475,47 @@ function showSavedOnMap(isSavedOnly) {
 /**
  * 입력: 새 날짜별 계획, 알림 문장.
  * 출력: 없음.
- * 역할: 빼거나 옮긴 뒤 실수였으면 바로 되돌리게 한다.
+ * 역할: 빼거나 옮긴 뒤 실수였으면 바로 되돌리게 한다. 화면을 옮긴 뒤에 알아차려도 되돌릴 수 있다.
  * 호출 예시: savePlansWithUndo(removePlanItem(state.dayPlans, dateKey, id), "일정에서 뺐어요.")
  */
 function savePlansWithUndo(nextPlans, text) {
   const previous = state.dayPlans;
   saveDayPlans(nextPlans);
-  updateSystemStatus(true, text, { label: "되돌리기", onClick: () => saveDayPlans(previous) });
+  showPlanUndo(previous, text);
+}
+
+/**
+ * 입력: 바꾸기 전 날짜별 계획, 알림 문장.
+ * 출력: 없음.
+ * 역할: 방금 바꾼 일정을 되돌리는 단추를 띄운다. 그 사이 다른 곳을 넣거나 체크했을 수 있어, 일정 전체가 아니라 이번에 바꾼 것만 되돌린다.
+ * 호출 예시: showPlanUndo(previous, "일정에서 뺐어요.")
+ */
+function showPlanUndo(previous, text) {
+  const changed = state.dayPlans;
+  state.removal = null;
+  updateSystemStatus(true, text, {
+    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(undoPlanChange(state.dayPlans, previous, changed)),
+  });
+}
+
+/**
+ * 입력: 날짜 키, 뺄 항목의 식별자.
+ * 출력: 없음.
+ * 역할: 일정에서 뺀다. 알림이 떠 있는 동안 같은 날에서 이어서 빼면 묶어서 한 번에 되돌리게 한다.
+ * 호출 예시: removeFromPlan("2026-12-24", item.instanceId)
+ */
+function removeFromPlan(dateKey, instanceId) {
+  // 앞서 뺀 뒤로 다른 것을 바꾸지 않았을 때만 묶습니다.
+  const last = state.removal;
+  const isSeries = Boolean(last) && last.dateKey === dateKey && last.plans === state.dayPlans && !select("#system-status").hidden;
+  const previous = isSeries ? last.previous : state.dayPlans;
+  const count = isSeries ? last.count + 1 : 1;
+  const day = formatDayName(dateKey);
+  saveDayPlans(removePlanItem(state.dayPlans, dateKey, instanceId));
+  showPlanUndo(previous, count > 1
+    ? message("{day} 일정에서 {count}곳을 뺐어요.", { day, count })
+    : message("{day} 일정에서 뺐어요.", { day }));
+  state.removal = { dateKey, previous, count, plans: state.dayPlans };
 }
 
 /**
@@ -10825,6 +10535,7 @@ function countPlanItems(dateKey) {
  * 호출 예시: openDayPlan("2026-12-24")
  */
 function openDayPlan(dateKey) {
+  state.returnToFinder = false;
   closeQuestSheet();
   closePlaceDetailSheet();
   closeEventSheet();
@@ -10837,7 +10548,7 @@ function openDayPlan(dateKey) {
 /**
  * 입력: 장소나 계획 항목, 옮기는 중이면 지금 들어 있는 날짜.
  * 출력: 없음.
- * 역할: 날짜를 골라 장소를 넣는다. 옮기는 중이면 원래 날에서 뺀다. 이미 있는 날을 누르면 그날에서 뺀다.
+ * 역할: 날짜를 골라 장소를 넣는다. 옮기는 중이면 원래 날에서 뺀다. 이미 있는 날을 누르면 그날 일정을 연다.
  * 호출 예시: openDayPicker(quest); openDayPicker(item, "2026-12-23")
  */
 function openDayPicker(place, movingFrom = "") {
@@ -10854,9 +10565,8 @@ function openDayPicker(place, movingFrom = "") {
       }
       return;
     }
-    const planned = getDayPlan(state.dayPlans, dateKey).items.find((item) => isSamePlace(item, place));
-    if (planned) {
-      savePlansWithUndo(removePlanItem(state.dayPlans, dateKey, planned.instanceId), message("{day} 일정에서 뺐어요.", { day }));
+    if (pickedDays.includes(dateKey)) {
+      openDayPlan(dateKey);
       return;
     }
     saveDayPlans(addPlanItems(state.dayPlans, dateKey, [toPlanItem(place)]));
@@ -10864,9 +10574,18 @@ function openDayPicker(place, movingFrom = "") {
     updateSystemStatus(true, message("{day} 일정에 넣었어요.", { day }), { label: "일정 보기", onClick: () => openDayPlan(dateKey) });
   };
   openSheetPanel(select("#day-picker-sheet"), movingFrom ? "언제로 옮길까요?" : "언제 갈까요?", "day-picker-title", createDayPicker({
-    note: movingFrom || pickedDays.length === 0
-      ? getLivePlace(place).placeName
-      : message("{place} · 고른 날을 다시 누르면 빠져요.", { place: getLivePlace(place).placeName }),
+    note: getLivePlace(place).placeName,
+    // 이미 담은 날은 눌러도 빠지지 않습니다. 빼기는 따로 단추를 둡니다.
+    planned: movingFrom ? [] : pickedDays.map((dateKey) => ({
+      label: message("{day} 일정에 있어요", { day: formatDayName(dateKey) }),
+      onRemove: () => {
+        closeDayPicker();
+        const item = getDayPlan(state.dayPlans, dateKey).items.find((entry) => isSamePlace(entry, place));
+        if (item) {
+          removeFromPlan(dateKey, item.instanceId);
+        }
+      },
+    })),
     todayKey: toKstDateKey(new Date()), pickedDays, countOf: countPlanItems,
     from: place.availableUntil ? place.availableFrom : "", until: place.availableFrom ? place.availableUntil : "",
     locale: getLanguageMeta(state.uiLanguage).locale, t: message, onPick,
@@ -10956,9 +10675,6 @@ function describeTrip(place, point) {
     : "";
 }
 
-// 장소 넣기 시트에서 한 종류에 보여 줄 장소 수입니다.
-const PICKER_LIMIT = 20;
-
 /**
  * 입력: 날짜 키.
  * 출력: 없음.
@@ -10977,11 +10693,16 @@ function openPlacePicker(dateKey) {
   const add = (item) => saveDayPlans(addPlanItems(state.dayPlans, dateKey, [{ ...item, visited: isPast }]));
   const findPlanned = (place) => getDayPlan(state.dayPlans, dateKey).items.find((item) => isSamePlace(item, place));
 
-  const listPlaces = ({ groups, query }) => {
+  const listPlaces = ({ groups, query, limit }) => {
     if (query) {
-      const places = searchPlaces(allPlaces(), query).map(getLivePlace);
+      const isPicked = (place) => isInCategories(place, groups.filter((group) => group !== "saved"))
+        && (!groups.includes("saved") || state.savedPlaces.some((saved) => isSamePlace(saved, place)));
+      const places = searchPlaces(allPlaces(), query).map(getLivePlace).filter(isPicked);
       if (places.length > 0) {
         return { places, note: "" };
+      }
+      if (groups.length > 0) {
+        return { places: [], note: "고른 종류에는 이 이름이 없어요. 종류를 풀면 더 찾아요." };
       }
       const suggestions = suggestPlaces(allPlaces(), query).map(getLivePlace);
       return {
@@ -11001,9 +10722,10 @@ function openPlacePicker(dateKey) {
       };
     }
     const places = allPlaces().filter((place) => (categories.length > 0 ? isInCategories(place, categories) : place.placeKind !== "stay"))
-      .sort((left, right) => distanceOf(left) - distanceOf(right)).slice(0, PICKER_LIMIT).map(getLivePlace);
+      .sort((left, right) => distanceOf(left) - distanceOf(right));
     return {
-      places,
+      places: places.slice(0, limit).map(getLivePlace),
+      hasMore: places.length > limit,
       note: places.length === 0
         ? "이 종류의 장소를 찾지 못했어요."
         : anchor.name ? message("{place}에서 가까운 순서예요.", { place: anchor.name }) : "가까운 순서예요.",
@@ -11014,9 +10736,12 @@ function openPlacePicker(dateKey) {
     categories: CATEGORY_ORDER.map((key) => ({ key, label: CATEGORY_TILE_LABELS[key] || CATEGORY_LABELS[key] })),
     hasSaved: state.savedPlaces.length > 0,
     listPlaces,
+    pageSize: PICKER_LIMIT,
+    onOpen: (place) => openPlaceDetailSheet(getLivePlace(place)),
     findMore: searchAddress,
     countAdded: () => countPlanItems(dateKey),
     isAdded: (place) => Boolean(findPlanned(place)),
+    createSaveButton: createFoundSaveButton,
     onToggle: (place) => {
       const planned = findPlanned(place);
       if (planned) {
@@ -11062,9 +10787,6 @@ function getRouteCandidates(dateKey) {
     };
   });
 }
-
-// 저장한 곳이 많을 때 처음에 골라 두는 장소 수입니다. 하루에 무리 없이 도는 수입니다.
-const ROUTE_START_COUNT = 6;
 
 /**
  * 입력: 날짜 키, 어디서 열었는지("saved"는 저장한 곳, "plan"은 오늘 일정), 날짜를 바꾸기 전에 고른 장소 식별자(처음 열면 null).
@@ -11117,7 +10839,7 @@ function openRoutePlanner(dateKey, source, pickedBefore = null) {
     formatDistance, locale: getLanguageMeta(state.uiLanguage).locale, t: message,
   });
   state.routePlanner = { dateKey, refresh: planner.refresh };
-  openSheetPanel(select("#route-planner-sheet"), "코스 고르기", "route-planner-title", planner.body, closeRoutePlanner);
+  openSheetPanel(select("#route-planner-sheet"), "가는 순서 정하기", "route-planner-title", planner.body, closeRoutePlanner);
 }
 
 /**
@@ -11159,7 +10881,7 @@ function renderSavedPane(viewDate) {
       createElement("strong", "", "가고 싶은 곳을 모아 보세요"),
       createElement("p", "", "마음에 드는 곳의 하트를 누르면 여기에 모여요."),
       createSignButton("map", "지도에서 고르기", () => showSavedOnMap(false), "px-button px-button--primary"),
-      createSignButton("flag", "퀘스트에서 고르기", () => openQuestSegment("find")),
+      createSignButton("quest", "퀘스트에서 고르기", () => openQuestSegment("find")),
     );
     pane.replaceChildren(empty);
     return;
@@ -11263,6 +10985,7 @@ function recordTodayVisit(quest) {
 function selectTodayDate(dateKey) {
   state.todayViewDate = dateKey;
   state.isTodayEditing = false;
+  state.isTodayDateOpen = false;
   state.todayOpenId = "";
 }
 
@@ -11278,6 +11001,11 @@ function bindTodayEvents() {
       state.todayMode = button.dataset.todayMode;
       renderToday();
     });
+  });
+  select("#today-return")?.addEventListener("click", () => {
+    selectTodayDate(toKstDateKey(new Date()));
+    renderToday();
+    select("#today-date-toggle").focus({ preventScroll: true });
   });
   select("#today-date-toggle")?.addEventListener("click", () => {
     state.isTodayDateOpen = !state.isTodayDateOpen;
@@ -11295,6 +11023,12 @@ function bindTodayEvents() {
     openRoutePlanner(getTodayViewDate(), "plan");
   });
 
+  // 쓰는 도중 앱이 꺼져도 남도록 글자마다 저장합니다. 다시 그리면 커서가 튀므로 저장만 합니다.
+  select("#today-note")?.addEventListener("input", (event) => {
+    state.dayPlans = updateDayPlan(state.dayPlans, getTodayViewDate(), { note: event.target.value });
+    writeStorageValue(DAY_PLAN_KEY, JSON.stringify(state.dayPlans));
+    renderNoteState(event.target.value, "저장됨");
+  });
   select("#today-note")?.addEventListener("change", (event) => {
     saveDayPlans(updateDayPlan(state.dayPlans, getTodayViewDate(), { note: event.target.value.trim() }));
   });
@@ -11324,9 +11058,6 @@ let todayRoute = null;
 // 오늘 탭의 지도입니다. bindTodayEvents()가 한 번 만듭니다.
 let todayMap = null;
 
-// 교통 상황이 바뀌므로 이 시간이 지난 택시 예상은 다시 받습니다. 서버 캐시와 같은 5분입니다.
-const TRAVEL_ESTIMATE_TTL_MS = 5 * 60 * 1000;
-
 /**
  * 입력: 하루 계획 항목.
  * 출력: 장소마다 앞 장소에서 오는 이동. 받아 둔 네이버 값이 있으면 그 값을 쓴다.
@@ -11352,9 +11083,6 @@ function getPlanStartTime(dateKey) {
   const now = getKstTime();
   return start > now ? start : now;
 }
-
-// 지금 위치가 일정에서 이보다 멀면(m) 아직 여행지에 오지 않은 것으로 보고 이동에 넣지 않습니다.
-const HERE_LIMIT_METERS = 30000;
 
 /**
  * 입력: 하루 계획 항목, 날짜.
@@ -11540,8 +11268,11 @@ function getLegOptions(item, leg, index, isPast) {
  * 역할: 고른 날짜의 계획과 기록을 그린다. 글을 쓰는 중에는 다시 그려서 입력을 끊지 않는다.
  * 호출 예시: renderToday()
  */
-function renderToday() {
+function renderToday(isForced = false) {
   const list = select("#today-list");
+  if (!isForced && postponeWhileHidden("today", renderToday)) {
+    return;
+  }
   if (!list || list.contains(document.activeElement) && document.activeElement.matches("input")) {
     return;
   }
@@ -11556,8 +11287,8 @@ function renderToday() {
   const mode = state.todayMode === "map" && isEmpty ? "list" : state.todayMode;
 
   select("#today-title").textContent = dateKey === todayKey
-    ? "오늘의 계획"
-    : message(dateKey > todayKey ? "{date} 계획" : "{date} 기록", { date: formatContextDate(dateKey) });
+    ? "오늘 일정"
+    : message(dateKey > todayKey ? "{date} 일정" : "{date} 기록", { date: formatContextDate(dateKey) });
   const pickDate = (nextKey) => {
     selectTodayDate(nextKey);
     renderToday();
@@ -11568,9 +11299,14 @@ function renderToday() {
   dateToggle.setAttribute("aria-label", message("{date}, 날짜 고르기", { date: formatDayName(dateKey) }));
   const weekday = new Date(`${dateKey}T00:00:00+09:00`)
     .toLocaleDateString(getLanguageMeta(state.uiLanguage).locale, { weekday: "short", timeZone: "Asia/Seoul" });
-  const shortDate = `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
+  // 영어에서는 3/4가 3월 4일인지 4월 3일인지 헷갈려 달 이름으로 적습니다.
+  const shortDate = state.uiLanguage === "eng"
+    ? new Date(`${dateKey}T00:00:00+09:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "Asia/Seoul" })
+    : `${Number(dateKey.slice(5, 7))}/${Number(dateKey.slice(8))}`;
   select("#today-date-text").textContent = dateKey === todayKey ? `${message("오늘")} ${shortDate}` : `${shortDate} (${weekday})`;
   select("#today-date").hidden = !state.isTodayDateOpen;
+  // 다른 날을 보고 있으면 한 번에 오늘로 돌아오게 합니다.
+  select("#today-return").hidden = dateKey === todayKey;
   select("#today-days").replaceChildren(...createDayStrip({
     days: listStripDays(dateKey, todayKey), selectedKey: dateKey, todayKey, countOf: countPlanItems,
     locale: getLanguageMeta(state.uiLanguage).locale, t: message, onPick: pickDate,
@@ -11599,6 +11335,7 @@ function renderToday() {
   }
 
   renderTodayLate(dateKey, todayKey);
+  renderTodayWeather(dateKey, todayKey);
   // 화면에는 "1/5"와 막대만 보이고, 문장은 화면 읽기 프로그램이 읽습니다.
   select("#today-summary").textContent = !isEmpty && visitedCount === places.length
     ? "모두 다녀왔어요. 하루가 수첩에 남았어요!"
@@ -11613,7 +11350,8 @@ function renderToday() {
   select("#today-replay").hidden = state.isTodayEditing || prefersReducedMotion();
   select("#today-sort").hidden = isPast || items.filter((item) => !item.visited && Number.isFinite(item.placeLatitude)).length < 2;
   select("#today-edit").setAttribute("aria-pressed", String(state.isTodayEditing));
-  select("#today-edit").setAttribute("aria-label", message(state.isTodayEditing ? "다 고쳤어요" : "순서 바꾸기·빼기"));
+  select("#today-edit").setAttribute("aria-label", message(state.isTodayEditing ? "편집 끝내기" : "편집, 순서 바꾸기와 빼기"));
+  select("#today-edit-label").textContent = message(state.isTodayEditing ? "완료" : "편집");
   select("#today-append-label").textContent = isPast ? "다녀온 곳 적기" : "장소 추가";
   select("#today-append").hidden = state.isTodayEditing;
 
@@ -11628,6 +11366,9 @@ function renderToday() {
     noteInput.value = note;
   }
   noteInput.maxLength = MEMO_MAX_LENGTH;
+  if (document.activeElement !== noteInput) {
+    renderNoteState(note, "");
+  }
 
   renderTodayTravel(items, dateKey);
 
@@ -11660,6 +11401,18 @@ function renderToday() {
     list.append(row);
   });
   todayRoute?.show();
+}
+
+/**
+ * 입력: 적은 글, 앞에 붙일 상태("저장됨" 또는 "").
+ * 출력: 없음.
+ * 역할: 글자마다 저장된다는 것과 얼마나 더 적을 수 있는지를 알린다. 적은 것이 없으면 숨긴다.
+ * 호출 예시: renderNoteState("비가 왔다", "저장됨")
+ */
+function renderNoteState(note, status) {
+  const state = select("#today-note-state");
+  state.hidden = !note && !status;
+  state.textContent = [status && message(status), `${note.length}/${MEMO_MAX_LENGTH}`].filter(Boolean).join(" · ");
 }
 
 /**
@@ -11735,6 +11488,37 @@ function renderTodayLate(dateKey, todayKey) {
 }
 
 /**
+ * 입력: 보고 있는 날짜, 오늘 날짜.
+ * 출력: 없음.
+ * 역할: 비나 더위 예보가 있는데 오늘 남은 일정에 야외가 있으면 알리고, 실내에서 할 퀘스트를 바로 보게 한다.
+ * 호출 예시: renderTodayWeather(dateKey, todayKey)
+ */
+function renderTodayWeather(dateKey, todayKey) {
+  const box = select("#today-weather");
+  const situation = getWeatherSituation();
+  const reasons = {
+    rain: "비 예보가 있는데 야외 일정이 {count}곳 있어요: {places}",
+    snow: "눈 예보가 있는데 야외 일정이 {count}곳 있어요: {places}",
+    hot: "많이 더운데 야외 일정이 {count}곳 있어요: {places}",
+    cold: "많이 추운데 야외 일정이 {count}곳 있어요: {places}",
+  };
+  // 계획 모드의 예보는 다른 날 것이라 오늘 일정에 쓰지 않습니다.
+  const isTodayForecast = dateKey === todayKey && state.explorationMode !== "planned" && Boolean(reasons[situation]);
+  const outdoor = isTodayForecast
+    ? getDayPlan(state.dayPlans, dateKey).items.filter((item) => !item.visited).map(getLivePlace).filter((place) => place.environment === "outdoor")
+    : [];
+  box.hidden = outdoor.length === 0;
+  box.replaceChildren(...(box.hidden ? [] : [
+    createElement("p", "", message(reasons[situation], { count: outdoor.length, places: outdoor.map((place) => place.placeName).join(", ") })),
+    createSignButton("indoor", "실내에서 할 퀘스트 보기", () => {
+      state.questsEnvironment = ["indoor"];
+      openQuestSegment("find");
+      renderRecommendations();
+    }, "px-button px-button--primary"),
+  ]));
+}
+
+/**
  * 입력: 날짜 키.
  * 출력: 출발 시각을 고르는 목록.
  * 역할: 늦게 나서는 날에도 도착 시각이 맞게 한다. 오늘은 지금 이후만 고를 수 있다.
@@ -11751,15 +11535,16 @@ function createStartTimeField(dateKey) {
   const field = createElement("label", "today-start");
   const picker = createElement("select");
   if (isToday) {
-    picker.append(new Option(message("지금 출발"), ""));
+    picker.append(new Option(message("지금"), ""));
   }
-  picker.append(...times.map((time) => new Option(message("{time} 출발", { time }), time)));
+  picker.append(...times.map((time) => new Option(time, time)));
   picker.value = selected;
   picker.addEventListener("change", () => {
     saveDayPlans(updateDayPlan(state.dayPlans, dateKey, { start: picker.value }));
     select(".today-start select")?.focus({ preventScroll: true });
   });
-  field.append(createElement("span", "px-sr-only", "출발 시각"), picker);
+  // 시각마다 "출발"을 되풀이하지 않고 앞에 한 번만 적습니다.
+  field.append(createElement("span", "", "출발"), picker);
   return field;
 }
 
@@ -11823,20 +11608,37 @@ function createTodayRow(item, { list, dateKey, todayKey, order, arrival, isNext 
   if (item.memo && !isOpen) {
     main.append(createElement("span", "today-row__written", item.memo));
   }
+  // 점선 칸이 무엇인지 처음 찍어 볼 때까지만 알려 줍니다.
+  if (isNextToday && !state.isTodayEditing && !hasVisitedAny()) {
+    main.append(createElement("span", "today-row__hint", "다녀오면 오른쪽 칸을 눌러요"));
+  }
 
-  const line = createElement("div", "today-row__line");
-  line.append(picture, main, ...(state.isTodayEditing
-    ? createTodayEditButtons(item, { row, list, dateKey, placeName })
-    : [
-      // 다음에 갈 곳은 줄을 펼치지 않고 바로 길을 찾습니다.
-      isNextToday && createDirectionsLink(item, "today-row__go", true),
-      createTodayCheck(item, { dateKey, todayKey, placeName }),
-    ].filter(Boolean)));
+  const line = createElement("div", `today-row__line${state.isTodayEditing ? " is-editing" : ""}`);
+  if (state.isTodayEditing) {
+    // 빼기는 왼쪽 끝, 손잡이는 오른쪽 끝에 둡니다.
+    const { removeButton, moveButtons } = createTodayEditButtons(item, { row, list, dateKey, placeName });
+    line.append(removeButton, picture, main, ...moveButtons);
+  } else {
+    // 다음에 갈 곳은 줄을 펼치지 않고 바로 길을 찾습니다.
+    const route = isNextToday && createDirectionsLink(item, "today-row__go", true);
+    line.classList.toggle("has-route", Boolean(route));
+    line.append(picture, main, ...(route ? [route] : []), createTodayCheck(item, { dateKey, todayKey, placeName }));
+  }
   row.append(line);
   if (isOpen) {
     row.append(createTodayActions(item, { place, dateKey, todayKey, placeName }));
   }
   return row;
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 일정에서 다녀온 곳을 한 번이라도 표시했는지 여부.
+ * 역할: 표시하는 방법을 이미 아는 사람에게는 안내를 되풀이하지 않는다.
+ * 호출 예시: if (!hasVisitedAny()) row.append(hint)
+ */
+function hasVisitedAny() {
+  return Object.values(state.dayPlans).some(({ items }) => items.some((item) => item.visited));
 }
 
 /**
@@ -11874,10 +11676,19 @@ function toggleTodayVisit(item, dateKey, todayKey) {
   const plans = passedBreaks.reduce(
     (saved, { instanceId }) => updatePlanItem(saved, dateKey, instanceId, { visited: true }), state.dayPlans,
   );
+  const previous = state.dayPlans;
   saveDayPlans(updatePlanItem(plans, dateKey, item.instanceId, {
     visited: !item.visited,
     visitedAt: !item.visited && dateKey === todayKey ? getKstTime() : "",
   }));
+  if (item.visited) {
+    return;
+  }
+  // 걷다가 잘못 누르기 쉬워, 홈 카드와 일정 어디서 찍든 되돌리게 합니다.
+  const name = isBreakItem(item) ? message(getSlotLabel(item, "")) : getLivePlace(item).placeName;
+  updateSystemStatus(true, message("{place} 다녀왔어요", { place: name }), {
+    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(previous),
+  });
 }
 
 /**
@@ -11894,16 +11705,24 @@ function createTodayActions(item, { place, dateKey, todayKey, placeName }) {
     memo.maxLength = MEMO_MAX_LENGTH;
     memo.value = item.memo;
     memo.placeholder = "어땠나요? 한 줄 메모";
+    memo.enterKeyHint = "done";
     memo.setAttribute("aria-label", message("{place} 메모", { place: placeName }));
+    memo.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) {
+        // 칸에서 나가면 저장되고 키보드도 내려갑니다.
+        memo.blur();
+      }
+    });
     memo.addEventListener("change", () => {
       saveDayPlans(updatePlanItem(state.dayPlans, dateKey, item.instanceId, { memo: memo.value.trim() }));
+      updateSystemStatus(true, "메모를 저장했어요.");
     });
     actions.append(memo);
   }
   // 다녀왔다는 표시는 줄 오른쪽 동그라미로 하므로 여기에 다시 두지 않습니다.
   const buttonClass = "today-row__action";
   if (item.placeContentId || state.recommendations.includes(place)) {
-    actions.append(createSignButton("flag", "퀘스트", () => openMapPlace(place), buttonClass));
+    actions.append(createSignButton("quest", "퀘스트", () => openMapPlace(place), buttonClass));
   }
   if (!item.visited && Number.isFinite(item.placeLatitude)) {
     actions.append(
@@ -11921,9 +11740,9 @@ function createTodayActions(item, { place, dateKey, todayKey, placeName }) {
 
 /**
  * 입력: 계획 항목과 { 줄 요소, 목록 컨테이너, 보고 있는 날짜, 장소 이름 }.
- * 출력: 끌기 손잡이와 빼기 단추.
- * 역할: 순서를 바꾸거나 빼는 일은 고치기를 눌렀을 때만 보이게 해 평소 화면을 비운다.
- * 호출 예시: line.append(...createTodayEditButtons(item, { row, list, dateKey, placeName }))
+ * 출력: { removeButton: 빼기 단추, moveButtons: 위로 단추와 끌기 손잡이 }.
+ * 역할: 순서를 바꾸거나 빼는 일은 고치기를 눌렀을 때만 보이게 해 평소 화면을 비운다. 손잡이를 잡으려다 빼지 않게 둘을 나눠 준다.
+ * 호출 예시: const { removeButton, moveButtons } = createTodayEditButtons(item, { row, list, dateKey, placeName })
  */
 function createTodayEditButtons(item, { row, list, dateKey, placeName }) {
   const createIconButton = (className, iconName, label) => {
@@ -11940,25 +11759,35 @@ function createTodayEditButtons(item, { row, list, dateKey, placeName }) {
   attachPlannedQuestDragHandle(handle, row, list, (orderedIds) => {
     saveDayPlans(reorderPlanItems(state.dayPlans, dateKey, orderedIds));
   });
-  // 끌기가 어려운 사용자는 위·아래 방향키로 순서를 바꿉니다.
-  handle.addEventListener("keydown", (event) => {
-    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  // 한 칸 옮기고, 이어서 또 누를 수 있게 같은 줄의 같은 단추로 초점을 돌려줍니다.
+  const moveBy = (step, selector) => {
     const ids = getDayPlan(state.dayPlans, dateKey).items.map((entry) => entry.instanceId);
     const from = ids.indexOf(item.instanceId);
-    if (!step || !ids[from + step]) {
+    if (!ids[from + step]) {
       return;
     }
-    event.preventDefault();
     [ids[from], ids[from + step]] = [ids[from + step], ids[from]];
     saveDayPlans(reorderPlanItems(state.dayPlans, dateKey, ids));
-    [...list.children].find((entry) => entry.dataset.instanceId === item.instanceId)
-      ?.querySelector(".planned-quest-row__handle").focus();
+    [...list.children].find((entry) => entry.dataset.instanceId === item.instanceId)?.querySelector(selector).focus();
+    announceChange("reorder", message("{place}, {count}번째", { place: placeName, count: from + step + 1 }));
+  };
+  // 끌기가 어려운 사용자는 위로 단추나 위·아래 방향키로 순서를 바꿉니다.
+  handle.addEventListener("keydown", (event) => {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      moveBy(step, ".planned-quest-row__handle");
+    }
   });
+  const upButton = createElement("button", "today-row__up");
+  upButton.type = "button";
+  upButton.setAttribute("aria-label", message("{place} 위로 옮기기", { place: placeName }));
+  upButton.append(createElement("span", "fold-arrow"));
+  upButton.addEventListener("click", () => moveBy(-1, ".today-row__up"));
 
   const removeButton = createIconButton("today-row__remove", "close", message("{place} 빼기", { place: placeName }));
-  removeButton.addEventListener("click", () => savePlansWithUndo(
-    removePlanItem(state.dayPlans, dateKey, item.instanceId), message("{day} 일정에서 뺐어요.", { day: formatDayName(dateKey) })));
-  return [removeButton, handle];
+  removeButton.addEventListener("click", () => removeFromPlan(dateKey, item.instanceId));
+  return { removeButton, moveButtons: [upButton, handle] };
 }
 
 /* ──────────────────────────────────────────────
@@ -12037,7 +11866,24 @@ function openPlanSheet(mode) {
   loadMapPlaces();
   state.planSheetOpen = true;
   state.placeFinderMode = mode;
+  state.placeFinderQuery = "";
   renderPlanSheet();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 검색 창을 다시 열었으면 true.
+ * 역할: 검색 결과에서 연 상세를 닫으면, 찾던 말과 결과를 그대로 다시 보여 준다.
+ * 호출 예시: if (reopenPlaceFinder()) { return; }
+ */
+function reopenPlaceFinder() {
+  if (!state.returnToFinder) {
+    return false;
+  }
+  state.returnToFinder = false;
+  state.planSheetOpen = true;
+  renderPlanSheet();
+  return true;
 }
 
 /**
@@ -12055,27 +11901,6 @@ function closePlanSheet() {
 }
 
 /**
- * 입력: 국문 이름, 주소, 위도, 경도(모르면 NaN), 화면에 보일 이름.
- * 출력: 저장하고 일정에 넣을 수 있는 장소.
- * 역할: 관광공사 목록에 없는 가게나 주소도 다른 장소와 같은 모양으로 다룬다.
- * 호출 예시: createFoundPlace({ name: "오류김밥", address: "대전광역시 중구 계룡로 1" })
- */
-function createFoundPlace({ name, address, latitude = NaN, longitude = NaN, category = "market", placeKind = "" }) {
-  return {
-    // 다시 찾아도 같은 곳이면 같은 식별자가 되어, 저장한 하트가 그대로 보입니다.
-    instanceId: `found:${name}@${address}`,
-    placeContentId: "",
-    placeName: name,
-    placeNameKo: name,
-    roadAddress: address,
-    placeLatitude: latitude,
-    placeLongitude: longitude,
-    category,
-    placeKind,
-  };
-}
-
-/**
  * 입력: 주소 또는 장소 이름.
  * 출력: 위치를 아는 장소 목록의 Promise.
  * 역할: 네이버 장소 검색과 주소 검색 결과를 앱의 장소 모양으로 바꾼다. (명세 §6.3)
@@ -12087,26 +11912,6 @@ async function searchAddress(query) {
   const payload = await fetchJson(`/api/naver-map/geocode?query=${encodeURIComponent(query)}&language=${language}`);
   const addresses = Array.isArray(payload?.addresses) ? payload.addresses : unwrapList(payload);
   return toFoundPlaces(addresses, query);
-}
-
-/**
- * 입력: 서버의 네이버 검색 결과 목록, 이름과 주소가 모두 없을 때 쓸 이름.
- * 출력: 위치를 아는 장소 목록.
- * 역할: 이름 검색과 동네 가게 찾기가 같은 방식으로 앱의 장소를 만들게 한다.
- * 호출 예시: toFoundPlaces(payload.shops)
- */
-function toFoundPlaces(items, fallbackName = "") {
-  return items.map((item) => {
-    const address = String(item.roadAddress || item.jibunAddress || item.address || "");
-    return createFoundPlace({
-      // 가게 이름이 있으면 주소보다 알아보기 쉬워 먼저 씁니다.
-      name: String(item.label || item.name || address || fallbackName),
-      address,
-      latitude: Number(item.y ?? item.latitude ?? item.lat),
-      longitude: Number(item.x ?? item.longitude ?? item.lng),
-      ...readShopKind(item.category),
-    });
-  }).filter((place) => Number.isFinite(place.placeLatitude) && Number.isFinite(place.placeLongitude));
 }
 
 /**
@@ -12178,7 +11983,7 @@ function applyPlanLocation(candidate) {
   state.plannedLocation = {
     lat,
     lng,
-    label: String(candidate?.label || localize("선택한 계획 위치", "Selected plan location")),
+    label: String(candidate?.label || localize("지도에서 고른 곳", "Selected plan location")),
     measured: false,
   };
   state.explorationMode = "planned";
@@ -12197,7 +12002,7 @@ function applyPlanLocation(candidate) {
  * 역할: 지도에서 누른 곳을 검색과 같은 계획 위치 설정 흐름으로 연결합니다.
  * 호출 예시: setPlanningLocation(36.3321, 127.4344, "대전역")
  */
-function setPlanningLocation(lat, lng, label = localize("선택한 계획 위치", "Selected plan location")) {
+function setPlanningLocation(lat, lng, label = localize("지도에서 고른 곳", "Selected plan location")) {
   applyPlanLocation({ lat, lng, label });
 }
 
@@ -12255,13 +12060,15 @@ function renderPlanSheet() {
   const { lat, lng } = getRecommendationLocation();
   const finder = createPlaceFinder({
     mode: state.placeFinderMode,
+    query: state.placeFinderQuery,
     onMode: (mode) => { state.placeFinderMode = mode; },
+    onQuery: (query) => { state.placeFinderQuery = query; },
     allPlaces,
     findPlaces: (query) => searchPlaces(allPlaces(), query),
     findMore: findMorePlaces,
     createIdle: (mode) => (mode === "base" ? createBasePlacePanel() : createWishPanel()),
     onPick: pickFoundPlace,
-    createSaveButton: createFoundSaveButton,
+    createButtons: (place) => [createFoundSaveButton(place), createFoundPlanButton(place)],
     createThumb: (place) => createQuestThumb(place, "place-row__thumb"),
     // 같은 이름의 지점을 가려 고를 수 있게 주소를 함께 적습니다. 종류는 그림이 알려 줍니다.
     describe: (place) => describeFoundPlace(place, { latitude: lat, longitude: lng }),
@@ -12289,6 +12096,7 @@ async function pickFoundPlace(place, mode) {
   }
   closePlanSheet();
   await openMapPlace(located);
+  state.returnToFinder = Boolean(state.questSheetId || state.placeDetailSheet);
 }
 
 /**
@@ -12312,6 +12120,22 @@ async function toggleFoundPlace(place) {
  */
 function createFoundSaveButton(place) {
   return createSaveButton({ place, isSaved: isPlaceSaved(state.savedPlaces, place), t: message, onToggle: toggleFoundPlace });
+}
+
+/**
+ * 입력: 검색에서 찾은 장소.
+ * 출력: 날짜를 골라 일정에 넣는 그림 단추.
+ * 역할: 어느 검색 창에서든 저장과 일정에 넣기를 같은 자리에 둔다. 주소만 아는 가게는 넣기 전에 위치를 찾는다.
+ * 호출 예시: buttons: [createFoundPlanButton(place)]
+ */
+function createFoundPlanButton(place) {
+  const button = createPlanButton(place, async () => {
+    const located = await locatePlace(place);
+    if (located) {
+      openDayPicker(located);
+    }
+  });
+  return button;
 }
 
 /**
@@ -12369,7 +12193,7 @@ function createBasePlacePanel() {
 
 /**
  * 입력: 없음.
- * 출력: 저장해 둔 곳 목록 또는 저장하는 방법.
+ * 출력: 저장한 곳으로 가는 단추 또는 저장하는 방법.
  * 역할: 가고 싶은 곳을 찾기 전에 이미 저장한 곳을 확인하게 한다.
  * 호출 예시: createIdle: () => createWishPanel()
  */
@@ -12379,57 +12203,17 @@ function createWishPanel() {
     panel.append(createElement("p", "data-note", "가고 싶은 곳을 찾아 하트를 눌러 보세요."));
     return panel;
   }
-  panel.append(...state.savedPlaces.map(getLivePlace).map((place) => createPlaceRow({
-    name: place.placeName,
-    thumb: createQuestThumb(place, "place-row__thumb"),
-    detail: getPlaceKindLabel(place),
-    onOpen: () => pickFoundPlace(place, "wish"),
-    buttons: [createFoundSaveButton(place)],
-  })));
+  // 저장한 목록은 "오늘" 탭 한 곳에만 둡니다. 여기서는 그리로 데려갑니다.
+  panel.append(createSignButton("heart", message("저장한 곳 {count}개 보기", { count: state.savedPlaces.length }), () => {
+    closePlanSheet();
+    openSavedPlaces();
+  }));
   return panel;
 }
 
 /* ──────────────────────────────────────────────
    공통 축제 퀘스트와 추가 방문 (명세 §11, §10 S06·S07·S08)
    ────────────────────────────────────────────── */
-
-/**
- * 입력: 행사 타깃 원본 항목.
- * 출력: 화면에서 사용하는 행사 타깃.
- * 역할: 서버 FestivalTarget 을 한 가지 모양으로 맞춘다. (명세 §16.2)
- * 호출 예시: normalizeFestivalTarget(rawTarget)
- */
-function normalizeFestivalTarget(rawTarget) {
-  // 행사 타깃 원본입니다.
-  const target = rawTarget || {};
-
-  return {
-    eventId: String(target.eventId || ""),
-    // 같은 축제의 연도·회차를 구분합니다. (명세 §16.2)
-    editionId: String(target.editionId || ""),
-    title: String(target.title || "행사"),
-    venueName: String(target.venueName || ""),
-    roadAddress: String(target.roadAddress || ""),
-    latitude: toNumber(target.latitude, 0),
-    longitude: toNumber(target.longitude, 0),
-    startDate: normalizeDateKey(target.startDate),
-    endDate: normalizeDateKey(target.endDate),
-    startTime: String(target.startTime || ""),
-    endTime: String(target.endTime || ""),
-    availabilityLabel: String(target.availabilityLabel || ""),
-    sourceContentId: String(target.sourceContentId || ""),
-  };
-}
-
-/**
- * 입력: 행사 타깃.
- * 출력: 이 타깃을 구분하는 고유 키.
- * 역할: 같은 축제의 다른 회차를 별개로 다룬다. (명세 §11.1)
- * 호출 예시: getFestivalTargetKey(target)
- */
-function getFestivalTargetKey(target) {
-  return `${target.eventId}#${target.editionId}`;
-}
 
 /**
  * 입력: 공통 축제 퀘스트.
@@ -12530,6 +12314,24 @@ function createFestivalTargetPanel(quest) {
   list.setAttribute("role", "radiogroup");
   list.setAttribute("aria-label", "참여할 행사 선택");
 
+  // 라디오 묶음처럼 탭은 한 번만 멈추고, 화살표로 옮겨 다닙니다.
+  list.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+    const options = [...list.querySelectorAll("[role='radio']:not(:disabled)")];
+    const index = options.indexOf(document.activeElement);
+    if (!step || index < 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = options[(index + step + options.length) % options.length];
+    const { targetKey } = next.dataset;
+    next.click();
+    // 고르면 상세를 다시 그리므로 새 단추를 찾아 초점을 줍니다.
+    [...document.querySelectorAll(".festival-target")].find((option) => option.dataset.targetKey === targetKey)?.focus();
+  });
+  const firstOpen = targets.find((target) => !hasVisitedFestivalTarget(quest, target));
+  const tabStopKey = selectedKey || (firstOpen ? getFestivalTargetKey(firstOpen) : "");
+
   targets.forEach((target) => {
     // 이 타깃의 고유 키입니다.
     const key = getFestivalTargetKey(target);
@@ -12540,6 +12342,8 @@ function createFestivalTargetPanel(quest) {
     option.type = "button";
     option.setAttribute("role", "radio");
     option.setAttribute("aria-checked", key === selectedKey ? "true" : "false");
+    option.dataset.targetKey = key;
+    option.tabIndex = key === tabStopKey ? 0 : -1;
     // 이미 기록한 회차는 다시 고를 수 없습니다.
     option.disabled = isVisited;
 
@@ -12627,9 +12431,9 @@ function readFestivalSelections() {
 
 /**
  * 입력: 없음.
- * 출력: 저장된 행사 방문 기록 배열.
+ * 출력: 이 기기에 저장된 행사 방문 기록 배열. 여러 계정의 것이 섞여 있을 수 있다.
  * 역할: 어떤 회차를 이미 방문했는지 기억한다. (명세 §11.1, §11.2)
- * 호출 예시: state.festivalVisits = readFestivalVisits()
+ * 호출 예시: const visits = readFestivalVisits()
  */
 function readFestivalVisits() {
   try {
@@ -12639,6 +12443,16 @@ function readFestivalVisits() {
   } catch (error) {
     return [];
   }
+}
+
+/**
+ * 입력: 저장된 방문 기록 하나.
+ * 출력: 지금 계정의 기록인지 여부. 계정을 적기 전의 옛 기록은 내 것으로 본다.
+ * 역할: 같은 기기를 쓰는 다른 사람의 방문이 섞이지 않게 한다.
+ * 호출 예시: readFestivalVisits().filter(isMyFestivalVisit)
+ */
+function isMyFestivalVisit(visit) {
+  return !visit?.userId || visit.userId === state.user.id;
 }
 
 /**
@@ -12658,16 +12472,19 @@ function recordFestivalVisit(quest, target) {
       // 완료에는 canonicalQuestId 와 실제 행사 정보를 함께 남깁니다. (명세 §11.1)
       canonicalQuestId: quest.questId,
       questId: quest.questId,
+      questTitle: quest.questTitle,
       targetKey: getFestivalTargetKey(target),
       eventId: target.eventId,
       editionId: target.editionId,
       title: target.title,
       venueName: target.venueName,
       visitedAt: new Date().toISOString(),
+      userId: state.user.id,
     },
   ];
 
-  writeStorageValue(FESTIVAL_VISIT_KEY, JSON.stringify(state.festivalVisits));
+  const others = readFestivalVisits().filter((visit) => !isMyFestivalVisit(visit));
+  writeStorageValue(FESTIVAL_VISIT_KEY, JSON.stringify([...others, ...state.festivalVisits]));
 }
 
 /**
@@ -12699,16 +12516,6 @@ function getPhotoCharacter(ggumdoriId) {
    TAP-TO-START 시작 화면과 배경음악(BGM)
    ────────────────────────────────────────────── */
 
-// 시작 화면 로딩 바가 추적하는 항목입니다. 전부 끝나야 TAP TO START로 바뀝니다.
-const START_SCREEN_TASKS = ["splashImage", "iconFont", "bgmReady", "authProviders", "geolocation"];
-// 느린 네트워크 등으로 항목 하나가 안 끝나도 화면이 멈추지 않도록 두는 최대 대기 시간입니다.
-const START_SCREEN_TASK_TIMEOUT_MS = 8000;
-// 로컬 서버 등에서는 실제 로딩이 순식간에 끝나 로딩 바가 스쳐 지나가듯 사라지므로,
-// 실제 로딩이 이보다 빨리 끝나도 최소 이 시간만큼은 로딩 연출을 보여준다.
-const START_SCREEN_MIN_DURATION_MS = 1500;
-// 진행률 갱신 주기입니다. 부드럽게 차오르도록 짧게 잡습니다.
-const START_SCREEN_TICK_MS = 80;
-
 // 시작 화면 로딩 항목별 완료 여부입니다.
 const startScreenTaskDone = Object.fromEntries(START_SCREEN_TASKS.map((task) => [task, false]));
 // 로딩을 시작한 시각(performance.now() 기준)입니다.
@@ -12727,7 +12534,7 @@ let startScreenTickerId = null;
 function updateStartScreenDisplay() {
   // 변수 의미: 로딩 시작 이후 지난 시간(ms)입니다.
   const elapsedMs = performance.now() - startScreenLoadStartedAt;
-  // 변수 의미: 항목 네 개가 모두 끝났는지 여부입니다.
+  // 변수 의미: 항목이 모두 끝났는지 여부입니다.
   const allTasksDone = Object.values(startScreenTaskDone).every(Boolean);
   // 변수 의미: 시간 기준 진행률입니다. 실제 로딩이 안 끝났으면 99%를 넘지 않습니다.
   const timePercent = Math.round((elapsedMs / START_SCREEN_MIN_DURATION_MS) * 100);
@@ -12737,24 +12544,48 @@ function updateStartScreenDisplay() {
   const bar = select("#start-screen-progress-bar");
   const text = select("#start-screen-loading-text");
   if (fill) {
-    fill.style.width = `${percent}%`;
+    fill.style.setProperty("--progress", String(percent / 100));
   }
   if (bar) {
     bar.setAttribute("aria-valuenow", String(percent));
     bar.setAttribute("aria-label", message("로딩 중 {percent}%", { percent }));
   }
   if (text) {
-    text.textContent = `Loading... ${percent}%`;
+    text.textContent = message("불러오는 중 {percent}%", { percent });
   }
 
-  if (percent >= 100 && allTasksDone) {
+  if (percent >= 100 && allTasksDone && !state.startScreenReady) {
     if (startScreenTickerId !== null) {
       window.clearInterval(startScreenTickerId);
       startScreenTickerId = null;
     }
     state.startScreenReady = true;
+    select("#start-screen")?.removeAttribute("aria-disabled");
     select("#start-screen-loading")?.setAttribute("hidden", "");
     select("#start-screen-hint")?.removeAttribute("hidden");
+    if (!navigator.serviceWorker?.controller) {
+      registerServiceWorker();
+    }
+    // 이미 시작한 사람은 다시 누르게 하지 않고 보던 화면으로 바로 갑니다. 음악은 처음 누를 때 켭니다.
+    if (state.accessToken || readSessionValue(STARTED_KEY) === "true") {
+      dismissStartScreen();
+      document.addEventListener("pointerdown", startBackgroundMusic, { once: true });
+    }
+  }
+}
+
+/**
+ * 입력: 시작 화면이 떠 있는지 여부.
+ * 출력: 없음.
+ * 역할: 시작 화면에 가려진 앱을 키보드와 화면 읽기 프로그램이 건너뛰게 하고, 뒤의 배경과 꿈돌이도 그리지 않게 한다.
+ * 호출 예시: setSplashOpen(true)
+ */
+function setSplashOpen(isOpen) {
+  document.querySelectorAll(".app-shell, .skip-link").forEach((element) => { element.inert = isOpen; });
+  if (isOpen) {
+    document.body.dataset.splashOpen = "true";
+  } else {
+    delete document.body.dataset.splashOpen;
   }
 }
 
@@ -12776,12 +12607,13 @@ function markStartScreenTaskDone(taskName) {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 스플래시 이미지·폰트·배경음악·인증 서버 연결 네 가지 준비 상태를 각각 추적해 로딩 바에 반영한다.
+ * 역할: 스플래시 이미지·폰트·인증 서버 연결 세 가지 준비 상태를 각각 추적해 로딩 바에 반영한다.
  *       하나가 너무 오래 걸려도(느린 네트워크 등) 정해진 시간 뒤 강제로 완료 처리해 화면이 멈추지 않게 한다.
  * 호출 예시: setupStartScreenLoading()
  */
 function setupStartScreenLoading() {
   startScreenLoadStartedAt = performance.now();
+  setSplashOpen(true);
 
   // 스플래시 이미지입니다. 이미 캐시로 로드가 끝나 있을 수도 있습니다.
   const splashImage = select(".start-screen__image");
@@ -12797,15 +12629,6 @@ function setupStartScreenLoading() {
     document.fonts.ready.then(() => markStartScreenTaskDone("iconFont"));
   } else {
     markStartScreenTaskDone("iconFont");
-  }
-
-  // 배경음악입니다. 끊김 없이 재생할 수 있을 만큼 받아졌을 때 완료로 봅니다.
-  const bgmAudio = getBgmAudioElement();
-  if (bgmAudio && bgmAudio.readyState >= 3) {
-    markStartScreenTaskDone("bgmReady");
-  } else {
-    bgmAudio?.addEventListener("canplaythrough", () => markStartScreenTaskDone("bgmReady"), { once: true });
-    bgmAudio?.addEventListener("error", () => markStartScreenTaskDone("bgmReady"), { once: true });
   }
 
   // 느린 네트워크 등으로 항목 하나가 끝내 안 끝나도 화면이 멈추지 않도록 강제로 전부 완료 처리합니다.
@@ -12832,15 +12655,28 @@ function dismissStartScreen() {
     return;
   }
   startScreen.classList.add("is-dismissing");
+  setSplashOpen(false);
+  try {
+    window.sessionStorage.setItem(STARTED_KEY, "true");
+  } catch {
+    // 적지 못하면 새로 고칠 때 시작 화면이 한 번 더 나올 뿐입니다.
+  }
   window.setTimeout(() => {
     startScreen.hidden = true;
     startScreen.classList.remove("is-dismissing");
+    // 사라진 시작 화면에 있던 초점을 지금 화면의 제목으로 옮깁니다.
+    if (startScreen.contains(document.activeElement) || document.activeElement === document.body) {
+      const title = [...document.querySelectorAll("#consent-title, [data-view-panel]:not([hidden]) h2")].find((heading) => heading.closest("[hidden]") === null);
+      if (title) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+      }
+    }
     maybeShowEventPopup();
   }, 350);
-
-  if (state.appSettings.musicEnabled) {
-    startBackgroundMusic();
-  }
+  select("#start-sound-button")?.setAttribute("hidden", "");
+  startBackgroundMusic();
+  askLocation();
 }
 
 /**
@@ -12892,13 +12728,47 @@ function applyBgmSettings() {
  */
 function startBackgroundMusic() {
   const audio = getBgmAudioElement();
-  if (!audio || !state.appSettings.musicEnabled) {
+  // 시작 화면에서는 아직 틀지 않고, 앱을 가렸거나 음량이 0이면 받지도 않습니다.
+  if (!audio || !state.appSettings.musicEnabled || document.hidden || computeBgmVolume() === 0
+    || isStartScreenShown()) {
     return;
   }
   audio.volume = computeBgmVolume();
   audio.play().catch(() => {
     // 사용자 상호작용 전이라 자동재생이 막힌 경우입니다. 설정에서 다시 켤 수 있습니다.
   });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 시작 화면과 무대의 소리 단추를 설정에 맞춘다. 소리가 났을 때 설정을 찾아가지 않고 바로 끄게 한다.
+ * 호출 예시: renderSoundButtons()
+ */
+function renderSoundButtons() {
+  const isOn = state.appSettings.musicEnabled;
+  document.querySelectorAll("[data-sound-toggle]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(isOn));
+    button.querySelector("img").src = `/assets/signs/${isOn ? "speaker" : "speaker-off"}.svg`;
+  });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 앱이 음악 크기를 바꿀 수 있으면 true.
+ * 역할: 아이폰은 음악 크기를 기기 단추로만 바꿀 수 있다. 움직여도 소용없는 막대 대신 켜고 끄기만 보이게 한다.
+ * 호출 예시: canChangeMusicVolume()
+ */
+function canChangeMusicVolume() {
+  const audio = getBgmAudioElement();
+  if (!audio) {
+    return true;
+  }
+  const before = audio.volume;
+  audio.volume = before > 0.5 ? 0.25 : 0.75;
+  const isChanged = audio.volume !== before;
+  audio.volume = before;
+  return isChanged;
 }
 
 /**
@@ -12921,7 +12791,7 @@ const APP_SETTING_GROUPS = [
   {
     title: "소리와 진동",
     // 앱 안에서만 적용된다는 점을 분명히 합니다. (명세 §10 S12)
-    note: "앱에서 나는 소리만 조절해요. 기기 전체 음량은 바뀌지 않습니다.",
+    note: "앱에서 나는 소리만 조절해요. 기기 전체 음량은 바뀌지 않아요.",
     items: [
       { key: "masterVolume", label: "전체 음량", type: "range" },
       { key: "musicVolume", label: "배경음", type: "range", muteKey: "musicEnabled" },
@@ -12931,6 +12801,8 @@ const APP_SETTING_GROUPS = [
   },
   {
     title: "알림",
+    // 아직 알림을 보내는 기능이 없어 숨깁니다. 켜도 아무 일이 없는 스위치로 권한을 받지 않습니다.
+    isHidden: true,
     // 알림 권한은 켜는 순간에만 요청합니다. (명세 §10 S12, §9.5)
     note: "알림을 켜는 순간에만 브라우저 권한을 요청해요.",
     items: [
@@ -12942,7 +12814,11 @@ const APP_SETTING_GROUPS = [
   {
     title: "화면",
     note: "",
-    items: [{ key: "reducedMotion", label: "모션 줄이기", type: "toggle" }],
+    items: [
+      { key: "reducedMotion", label: "움직임 줄이기", type: "toggle", hint: "움직이는 그림과 화면 넘김, 보상 연출을 멈춰요." },
+      { key: "calmCompanion", label: "꿈돌이 가만히 있기", type: "toggle", hint: "걸어 다니거나 먼저 말을 걸지 않아요." },
+      { key: "saveBattery", label: "배터리 아끼기", type: "toggle", hint: "배경 그림과 지도 위 꿈돌이가 움직이지 않아요." },
+    ],
   },
 ];
 
@@ -12956,15 +12832,19 @@ function readAppSettings() {
   // 기본값입니다. 소리는 중간, 알림은 꺼진 상태에서 시작합니다.
   const defaults = {
     masterVolume: 60,
-    musicEnabled: true,
+    // 데이터 절약을 켠 사람에게는 6MB짜리 음악을 묻지 않고 받게 하지 않습니다.
+    musicEnabled: !navigator.connection?.saveData,
     musicVolume: 40,
     effectEnabled: true,
-    effectVolume: 70,
+    effectVolume: 40,
     vibration: true,
     questNotification: false,
     festivalNotification: false,
     rewardNotification: false,
     reducedMotion: readStorageValue(REDUCED_MOTION_KEY) === "true",
+    calmCompanion: false,
+    // 메모리나 코어가 적은 휴대폰은 처음부터 가볍게 시작합니다.
+    saveBattery: (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4,
   };
 
   try {
@@ -13000,7 +12880,10 @@ async function changeAppSetting(key, value) {
     // 권한 요청 결과입니다.
     const granted = await requestNotificationPermission();
     if (!granted) {
-      state.settingsMessage = "알림 권한이 없어 켤 수 없어요. 브라우저 설정에서 알림을 허용해주세요.";
+      // 아이폰의 사파리 탭에는 알림 설정이 없고, 홈 화면에 둔 앱에서만 켤 수 있습니다.
+      state.settingsMessage = typeof Notification === "undefined"
+        ? "이 브라우저는 알림을 보낼 수 없어요. 홈 화면에 추가한 앱에서 켜 주세요."
+        : "알림 권한이 없어 켤 수 없어요. 브라우저 설정에서 알림을 허용해 주세요.";
       renderSettings();
       return;
     }
@@ -13013,10 +12896,17 @@ async function changeAppSetting(key, value) {
   if (key === "reducedMotion") {
     state.reducedMotion = value;
     applyReducedMotion();
+    // 움직이는 그림과 멈춘 그림이 서로 달라 화면의 꿈돌이를 다시 그립니다.
+    renderCollection();
+    renderAccountPanel();
+  }
+  if (key === "vibration" || key === "calmCompanion" || key === "saveBattery") {
+    applyReducedMotion();
   }
 
   if (key === "musicEnabled" || key === "musicVolume" || key === "masterVolume") {
     applyBgmSettings();
+    renderSoundButtons();
   }
 
   renderSettings();
@@ -13113,16 +13003,25 @@ function renderSettings() {
 
   panel.replaceChildren();
 
-  APP_SETTING_GROUPS.forEach((group) => {
+  APP_SETTING_GROUPS.filter((group) => !group.isHidden).forEach((group) => {
     // 설정 묶음 하나입니다.
     const section = createElement("section", "setting-group");
     section.append(createElement("h4", "setting-group__title", group.title));
 
-    group.items.forEach((item) => {
+    group.items.filter(({ key }) => key !== "vibration" || canVibrate()).map((item) => (item.key === "musicVolume" && !canChangeMusicVolume()
+      ? { key: item.muteKey, label: item.label, type: "toggle" }
+      : item)).forEach((item) => {
       // 설정 한 줄입니다.
-      const row = createElement("div", "setting-row");
-      const label = createElement("label", "setting-row__label", item.label);
-      label.htmlFor = `setting-${item.key}`;
+      // 켜고 끄는 줄은 줄 어디를 눌러도 바뀌게 줄 전체를 label로 둡니다.
+      const isToggle = item.type !== "range";
+      const row = createElement(isToggle ? "label" : "div", "setting-row");
+      const label = createElement(isToggle ? "span" : "label", "setting-row__label", item.label);
+      if (!isToggle) {
+        label.htmlFor = `setting-${item.key}`;
+      }
+      if (item.hint) {
+        label.append(createElement("small", "setting-row__hint", item.hint));
+      }
       row.append(label);
 
       if (item.type === "range") {
@@ -13134,14 +13033,9 @@ function renderSettings() {
           const muteButton = createElement("button", "setting-row__mute");
           muteButton.type = "button";
           muteButton.id = `setting-${item.muteKey}`;
-          muteButton.setAttribute("aria-pressed", String(!isMuted));
-          // 변수 의미: 영문 모드에서 라벨 자체도 영문으로 바꿔서 조합해야 aria-label 전체가
-          // 영문이 된다("배경음 Turn on"처럼 절반만 바뀌는 걸 방지).
-          const muteItemLabel = message(item.label);
-          muteButton.setAttribute(
-            "aria-label",
-            isMuted ? message("{name} 켜기", { name: muteItemLabel }) : message("{name} 끄기", { name: muteItemLabel }),
-          );
+          // 이름은 그대로 두고 눌린 상태만 바꿉니다. 둘 다 바꾸면 "끄기, 눌림"처럼 반대로 들립니다.
+          muteButton.setAttribute("aria-pressed", String(isMuted));
+          muteButton.setAttribute("aria-label", message("{name} 음소거", { name: message(item.label) }));
           muteButton.append(
             createElement("span", "px-icon px-icon--sm", isMuted ? "volume_off" : "volume_up"),
           );
@@ -13187,10 +13081,9 @@ function renderSettings() {
   });
 
   if (state.settingsMessage) {
-    const notice = createElement("p", "data-note account-warning", state.settingsMessage);
-    notice.setAttribute("aria-live", "polite");
-    panel.append(notice);
+    panel.append(createElement("p", "data-note account-warning", state.settingsMessage));
   }
+  announceChange("settings", message(state.settingsMessage));
 
   renderPermissionStates();
 }
@@ -13239,7 +13132,7 @@ function renderPermissionStates() {
   });
 
   panel.append(
-    createElement("p", "data-note", "권한은 해당 기능을 실제로 쓸 때 요청해요. 브라우저 설정에서 언제든 바꿀 수 있습니다."),
+    createElement("p", "data-note", "권한은 그 기능을 쓸 때 물어봐요. 브라우저 설정에서 언제든 바꿀 수 있어요."),
   );
 }
 
@@ -13255,6 +13148,10 @@ function renderPermissionStates() {
  * 호출 예시: openRecordSheet(note.id)
  */
 function openRecordSheet(noteId = "") {
+  if (noteId && state.recordSheetOpen && !state.recordDetailId) {
+    // 상세를 보고 돌아왔을 때 보던 줄부터 이어 보게 합니다.
+    state.recordListScroll = select("#record-sheet .quest-sheet__body")?.scrollTop || 0;
+  }
   state.recordSheetOpen = true;
   state.recordDetailId = noteId;
   state.recordReturnFocus = document.activeElement;
@@ -13274,12 +13171,17 @@ function closeRecordSheet() {
 
   // 상세를 보고 있었다면 목록으로만 돌아갑니다.
   if (state.recordDetailId) {
+    const noteId = state.recordDetailId;
     state.recordDetailId = "";
+    state.recordMessage = "";
     renderRecordSheet();
+    select("#record-sheet .quest-sheet__body").scrollTop = state.recordListScroll;
+    select(`#record-sheet [data-note-id="${CSS.escape(noteId)}"]`)?.focus({ preventScroll: true });
     return;
   }
 
   state.recordSheetOpen = false;
+  state.recordListScroll = 0;
   renderRecordSheet();
 
   const target = state.recordReturnFocus;
@@ -13291,24 +13193,29 @@ function closeRecordSheet() {
 
 /**
  * 입력: 없음.
- * 출력: 월 → 기록 배열 형태의 묶음.
- * 역할: 완료 기록을 월별로 묶고 각 월 안에서 최신순으로 둔다. (명세 §10 S13)
- * 호출 예시: const groups = groupNotesByMonth()
+ * 출력: 월 → [{ dateKey, note } 또는 { dateKey, day }] 형태의 묶음. note는 완료 기록, day는 일정에 남긴 하루다.
+ * 역할: 흩어져 있던 기록을 월별로 모으고 각 월 안에서 최신순으로 둔다. (명세 §10 S13)
+ * 호출 예시: const groups = groupRecordsByMonth()
  */
-function groupNotesByMonth() {
+function groupRecordsByMonth() {
   // 월 키 → 기록 목록입니다.
   const groups = new Map();
+  const todayKey = toKstDateKey(new Date());
+  // 일정에 남긴 하루입니다. 다녀온 곳이나 한 줄 글이 있는 지난 날과 오늘만 셉니다.
+  const days = Object.keys(state.dayPlans).filter((dateKey) => dateKey <= todayKey)
+    .map((dateKey) => ({ dateKey, day: getDayPlan(state.dayPlans, dateKey) }))
+    .filter(({ day }) => day.note || day.items.some((item) => item.visited && !isBreakItem(item)));
+  // 완료 기록의 날짜는 KST 기준으로 맞춥니다.
+  const notes = state.notes.map((note) => ({ dateKey: normalizeDateKey(note.createdAt) || "", note }));
 
-  [...state.notes]
-    .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)))
-    .forEach((note) => {
-      // 이 기록이 속한 월입니다. KST 기준으로 묶습니다.
-      const dateKey = normalizeDateKey(note.createdAt);
-      const monthKey = dateKey ? dateKey.slice(0, 7) : "날짜 미상";
-      if (!groups.has(monthKey)) {
-        groups.set(monthKey, []);
-      }
-      groups.get(monthKey).push(note);
+  // 같은 날이면 하루 전체를 먼저, 그날 끝낸 퀘스트를 늦은 것부터 이어서 적습니다.
+  [...days, ...notes]
+    .sort((left, right) => right.dateKey.localeCompare(left.dateKey)
+      || Number(Boolean(right.day)) - Number(Boolean(left.day))
+      || String(right.note?.createdAt).localeCompare(String(left.note?.createdAt)))
+    .forEach((record) => {
+      const monthKey = record.dateKey ? record.dateKey.slice(0, 7) : "날짜 미상";
+      groups.set(monthKey, [...(groups.get(monthKey) || []), record]);
     });
 
   return groups;
@@ -13341,7 +13248,9 @@ function findFestivalVisitForNote(note) {
 
   return (
     state.festivalVisits.find(
-      (visit) => normalizeDateKey(visit.visitedAt) === noteDate && visit.title && note.title.includes("축제"),
+      // 같은 날 다른 축제 퀘스트를 마친 기록에는 붙이지 않습니다. 이름을 남기기 전의 방문은 예전처럼 찾습니다.
+      (visit) => normalizeDateKey(visit.visitedAt) === noteDate && visit.title
+        && (visit.questTitle ? note.title === visit.questTitle : note.title.includes("축제")),
     ) || null
   );
 }
@@ -13366,6 +13275,11 @@ function renderRecordSheet() {
     delete document.body.dataset.recordSheetOpen;
     return;
   }
+
+  // 저장한 뒤 다시 그려도 쓰던 자리를 지킵니다. 다른 기록을 열면 처음부터 보여 줍니다.
+  const oldBody = sheet.querySelector(".quest-sheet__body");
+  const isRefresh = !sheet.hidden && Boolean(oldBody) && oldBody.dataset.recordId === state.recordDetailId;
+  const scrollTop = isRefresh ? oldBody.scrollTop : 0;
 
   sheet.hidden = false;
   document.body.dataset.recordSheetOpen = "true";
@@ -13400,13 +13314,33 @@ function renderRecordSheet() {
   closeButton.append(closeIcon);
   closeButton.addEventListener("click", closeRecordSheet);
 
-  head.append(titleGroup, closeButton);
+  if (detail) {
+    // 뒤로 가기는 왼쪽, 닫기는 다른 시트처럼 오른쪽에 둡니다.
+    const exitButton = createElement("button", "px-button px-button--ghost quest-sheet__close");
+    exitButton.type = "button";
+    exitButton.append(createElement("span", "px-sr-only", "기록 닫기"));
+    const exitIcon = createElement("span", "px-icon px-icon--sm", "close");
+    exitIcon.setAttribute("aria-hidden", "true");
+    exitButton.append(exitIcon);
+    exitButton.addEventListener("click", () => {
+      closeRecordSheet();
+      closeRecordSheet();
+    });
+    head.append(closeButton, titleGroup, exitButton);
+  } else {
+    head.append(titleGroup, closeButton);
+  }
   panel.append(head);
   panel.append(detail ? createRecordDetail(detail) : createRecordList());
   sheet.append(scrim, panel);
   // 열린 시트 안에 포커스를 가둡니다. (명세 §13.3-5)
   trapFocus(panel);
-  panel.querySelector("#record-sheet-title")?.focus({ preventScroll: true });
+  const body = panel.querySelector(".quest-sheet__body");
+  body.dataset.recordId = state.recordDetailId;
+  body.scrollTop = scrollTop;
+  if (!isRefresh) {
+    panel.querySelector("#record-sheet-title")?.focus({ preventScroll: true });
+  }
 }
 
 /**
@@ -13420,11 +13354,17 @@ function createRecordList() {
   const body = createElement("div", "quest-sheet__body");
 
   // 월별로 묶은 기록입니다.
-  const groups = groupNotesByMonth();
+  const groups = groupRecordsByMonth();
 
+  if (state.failedLoads.has("notes")) {
+    body.append(createRetryNote("모험 기록을 받지 못했어요.", retryFailedLoads));
+    if (groups.size === 0) {
+      return body;
+    }
+  }
   if (groups.size === 0) {
     const empty = createElement("div", "empty-state");
-    empty.append(createElement("p", "empty-message", "아직 완료한 퀘스트가 없어요."));
+    empty.append(createElement("p", "empty-message", "아직 남긴 기록이 없어요. 퀘스트를 끝내거나 오늘 일정에 다녀온 곳을 표시하면 여기에 모여요."));
     const browseButton = createElement("button", "px-button px-button--primary", "퀘스트 찾아보기");
     browseButton.type = "button";
     browseButton.addEventListener("click", () => {
@@ -13436,24 +13376,32 @@ function createRecordList() {
     return body;
   }
 
-  // 전체 완료 수와 획득 XP 요약입니다.
+  // 전체 완료 수와 받은 경험치 요약입니다.
   const stats = createElement("div", "stat-row");
   stats.append(
     createStatCell("완료", message("{count}개", { count: state.notes.length })),
-    createStatCell("획득 XP", `${state.notes.reduce((sum, note) => sum + toNumber(note.earnedXp, 0), 0)}`),
-    createStatCell("기간", message("{count}개월", { count: groups.size })),
+    createStatCell("받은 경험치", `${state.notes.reduce((sum, note) => sum + toNumber(note.earnedXp, 0), 0)}`),
+    createStatCell("다녀온 날", message("{count}일", { count: new Set([...groups.values()].flat().map(({ dateKey }) => dateKey)).size })),
   );
   body.append(stats);
+  if ([...groups.values()].flat().length > RECORD_SEARCH_MIN) {
+    body.append(...createRecordSearch(body));
+  }
 
-  groups.forEach((notes, monthKey) => {
+  groups.forEach((records, monthKey) => {
     // 월 구분 묶음입니다.
     const section = createElement("section", "record-month");
     section.append(createElement("h3", "section-title", formatMonthLabel(monthKey)));
 
-    notes.forEach((note) => {
+    records.forEach(({ dateKey, note, day }) => {
+      if (day) {
+        section.append(createDayRecordRow(dateKey, day));
+        return;
+      }
       // 기록 한 줄입니다. 누르면 상세로 갑니다.
       const row = createElement("button", "quest-line");
       row.type = "button";
+      row.dataset.noteId = note.id;
 
       const main = createElement("div", "quest-line__main");
       main.append(createElement("span", "quest-line__title", note.title));
@@ -13470,7 +13418,7 @@ function createRecordList() {
       const meta = createElement("span", "quest-line__meta");
       meta.append(
         createElement("span", "px-counter", formatDate(note.createdAt)),
-        createElement("span", "px-counter", `+${toNumber(note.earnedXp, 0)} XP`),
+        createElement("span", "px-counter", message("경험치 +{xp}", { xp: toNumber(note.earnedXp, 0) })),
       );
       main.append(meta);
 
@@ -13486,6 +13434,68 @@ function createRecordList() {
 }
 
 /**
+ * 입력: 날짜 키와 그날의 { items, note }.
+ * 출력: 하루를 한 줄로 적은 단추. 누르면 "오늘" 탭에서 그날을 연다.
+ * 역할: 일정에 남긴 하루와 완료한 퀘스트를 한 목록에서 훑어보게 한다.
+ * 호출 예시: section.append(createDayRecordRow("2026-12-20", day))
+ */
+function createDayRecordRow(dateKey, { items, note }) {
+  const names = items.filter((item) => item.visited && !isBreakItem(item)).map((item) => getLivePlace(item).placeName);
+  const row = createElement("button", "quest-line quest-line--day");
+  row.type = "button";
+  const main = createElement("div", "quest-line__main");
+  main.append(createElement("span", "quest-line__title", message("{date} 하루", { date: formatContextDate(dateKey) })));
+  if (names.length > 0) {
+    main.append(createElement("span", "quest-line__place", names.join(" · ")));
+  }
+  if (note) {
+    const text = createElement("span", "quest-line__note", note);
+    // 사용자가 적은 글이라 번역하지 않습니다.
+    text.dataset.keepKorean = "true";
+    main.append(text);
+  }
+  row.append(createSign("note"), main);
+  row.addEventListener("click", () => {
+    state.recordDetailId = "";
+    closeRecordSheet();
+    selectTodayDate(dateKey);
+    state.todayMode = "list";
+    setActiveView("today");
+    renderToday();
+  });
+  return row;
+}
+
+/**
+ * 입력: 기록 줄이 담길 시트 본문.
+ * 출력: 찾는 칸과 결과 안내.
+ * 역할: 기록이 쌓여도 장소 이름으로 찾게 한다. 다시 그리지 않고 맞지 않는 줄만 숨겨 글을 쓰던 자리를 지킨다.
+ * 호출 예시: body.append(...createRecordSearch(body))
+ */
+function createRecordSearch(body) {
+  const input = createElement("input", "record-search");
+  input.type = "search";
+  input.placeholder = "장소 이름으로 찾기";
+  input.setAttribute("aria-label", "장소 이름으로 찾기");
+  input.enterKeyHint = "search";
+  const empty = createElement("p", "empty-message", "찾는 이름의 기록이 없어요.");
+  empty.setAttribute("role", "status");
+  empty.hidden = true;
+  input.addEventListener("input", () => {
+    const word = input.value.trim().toLowerCase();
+    let shown = 0;
+    body.querySelectorAll(".record-month").forEach((section) => {
+      const rows = [...section.querySelectorAll(".quest-line")];
+      rows.forEach((row) => { row.hidden = !row.textContent.toLowerCase().includes(word); });
+      section.hidden = rows.every((row) => row.hidden);
+      shown += rows.filter((row) => !row.hidden).length;
+    });
+    empty.hidden = shown > 0;
+  });
+  return [input, empty];
+}
+
+/**
  * 입력: 기록 항목.
  * 출력: 기록 상세 요소.
  * 역할: 완료 기록의 세부 내용과 편집, 공유 카드를 제공한다. (명세 §10 S13)
@@ -13498,7 +13508,7 @@ function createRecordDetail(note) {
   const summary = createElement("section", "px-panel px-panel--inset");
   summary.append(createElement("span", "px-label quest-sheet__eyebrow", "완료 기록"));
   summary.append(createElement("p", "px-body", `${note.placeName} · ${formatDate(note.createdAt)}`));
-  summary.append(createElement("p", "data-note", `획득 ${toNumber(note.earnedXp, 0)} XP`));
+  summary.append(createElement("p", "data-note", message("경험치 +{xp}", { xp: toNumber(note.earnedXp, 0) })));
   body.append(summary);
 
   // 행사형이면 실제 방문한 행사명과 회차를 보존해 보여 줍니다. (명세 §10 S13, §11.1)
@@ -13514,7 +13524,7 @@ function createRecordDetail(note) {
   // 획득한 뱃지입니다.
   if ((note.badges || []).length > 0) {
     const badgePanel = createElement("section", "px-panel");
-    badgePanel.append(createElement("h3", "section-title", "획득 보상"));
+    badgePanel.append(createElement("h3", "section-title", "받은 보상"));
     const row = createElement("div", "card-summary");
     (note.badges || []).forEach((badge) => row.append(createElement("span", "px-tag", badge)));
     badgePanel.append(row);
@@ -13526,43 +13536,85 @@ function createRecordDetail(note) {
     const photoPanel = createElement("section", "px-panel");
     photoPanel.append(createElement("h3", "section-title", "인증 사진"));
     photoPanel.append(
-      createElement("p", "data-note", "본인만 볼 수 있어요. 공유 카드에는 들어가지 않습니다."),
+      createElement("p", "data-note", "나만 볼 수 있어요. 공유 카드에는 들어가지 않아요."),
     );
+    void showNotePhoto(note, photoPanel);
     body.append(photoPanel);
   }
 
   // 일기·리뷰 편집입니다. (명세 §10 S13 기록 상세·편집)
-  // 서버가 entry 를 주지 않은 기록도 있어 안전하게 읽습니다.
-  const entry = note.entry || { type: "diary", body: "" };
+  const draft = getNoteDraft(note);
   const entryPanel = createElement("section", "px-panel");
-  entryPanel.append(createElement("h3", "section-title", entry.type === "review" ? "리뷰" : "일기"));
+  entryPanel.append(createElement("h3", "section-title", "글 남기기"), createRecordTypeChips(draft));
 
   const entryInput = document.createElement("textarea");
   entryInput.id = "record-entry-input";
   entryInput.rows = 4;
   entryInput.value = getNoteDraft(note).body;
+  entryInput.maxLength = NOTE_ENTRY_BODY_MAX_LENGTH;
   entryInput.setAttribute("aria-label", "기록 내용");
+  entryInput.addEventListener("input", () => {
+    getNoteDraft(note).body = entryInput.value;
+    keepUnsavedNote(note.id, entryInput.value);
+  });
   entryPanel.append(entryInput);
 
   const saveRow = createElement("div", "account-field__controls");
-  const saveButton = createElement("button", "px-button px-button--primary", "기록 저장");
+  const saveButton = createElement("button", "px-button px-button--primary", draft.pending ? "저장하는 중" : "기록 저장");
   saveButton.type = "button";
-  saveButton.disabled = Boolean(getNoteDraft(note).pending);
+  // 저장하는 동안 잠그면 초점을 잃으므로 표시만 하고, 겹쳐 누른 것은 saveRecordEntry()가 거릅니다.
+  saveButton.setAttribute("aria-busy", String(Boolean(draft.pending)));
   saveButton.addEventListener("click", () => saveRecordEntry(note, entryInput.value));
-  saveRow.append(saveButton);
+  // 결과는 누른 단추 바로 옆에 알립니다.
+  const notice = createElement("p", "data-note", state.recordMessage);
+  notice.setAttribute("role", "status");
+  saveRow.append(saveButton, notice);
   entryPanel.append(saveRow);
   body.append(entryPanel);
 
   // 시스템 공유 카드입니다. 닉네임·장소·뱃지·꿈돌이로만 구성합니다. (명세 §10 S13)
   body.append(createShareCard(note));
 
-  if (state.recordMessage) {
-    const notice = createElement("p", "data-note", state.recordMessage);
-    notice.setAttribute("aria-live", "polite");
-    body.append(notice);
-  }
-
   return body;
+}
+
+/**
+ * 입력: 기록의 편집 상태.
+ * 출력: 일기와 리뷰, 리뷰일 때 별점을 고르는 칩 묶음.
+ * 역할: 기록의 종류와 별점을 글과 함께 고치게 한다.
+ * 호출 예시: entryPanel.append(createRecordTypeChips(getNoteDraft(note)))
+ */
+function createRecordTypeChips(draft) {
+  const box = createElement("div", "record-type");
+  const createChips = (name, options, isPicked, onPick) => {
+    const row = createElement("div", "chip-row");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", name);
+    row.append(...options.map(({ value, label, spoken }) => {
+      const chip = createElement("button", `chip-button${isPicked(value) ? " is-active" : ""}`, label);
+      chip.type = "button";
+      chip.dataset.recordChoice = String(value);
+      chip.setAttribute("aria-pressed", String(isPicked(value)));
+      if (spoken) {
+        chip.setAttribute("aria-label", spoken);
+      }
+      chip.addEventListener("click", () => {
+        onPick(value);
+        state.recordMessage = "";
+        renderRecordSheet();
+      });
+      return chip;
+    }));
+    return row;
+  };
+  box.append(createChips("기록 종류", [{ value: "diary", label: "일기" }, { value: "review", label: "리뷰" }],
+    (type) => draft.type === type, (type) => { draft.type = type; }));
+  if (draft.type === "review") {
+    box.append(createChips("별점", [1, 2, 3, 4, 5].map((value) => ({
+      value, label: `★ ${value}`, spoken: message("별 {count}개", { count: value }),
+    })), (rating) => Number(draft.rating) === rating, (rating) => { draft.rating = rating; }));
+  }
+  return box;
 }
 
 /**
@@ -13598,7 +13650,7 @@ function createShareCard(note) {
   panel.append(card);
 
   panel.append(
-    createElement("p", "data-note", "닉네임·장소·뱃지·꿈돌이만 담습니다. 인증 사진은 공유되지 않아요."),
+    createElement("p", "data-note", "닉네임·장소·뱃지·꿈돌이만 담아요. 인증 사진은 공유되지 않아요."),
   );
 
   return panel;
@@ -13618,8 +13670,12 @@ async function saveRecordEntry(note, body) {
     return;
   }
   draft.body = String(body || "").trim();
-  await saveNoteEntry(note.id);
-  if (!isCurrentSession()) {
+  const saving = saveNoteEntry(note.id);
+  state.recordMessage = "";
+  renderRecordSheet();
+  await saving;
+  // 기다리는 사이 다른 기록을 열었으면 그 화면에 이 결과를 적지 않습니다.
+  if (!isCurrentSession() || state.recordDetailId !== note.id) {
     return;
   }
   state.recordMessage = state.noteDrafts[note.id]?.message || "";
@@ -13652,9 +13708,11 @@ function trapFocus(panel) {
 
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
+    // 열자마자 초점이 있는 제목은 목록에 없으므로, 거기서 뒤로 가면 끝으로 보냅니다.
+    const isOutside = !focusable.includes(document.activeElement);
 
     // 끝에서 앞으로, 처음에서 뒤로 넘어가게 감쌉니다.
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && (document.activeElement === first || isOutside)) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -13664,93 +13722,80 @@ function trapFocus(panel) {
   });
 }
 
+// 열린 시트의 순서와 휴대폰 뒤로 가기입니다. initializeApp()이 만듭니다.
+let overlayStack = null;
+let appHistory = null;
+
 /**
  * 입력: 없음.
- * 출력: 오버레이를 하나 닫았는지 여부.
- * 역할: 뒤로가기가 화면을 넘기기 전에 열려 있는 시트를 위에서부터 하나만 닫는다. (명세 §7.4)
- * 호출 예시: if (closeTopOverlay()) return;
+ * 출력: 없음.
+ * 역할: 시트마다 닫는 방법을 한곳에 등록해, 뒤로 가기와 Escape가 늘 나중에 연 것부터 닫게 한다. (명세 §7.4)
+ * 호출 예시: setupOverlays()
  */
-function closeTopOverlay() {
-  // 나중에 연 것이 위에 있으므로 이 순서로 검사합니다. 꿈돌이 선택 시트는 촬영 화면 위에도 뜹니다.
-  if (document.body.dataset.minigameOpen) {
-    notifyCompanion("close-game");
-    return true;
-  }
-  if (state.taxiCard) {
-    closeTaxiCard();
-    return true;
-  }
-  if (state.isTravelHelpOpen) {
-    closeTravelHelp();
-    return true;
-  }
-  if (state.routePlanner) {
-    closeRoutePlanner();
-    return true;
-  }
-  if (state.isCharacterSheetOpen) {
-    closeCharacterSheet();
-    return true;
-  }
-  if (state.ggumdoriPickerOpen) {
-    closeGgumdoriPickerSheet();
-    return true;
-  }
-  if (photoStudio.isOpen()) {
-    photoStudio.requestClose();
-    return true;
-  }
-  if (state.recordSheetOpen) {
-    closeRecordSheet();
-    return true;
-  }
-  if (state.planSheetOpen) {
-    closePlanSheet();
-    return true;
-  }
-  if (state.tasteSurvey) {
-    if (state.tasteSurvey.step > 0 && !state.tasteSurvey.isSaving) {
-      moveTasteSurvey(state.tasteSurvey.step - 1);
-    } else if (!state.tasteSurvey.isSaving) {
-      closeTasteSurvey();
-    }
-    return true;
-  }
-  if (state.weatherSheetOpen) {
-    closeWeatherSheet();
-    return true;
-  }
-  if (state.catalogSheetId) {
-    closeCatalogSheet();
-    return true;
-  }
-  if (state.questSheetId) {
-    closeQuestSheet();
-    return true;
-  }
-  if (state.courseSheet) {
-    closeCourseSheet();
-    return true;
-  }
-  if (state.isEventSheetOpen) {
-    // 행사에서 연 상세가 위에 있으면 상세만 닫습니다.
-    if (state.placeDetailSheet) {
-      closePlaceDetailSheet();
-    } else {
-      closeEventSheet();
-    }
-    return true;
-  }
-  if (state.isFilterSheetOpen) {
-    closeFilterSheet();
-    return true;
-  }
-  if (guideTalk.isOpen()) {
-    guideTalk.close();
-    return true;
-  }
+function setupOverlays() {
+  overlayStack = createOverlayStack({
+    overlays: {
+      "quest-sheet": closeQuestSheet,
+      "catalog-sheet": closeCatalogSheet,
+      "weather-sheet": closeWeatherSheet,
+      "plan-sheet": closePlanSheet,
+      "photo-sheet": () => photoStudio?.requestClose(),
+      "ggumdori-picker-sheet": closeGgumdoriPickerSheet,
+      "character-sheet": closeCharacterSheet,
+      "record-sheet": closeRecordSheet,
+      "course-sheet": closeCourseSheet,
+      "taste-survey": stepBackTasteSurvey,
+      "taxi-sheet": closeTaxiCard,
+      "guide-talk": () => guideTalk.close(),
+      "travel-help-sheet": closeTravelHelp,
+      "attractions-sheet": closeAttractions,
+      "filter-sheet": closeFilterSheet,
+      "place-picker-sheet": closePlacePicker,
+      "route-planner-sheet": closeRoutePlanner,
+      "view-tutorial-layer": closeViewTutorial,
+      "event-sheet": closeEventSheet,
+      "place-detail-sheet": closePlaceDetailSheet,
+      "day-picker-sheet": closeDayPicker,
+      "minigame-layer": () => notifyCompanion("close-game"),
+    },
+    extras: [
+      { selector: "#quest-action-dialog", close: closeActionDialog },
+      // 크게 본 사진, 카카오맵, 짧은 영상처럼 열 때마다 새로 만드는 창입니다. 뒤로 가기가 이 창부터 닫게 합니다.
+      { selector: "dialog[open]", close: (dialog) => dialog.close() },
+    ],
+    background: document.querySelectorAll(".app-shell, .skip-link"),
+    onChange: () => {
+      appHistory.overlay();
+      syncDeepLink();
+      syncLocationWalker();
+    },
+  });
+  installSheetDrag();
+  appHistory = createAppHistory({
+    showView: (viewId, trail) => {
+      state.viewHistory = [...trail];
+      setActiveView(resolveViewId(viewId), false, true);
+    },
+    closeTop: overlayStack.closeTop,
+    isOpen: overlayStack.isOpen,
+  });
+}
 
-  return false;
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 취향 조사에서 뒤로 가면 앞 질문으로, 첫 질문이면 조사를 닫는다. 저장하는 동안에는 그대로 둔다.
+ * 호출 예시: stepBackTasteSurvey()
+ */
+function stepBackTasteSurvey() {
+  if (!state.tasteSurvey || state.tasteSurvey.isSaving) {
+    return;
+  }
+  if (state.tasteSurvey.step > 0) {
+    moveTasteSurvey(state.tasteSurvey.step - 1);
+  } else {
+    closeTasteSurvey();
+  }
 }
 
 /**
@@ -13762,18 +13807,17 @@ function closeTopOverlay() {
 function renderAll() {
   renderAppHeader();
   renderIndexTabs();
-  renderDrawerProfile();
+  // 지도와 추천 카드는 보던 자리를 재므로, 다른 곳을 바꾸기 전에 먼저 그려 화면 계산을 한 번으로 줄입니다.
+  renderMapView();
+  renderAccountSummary();
   renderHomeContext();
   renderProfile();
-  renderHomeRecommendations();
   renderRecommendationMeta();
   renderRecommendations();
   renderAdventure();
-  renderMapView();
   renderPlannedQuestList();
   renderToday();
   renderCourseSheet();
-  renderNotes();
   renderWeather();
   renderWeatherSheet();
   renderPlanSheet();
@@ -13796,6 +13840,8 @@ function setCategories(categories) {
     return;
   }
 
+  // 목록이 달라졌으므로 앞의 목록에서 보던 자리는 버립니다.
+  state.viewScroll = {};
   state.selectedCategories = categories.filter((category) => category !== "all" && CATEGORY_LABELS[category]);
   // 타슈를 고르면 퀘스트가 없는 날에도 대여소를 볼 수 있게 합니다.
   if (state.selectedCategories.includes("tashu")) {
@@ -13822,7 +13868,7 @@ function setCategories(categories) {
  */
 function readCurrentPosition(options = {}) {
   if (!navigator.geolocation) {
-    return Promise.reject(new Error("이 브라우저에서는 위치 기능을 사용할 수 없습니다."));
+    return Promise.reject(Object.assign(new Error("이 브라우저에서는 위치를 쓸 수 없어요."), { code: "unsupported" }));
   }
 
   return new Promise((resolve, reject) => {
@@ -13841,66 +13887,12 @@ async function readCurrentPositionWithRetry(options = {}, retries = 1) {
   try {
     return await readCurrentPosition(options);
   } catch (error) {
-    if (retries <= 0) {
+    // 거절한 사람에게는 다시 물어도 결과가 같습니다.
+    if (retries <= 0 || error?.code === 1) {
       throw error;
     }
     return readCurrentPositionWithRetry(options, retries - 1);
   }
-}
-
-/**
- * 입력: 위도/경도 두 쌍.
- * 출력: 두 좌표 사이의 대략적인 거리(미터).
- * 역할: GPS 오차 좌표를 걸러내는 판정에만 쓸 근사 거리를 구한다(정밀한 지도 표시용 계산이 아님).
- * 호출 예시: const meters = approximateDistanceMeters(36.35, 127.38, 47.52, 18.96)
- */
-function approximateDistanceMeters(lat1, lng1, lat2, lng2) {
-  // 변수 의미: 지구 평균 반지름(미터)입니다.
-  const earthRadiusMeters = 6371000;
-  const deltaLat = ((lat2 - lat1) * Math.PI) / 180;
-  const deltaLng = ((lng2 - lng1) * Math.PI) / 180;
-  const a =
-    Math.sin(deltaLat / 2) ** 2 +
-    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(deltaLng / 2) ** 2;
-  return earthRadiusMeters * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
-// 변수 의미: 대전 기준 좌표에서 이 거리(미터)를 넘어서면 GPS 오차로 보고 실측 위치를 거부한다.
-// 대한민국 전역을 넉넉히 덮는 반경이라, 국내 사용자의 정상적인 위치는 절대 이 값을 넘지 않는다.
-const PLAUSIBLE_LOCATION_RADIUS_METERS = 300000;
-
-/**
- * 입력: 브라우저 Geolocation Position.
- * 출력: 화면 상태에 저장할 위치 객체.
- * 역할: 실측 좌표와 정확도를 추천 기준 위치 형식으로 변환한다. 대전 지역과 너무 먼 좌표는
- *       기기/네트워크 위치추정 오차로 보고 예외를 던져 호출자가 fallback 위치로 처리하게 한다.
- * 호출 예시: state.location = normalizeMeasuredLocation(position)
- */
-function normalizeMeasuredLocation(position) {
-  // 브라우저에서 받은 좌표 객체입니다.
-  const coordinates = position.coords;
-
-  // 위치 정확도 미터 값입니다.
-  const accuracyMeters = toNumber(coordinates.accuracy, 999);
-
-  // 변수 의미: 대전 기준 좌표와의 대략적인 거리입니다.
-  const distanceFromDaejeonMeters = approximateDistanceMeters(
-    coordinates.latitude,
-    coordinates.longitude,
-    FALLBACK_LOCATION.lat,
-    FALLBACK_LOCATION.lng,
-  );
-  if (distanceFromDaejeonMeters > PLAUSIBLE_LOCATION_RADIUS_METERS) {
-    throw new Error("위치 정보가 대전 지역과 너무 멀어 확인할 수 없습니다. 위치 서비스를 다시 확인해주세요.");
-  }
-
-  return {
-    lat: coordinates.latitude,
-    lng: coordinates.longitude,
-    accuracyMeters,
-    label: `내 위치 (오차 ${Math.round(accuracyMeters)}m)`,
-    measured: true,
-  };
 }
 
 /**
@@ -13919,133 +13911,120 @@ function formatBytes(bytes) {
 }
 
 /**
- * 입력: 업로드 오류 객체.
- * 출력: 사용자에게 보여줄 업로드 실패 문구.
- * 역할: Object Storage 설정 누락, 인증 만료, 네트워크 오류를 구분한다.
- * 호출 예시: const message = getEvidenceUploadFailureMessage(error)
+ * 입력: 사용자가 고른 이미지 파일.
+ * 출력: 다시 그린 JPEG Blob Promise. 그림으로 읽을 수 없으면 실패한다.
+ * 역할: 사진에 든 촬영 위치, 기기, 시각을 떼고 큰 사진은 줄여서 올린다.
+ * 호출 예시: const file = await toPlainPhoto(pickedFile)
  */
-function getEvidenceUploadFailureMessage(error) {
-  if (isUnauthorizedError(error)) {
-    return "로그인이 풀려 사진을 올리지 못했어요.";
+async function toPlainPhoto(pickedFile, quality = 0.9) {
+  const canvas = await readPhoto(pickedFile).catch(() => null);
+  const photo = canvas && await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!photo) {
+    // 그대로 보여 줘도 되는 말이라는 표시입니다. 표시가 없는 오류는 개발자용 글이라 화면에 쓰지 않습니다.
+    throw Object.assign(new Error("이 사진은 읽을 수 없어요. 다른 사진을 골라 주세요."), { isForUser: true });
   }
-  if (Number(error?.status) === 503) {
-    return error?.payload?.message || "지금은 사진 인증을 쓸 수 없어요.";
-  }
-  return error?.message || "사진 업로드에 실패했습니다.";
+  return photo;
 }
 
 /**
- * 입력: presigned 업로드 정보와 이미지 파일.
+ * 입력: presigned 업로드 정보, 이미지 파일, 보낸 비율(0~100)을 받을 함수.
  * 출력: 업로드 완료 Promise.
- * 역할: 앱 서버를 경유하지 않고 Object Storage로 사진 파일을 전송한다.
- * 호출 예시: await uploadEvidenceFile(upload, file)
+ * 역할: 앱 서버를 경유하지 않고 Object Storage로 사진 파일을 전송한다. fetch는 보낸 양을 알려 주지 않아 XMLHttpRequest를 쓴다.
+ * 호출 예시: await uploadEvidenceFile(upload, file, showPercent)
  */
-async function uploadEvidenceFile(upload, file) {
-  // 변수 의미: Object Storage 업로드 응답입니다.
-  const response = await fetch(upload.url, {
-    method: upload.method || "PUT",
-    headers: upload.headers || { "Content-Type": file.type },
-    body: file,
+function uploadEvidenceFile(upload, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open(upload.method || "PUT", upload.url);
+    Object.entries(upload.headers || { "Content-Type": file.type }).forEach(([name, value]) => request.setRequestHeader(name, value));
+    request.upload.addEventListener("progress", (event) => event.lengthComputable && onProgress(Math.round((event.loaded / event.total) * 100)));
+    request.addEventListener("load", () => (request.status < 300
+      ? resolve()
+      : reject(new Error(`Object Storage 업로드 실패: ${request.status}`))));
+    request.addEventListener("error", () => reject(new TypeError("upload failed")));
+    request.send(file);
   });
-
-  if (!response.ok) {
-    throw new Error(`Object Storage 업로드 실패: ${response.status}`);
-  }
 }
 
 /**
- * 입력: 추천 항목과 업로드된 증빙 상태.
- * 출력: OCR 요청 Promise.
- * 역할: 영수증 사진을 OCR로 읽고 퀘스트 요구사항 대조 결과를 상태에 저장한다.
- * 호출 예시: await runReceiptOcr(recommendation, evidence)
+ * 입력: 추천 항목, 영수증 사진 파일 또는 심사용 예시 영수증.
+ * 출력: 확인 처리 Promise.
+ * 역할: 영수증을 저장소에 올리지 않고 서버로 보내 대조하고, 맞으면 완료 요청에 붙일 확인 서명을 보관한다.
+ * 호출 예시: await handleReceipt(recommendation, file)
  */
-async function runReceiptOcr(recommendation, evidence) {
-  // 이전 계정의 OCR 결과를 새 세션에 반영하지 않습니다.
+async function handleReceipt(recommendation, source) {
+  if (!ensureSessionReady()) {
+    return;
+  }
+  // 이전 계정의 확인 결과를 새 세션에 반영하지 않습니다.
   const isCurrentSession = captureSession();
-  // 변수 의미: OCR 대상 퀘스트 인스턴스 ID입니다.
   const instanceId = recommendation.instanceId;
-  state.evidenceUploads[instanceId] = { ...evidence, ocrStatus: "running" };
-  renderAll();
-
-  try {
-    // OCR API 응답입니다.
-    const payload = await fetchJson("/api/ocr/receipt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        questInstanceId: instanceId,
-        objectKey: evidence.objectKey,
-        contentType: evidence.contentType,
-      }),
-    });
-    if (!isCurrentSession()) {
-      return;
-    }
-    state.evidenceUploads[instanceId] = {
-      ...evidence,
-      ocrStatus: "done",
-      ocrText: payload.ocr?.text || "",
-      ocrLines: payload.ocr?.lines || [],
-      requirementCheck: payload.requirementCheck || null,
-    };
-    updateSystemStatus(true, getReceiptRequirementText(payload.requirementCheck) || "영수증을 확인했어요.");
-  } catch (error) {
-    if (!isCurrentSession()) {
-      return;
-    }
-    state.evidenceUploads[instanceId] = {
-      ...evidence,
-      ocrStatus: "failed",
-      message: getEvidenceUploadFailureMessage(error),
-    };
-    updateSystemStatus(state.apiHealthy, "사진은 올렸지만 영수증을 읽지 못했어요.");
-  } finally {
+  const show = (evidence) => {
     if (isCurrentSession()) {
+      state.evidenceUploads[instanceId] = evidence;
       renderAll();
     }
+  };
+  show({ status: "uploading" });
+  let imageData;
+  try {
+    imageData = await encodeReceipt(source);
+  } catch (error) {
+    show({ status: "failed", message: "이 사진은 열 수 없어요. JPG나 PNG 사진으로 다시 올려 주세요." });
+    return;
+  }
+  if (!isCurrentSession()) {
+    return;
+  }
+  try {
+    const { requirementCheck, receiptProof } = await fetchJson("/api/ocr/receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questInstanceId: instanceId, imageData }),
+    });
+    show(receiptProof
+      ? { status: "uploaded", receiptProof }
+      : { status: "failed", message: getReceiptProblems(requirementCheck).map((text) => message(text)).join(" ") });
+  } catch (error) {
+    // 신호가 약해 보내지 못했으면 고른 영수증을 남겨 그대로 다시 보냅니다.
+    show({ status: "failed", message: getEvidenceUploadFailureMessage(error), file: source });
   }
 }
 
 /**
  * 입력: 추천 항목과 사용자가 선택한 이미지 파일.
  * 출력: 업로드 처리 Promise.
- * 역할: presigned URL 발급, Object Storage 직접 업로드, 선택적 OCR 확인을 순서대로 수행한다.
+ * 역할: presigned URL 발급, Object Storage 직접 업로드, 업로드 완료 표시를 순서대로 수행한다.
  * 호출 예시: await handleQuestEvidenceUpload(recommendation, file)
  */
-async function handleQuestEvidenceUpload(recommendation, file) {
+async function handleQuestEvidenceUpload(recommendation, pickedFile) {
   if (!ensureSessionReady()) {
     return;
   }
 
-  // URL 발급·업로드·OCR 각 단계 사이에 같은 계정인지 확인합니다.
+  // URL 발급과 업로드 각 단계 사이에 같은 계정인지 확인합니다.
   const isCurrentSession = captureSession();
 
   // 변수 의미: 업로드 대상 퀘스트 인스턴스 ID입니다.
   const instanceId = recommendation.instanceId;
   // 변수 의미: 업로드 목적입니다.
-  const purpose = getEvidencePurpose(recommendation);
-  // 변수 의미: 브라우저가 제공한 이미지 Content-Type입니다.
-  const contentType = file.type || "image/jpeg";
-
-  if (file.size > DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES) {
-    state.evidenceUploads[instanceId] = {
-      status: "failed",
-      fileName: file.name,
-      message: message("{size} 이하 사진만 올릴 수 있어요.", { size: formatBytes(DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES) }),
-    };
-    renderAll();
-    return;
-  }
+  const purpose = "quest_photo";
+  // 변수 의미: 올리는 사진의 형식입니다. 고른 사진을 JPEG로 다시 그려 보냅니다.
+  const contentType = "image/jpeg";
 
   state.evidenceUploads[instanceId] = {
     status: "uploading",
-    fileName: file.name,
+    fileName: pickedFile.name,
     contentType,
     purpose,
   };
   renderAll();
 
   try {
+    let file = await toPlainPhoto(pickedFile);
+    if (!isCurrentSession()) {
+      return;
+    }
     // Object Storage 업로드 URL 발급 응답입니다.
     const upload = await fetchJson("/api/object-storage/upload-url", {
       method: "POST",
@@ -14061,11 +14040,23 @@ async function handleQuestEvidenceUpload(recommendation, file) {
       return;
     }
 
-    if (file.size > toNumber(upload.maxUploadBytes, DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES)) {
-      throw new Error(message("{size} 이하 사진만 올릴 수 있어요.", { size: formatBytes(upload.maxUploadBytes) }));
+    // 줄여 그린 뒤에도 크면 한 번 더 압축합니다. 그래도 넘을 때만 알립니다.
+    const maxBytes = toNumber(upload.maxUploadBytes, DEFAULT_EVIDENCE_MAX_UPLOAD_BYTES);
+    if (file.size > maxBytes) {
+      file = await toPlainPhoto(pickedFile, 0.6);
+    }
+    if (file.size > maxBytes) {
+      throw Object.assign(new Error(message("{size} 이하 사진만 올릴 수 있어요.", { size: formatBytes(maxBytes) })), { isForUser: true });
     }
 
-    await uploadEvidenceFile(upload, file);
+    await uploadEvidenceFile(upload, file, (percent) => {
+      // 시트를 다시 그리지 않고 글만 바꿉니다.
+      document.querySelectorAll("[data-evidence]").forEach((status) => {
+        if (status.dataset.evidence === instanceId) {
+          status.textContent = message("사진 올리는 중 {percent}%", { percent });
+        }
+      });
+    });
 
     if (!isCurrentSession()) {
       return;
@@ -14074,27 +14065,24 @@ async function handleQuestEvidenceUpload(recommendation, file) {
     // 변수 의미: 업로드 완료 후 완료 요청에 첨부할 증빙 상태입니다.
     const evidence = {
       status: "uploaded",
-      fileName: file.name,
+      fileName: pickedFile.name,
       contentType: upload.contentType || contentType,
       purpose,
       objectKey: upload.objectKey,
       uploadedAt: new Date().toISOString(),
     };
     state.evidenceUploads[instanceId] = evidence;
-    updateSystemStatus(true, `${getEvidenceLabel(purpose)} 업로드 완료`);
-
-    if (purpose === "quest_receipt") {
-      await runReceiptOcr(recommendation, evidence);
-    } else {
-      renderAll();
-    }
+    updateSystemStatus(true, "사진을 올렸어요.");
+    renderAll();
   } catch (error) {
     if (!isCurrentSession()) {
       return;
     }
     state.evidenceUploads[instanceId] = {
       status: "failed",
-      fileName: file.name,
+      // 읽을 수 없는 사진은 다시 보내도 같으므로 남기지 않습니다.
+      file: error?.isForUser ? null : pickedFile,
+      fileName: pickedFile.name,
       contentType,
       purpose,
       message: getEvidenceUploadFailureMessage(error),
@@ -14113,10 +14101,15 @@ async function handleQuestEvidenceUpload(recommendation, file) {
 async function buildCompletionBody(recommendation) {
   // GPS 대기 중 계정이 바뀌면 위치와 인증 증빙을 새 세션에서 읽지 않습니다.
   const isCurrentSession = captureSession();
-  updateSystemStatus(state.apiHealthy, "현재 위치 확인 중");
+  if (state.user.isReviewAccount) {
+    // 서버가 고른 장소에 도착한 것으로 처리하므로 실제 위치를 묻지 않습니다.
+    return { receiptProof: state.evidenceUploads[recommendation?.instanceId || ""]?.receiptProof || "" };
+  }
+  updateSystemStatus(state.apiHealthy, "내 위치 확인 중");
 
   // 완료 버튼을 누른 순간의 실측 위치입니다.
-  const position = await readCurrentPosition({
+  // 건물 안에서는 처음 한 번에 잡히지 않는 일이 많아 한 번 더 시도합니다.
+  const position = await readCurrentPositionWithRetry({
     enableHighAccuracy: true,
     timeout: 10000,
     maximumAge: 0,
@@ -14155,8 +14148,7 @@ async function buildCompletionBody(recommendation) {
     photoRef: objectKey,
     objectKey,
     contentType: evidence?.contentType || "",
-    ocrText: evidence?.ocrText || "",
-    storeName: "",
+    receiptProof: evidence?.receiptProof || "",
     checklistComplete: true,
     targetPlaceName: recommendation?.placeName || "",
   };
@@ -14174,45 +14166,33 @@ function getActionFailureMessage(action, actionResult) {
 
   // 완료 실패 사유별 안내 문구입니다.
   const completionMessages = {
-    invalid_location: "현재 위치를 확인하지 못해 완료하지 못했어요.",
+    invalid_location: "내 위치를 확인하지 못해 완료하지 못했어요.",
     low_gps_accuracy: "위치가 정확하지 않아 인증하지 못했어요. 하늘이 보이는 곳에서 다시 눌러 주세요.",
     place_cache_missing: "장소 위치를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
-    outside_radius: "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.",
-    already_completed: "이미 완료된 퀘스트입니다.",
-    quest_not_found: "퀘스트를 찾을 수 없습니다.",
+    outside_radius: getRemainingDistanceText(actionResult?.verification?.distanceMeters),
+    receipt_required: "영수증을 먼저 확인해야 해요. 퀘스트를 열어 영수증 사진을 올려 주세요.",
+    already_completed: "이미 완료한 퀘스트예요.",
+    quest_not_found: "퀘스트를 찾지 못했어요.",
   };
 
   if (action === "complete") {
     return completionMessages[reason] || "위치 인증 조건이 맞지 않아 완료하지 못했어요.";
   }
 
-  return "퀘스트 요청을 처리하지 못했습니다.";
+  return "퀘스트를 시작하지 못했어요. 다시 눌러 주세요.";
 }
 
 /**
- * 입력: 오류 객체와 퀘스트 액션 이름.
- * 출력: 사용자에게 보여줄 요청 실패 문구.
- * 역할: 네트워크·위치 권한·인증 오류별로 로컬 상태를 바꾸지 않았음을 알린다.
- * 호출 예시: const message = getRequestFailureMessage(error, "complete")
+ * 입력: 서버가 잰 장소까지의 거리(m). 모르면 undefined.
+ * 출력: 얼마나 더 가야 하는지 알리는 글.
+ * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 장소 50m 안이면 인증된다.
+ * 호출 예시: getRemainingDistanceText(172) === "장소까지 172m 남았어요. 50m 안에서 다시 눌러 주세요."
  */
-function getRequestFailureMessage(error, action) {
-  if (isUnauthorizedError(error)) {
-    return "로그인이 풀렸어요. 다시 시작해 주세요.";
+function getRemainingDistanceText(distanceMeters) {
+  if (!Number.isFinite(distanceMeters)) {
+    return "아직 장소에서 50m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
   }
-
-  if (
-    error?.name === "GeolocationPositionError" ||
-    Number.isInteger(error?.code) ||
-    String(error?.message || "").includes("위치")
-  ) {
-    return "현재 위치 권한이 필요합니다. 위치 권한을 허용한 뒤 다시 시도하세요.";
-  }
-
-  if (action === "complete") {
-    return "위치 인증에 실패했어요. 다시 시도해 주세요.";
-  }
-
-  return "처리하지 못했어요. 다시 시도해 주세요.";
+  return message("장소까지 {distance} 남았어요. 50m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
 }
 
 /**
@@ -14235,18 +14215,22 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
   const details = questTitle.includes(placeName) ? [questTitle] : [questTitle, placeName];
 
   if (isComplete && actionResult?.verification) {
-    details.push(message("위치 확인 완료"));
+    // 심사용 계정은 실제 위치를 확인하지 않았다는 사실을 그대로 보여 줍니다.
+    if (succeeded) {
+      details.push(message(
+        actionResult.verification.decisionBasis === "review_location" ? "심사용 위치로 확인" : "위치 확인 완료",
+      ));
+    }
+    if (actionResult.verification.receiptPassed) {
+      details.push(message("영수증 확인 완료"));
+    }
     if (actionResult.verification.distanceMeters !== undefined) {
       details.push(message("장소까지 {meters}m", { meters: actionResult.verification.distanceMeters }));
     }
   }
 
   if (evidence?.objectKey) {
-    details.push(message("{name} 첨부 완료", { name: message(getEvidenceLabel(evidence.purpose)) }));
-  }
-
-  if (evidence?.requirementCheck) {
-    details.push(getReceiptRequirementText(evidence.requirementCheck));
+    details.push(message("{name} 첨부 완료", { name: message("인증 사진") }));
   }
 
   // 추가 방문은 이미 공통 보상을 받았다는 점을 완료 후에도 알립니다. (명세 §11.2)
@@ -14256,21 +14240,28 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
     if (visitedTarget) {
       details.push(message("방문한 행사: {title}", { title: visitedTarget.title }));
     }
-    details.push("공통 보상은 이미 받았어요. 새 뱃지·꿈돌이·XP는 지급되지 않습니다.");
+    details.push("공통 보상은 이미 받았어요. 새 뱃지·꿈돌이·XP는 받을 수 없어요.");
   }
 
   state.actionDialog = {
     title: succeeded
       ? additionalVisit
-        ? "추가 방문 기록됨"
-        : "퀘스트 완료 확인"
-      : "퀘스트 처리 실패",
-    message: messageText || (succeeded ? "처리되었어요." : "처리하지 못했어요."),
+        ? "추가 방문을 기록했어요"
+        : "퀘스트를 완료했어요"
+      : isComplete ? "완료하지 못했어요" : "시작하지 못했어요",
+    message: messageText || (succeeded
+      ? isComplete ? "퀘스트를 완료했어요." : "퀘스트를 시작했어요."
+      : isComplete ? "완료하지 못했어요. 다시 눌러 주세요." : "퀘스트를 시작하지 못했어요. 다시 눌러 주세요."),
     details: details.filter(Boolean),
     tone: succeeded ? "success" : "warning",
     // GPS 완료가 성공한 경우에만 보상 연출을 얹습니다.
     // 공통 축제의 추가 방문에는 보상 연출을 재생하지 않습니다. (명세 §10 S08, §11.2)
     reward: isComplete && succeeded && !additionalVisit ? resolveCompletionReward(actionResult) : null,
+    retry: !succeeded && canRetryQuestAction(actionResult)
+      ? { label: isComplete ? "다시 인증하기" : "다시 시도", onClick: () => handleQuestAction(recommendation.instanceId, action) }
+      : null,
+    // 멀어서 못 했을 때는 가는 길을 바로 찾게 합니다.
+    routeTo: !succeeded && (actionResult?.reason || actionResult?.verification?.reason) === "outside_radius" ? recommendation : null,
   };
   if (state.actionDialog.reward?.ggumdoriId) {
     // 도감을 열어 볼 때까지 도감 탭에 새 소식 표시를 남깁니다.
@@ -14321,8 +14312,17 @@ function resolveCompletionReward(actionResult) {
  * 호출 예시: closeActionDialog()
  */
 function closeActionDialog() {
+  const isRewarded = Boolean(state.actionDialog?.reward);
   state.actionDialog = null;
   renderActionDialog();
+  // 저장한 곳과 일정은 이 기기에만 남으므로, 첫 보상을 받은 뒤 한 번만 홈 화면에 두기를 권합니다.
+  const install = isRewarded && !readStorageValue(INSTALL_OFFERED_KEY) ? offerInstall() : null;
+  if (install) {
+    writeStorageValue(INSTALL_OFFERED_KEY, "1");
+    updateSystemStatus(true, "홈 화면에 두면 모은 기록을 바로 다시 열 수 있어요.", {
+      label: "홈 화면에 두기", onClick: install, isEverywhere: true,
+    });
+  }
 }
 
 /**
@@ -14384,12 +14384,11 @@ function renderActionDialog() {
     ));
   }
 
-  // GPS 인증 성공 연출입니다. 노드를 붙이는 순간 900ms 연출이 시작됩니다.
+  // GPS 인증 성공 연출입니다. 노드를 붙이는 순간 뱃지가 한 번 튀어 오릅니다.
   if (state.actionDialog.reward) {
     dialog.prepend(createRewardFx(state.actionDialog.reward));
-    playRewardFlash();
 
-    // 보상 화면에는 도감에서 보기를 함께 둡니다. 900ms 에 함께 나타납니다. (명세 §10 S08)
+    // 보상 화면에는 도감에서 보기를 함께 둡니다. (명세 §10 S08)
     const rewardActions = createElement("div", "reward-actions");
     const catalogButton = createElement("button", "secondary-action", "도감에서 보기");
     catalogButton.type = "button";
@@ -14404,6 +14403,23 @@ function renderActionDialog() {
     });
     rewardActions.append(catalogButton, closeButton);
     dialog.append(rewardActions);
+  } else if (state.actionDialog.retry) {
+    const { label, onClick } = state.actionDialog.retry;
+    const retryButton = createElement("button", "primary-action", label);
+    retryButton.type = "button";
+    retryButton.addEventListener("click", () => {
+      closeActionDialog();
+      onClick();
+    });
+    closeButton.className = "secondary-action";
+    closeButton.textContent = "닫기";
+    const route = state.actionDialog.routeTo && createDirectionsLink(state.actionDialog.routeTo, "dialog-route");
+    if (route) {
+      dialog.append(route);
+    }
+    const actions = createElement("div", "dialog-actions");
+    actions.append(closeButton, retryButton);
+    dialog.append(actions);
   } else {
     dialog.append(closeButton);
   }
@@ -14421,7 +14437,13 @@ function renderActionDialog() {
  * 호출 예시: state.location = toExplorationLocation(position)
  */
 function toExplorationLocation(position) {
-  const measured = normalizeMeasuredLocation(position);
+  let measured;
+  try {
+    measured = normalizeMeasuredLocation(position);
+  } catch (error) {
+    // 해외처럼 아주 먼 곳입니다. 위치를 모르는 것과 달리 대전 밖이라고 알립니다.
+    return { ...DAEJEON_STATION_LOCATION };
+  }
   const distance = approximateDistanceMeters(measured.lat, measured.lng, FALLBACK_LOCATION.lat, FALLBACK_LOCATION.lng);
   return distance > DAEJEON_RADIUS_METERS ? { ...DAEJEON_STATION_LOCATION } : measured;
 }
@@ -14437,7 +14459,8 @@ function requestLocation() {
     return;
   }
 
-  readCurrentPositionWithRetry({ enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }, 1)
+  // 둘레 추천에는 대략의 위치면 충분합니다. 정밀한 위치는 완료 인증과 따라 걷는 캐릭터만 씁니다.
+  readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }, 1)
     .then((position) => {
       state.location = toExplorationLocation(position);
       if (!state.location.measured) {
@@ -14446,7 +14469,7 @@ function requestLocation() {
     })
     .catch(() => {
       state.location = { ...FALLBACK_LOCATION };
-      updateSystemStatus(false, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
+      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
     })
     .finally(() => {
       state.walkPosition = null;
@@ -14460,19 +14483,15 @@ function requestLocation() {
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: TAP-TO-START 로딩 화면이 떠 있는 동안 미리 위치를 요청해 둔다. 홈 화면에 도착한
- *       뒤에야 위치를 요청하면 기본 좌표가 잠깐 보였다가 실측 위치로 바뀌는 게 눈에 띄므로,
- *       로딩바가 사라지기 전에 끝내 그 전환 자체가 보이지 않게 한다. 세션 준비 여부와 무관하게
- *       항상 시도한다(ensureSessionReady()는 미동의 사용자를 동의 화면으로 강제 이동시키는
- *       부작용이 있어 로딩 중 호출에 부적합, 위치 요청 자체는 로그인 여부와 무관함).
- *       주의: setupStartScreenLoading()의 START_SCREEN_TASK_TIMEOUT_MS(8초)가 지나면 이 요청과
- *       무관하게 로딩화면은 강제로 사라진다. 이 함수의 대기 시간을 requestLocation()처럼 늘리면
- *       로딩화면이 사라진 뒤에도 이 요청이 계속 돌다가 뒤늦게 위치가 바뀌어 위 설명대로 전환이
- *       그대로 노출된다 — 그래서 재시도 없이 8초 예산 안에 끝나는 단발 시도로 짧게 유지한다.
+ * 역할: 이미 위치를 허용한 사람은 시작 화면이 떠 있는 동안 미리 위치를 받아 둔다.
+ *       아직 허용하지 않은 사람에게는 동의하기 전에 묻지 않고, 동의한 뒤 askLocation()이 묻는다.
  * 호출 예시: prefetchLocation()
  */
-function prefetchLocation() {
-  readCurrentPositionWithRetry({ enableHighAccuracy: true, timeout: 7000, maximumAge: 300000 }, 0)
+async function prefetchLocation() {
+  if (await getLocationPermission() !== "granted") {
+    return;
+  }
+  readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 }, 0)
     .then((position) => {
       state.location = toExplorationLocation(position);
       state.walkPosition = null;
@@ -14489,14 +14508,113 @@ function prefetchLocation() {
       if (state.accessToken) {
         loadRecommendations();
       }
-      markStartScreenTaskDone("geolocation");
     });
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 위치 권한 상태 Promise. granted | prompt | denied. 조회할 수 없는 브라우저면 "prompt".
+ * 역할: 권한 창을 띄우지 않고 지금 상태만 읽는다.
+ * 호출 예시: if (await getLocationPermission() === "granted") ...
+ */
+async function getLocationPermission() {
+  try {
+    return (await navigator.permissions.query({ name: "geolocation" })).state;
+  } catch {
+    return "prompt";
+  }
+}
+
+// 이번에 앱을 연 동안 위치를 물었는지 여부입니다.
+let hasAskedLocation = false;
+
+/**
+ * 입력: 없음.
+ * 출력: 위치 요청 Promise.
+ * 역할: 위치 약관에 동의하고 앱 화면이 열린 뒤에 한 번만 위치를 묻는다. 이미 거절한 사람에게는 다시 묻지 않는다.
+ * 호출 예시: askLocation()
+ */
+async function askLocation() {
+  const isReady = state.accessToken && state.areViewsOpen && !isStartScreenShown();
+  if (!isReady || hasAskedLocation || state.location.measured || IS_STATIC_PREVIEW) {
+    return;
+  }
+  hasAskedLocation = true;
+  if (await getLocationPermission() === "prompt") {
+    requestLocation();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 받은 추천을 기기에 남겨, 연결 없이 앱을 열어도 예시가 아닌 실제 목록을 보여 준다.
+ * 호출 예시: saveLastRecommendations()
+ */
+function saveLastRecommendations() {
+  writeStorageValue(SAVED_RECOMMENDATIONS_KEY, JSON.stringify({
+    savedAt: new Date().toISOString(),
+    language: state.uiLanguage,
+    quests: state.recommendations.slice(0, SAVED_RECOMMENDATIONS_LIMIT),
+  }));
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 지난번에 받은 추천을 꺼낸다. 다른 언어로 받았거나 값이 깨졌으면 쓰지 않는다.
+ * 호출 예시: restoreLastRecommendations()
+ */
+function restoreLastRecommendations() {
+  try {
+    const saved = JSON.parse(readStorageValue(SAVED_RECOMMENDATIONS_KEY) || "null");
+    if (saved?.language === state.uiLanguage && Array.isArray(saved.quests)) {
+      state.recommendations = saved.quests;
+      state.recommendationSavedAt = saved.savedAt;
+    }
+  } catch {
+    // 저장한 목록이 없는 것과 같게 봅니다.
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 새 추천을 받지 못했음을 알리는 문구.
+ * 역할: 지금 보이는 목록이 언제 것인지 알려 준다.
+ * 호출 예시: homeDataNote.textContent = getStaleQuestText()
+ */
+function getStaleQuestText() {
+  if (state.recommendations.length === 0) {
+    return "퀘스트를 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.";
+  }
+  return state.recommendationSavedAt
+    ? message("새로 받지 못해 {date}에 받은 퀘스트를 보여 드려요.", { date: formatDate(state.recommendationSavedAt) })
+    : "새로 받지 못해 조금 전에 받은 퀘스트를 보여 드려요.";
+}
+
+/**
+ * 입력: 알릴 문구, 눌렀을 때 할 일.
+ * 출력: 문구와 "다시 시도" 단추가 있는 줄.
+ * 역할: 받지 못한 자리마다 같은 모양으로 다시 시도하게 한다.
+ * 호출 예시: list.append(createRetryNote(getStaleQuestText(), () => loadRecommendations()))
+ */
+function createRetryNote(text, onRetry) {
+  const note = createElement("div", "retry-note");
+  const button = createElement("button", "px-button px-button--ghost", "다시 시도");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    // 직접 다시 시도하면 전체 장소도 1분을 기다리지 않고 함께 받습니다.
+    state.mapPlacesRetryAt = 0;
+    onRetry();
+  });
+  note.append(createElement("p", "", text), button);
+  return note;
 }
 
 /**
  * 입력: 강제 새로고침 여부.
  * 출력: 추천 목록 로드 Promise.
- * 역할: 추천 API를 호출하고 실패 시 목업 데이터를 사용한다.
+ * 역할: 추천 API를 호출하고, 실패하면 마지막으로 받은 목록을 남긴 채 다시 시도하게 한다.
  * 호출 예시: await loadRecommendations(true)
  */
 async function loadRecommendations(forceRefresh = false) {
@@ -14511,11 +14629,12 @@ async function loadRecommendations(forceRefresh = false) {
   if (themes.length === 0 && selectedCategories.length > 0) {
     state.recommendations = [];
     state.dataSource = "api";
+    state.recommendationState = "ready";
     state.recommendationMeta = {
       sourceStatus: "unsupported_category",
       cacheHit: false,
       attribution: selectedCategories.includes("default")
-        ? "기본 꿈돌이는 기본 지급되며, 연결된 퀘스트가 없습니다."
+        ? "기본 꿈돌이는 처음부터 함께해요. 연결된 퀘스트는 없어요."
         : message("{category} 퀘스트는 준비 중입니다.", { category: message(CATEGORY_LABELS[selectedCategories[0]] || "선택한 분류") }),
       fetchedAt: "",
       expiresAt: "",
@@ -14550,9 +14669,16 @@ async function loadRecommendations(forceRefresh = false) {
   if (forceRefresh) {
     query.set("refresh", "1");
   }
+  refreshWeather();
+  setQuestsLoading(true);
+  if (state.recommendationState === "failed") {
+    // 다시 시도하는 동안 단추가 그대로면 눌리지 않은 것처럼 보입니다.
+    state.recommendationState = "loading";
+    renderRecommendations();
+  }
 
   try {
-    const payload = await fetchJson(`/api/recommendations?${query.toString()}`);
+    const payload = await fetchJson(`/api/recommendations?${query.toString()}`, { signal: replaceRequest("recommendation") });
     if (!isCurrentRequest("recommendation", requestId, sessionVersion, mode)) {
       return;
     }
@@ -14564,21 +14690,26 @@ async function loadRecommendations(forceRefresh = false) {
       ));
     }
     state.dataSource = "api";
+    state.recommendationState = "ready";
     state.recommendationMeta = normalizeRecommendationMeta(payload);
+    if (themes.length === 0 && mode !== "planned") {
+      saveLastRecommendations();
+    }
   } catch (error) {
     if (!isCurrentRequest("recommendation", requestId, sessionVersion, mode)) {
       return;
     }
-    state.recommendations = [...FALLBACK_RECOMMENDATIONS];
-    state.dataSource = "fallback";
-    state.recommendationMeta = {
-      sourceStatus: "fallback:client_error",
-      cacheHit: false,
-      attribution: "관광정보 제공: 한국관광공사(TourAPI)",
-      fetchedAt: "",
-      expiresAt: "",
-    };
+    if (IS_STATIC_PREVIEW) {
+      state.recommendations = [...exampleData.EXAMPLE_RECOMMENDATIONS];
+    } else {
+      // 이미 받은 목록이 있으면 그대로 두고, 없으면 지난번에 받은 목록을 꺼냅니다.
+      state.recommendationState = "failed";
+      if (state.recommendations.length === 0) {
+        restoreLastRecommendations();
+      }
+    }
   }
+  setQuestsLoading(false);
 
   renderRecommendationMeta();
   renderHomeRecommendations();
@@ -14590,6 +14721,17 @@ async function loadRecommendations(forceRefresh = false) {
   renderPlannedQuestList();
   loadNearbyShops();
   loadMapPlaces();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 요청을 기다리는 동안 그 퀘스트의 단추가 있는 상세와 "진행 중" 목록만 다시 그린다.
+ * 호출 예시: renderQuestAction()
+ */
+function renderQuestAction() {
+  renderAdventure();
+  renderQuestSheet();
 }
 
 /**
@@ -14609,10 +14751,11 @@ async function handleQuestAction(instanceId, action) {
   const path = `/api/quests/${encodeURIComponent(instanceId)}/${action}`;
 
   // 액션 대상 추천 항목입니다.
-  const recommendation = state.recommendations.find((item) => item.instanceId === instanceId);
+  const recommendation = findQuest(instanceId);
 
-  state.pendingQuestActions[instanceId] = action;
-  renderAll();
+  // 완료 인증은 서버에 묻기 전에 GPS부터 기다립니다.
+  state.pendingQuestActions[instanceId] = action === "complete" ? "locate" : action;
+  renderQuestAction();
 
   try {
     // API 요청 옵션입니다.
@@ -14626,61 +14769,59 @@ async function handleQuestAction(instanceId, action) {
       }
       requestOptions.headers = { "Content-Type": "application/json" };
       requestOptions.body = JSON.stringify(completionBody);
+      state.pendingQuestActions[instanceId] = action;
+      renderQuestAction();
     }
 
     // 앱 서버에서 받은 액션 처리 결과입니다.
-    const actionResult = await fetchJson(path, requestOptions);
+    const actionResult = await fetchJson(path, requestOptions).catch((error) => {
+      // 서버가 답한 실패는 그대로 알리고, 통신이 끊긴 완료 인증만 이 자리에서 잰 값으로 보관합니다.
+      const isCut = action === "complete" && !error?.status;
+      const title = recommendation?.questTitle || "";
+      if (isCut && keepCompletion(localStorage, { instanceId, body: requestOptions.body, title }, Date.now())) {
+        return { ok: false, reason: "kept" };
+      }
+      throw error;
+    });
     if (sessionVersion !== state.sessionVersion || accessToken !== state.accessToken) {
+      return;
+    }
+    if (action === "complete" && actionResult.reason === "kept") {
+      state.apiHealthy = false;
+      updateSystemStatus(false, "통신이 끊겨 이 자리의 위치를 적어 뒀어요. 연결되면 자동으로 인증해요.");
+      return;
+    }
+    if (action === "abandon") {
+      if (actionResult.ok) {
+        state.questStatuses[instanceId] = "recommended";
+        if (recommendation) {
+          recommendation.status = "recommended";
+        }
+        persistQuestStatuses();
+        closeQuestSheet();
+      }
+      updateSystemStatus(true, actionResult.ok ? "퀘스트를 그만뒀어요. 언제든 다시 시작할 수 있어요." : "이미 끝났거나 시작하지 않은 퀘스트예요.");
       return;
     }
     if (action === "complete" && actionResult.ok === false) {
       state.apiHealthy = true;
       // 변수 의미: 완료 실패 안내 문구입니다.
       const failureMessage = getActionFailureMessage(action, actionResult);
-      updateSystemStatus(true, failureMessage);
+      // 결과 창이 알리므로 같은 말을 알림으로 되풀이하지 않습니다.
+      updateSystemStatus(true);
       showQuestActionDialog(action, recommendation, actionResult, failureMessage);
       return;
     }
 
-    // 이번 완료가 공통 축제의 추가 방문인지 여부입니다. (명세 §11.2)
-    const additionalVisit = action === "complete" && isAdditionalFestivalVisit(recommendation);
-
-    // 실제 방문한 행사만 기록합니다. 방문하지 않은 행사는 담지 않습니다. (명세 §11.1)
-    if (action === "complete" && recommendation?.isCommonFestival) {
-      recordFestivalVisit(recommendation, getSelectedFestivalTarget(recommendation));
-    }
-
-    // 액션 성공 후 반영할 상태입니다.
-    const nextStatus = action === "complete" ? "completed" : "accepted";
-
     state.apiHealthy = true;
-    state.questStatuses[instanceId] = nextStatus;
-    persistQuestStatuses();
-
-    if (action === "complete" && recommendation) {
-      // 완료한 퀘스트는 오늘 다녀온 곳으로 자동으로 적습니다.
-      recordTodayVisit(recommendation);
-    }
-
     if (action === "complete") {
-      await Promise.allSettled([loadUser(), loadBadges(), loadNotes(), loadGgumdori()]);
-      await loadCatalog();
-    }
-    if (sessionVersion !== state.sessionVersion || accessToken !== state.accessToken) {
+      await applyCompletion(instanceId, recommendation, actionResult);
       return;
     }
-
-    // 변수 의미: 액션 성공 안내 문구입니다. 성공 문구에는 실제 방문한 행사만 적습니다. (명세 §10 S07 행사형)
-    const successMessage = additionalVisit
-      ? "추가 방문으로 기록했어요"
-      : action === "complete"
-        ? "위치 인증 완료"
-        : "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.";
-    updateSystemStatus(true, successMessage);
+    state.questStatuses[instanceId] = "accepted";
+    persistQuestStatuses();
     // 시작은 짧은 알림이면 충분합니다. 보상이 있는 완료만 확인 창을 띄웁니다.
-    if (action === "complete") {
-      showQuestActionDialog(action, recommendation, actionResult, successMessage, additionalVisit);
-    }
+    updateSystemStatus(true, "퀘스트를 시작했어요. 도착하면 완료 인증을 눌러 주세요.");
   } catch (error) {
     if (
       sessionVersion === state.sessionVersion &&
@@ -14688,14 +14829,10 @@ async function handleQuestAction(instanceId, action) {
       !isUnauthorizedError(error)
     ) {
       // 위치 권한 실패는 API 연결 상태를 바꾸지 않는다.
-      const isLocationError =
-        error?.name === "GeolocationPositionError" ||
-        Number.isInteger(error?.code) ||
-        String(error?.message || "").includes("위치");
-      state.apiHealthy = isLocationError ? state.apiHealthy : false;
+      state.apiHealthy = isLocationError(error) ? state.apiHealthy : false;
       // 변수 의미: 요청 실패 안내 문구입니다.
       const failureMessage = getRequestFailureMessage(error, action);
-      updateSystemStatus(state.apiHealthy, failureMessage);
+      updateSystemStatus(state.apiHealthy);
       showQuestActionDialog(action, recommendation, { ok: false, error }, failureMessage);
     }
   } finally {
@@ -14707,43 +14844,96 @@ async function handleQuestAction(instanceId, action) {
 }
 
 /**
- * 입력: 사용자가 고른 서버 관심사 목록.
- * 출력: 저장 Promise.
- * 역할: 기존 6개 관심사를 /api/me/preferences의 평면 계약으로 저장합니다.
- * 호출 예시: await savePreferences()
+ * 입력: 퀘스트 인스턴스 식별자, 추천 항목(목록에 없으면 null), 서버가 준 완료 결과.
+ * 출력: 처리 Promise.
+ * 역할: 서버가 인정한 완료를 기기의 기록에 남기고 보상 창을 띄운다. 바로 보낸 것과 나중에 보낸 것이 함께 쓴다.
+ * 호출 예시: await applyCompletion(instanceId, quest, result)
  */
-async function savePreferences() {
-  const categories = state.interestDraft.filter((category) => INTEREST_CATEGORIES.includes(category));
-  const requestId = ++state.requestVersions.preference;
-  const sessionVersion = state.sessionVersion;
-  const accessToken = state.accessToken;
-  state.interestMessage = "관심사를 저장하는 중입니다.";
+async function applyCompletion(instanceId, recommendation, actionResult) {
+  const isCurrentSession = captureSession();
+  // 이번 완료가 공통 축제의 추가 방문인지 여부입니다. (명세 §11.2)
+  const additionalVisit = isAdditionalFestivalVisit(recommendation);
 
-  try {
-    const payload = await fetchJson("/api/me/preferences", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ categories }),
-    });
-    if (
-      !isCurrentRequest("preference", requestId, sessionVersion) ||
-      accessToken !== state.accessToken
-    ) {
-      return;
-    }
-    state.preference = normalizePreference(payload);
-    state.interestDraft = [...state.preference.categories];
-    state.interestMessage = "관심사를 저장했어요.";
-  } catch (error) {
-    if (
-      !isCurrentRequest("preference", requestId, sessionVersion) ||
-      accessToken !== state.accessToken
-    ) {
-      return;
-    }
-    state.interestMessage = "관심사를 저장하지 못했어요.";
+  // 실제 방문한 행사만 기록합니다. 방문하지 않은 행사는 담지 않습니다. (명세 §11.1)
+  if (recommendation?.isCommonFestival) {
+    recordFestivalVisit(recommendation, getSelectedFestivalTarget(recommendation));
   }
-  renderAccountPanel();
+  state.questStatuses[instanceId] = "completed";
+  persistQuestStatuses();
+  if (recommendation) {
+    // 완료한 퀘스트는 오늘 다녀온 곳으로 자동으로 적습니다.
+    recordTodayVisit(recommendation);
+  }
+
+  // 결과 창에 적을 레벨만 먼저 받습니다. 사진과 목록은 창을 띄운 뒤에 받습니다.
+  await Promise.allSettled([loadUser()]);
+  if (!isCurrentSession()) {
+    return;
+  }
+  updateSystemStatus(true);
+  // 성공 문구에는 실제 방문한 행사만 적습니다. (명세 §10 S07 행사형)
+  showQuestActionDialog("complete", recommendation, actionResult, additionalVisit
+    ? "추가 방문으로 기록했어요"
+    : state.user.isReviewAccount ? "심사용 인증 완료" : needsReceipt(recommendation) ? "위치와 영수증 인증 완료" : "위치 인증 완료", additionalVisit);
+  void refreshAfterCompletion();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 전송 Promise.
+ * 역할: 통신이 끊겨 보관한 완료 인증을 차례로 보낸다. 거절된 것은 이유를 알리고 다시 보내지 않는다.
+ * 호출 예시: void flushCompletions()
+ */
+async function flushCompletions() {
+  const isCurrentSession = captureSession();
+  if (!isCurrentSession() || state.isSendingCompletions) {
+    return;
+  }
+  state.isSendingCompletions = true;
+  const answers = [];
+  try {
+    await sendPendingCompletions({
+      storage: localStorage,
+      now: Date.now(),
+      send: ({ instanceId, body }) => fetchJson(`/api/quests/${encodeURIComponent(instanceId)}/complete`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body,
+      }),
+      onAnswer: (item, answer) => answers.push([item, answer]),
+    });
+  } finally {
+    state.isSendingCompletions = false;
+  }
+  for (const [{ instanceId, title }, answer] of answers) {
+    if (!isCurrentSession()) {
+      return;
+    }
+    // 답만 못 받고 이미 처리된 요청일 수 있어, 완료된 것은 실패로 알리지 않습니다.
+    if (answer.ok !== false || answer.reason === "already_completed") {
+      await applyCompletion(instanceId, findQuest(instanceId) || { instanceId, questTitle: title }, { ...answer, ok: true });
+    } else {
+      showQuestActionDialog("complete", findQuest(instanceId) || { instanceId, questTitle: title }, answer, getActionFailureMessage("complete", answer));
+    }
+  }
+  if (answers.length > 0) {
+    renderAll();
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 갱신 Promise.
+ * 역할: 완료 뒤 달라진 뱃지, 기록, 꿈돌이, 도감을 받아 화면에 반영한다.
+ * 호출 예시: void refreshAfterCompletion()
+ */
+async function refreshAfterCompletion() {
+  const isCurrentSession = captureSession();
+  await Promise.allSettled([loadBadges(), loadNotes(), loadGgumdori()]);
+  if (isCurrentSession()) {
+    await loadCatalog();
+  }
+  if (isCurrentSession()) {
+    renderAll();
+  }
 }
 
 /**
@@ -14758,7 +14948,8 @@ async function loadAttractions() {
   const accessToken = state.accessToken;
   // 서버가 저장된 관심사 전체로 정렬하도록 특정 첫 관심사로 제한하지 않습니다.
   const category = "all";
-  state.attractionMessage = "관광지를 불러오는 중입니다.";
+  state.attractionMessage = "관광지를 불러오는 중이에요.";
+  renderAttractions();
 
   try {
     const payload = await fetchJson(
@@ -14780,7 +14971,7 @@ async function loadAttractions() {
         category: PLACE_KINDS[place.placeKind]?.category || place.categoryCode || place.category || item.category || category,
       };
     });
-    state.attractionLimit = 5;
+    state.attractionLimit = 20;
     state.attractionMessage =
       state.attractions.length > 0 ? message("{count}곳을 찾았어요.", { count: state.attractions.length }) : "조건에 맞는 관광지가 없어요.";
   } catch (error) {
@@ -14793,7 +14984,7 @@ async function loadAttractions() {
     state.attractions = [];
     state.attractionMessage = "관광지를 불러오지 못했어요.";
   }
-  renderAccountPanel();
+  renderAttractions();
 }
 
 /**
@@ -14806,6 +14997,8 @@ async function loadUser() {
   const requestId = ++state.requestVersions.user;
   const sessionVersion = state.sessionVersion;
   const accessToken = state.accessToken;
+  // 받는 사이 관심사를 저장했으면 이 응답의 관심사는 옛 값입니다.
+  const preferenceVersion = state.requestVersions.preference;
   state.userLoadState = "loading";
   renderProfile();
 
@@ -14822,6 +15015,7 @@ async function loadUser() {
     const stats = user.stats || {};
 
     state.user = {
+      id: String(user.id || ""),
       nickname: user.nickname || user.name || FALLBACK_USER.nickname,
       level: toNumber(user.currentLevel || level.currentLevel || level.level, FALLBACK_USER.level),
       xp: toNumber(user.xp ?? user.currentXp ?? level.currentXp ?? level.xp ?? level.totalXp, FALLBACK_USER.xp),
@@ -14838,10 +15032,13 @@ async function loadUser() {
       accountType: user.accountType === "social" ? "social" : "demo",
       email: String(user.email || ""),
       provider: String(user.provider || ""),
+      isReviewAccount: user.isReviewAccount === true,
     };
+    state.festivalVisits = readFestivalVisits().filter(isMyFestivalVisit);
     state.selectedGgumdoriId = String(user.selectedGgumdoriId || state.selectedGgumdoriId || "");
-    state.preference = normalizePreference(user.preference || user.preferences || {});
-    state.interestDraft = [...state.preference.categories];
+    if (preferenceVersion === state.requestVersions.preference) {
+      state.preference = normalizePreference(user.preference || user.preferences || {});
+    }
     state.userLoadState = "ready";
   } catch (error) {
     if (
@@ -14855,7 +15052,7 @@ async function loadUser() {
     if (isCurrentRequest("user", requestId, sessionVersion) && accessToken === state.accessToken) {
       renderProfile();
       renderAppHeader();
-      renderDrawerProfile();
+      renderAccountSummary();
     }
   }
 }
@@ -14863,7 +15060,7 @@ async function loadUser() {
 /**
  * 입력: 없음.
  * 출력: 뱃지 목록 로드 Promise.
- * 역할: /api/badges를 호출하고 실패 시 기본 뱃지 목록을 사용한다.
+ * 역할: /api/badges를 호출하고, 실패하면 앞서 받은 목록을 남긴다.
  * 호출 예시: await loadBadges()
  */
 async function loadBadges() {
@@ -14880,14 +15077,16 @@ async function loadBadges() {
     if (!isCurrentRequest("badges", requestId, sessionVersion) || accessToken !== state.accessToken) {
       return;
     }
-    state.badges = IS_DESIGN_PREVIEW ? [...FALLBACK_BADGES] : [];
+    if (IS_DESIGN_PREVIEW) {
+      state.badges = [...exampleData.EXAMPLE_BADGES];
+    }
   }
 }
 
 /**
  * 입력: 없음.
  * 출력: 수첩 기록 로드 Promise.
- * 역할: /api/notes와 각 사진의 다운로드 URL을 호출하고 API의 빈 목록도 그대로 유지한다.
+ * 역할: /api/notes를 호출하고 API의 빈 목록도 그대로 유지한다.
  * 호출 예시: await loadNotes()
  */
 async function loadNotes() {
@@ -14899,11 +15098,11 @@ async function loadNotes() {
     if (!isCurrentRequest("notes", requestId, sessionVersion) || accessToken !== state.accessToken) {
       return;
     }
+    state.failedLoads.delete("notes");
     const notes = unwrapList(payload).map(normalizeNote);
     const previousDrafts = state.noteDrafts;
 
     state.notes = notes;
-    state.notesSource = "api";
     state.notePhotos = {};
     state.noteDrafts = Object.fromEntries(
       notes.map((note) => {
@@ -14922,25 +15121,24 @@ async function loadNotes() {
       }),
     );
 
-    const photoRequests = notes
-      .filter((note) => note.photoRef)
-      .map((note) => requestNotePhoto(note));
-    await Promise.allSettled(photoRequests);
   } catch (error) {
     if (!isCurrentRequest("notes", requestId, sessionVersion) || accessToken !== state.accessToken) {
       return;
     }
-    state.notes = IS_DESIGN_PREVIEW ? [...FALLBACK_NOTES] : [];
-    state.notesSource = IS_DESIGN_PREVIEW ? "fallback" : "api";
-    state.notePhotos = {};
-    state.noteDrafts = {};
+    // 이미 받은 기록과 쓰던 글은 지우지 않습니다.
+    state.failedLoads.add("notes");
+    if (IS_DESIGN_PREVIEW) {
+      state.notes = [...exampleData.EXAMPLE_NOTES];
+      state.notePhotos = {};
+      state.noteDrafts = {};
+    }
   }
 }
 
 /**
  * 입력: 없음.
  * 출력: 꿈돌이 목록 로드 Promise.
- * 역할: /api/ggumdori를 호출하고 실패 시 기본 꿈돌이 도감을 사용한다.
+ * 역할: /api/ggumdori를 호출하고, 실패하면 앞서 받은 목록을 남긴 채 다시 시도하게 한다.
  * 호출 예시: await loadGgumdori()
  */
 async function loadGgumdori() {
@@ -14952,6 +15150,7 @@ async function loadGgumdori() {
     if (!isCurrentRequest("ggumdori", requestId, sessionVersion) || accessToken !== state.accessToken) {
       return;
     }
+    state.failedLoads.delete("ggumdori");
     state.ggumdori = unwrapList(payload).map(normalizeGgumdori).filter((item) => !isNightviewGgumdori(item));
     state.selectedGgumdoriId = payload.selectedVariantId || state.selectedGgumdoriId;
     if (/nightview/.test(state.selectedGgumdoriId)) state.selectedGgumdoriId = "";
@@ -14959,7 +15158,31 @@ async function loadGgumdori() {
     if (!isCurrentRequest("ggumdori", requestId, sessionVersion) || accessToken !== state.accessToken) {
       return;
     }
-    state.ggumdori = IS_DESIGN_PREVIEW ? [...FALLBACK_GGUMDORI] : [];
+    // 이미 받은 꿈돌이가 있으면 그대로 두어, 모은 것이 사라진 것처럼 보이지 않게 합니다.
+    state.failedLoads.add("ggumdori");
+    if (IS_DESIGN_PREVIEW) {
+      state.ggumdori = [...exampleData.EXAMPLE_GGUMDORI];
+    }
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 다시 받고 화면을 그리는 Promise.
+ * 역할: 받지 못한 모험 기록, 뱃지, 꿈돌이만 다시 받는다. 처음 여는 순서를 되풀이하지 않는다.
+ * 호출 예시: createRetryNote("모험 기록을 받지 못했어요.", retryFailedLoads)
+ */
+async function retryFailedLoads() {
+  const isCurrentSession = captureSession();
+  await Promise.allSettled([loadNotes(), loadBadges(), loadGgumdori()]);
+  if (!isCurrentSession()) {
+    return;
+  }
+  await loadCatalog();
+  renderAll();
+  // 기록을 쓰는 중이면 다시 그리지 않고, 목록을 보고 있을 때만 받은 기록으로 바꿉니다.
+  if (state.recordSheetOpen && !state.recordDetailId) {
+    renderRecordSheet();
   }
 }
 
@@ -14993,13 +15216,15 @@ async function loadMapConfig() {
  */
 async function loadHealth() {
   try {
-    await fetchJson("/api/health");
+    const health = await fetchJson("/api/health");
     state.apiHealthy = true;
+    state.receiptCheckReady = health?.externalApis?.ocr?.configured === true;
+    state.photoUploadReady = health?.externalApis?.objectStorage?.configured === true;
   } catch (error) {
     state.apiHealthy = false;
   }
 
-  updateSystemStatus(state.apiHealthy, state.apiHealthy ? "" : "서버에 연결하지 못해 예시 화면을 보여 드려요.");
+  updateSystemStatus(state.apiHealthy, state.apiHealthy ? "" : "서버에 연결하지 못했어요. 받아 둔 정보만 보여 드려요.");
 }
 
 /**
@@ -15029,15 +15254,18 @@ async function syncGameWins() {
 async function loadInitialData(forceRefresh = false) {
   // 이전 로그인에서 시작된 초기화의 후속 요청을 중단합니다.
   const isCurrentSession = captureSession();
+  // 홈의 핵심인 추천은 다른 자료를 기다리지 않고 함께 받기 시작합니다.
+  const recommendations = loadRecommendations(forceRefresh);
+  refreshWeather();
   await Promise.allSettled([
-    loadHealth(), loadUser(), loadBadges(), loadNotes(), loadGgumdori(), loadMapConfig(), loadAuthProviders(),
+    loadHealth(), loadUser(), loadBadges(), loadNotes(), loadGgumdori(), loadMapConfig(),
   ]);
   if (!isCurrentSession()) {
     return;
   }
   continueFirstVisit();
   loadEvents();
-  await loadRecommendations(forceRefresh);
+  await recommendations;
   if (!isCurrentSession()) {
     return;
   }
@@ -15047,9 +15275,54 @@ async function loadInitialData(forceRefresh = false) {
     return;
   }
   syncGameWins();
-  // 날씨 연동 준비 상태를 표시하되 지도와 추천은 막지 않습니다.
-  loadWeather();
+  void flushCompletions();
   renderAll();
+  // 첫 화면이 다 차고 나서 게임 코드를 미리 받아, 게임 화면이 바로 열리게 합니다.
+  if (!navigator.connection?.saveData) {
+    window.requestIdleCallback?.(loadMinigames);
+  }
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 받지 못한 지도 스크립트를 지워 다음에 처음부터 다시 받게 한다.
+ * 호출 예시: forgetFailedMap()
+ */
+function forgetFailedMap() {
+  document.querySelector("script[data-naver-maps-sdk]")?.remove();
+  state.naverMapSdkPromise = null;
+  state.naverMapLoadState = "idle";
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 다시 받기 Promise.
+ * 역할: 끊겼던 연결이 돌아오면 받지 못한 지도, 추천, 행사, 날씨만 다시 받는다.
+ * 호출 예시: await recoverConnection()
+ */
+async function recoverConnection() {
+  if (!state.accessToken || IS_STATIC_PREVIEW) {
+    return;
+  }
+  const isMapMissing = state.naverMapLoadState === "failed" || !state.naverMapConfig.keyId;
+  if (isMapMissing) {
+    forgetFailedMap();
+  }
+  if (state.userLoadState === "error" || isMapMissing) {
+    await loadInitialData();
+  } else if (state.recommendationState === "failed") {
+    await loadRecommendations();
+  }
+  if (state.failedLoads.size > 0) {
+    await retryFailedLoads();
+  }
+  if (state.eventsState === "failed") {
+    await loadEvents();
+  }
+  if (state.weather.status === "failed") {
+    loadWeather();
+  }
 }
 
 /**
@@ -15061,6 +15334,20 @@ async function loadInitialData(forceRefresh = false) {
 function bindEvents() {
   // 앱을 가리면 위치 받기를 멈추고, 돌아오면 이어서 따라갑니다.
   document.addEventListener("visibilitychange", syncLocationWalker);
+  // 화면을 끄거나 다른 앱으로 가면 음악을 멈추고, 돌아오면 듣던 사람에게만 이어서 틉니다.
+  let wasPlaying = false;
+  document.addEventListener("visibilitychange", () => {
+    const audio = getBgmAudioElement();
+    if (document.hidden) {
+      wasPlaying = Boolean(audio && !audio.paused);
+      pauseBackgroundMusic();
+    } else if (wasPlaying) {
+      startBackgroundMusic();
+    }
+  });
+  document.querySelectorAll("[data-sound-toggle]").forEach((button) => {
+    button.addEventListener("click", () => changeAppSetting("musicEnabled", !state.appSettings.musicEnabled));
+  });
 
   // 직접 그린 날짜 필드(buildDateField)의 팝오버 바깥을 누르거나 Escape를 누르면 닫습니다.
   document.addEventListener("click", () => {
@@ -15087,6 +15374,13 @@ function bindEvents() {
   select("#event-open-button")?.addEventListener("click", () => openEventSheet());
   select("[data-tashu-toggle]")?.addEventListener("click", tashuStations.toggle);
   select("#home-plan-button")?.addEventListener("click", () => openDayPlan(toKstDateKey(new Date())));
+  select("#home-help-button")?.addEventListener("click", openTravelHelp);
+  select("#home-tools-more")?.addEventListener("click", (event) => {
+    const isOpen = select("#home-map-tools").classList.toggle("is-open");
+    event.currentTarget.setAttribute("aria-expanded", String(isOpen));
+  });
+  select("#tabs-active")?.addEventListener("click", () => openQuestSegment("active"));
+  select("#attractions-open")?.addEventListener("click", openAttractions);
   // 카드가 길어지면 지도 단추도 그만큼 올라가서 서로 덮지 않습니다.
   const homeCards = select("#home-recommendation-list");
   if (homeCards && typeof ResizeObserver === "function") {
@@ -15128,7 +15422,7 @@ function bindEvents() {
     mapLocationButton.addEventListener("click", requestLocation);
   }
 
-  // 화면 언어 선택 드롭다운입니다. 시작 전 동의 화면과 드로어 메뉴 둘 다에 있습니다.
+  // 화면 언어 선택 드롭다운입니다. 시작 전 동의 화면과 마이페이지에 있습니다.
   ["#onboarding-language-select", "#ui-language-select"].forEach((selector) => {
     const languageSelect = select(selector);
     if (!languageSelect) {
@@ -15141,9 +15435,22 @@ function bindEvents() {
   });
 
   if (refreshButton) {
-    refreshButton.addEventListener("click", () => {
-      if (ensureSessionReady()) {
-        loadInitialData(true);
+    refreshButton.addEventListener("click", async () => {
+      // 받는 동안 다시 눌러도 같은 요청을 또 보내지 않습니다.
+      if (refreshButton.getAttribute("aria-busy") === "true" || !ensureSessionReady()) {
+        return;
+      }
+      refreshButton.setAttribute("aria-busy", "true");
+      if (state.naverMapLoadState === "failed") {
+        forgetFailedMap();
+      }
+      try {
+        await loadInitialData(true);
+        if (state.recommendationState === "ready") {
+          updateSystemStatus(true, "추천을 새로 받았어요.");
+        }
+      } finally {
+        refreshButton.setAttribute("aria-busy", "false");
       }
     });
   }
@@ -15153,10 +15460,13 @@ function bindEvents() {
   const consentInputs = [...document.querySelectorAll("#consent-step .consent-check-list input:not(#consent-all)")];
   consentAll?.addEventListener("change", () => {
     consentInputs.forEach((input) => { input.checked = consentAll.checked; });
+    syncConsentReady();
   });
   consentInputs.forEach((input) => input.addEventListener("change", () => {
     consentAll.checked = consentInputs.every((item) => item.checked);
+    syncConsentReady();
   }));
+  syncConsentReady();
 
   document.querySelectorAll("[data-course-minutes]").forEach((button) => {
     button.addEventListener("click", () => openCourseSheet(
@@ -15238,14 +15548,38 @@ function bindEvents() {
     renderAccountStep();
   });
   select("#nickname-confirm")?.addEventListener("click", confirmNickname);
+  // 이미 만든 계정은 그대로 두고, 약관과 계정 고르기를 다시 볼 수 있게 합니다.
+  select("#nickname-back")?.addEventListener("click", () => {
+    state.accountStep = "consent";
+    renderAccountStep();
+    select("#consent-title").tabIndex = -1;
+    select("#consent-title").focus();
+  });
+  select("#intro-next")?.addEventListener("click", () => moveIntro(false));
+  select("#intro-skip")?.addEventListener("click", () => moveIntro(true));
+  select("#nickname-input")?.addEventListener("keydown", (event) => {
+    // 한글을 조합하는 중의 Enter는 글자를 정하는 키입니다.
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      confirmNickname();
+    }
+  });
 
   // S09 도감 검색입니다. 꿈돌이와 퀘스트 이름을 함께 찾습니다. (명세 §10 S09)
+  // 글자마다 목록 전체를 다시 그리면 입력이 끊겨서, 잠깐 멈췄을 때 한 번만 그립니다.
+  let collectionSearchTimer = 0;
   select("#collection-search")?.addEventListener("input", (event) => {
     state.catalogSearch = event.target.value || "";
-    renderCollection();
+    clearTimeout(collectionSearchTimer);
+    collectionSearchTimer = setTimeout(renderCollection, 150);
   });
 
   // S09 상단 "사진 찍기": 보유 꿈돌이를 골라 바로 촬영 시트(S11)로 넘어갑니다.
+  select("#collection-help")?.addEventListener("click", (event) => {
+    const copy = select("#collection-help-text");
+    copy.hidden = !copy.hidden;
+    event.currentTarget.setAttribute("aria-expanded", String(!copy.hidden));
+  });
   select("#collection-photo-button")?.addEventListener("click", () => openGgumdoriPickerSheet("new"));
 
   // S09 획득 상태 필터입니다. (명세 §10 S09)
@@ -15273,14 +15607,42 @@ function bindEvents() {
 
   // S05 정렬 기준입니다. (명세 §10 S05)
   select("#quests-sort")?.addEventListener("change", (event) => {
-    state.questsSort = QUEST_SORT_LABELS[event.target.value] ? event.target.value : "recommended";
+    state.questsSort = QUEST_SORT_LABELS[event.target.value] ? event.target.value : "distance";
+    writeStorageValue(QUEST_SORT_KEY, state.questsSort);
     renderRecommendations();
+  });
+
+  // 긴 목록을 두 화면 넘게 내렸을 때만 "맨 위로"를 보여 줍니다.
+  const topButton = select("#quests-to-top");
+  window.addEventListener("scroll", () => {
+    topButton?.classList.toggle("is-shown", window.scrollY > window.innerHeight * 2);
+  }, { passive: true });
+  topButton?.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    select("#quests-filter-button")?.focus({ preventScroll: true });
+  });
+
+  // 다른 탭이나 설치한 앱에서 일정이나 저장한 곳을 바꾸면 이 화면도 같은 값에서 이어 갑니다.
+  window.addEventListener("storage", (event) => {
+    if (event.key === DAY_PLAN_KEY) {
+      state.dayPlans = parseDayPlans(event.newValue);
+      renderToday();
+      renderPlannedQuestList();
+      renderHomeRecommendations();
+    }
+    if (event.key === SAVED_PLACES_KEY) {
+      state.savedPlaces = parseSavedPlaces(event.newValue);
+      renderToday();
+      renderHomeRecommendations();
+    }
   });
 
   // 연결 상태가 바뀌면 퀘스트 목록의 오프라인 안내를 갱신합니다. (명세 §13.2)
   window.addEventListener("online", () => {
     state.isOnline = true;
     renderRecommendations();
+    void flushCompletions();
+    void recoverConnection();
   });
   window.addEventListener("offline", () => {
     state.isOnline = false;
@@ -15323,15 +15685,20 @@ function bindEvents() {
       return;
     }
 
-    // 드로어에서 메뉴를 고를 때는 히스토리를 되감지 않습니다.
-    // history.back() 은 비동기라 아래 setActiveView 가 replaceState 로 바꾼 해시를
-    // 이전 값으로 되돌리고, 그 hashchange 가 화면을 홈으로 덮어씁니다.
-    // 드로어가 쌓아 둔 항목은 setActiveView 의 replaceState 가 목적지 항목으로 바꿔 씁니다.
-    closeDrawer(true);
+    if (viewTarget.dataset.viewTarget === "today" && state.activeView !== "today") {
+      // 메뉴의 "오늘"은 앞서 보던 날짜가 아니라 언제나 오늘을 엽니다.
+      selectTodayDate("");
+    }
     setActiveView(viewTarget.dataset.viewTarget || "home");
   });
 
   window.addEventListener("hashchange", () => {
+    // 앱을 켜 둔 채 장소 주소를 붙여 넣었을 때입니다.
+    if (readDeepLink(window.location.hash)) {
+      writeSessionValue(DEEP_LINK_KEY, window.location.hash);
+      continueFirstVisit();
+      return;
+    }
     // 해시가 가리키는 화면입니다.
     const nextView = readInitialView();
     // 이미 그 화면이면 다시 그리지 않습니다. 히스토리 이동 중 화면이 되돌아가는 것을 막습니다.
@@ -15341,119 +15708,16 @@ function bindEvents() {
     setActiveView(nextView, false);
   });
 
-  bindDrawerEvents();
   bindHomeContextEvents();
   bindSettingEvents();
 
   window.addEventListener("keydown", (event) => {
-    // 다른 시트 위에 연 드로어는 현재 화면의 최상위 모달입니다.
-    if (event.key === "Escape" && isDrawerOpen()) {
-      closeDrawer();
-      return;
-    }
-    if (event.key === "Escape" && state.actionDialog) {
-      closeActionDialog();
-      return;
-    }
-
-    if (event.key === "Escape" && state.taxiCard) {
-      closeTaxiCard();
-      return;
-    }
-
-    if (event.key === "Escape" && state.isTravelHelpOpen) {
-      closeTravelHelp();
-      return;
-    }
-    if (event.key === "Escape" && state.routePlanner) {
-      closeRoutePlanner();
-      return;
-    }
-
-    if (event.key === "Escape" && !select("#day-picker-sheet").hidden) {
-      closeDayPicker();
-      return;
-    }
-
-    if (event.key === "Escape" && state.refreshPlacePicker) {
-      closePlacePicker();
-      return;
-    }
-
-    // 보상 모달 다음으로 퀘스트 상세 시트를 닫습니다. (명세 §7.4)
-    if (event.key === "Escape" && state.recordSheetOpen) {
-      closeRecordSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.isCharacterSheetOpen) {
-      closeCharacterSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.ggumdoriPickerOpen) {
-      closeGgumdoriPickerSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && photoStudio.isOpen()) {
-      photoStudio.requestClose();
-      return;
-    }
-
-    if (event.key === "Escape" && state.weatherSheetOpen) {
-      closeWeatherSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.planSheetOpen) {
-      closePlanSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.catalogSheetId) {
-      closeCatalogSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.questSheetId) {
-      closeQuestSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.courseSheet) {
-      closeCourseSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.placeDetailSheet) {
-      closePlaceDetailSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.isEventSheetOpen) {
-      closeEventSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && state.isFilterSheetOpen) {
-      closeFilterSheet();
-      return;
-    }
-
-    if (event.key === "Escape" && guideTalk.isOpen()) {
-      guideTalk.close();
-      return;
-    }
-
-    if (event.key === "Tab") {
-      trapDrawerFocus(event);
+    // 게임은 자기 창에서 Escape를 따로 처리합니다. 달력이 떠 있으면 달력만 닫습니다.
+    if (event.key === "Escape" && !document.body.dataset.minigameOpen && !state.activeDatePickerField) {
+      overlayStack.closeTop();
     }
   });
 }
-
-// 캐릭터와 이야기하며 알게 된 동행입니다. 날마다 달라질 수 있어 그날만 기억합니다.
-const GUIDE_PARTY_KEY = "questbook.guide.party";
 
 /**
  * 입력: 없음.
@@ -15563,102 +15827,23 @@ const guideTalk = createGuideTalk({
 /**
  * 입력: 없음.
  * 출력: 없음.
- * 역할: 우측 책갈피 손잡이, 닫기 버튼, 배경 탭, 가장자리 스와이프, 뒤로가기를 연결한다. (명세 §7.2)
- * 호출 예시: bindDrawerEvents()
- */
-function bindDrawerEvents() {
-  select("#bookmark-handle")?.addEventListener("click", openDrawer);
-  select("#drawer-close")?.addEventListener("click", () => closeDrawer());
-  select("#drawer-scrim")?.addEventListener("click", () => closeDrawer());
-
-  // 뒤로가기는 열린 드로어를 먼저 닫습니다. (명세 §7.4)
-  window.addEventListener("popstate", () => {
-    if (isDrawerOpen()) {
-      closeDrawer(true);
-      return;
-    }
-    // 뒤로가기는 최상위 오버레이 → 열린 드로어 → 이전 화면 순으로 닫습니다. (명세 §7.4)
-    if (closeTopOverlay()) {
-      // 시트는 히스토리 항목을 쌓지 않으므로 되감긴 항목을 되돌려 보던 화면을 유지합니다.
-      // 해시를 원래대로 돌려놓으면 뒤이어 오는 hashchange 도 같은 화면이라 아무 일도 하지 않습니다.
-      window.history.pushState(null, "", `#view-${state.activeView}`);
-      return;
-    }
-    setActiveView(readInitialView(), false);
-  });
-
-  // 스와이프 인식을 오른쪽 가장자리 24px 안에서 시작한 제스처로만 제한해
-  // 지도 드래그·OS 뒤로가기 제스처와 충돌을 줄입니다. (명세 §7.2)
-  const EDGE_WIDTH = 24;
-  const SWIPE_MIN = 40;
-
-  // 제스처 시작 좌표입니다.
-  let touchStartX = 0;
-  let touchStartY = 0;
-  // 이번 제스처가 드로어 대상인지 여부입니다.
-  let isEdgeGesture = false;
-
-  document.addEventListener(
-    "touchstart",
-    (event) => {
-      if (event.touches.length !== 1) {
-        isEdgeGesture = false;
-        return;
-      }
-
-      const touch = event.touches[0];
-      touchStartX = touch.clientX;
-      touchStartY = touch.clientY;
-      // 열려 있으면 드로어 안에서 시작한 오른쪽 스와이프를 닫기로 받습니다.
-      isEdgeGesture = isDrawerOpen()
-        ? Boolean(event.target instanceof Element && event.target.closest("#app-drawer"))
-        : touch.clientX >= window.innerWidth - EDGE_WIDTH;
-    },
-    { passive: true },
-  );
-
-  document.addEventListener(
-    "touchend",
-    (event) => {
-      if (!isEdgeGesture) {
-        return;
-      }
-      isEdgeGesture = false;
-
-      const touch = event.changedTouches[0];
-      if (!touch) {
-        return;
-      }
-
-      // 가로 이동량과 세로 이동량입니다. 세로가 크면 스크롤로 봅니다.
-      const deltaX = touch.clientX - touchStartX;
-      const deltaY = touch.clientY - touchStartY;
-      if (Math.abs(deltaX) < SWIPE_MIN || Math.abs(deltaY) > Math.abs(deltaX)) {
-        return;
-      }
-
-      if (!isDrawerOpen() && deltaX < 0) {
-        openDrawer();
-        return;
-      }
-      if (isDrawerOpen() && deltaX > 0) {
-        closeDrawer();
-      }
-    },
-    { passive: true },
-  );
-}
-
-/**
- * 입력: 없음.
- * 출력: 없음.
  * 역할: 홈 지도 위의 버튼과 카드, 상단의 캐릭터 바꾸기 버튼을 연결한다. (명세 §6, §10 S03)
  * 호출 예시: bindHomeContextEvents()
  */
 function bindHomeContextEvents() {
   document.querySelectorAll("[data-context-mode]").forEach((button) => {
     button.addEventListener("click", () => {
-      setExplorationMode(button.dataset.contextMode || "current");
+      const mode = button.dataset.contextMode || "current";
+      const isChanged = state.explorationMode !== mode;
+      setExplorationMode(mode);
+      if (!button.matches("[data-menu-mode]")) {
+        return;
+      }
+      // 메뉴에서 바꾸면 지도로 가서, 계획 모드는 어디를 기준으로 볼지 이어서 고르게 합니다.
+      setActiveView("home");
+      if (mode === "planned" && isChanged) {
+        openPlanSheet("base");
+      }
     });
   });
 
@@ -15681,6 +15866,14 @@ function bindSettingEvents() {
   // 모험 기록은 마이페이지에서만 들어갑니다. (명세 §10 S13)
   select("#me-record-open")?.addEventListener("click", () => openRecordSheet());
   select("#me-travel-help-open")?.addEventListener("click", openTravelHelp);
+  offerInstall = bindInstallHint(select("#me-install"), (text) => updateSystemStatus(true, text));
+  bindTransferForm();
+  // 닫은 화면 안내를 다시 보고 싶을 때 홈부터 처음처럼 보여 줍니다.
+  select("#me-tour-again")?.addEventListener("click", () => {
+    removeStorageValue(VIEW_TUTORIAL_DISMISSED_KEY);
+    setActiveView("home");
+    maybeShowViewTutorial("home", true);
+  });
   // 미니 게임 결과에서 어울리는 실제 퀘스트로 이어 줍니다.
   document.addEventListener("questbook:game-won", syncGameWins);
   document.addEventListener("questbook:show-quests", (event) => {
@@ -15700,6 +15893,10 @@ function bindSettingEvents() {
  */
 function applyReducedMotion() {
   document.body.dataset.reducedMotion = String(state.reducedMotion);
+  // 산책로의 꿈돌이(companion.js)도 진동 설정을 따르게 함께 적어 둡니다.
+  document.body.dataset.vibration = String(state.appSettings.vibration);
+  document.body.dataset.calmCompanion = String(state.appSettings.calmCompanion);
+  document.body.dataset.saveBattery = String(state.appSettings.saveBattery);
 }
 
 /**
@@ -15731,7 +15928,10 @@ function setExplorationMode(mode) {
     if (saved?.label && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lng))) {
       state.plannedLocation = { lat: Number(saved.lat), lng: Number(saved.lng), label: saved.label, measured: false };
     }
-    state.plannedDate = saved?.date || state.plannedDate || toKstDateKey(new Date());
+    // 지난 여행의 날짜로 추천과 날씨를 받지 않게, 이미 지난 날은 오늘로 바꿉니다.
+    const today = toKstDateKey(new Date());
+    const planned = saved?.date || state.plannedDate || today;
+    state.plannedDate = planned < today ? today : planned;
   }
 
   renderHomeContext();
@@ -15797,6 +15997,16 @@ function renderHomeContext() {
     placeText.textContent = getShortPlaceLabel();
   }
 
+  // 대전 밖이거나 위치를 모르면 왜 이곳 둘레가 나오는지 지도 위에 계속 적어 둡니다.
+  const baseNote = select("#home-base");
+  if (baseNote) {
+    baseNote.hidden = isPlanned || state.location.measured;
+    const change = createElement("button", "", "바꾸기");
+    change.type = "button";
+    change.addEventListener("click", () => openPlanSheet("base"));
+    baseNote.replaceChildren(createElement("span", "", message("{place} 기준이에요", { place: getShortPlaceLabel() })), change);
+  }
+
   // 지도 위 카테고리 단추도 퀘스트 화면과 같은 선택을 보여 줍니다.
   renderQuestsControls();
 
@@ -15814,8 +16024,22 @@ function renderHomeContext() {
  * 호출 예시: initializeApp()
  */
 function initializeApp() {
-  registerServiceWorker();
+  // 처음 온 사람은 시작 화면이 준비된 뒤에 오프라인용 파일을 담습니다. 같은 회선을 나눠 써 늦어지지 않게 합니다.
+  if (navigator.serviceWorker?.controller) {
+    registerServiceWorker();
+  }
+  setupOverlays();
+  installErrorReport(
+    () => updateSystemStatus(false, "문제가 생겼어요. 화면이 이상하면 새로 고쳐 주세요.", {
+      label: "새로 고침", onClick: () => window.location.reload(), isEverywhere: true,
+    }),
+    (report) => navigator.sendBeacon?.("/client-error", report),
+  );
   configureHostedPreviewLogin();
+  // 로그인하러 나갔다 와도 보내 준 장소를 잊지 않게 이 탭에 적어 둡니다.
+  if (readDeepLink(window.location.hash)) {
+    writeSessionValue(DEEP_LINK_KEY, window.location.hash);
+  }
   // OAuth callback code를 token으로 교환 중인지 여부입니다.
   const oauthRedirectPending = consumeOAuthRedirect();
   bindEvents();
@@ -15825,7 +16049,15 @@ function initializeApp() {
   setActiveView(state.activeView, false);
   // 실제 연결 모드는 서버의 보유 기록을 받기 전까지 보상과 수첩을 비워 둡니다.
   if (IS_DESIGN_PREVIEW || IS_HOSTED_STATIC_PREVIEW) {
-    state.catalog = buildFallbackCatalog();
+    const { EXAMPLE_USER, EXAMPLE_RECOMMENDATIONS, EXAMPLE_BADGES, EXAMPLE_NOTES, EXAMPLE_GGUMDORI } = exampleData;
+    Object.assign(state, {
+      user: { ...state.user, ...EXAMPLE_USER },
+      recommendations: [...EXAMPLE_RECOMMENDATIONS],
+      badges: [...EXAMPLE_BADGES],
+      notes: [...EXAMPLE_NOTES],
+      ggumdori: [...EXAMPLE_GGUMDORI],
+    });
+    state.catalog = buildExampleCatalog();
   } else {
     state.badges = [];
     state.ggumdori = [];
@@ -15839,18 +16071,21 @@ function initializeApp() {
   // 달력 팝업/플레이스홀더 언어(연-월-일 vs yyyy-mm-dd, "2026년 9월" vs "September 2026")를
   // 정하므로, 우리 사전 스윕으로는 못 건드리는 이 부분은 lang 속성으로 맞춰야 한다.
   document.documentElement.lang = getLanguageMeta(state.uiLanguage).html;
-  // 음량을 먼저 맞추고, TAP-TO-START를 누르기 전에도 재생을 시도합니다.
-  // 브라우저 자동재생 정책상 사용자 입력 기록이 쌓이기 전에는 대부분 막히지만(조용히
-  // 실패하고 넘어감), 재방문 등으로 이미 허용된 경우라면 탭 전에도 바로 들립니다.
-  // 막히는 경우엔 TAP-TO-START 클릭이 그대로 재생을 시작하는 사용자 입력이 됩니다.
-  const bgmAudio = getBgmAudioElement();
-  if (bgmAudio) {
-    bgmAudio.volume = computeBgmVolume();
-  }
-  startBackgroundMusic();
+  // 배경음악은 시작 화면을 눌렀을 때 틉니다. 그 전에 소리를 끌 수 있게 단추를 먼저 보여 줍니다.
+  renderSoundButtons();
+  // index.html의 멈춤 안내가 앱이 준비된 것을 알게 합니다.
+  document.documentElement.dataset.appReady = "true";
+  select("#boot-notice")?.setAttribute("hidden", "");
   if (!oauthRedirectPending && ensureSessionReady()) {
-    loadInitialData();
+    loadInitialData().then(enterReviewAccount);
   }
 }
 
-initializeApp();
+if (IS_STATIC_PREVIEW) {
+  import("./example-data.js").then((data) => {
+    exampleData = data;
+    initializeApp();
+  });
+} else {
+  initializeApp();
+}

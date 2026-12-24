@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import QuestTemplate, TourPlaceCandidate
 
 
@@ -11,7 +12,7 @@ QUEST_TEMPLATES: dict[str, QuestTemplate] = {
     "nature": QuestTemplate("nature", "방문형", "gps", 50, "{place_name} 자연 관찰 체크인", "{place_name} 주변에서 오늘의 자연 단서를 기록하고 초록 탐험가 XP를 획득합니다."),
     "science": QuestTemplate("science", "테마형", "checklist", 80, "{place_name} 전시 탐험", "{place_name}에서 전시 키워드 하나를 수첩에 남기고 XP를 획득합니다."),
     "downtown": QuestTemplate("downtown", "이동형", "gps_distance", 40, "{place_name} 원도심 걷기", "{place_name} 주변을 걸으며 원도심 산책 기록을 완성합니다."),
-    "market": QuestTemplate("market", "소비형", "receipt_or_sign_photo", 60, "{place_name} 로컬 상권 방문", "{place_name} 방문 사진 또는 영수증 인증으로 지역 상권 XP를 획득합니다."),
+    "market": QuestTemplate("market", "소비형", "receipt_or_sign_photo", 60, "{place_name} 로컬 상권 방문", "{place_name}에서 산 영수증으로 인증하고 지역 상권 XP를 획득합니다."),
     "mobility": QuestTemplate("mobility", "이동형", "gps_distance", 70, "{place_name} 이동 루트", "{place_name}을 출발점으로 가까운 관광지를 연결하는 이동형 퀘스트입니다."),
     "nightview": QuestTemplate("nightview", "활동형", "time_window_photo", 70, "{place_name} 야경 기록", "{place_name}에서 저녁 시간대 전망 기록을 남깁니다."),
 }
@@ -23,7 +24,7 @@ QUEST_TEMPLATE_TEXT_EN: dict[str, tuple[str, str]] = {
     "nature": ("Nature Check-in at {place_name}", "Record today's nature clue around {place_name} and earn Green Explorer XP."),
     "science": ("Exhibit Expedition at {place_name}", "Note one exhibit keyword at {place_name} in your notebook and earn XP."),
     "downtown": ("Old Downtown Walk at {place_name}", "Walk around {place_name} and complete your old-downtown stroll record."),
-    "market": ("Visit the Local Market at {place_name}", "Verify your visit to {place_name} with a photo or receipt to earn Market Explorer XP."),
+    "market": ("Visit the Local Market at {place_name}", "Verify a purchase at {place_name} with your receipt to earn Market Explorer XP."),
     "mobility": ("Mobility Route from {place_name}", "A mobility quest connecting nearby attractions, starting from {place_name}."),
     "nightview": ("Night View Record at {place_name}", "Capture an evening view record at {place_name}."),
 }
@@ -33,7 +34,7 @@ QUEST_TEMPLATE_TEXT_JA: dict[str, tuple[str, str]] = {
     "nature": ("{place_name}で自然観察チェックイン", "{place_name}の周辺で今日見つけた自然を記録して、みどりの探検家XPを獲得しましょう。"),
     "science": ("{place_name}で展示探検", "{place_name}の展示からキーワードをひとつ手帳に残して、XPを獲得しましょう。"),
     "downtown": ("{place_name}で旧市街さんぽ", "{place_name}の周辺を歩いて、旧市街さんぽの記録を完成させましょう。"),
-    "market": ("{place_name}で地元のお店めぐり", "{place_name}を訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。"),
+    "market": ("{place_name}で地元のお店めぐり", "{place_name}で買い物したレシートで認証して、地元のお店XPを獲得しましょう。"),
     "mobility": ("{place_name}から移動ルート", "{place_name}を出発点に、近くの観光スポットをつなぐ移動クエストです。"),
     "nightview": ("{place_name}で夜景の記録", "{place_name}で夕方以降の眺めを記録しましょう。"),
 }
@@ -43,7 +44,7 @@ QUEST_TEMPLATE_TEXT_ZH: dict[str, tuple[str, str]] = {
     "nature": ("{place_name} 自然观察打卡", "在{place_name}周边记录今天发现的自然线索，获得绿色探险家XP。"),
     "science": ("{place_name} 展览探险", "在{place_name}把一个展览关键词记入手册，获得XP。"),
     "downtown": ("{place_name} 老城区漫步", "在{place_name}周边走一走，完成老城区漫步记录。"),
-    "market": ("{place_name} 本地商圈打卡", "用到访{place_name}的照片或小票完成认证，获得本地商圈XP。"),
+    "market": ("{place_name} 本地商圈打卡", "用在{place_name}消费的小票完成认证，获得本地商圈XP。"),
     "mobility": ("{place_name} 出行路线", "以{place_name}为起点，串联附近景点的出行任务。"),
     "nightview": ("{place_name} 夜景记录", "傍晚以后在{place_name}记录眼前的景色。"),
 }
@@ -51,17 +52,17 @@ QUEST_TEMPLATE_TEXT_ZH: dict[str, tuple[str, str]] = {
 # 변수 의미: 온통대전 가맹점 방문 퀘스트의 유형 이름이다. 같은 장소의 일반 상권 퀘스트를 대신한다.
 ONTONG_QUEST_TYPE = "지역화폐형"
 # 변수 의미: 온통대전 가맹점으로 확인된 상권 장소에 적용하는 퀘스트다.
-# 카드가 없는 관광객도 참여할 수 있게 방문 사진 인증을 함께 받는다.
+# 카드가 없는 관광객도 참여할 수 있게 결제 수단은 따지지 않는다.
 ONTONG_QUEST_TEMPLATE = QuestTemplate(
     "market", ONTONG_QUEST_TYPE, "receipt_or_sign_photo", 80,
     "{place_name} 온통대전 가맹점 탐험",
-    "대전 지역화폐 온통대전을 쓸 수 있는 {place_name}에 들러 방문 사진 또는 영수증으로 인증하고 지역 상권 XP를 획득합니다. 온통대전 카드가 없어도 참여할 수 있어요.",
+    "대전 지역화폐 온통대전을 쓸 수 있는 {place_name}에 들러 산 영수증으로 인증하고 지역 상권 XP를 획득합니다. 온통대전 카드가 없어도 참여할 수 있어요.",
 )
 # 변수 의미: 온통대전 가맹점 퀘스트의 언어별 문구다.
 ONTONG_QUEST_TEXTS: dict[str, tuple[str, str]] = {
-    "eng": ("Ontong Daejeon Shop Quest at {place_name}", "Drop by {place_name}, a shop that takes Daejeon's local currency card, Ontong Daejeon. Verify with a photo or receipt to earn Market Explorer XP. You can join without the card."),
-    "jpn": ("{place_name}でオントン大田加盟店めぐり", "大田の地域通貨「オントン大田」が使える{place_name}に立ち寄り、訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。カードがなくても参加できます。"),
-    "chs": ("{place_name} 温通大田加盟店探访", "到访可使用大田地区货币“温通大田”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有卡也可以参加。"),
+    "eng": ("Ontong Daejeon Shop Quest at {place_name}", "Drop by {place_name}, a shop that takes Daejeon's local currency card, Ontong Daejeon. Verify with your receipt to earn Market Explorer XP. You can join without the card."),
+    "jpn": ("{place_name}でオントン大田加盟店めぐり", "大田の地域通貨「オントン大田」が使える{place_name}に立ち寄り、買い物したレシートで認証して、地元のお店XPを獲得しましょう。カードがなくても参加できます。"),
+    "chs": ("{place_name} 温通大田加盟店探访", "到访可使用大田地区货币“温通大田”的{place_name}，用消费小票完成认证，获得本地商圈XP。没有卡也可以参加。"),
 }
 
 # 변수 의미: 온누리상품권만 쓸 수 있는 가게나 전통시장의 방문 퀘스트 유형 이름이다.
@@ -70,16 +71,45 @@ ONNURI_QUEST_TYPE = "온누리형"
 ONNURI_QUEST_TEMPLATE = QuestTemplate(
     "market", ONNURI_QUEST_TYPE, "receipt_or_sign_photo", 80,
     "{place_name} 온누리상품권 사용처 탐험",
-    "온누리상품권을 쓸 수 있는 {place_name}에 들러 방문 사진 또는 영수증으로 인증하고 지역 상권 XP를 획득합니다. 상품권이 없어도 참여할 수 있어요.",
+    "온누리상품권을 쓸 수 있는 {place_name}에 들러 산 영수증으로 인증하고 지역 상권 XP를 획득합니다. 상품권이 없어도 참여할 수 있어요.",
 )
 # 변수 의미: 온누리상품권 사용처 퀘스트의 언어별 문구다.
 ONNURI_QUEST_TEXTS: dict[str, tuple[str, str]] = {
-    "eng": ("Onnuri Gift Certificate Quest at {place_name}", "Drop by {place_name}, where you can pay with Onnuri Gift Certificates, made for Korea's traditional markets. Verify with a photo or receipt to earn Market Explorer XP. You can join without one."),
-    "jpn": ("{place_name}でオンヌリ商品券スポットめぐり", "伝統市場の商品券「オンヌリ商品券」が使える{place_name}に立ち寄り、訪れた写真またはレシートで認証して、地元のお店XPを獲得しましょう。商品券がなくても参加できます。"),
-    "chs": ("{place_name} 温努里商品券使用处探访", "到访可使用传统市场“温努里商品券”的{place_name}，用照片或小票完成认证，获得本地商圈XP。没有商品券也可以参加。"),
+    "eng": ("Onnuri Gift Certificate Quest at {place_name}", "Drop by {place_name}, where you can pay with Onnuri Gift Certificates, made for Korea's traditional markets. Verify with your receipt to earn Market Explorer XP. You can join without one."),
+    "jpn": ("{place_name}でオンヌリ商品券スポットめぐり", "伝統市場の商品券「オンヌリ商品券」が使える{place_name}に立ち寄り、買い物したレシートで認証して、地元のお店XPを獲得しましょう。商品券がなくても参加できます。"),
+    "chs": ("{place_name} 温努里商品券使用处探访", "到访可使用传统市场“温努里商品券”的{place_name}，用消费小票完成认证，获得本地商圈XP。没有商品券也可以参加。"),
 }
-# 변수 의미: 결제 수단 퀘스트의 유형별 언어 문구다.
-PAYMENT_QUEST_TEXTS = {ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS}
+
+# 변수 의미: 축제가 열린 자리를 찾아가는 퀘스트의 유형 이름과 템플릿이다. 축제가 없는 계절에도 참여할 수 있다.
+FESTIVAL_QUEST_TYPE = "축제형"
+FESTIVAL_QUEST_TEMPLATE = QuestTemplate(
+    "downtown", FESTIVAL_QUEST_TYPE, "gps", 60,
+    "{place_name} 찾아가기",
+    "대전의 대표 축제가 열린 {place_name}에 들러 축제 현장을 미리 둘러봅니다. 축제 기간이 아니어도 참여할 수 있어요.",
+)
+FESTIVAL_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Find the {place_name}", "Drop by the {place_name}, where one of Daejeon's best-known festivals was held, and look around the festival grounds. You can join even when the festival is not on."),
+    "jpn": ("{place_name}を訪ねる", "大田を代表するお祭りが開かれた{place_name}に立ち寄り、会場をひと足先に見てまわりましょう。お祭りの期間でなくても参加できます。"),
+    "chs": ("寻访{place_name}", "到访举办过大田代表性庆典的{place_name}，提前逛逛庆典现场。非庆典期间也可以参加。"),
+}
+
+# 변수 의미: 관광지 옆 타슈 대여소를 찾아가는 퀘스트의 유형 이름과 템플릿이다. 위치로만 확인하므로 자전거를 빌리지 않아도 된다.
+TASHU_QUEST_TYPE = "타슈형"
+TASHU_QUEST_TEMPLATE = QuestTemplate(
+    "mobility", TASHU_QUEST_TYPE, "gps_distance", 70,
+    "{place_name}에서 출발하기",
+    "대전 공영자전거 타슈를 탈 수 있는 {place_name}에 들러 자전거 여행을 시작합니다. 자전거를 빌리지 않아도 참여할 수 있어요.",
+)
+TASHU_QUEST_TEXTS: dict[str, tuple[str, str]] = {
+    "eng": ("Start from {place_name}", "Drop by {place_name}, where you can ride Tashu, Daejeon's public bikes, and start a bike trip. You can join without renting a bike."),
+    "jpn": ("{place_name}から出発", "大田の公共自転車「タシュ」に乗れる{place_name}に立ち寄り、自転車の旅を始めましょう。自転車を借りなくても参加できます。"),
+    "chs": ("从{place_name}出发", "到访可以骑大田公共自行车“Tashu”的{place_name}，开始骑行之旅。不租车也可以参加。"),
+}
+# 변수 의미: 카테고리 문구 대신 쓰는 퀘스트의 유형별 언어 문구다.
+TYPED_QUEST_TEXTS = {
+    ONTONG_QUEST_TYPE: ONTONG_QUEST_TEXTS, ONNURI_QUEST_TYPE: ONNURI_QUEST_TEXTS,
+    FESTIVAL_QUEST_TYPE: FESTIVAL_QUEST_TEXTS, TASHU_QUEST_TYPE: TASHU_QUEST_TEXTS,
+}
 
 # 변수 의미: 앱 언어 코드별 퀘스트 템플릿 문구다. 국문은 저장된 문장을 그대로 쓰므로 없다.
 LOCALIZED_QUEST_TEMPLATE_TEXTS: dict[str, dict[str, tuple[str, str]]] = {
@@ -124,8 +154,8 @@ def build_localized_quest_text(
     """
     # 변수 의미: 요청 언어의 카테고리별 템플릿이다. 모르는 언어는 영문으로 보여준다.
     templates = LOCALIZED_QUEST_TEMPLATE_TEXTS.get(language, QUEST_TEMPLATE_TEXT_EN)
-    if quest_type in PAYMENT_QUEST_TEXTS:
-        texts = PAYMENT_QUEST_TEXTS[quest_type]
+    if quest_type in TYPED_QUEST_TEXTS:
+        texts = TYPED_QUEST_TEXTS[quest_type]
         title_template, description_template = texts.get(language, texts["eng"])
     else:
         title_template, description_template = templates.get(category_code, templates["downtown"])
@@ -172,3 +202,14 @@ def build_catalog_quest(
     # 변수 의미: 관광지 카테고리에 정의된 생성 정책이다.
     template = QUEST_TEMPLATES.get(place.category_code)
     return build_template_quest(place, template) if template is not None else None
+
+
+def build_local_quest(place: TourPlaceCandidate, created_for_user_id: str | None = None) -> dict[str, Any]:
+    """
+    입력: 직접 정리한 축제 자리 또는 타슈 대여소, 선택적 최초 생성 사용자 ID.
+    출력: 공용 퀘스트 저장용 데이터.
+    역할: 관광공사 카탈로그가 관리하지 않는 퀘스트임을 출처로 남겨 매일 배치가 지우지 않게 한다.
+    호출 예시: quest = build_local_quest(LOCAL_QUEST_PLACES[0])
+    """
+    template = FESTIVAL_QUEST_TEMPLATE if place.place_kind == "festival" else TASHU_QUEST_TEMPLATE
+    return {**build_template_quest(place, template, created_for_user_id), "source": LOCAL_QUEST_SOURCE}

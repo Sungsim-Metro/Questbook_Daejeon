@@ -1,8 +1,9 @@
 // 화면 언어 선택과 문구 번역을 담당합니다. 국문 원문이 사전의 키입니다.
-import { UI_STRINGS_EN } from "./en.js";
-import { UI_STRINGS_JA } from "./ja.js";
-import { UI_STRINGS_ZH } from "./zh.js";
+// 사전은 하나가 35KB 남짓이라, 국문으로 쓰는 사람은 받지 않고 고른 언어의 것만 받습니다.
 import { toTraditional } from "./traditional.js";
+
+// 고른 화면 언어를 적어 두는 localStorage 키입니다.
+export const UI_LANGUAGE_KEY = "questbook:user-web:ui-language";
 
 // 화면 언어별 문서 언어, 날짜 표기, NAVER 지도 언어, 서버 lang 파라미터입니다.
 // 번체는 서버에 자료가 따로 없어 간체로 받아 화면에서 바꿉니다.
@@ -17,23 +18,39 @@ const LANGUAGE_META = {
 // 고를 수 있는 화면 언어입니다.
 export const SUPPORTED_UI_LANGUAGES = Object.keys(LANGUAGE_META);
 
-const DICTIONARIES = {
-  eng: UI_STRINGS_EN,
-  jpn: UI_STRINGS_JA,
-  chs: UI_STRINGS_ZH,
-  cht: Object.fromEntries(Object.entries(UI_STRINGS_ZH).map(([korean, text]) => [korean, toTraditional(text)])),
+// 언어별 사전을 받는 방법입니다. 번체는 간체 사전의 글자를 바꿔 만듭니다.
+const DICTIONARY_LOADERS = {
+  eng: async () => (await import("./en.js")).UI_STRINGS_EN,
+  jpn: async () => (await import("./ja.js")).UI_STRINGS_JA,
+  chs: async () => (await import("./zh.js")).UI_STRINGS_ZH,
+  cht: async () => Object.fromEntries(
+    Object.entries((await import("./zh.js")).UI_STRINGS_ZH).map(([korean, text]) => [korean, toTraditional(text)])),
 };
 
+// 받아 둔 사전입니다.
+const DICTIONARIES = {};
+
 // 언어별로 이미 번역된 문구의 모음입니다. 같은 화면을 두 번 옮겨도 뜻이 바뀌지 않게 합니다.
-const TRANSLATED_TEXTS = Object.fromEntries(
-  Object.entries(DICTIONARIES).map(([language, dictionary]) => [language, new Set(Object.values(dictionary))]),
-);
+const TRANSLATED_TEXTS = {};
 
 // 번역문에서 국문 원문으로 되돌아가는 표입니다. 여러 원문이 같은 번역이면 뜻이 같은 마지막 원문을 씁니다.
-const TO_KOREAN = new Map(
-  Object.values(DICTIONARIES).flatMap((dictionary) =>
-    Object.entries(dictionary).map(([korean, translated]) => [translated, korean])),
-);
+const TO_KOREAN = new Map();
+
+/**
+ * 입력: 화면 언어 코드.
+ * 출력: 사전을 다 받으면 끝나는 Promise. 받지 못하면 실패한다.
+ * 역할: 그 언어로 그리기 전에 사전을 준비한다. 일본어와 중국어에 없는 문구는 영문으로 보여 주므로 영문도 함께 받는다.
+ * 호출 예시: await loadDictionary("jpn")
+ */
+export async function loadDictionary(language) {
+  const needed = language === "kor" || !DICTIONARY_LOADERS[language] ? [] : [...new Set(["eng", language])];
+  await Promise.all(needed.filter((code) => !DICTIONARIES[code]).map(async (code) => {
+    const dictionary = await DICTIONARY_LOADERS[code]();
+    DICTIONARIES[code] = dictionary;
+    TRANSLATED_TEXTS[code] = new Set(Object.values(dictionary));
+    Object.entries(dictionary).forEach(([korean, translated]) => TO_KOREAN.set(translated, korean));
+  }));
+}
 
 /**
  * 입력: 화면 언어 코드.
@@ -62,6 +79,22 @@ export function detectUiLanguage(languages) {
 }
 
 /**
+ * 입력: 없음.
+ * 출력: 저장된 화면 언어. 직접 고른 적이 없으면 기기 언어에서 고른 값.
+ * 역할: 새로고침 후에도 사용자가 고른 화면 언어를 유지한다.
+ * 호출 예시: const language = readStoredUiLanguage()
+ */
+export function readStoredUiLanguage() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(UI_LANGUAGE_KEY);
+  } catch (error) {
+    // 저장소를 막아 둔 브라우저입니다. 기기 언어로 시작합니다.
+  }
+  return SUPPORTED_UI_LANGUAGES.includes(saved) ? saved : detectUiLanguage(navigator.languages);
+}
+
+/**
  * 입력: 화면에 있는 문구(어느 언어든), 목표 화면 언어.
  * 출력: 목표 언어 문구. 사전에 없으면 영문, 영문도 없으면 원문.
  * 역할: 언어를 여러 번 바꿔도 국문 원문을 거쳐 올바른 번역을 찾는다.
@@ -76,7 +109,7 @@ export function translateText(text, language) {
   if (language === "kor") {
     return korean;
   }
-  const translated = DICTIONARIES[language]?.[korean] ?? UI_STRINGS_EN[korean];
+  const translated = DICTIONARIES[language]?.[korean] ?? DICTIONARIES.eng?.[korean];
   if (translated !== undefined) {
     return translated;
   }

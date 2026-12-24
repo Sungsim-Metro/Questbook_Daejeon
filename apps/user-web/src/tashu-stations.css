@@ -13,17 +13,17 @@
   block-size: 34px;
   min-inline-size: 0;
   min-block-size: 0;
-  padding: 0 4px;
-  color: #2f2650;
+  padding: 0 var(--u1);
+  color: var(--px-ink);
   background: var(--stock);
   border: 2px solid #43356b;
   border-radius: 0;
   box-shadow: 0 0 0 2px #fff;
   cursor: pointer;
 }
-.tashu-pin .sign { inline-size: 22px; block-size: 22px; }
-.tashu-pin b { font-size: 15px; line-height: 1; }
-.tashu-pin.is-selected { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #c23a5e; }
+.tashu-pin .sign { inline-size: var(--art-s); block-size: var(--art-s); }
+.tashu-pin b { font-size: var(--fs-body); line-height: 1; }
+.tashu-pin.is-selected { box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--px-accent-strong); }
 
 .map-tool[data-tashu-toggle][aria-pressed="true"] { background: #9fe0dc; }
 
@@ -33,13 +33,28 @@
 .tashu-panel[hidden] { display: none; }
 .tashu-panel .home-cards__empty { margin: 0 var(--u3) var(--u3); }
 
-.tashu-note { display: flex; gap: 8px; justify-self: start; margin: 0 var(--u3); padding: 1px 6px; color: var(--px-ink); font-size: 12px; background: var(--px-panel); }
+.tashu-note { display: flex; gap: var(--u2); justify-self: start; margin: 0 var(--u3); padding: 1px var(--u2); color: var(--px-ink); font-size: var(--fs-sub); background: var(--px-panel); }
 .tashu-note a { color: inherit; }
+
+/* 지도 위에 뜨므로 바탕을 깔고, 펼쳐도 지도 절반은 남깁니다. */
+.tashu-guide {
+  justify-self: start;
+  max-inline-size: calc(100% - var(--u3) * 2);
+  max-block-size: 40vh;
+  overflow-y: auto;
+  margin: 0 var(--u3) var(--u1);
+  padding: 0 var(--u3);
+  color: var(--px-ink);
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+}
+.tashu-guide summary { display: flex; gap: var(--u2); align-items: center; min-block-size: var(--control-sm); font-size: var(--fs-sub); font-weight: 700; cursor: pointer; }
+.tashu-guide__steps { display: grid; gap: var(--u1); margin: 0; padding-inline-start: var(--u5); font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; }
 
 .tashu-cards {
   display: flex;
   gap: var(--u2);
-  padding: 6px var(--u3) var(--u3);
+  padding: var(--u2) var(--u3) var(--u3);
   overflow-x: auto;
   scroll-snap-type: x proximity;
   overscroll-behavior-x: contain;
@@ -51,7 +66,7 @@
 .tashu-card__body {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--u2);
   align-items: stretch;
   min-block-size: 72px;
   padding: 0;
@@ -62,8 +77,8 @@
   cursor: pointer;
 }
 .tashu-card__count { display: grid; place-content: center; justify-items: center; background: var(--stock); }
-.tashu-card__count .sign { inline-size: 28px; block-size: 28px; }
-.tashu-card__count b { font-size: 20px; line-height: 1.1; }
-.tashu-card__text { display: grid; align-content: center; gap: 2px; min-inline-size: 0; padding-inline-end: 6px; }
-.tashu-card__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 1.3; }
-.tashu-card__route { background: #ffb3c7; border-inline-start: 2px solid var(--px-outline); }
+.tashu-card__count .sign { inline-size: 32px; block-size: 32px; }
+.tashu-card__count b { font-size: var(--fs-title); line-height: var(--lh-tight); }
+.tashu-card__text { display: grid; align-content: center; gap: 2px; min-inline-size: 0; padding-inline-end: var(--u2); }
+.tashu-card__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--fs-sub); line-height: var(--lh-tight); }
+.tashu-card__route { background: var(--px-gold); border-inline-start: 2px solid var(--px-outline); }

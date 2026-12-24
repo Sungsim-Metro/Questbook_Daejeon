@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -42,6 +43,8 @@ DEFAULT_LIMITS = (1500, 67, 180, 10)
 SENIOR_AGE_LIMITS = (800, 58, 120, 15)
 # 변수 의미: 이동 방법마다 걸어가는 최대 거리(m)다. 여기에 없으면 기본 한도를 쓴다.
 TRANSPORT_WALK_LIMITS = {"walk": 2500, "taxi": 1000, "car": 700, "bike": 500}
+# 변수 의미: 건강을 알 수 있어 따로 동의를 받아야 저장하는 배려 항목이다. (개인정보 보호법 제23조)
+HEALTH_NEEDS = frozenset({"wheelchair", "pregnant", "knee"})
 # 변수 의미: 언덕과 계단이 많은 곳을 빼는 배려 항목이다.
 FLAT_ROUTE_NEEDS = frozenset({"senior", "wheelchair", "knee", "pregnant", "stroller"})
 # 변수 의미: 자전거를 타기 어려워 버스나 택시로 바꾸는 배려 항목이다.
@@ -194,7 +197,8 @@ def parse_traveler(payload: Any) -> dict[str, Any]:
     """
     입력: 취향 조사에서 보낸 traveler 객체.
     출력: 저장할 {styles, ageGroup, needs, transport, maxTravelMinutes}. 빠진 항목은 빈 값이다.
-    역할: 정해진 선택지만 저장하고 나머지는 ValueError로 막는다.
+          건강과 관련된 항목이 있으면 동의한 시각(healthConsentAt)도 넣는다.
+    역할: 정해진 선택지만 저장하고 나머지는 ValueError로 막는다. 건강과 관련된 항목은 따로 동의했을 때만 받는다.
     호출 예시: parse_traveler({"styles": ["food"], "transport": "car"})
     """
     if not isinstance(payload, dict):
@@ -217,7 +221,12 @@ def parse_traveler(payload: Any) -> dict[str, Any]:
     max_travel_minutes = payload.get("maxTravelMinutes", 0)
     if isinstance(max_travel_minutes, bool) or max_travel_minutes not in MAX_TRAVEL_CHOICES:
         raise ValueError("traveler.maxTravelMinutes is not supported.")
-    return {**picked, "ageGroup": age_group, "transport": transport, "maxTravelMinutes": max_travel_minutes}
+    answers = {**picked, "ageGroup": age_group, "transport": transport, "maxTravelMinutes": max_travel_minutes}
+    if HEALTH_NEEDS.intersection(picked["needs"]):
+        if payload.get("healthConsent") is not True:
+            raise ValueError("traveler.needs with health information requires healthConsent.")
+        answers["healthConsentAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return answers
 
 
 def build_traveler(saved: dict[str, Any] | None) -> Traveler:

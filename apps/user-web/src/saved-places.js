@@ -70,8 +70,9 @@ export function createSaveButton({ place, isSaved, t, onToggle }) {
  */
 export function updateSaveButton(button, isSaved, t) {
   const label = document.createElement("span");
-  label.textContent = isSaved ? "저장함" : "저장";
+  // 사진 저장과 뜻이 달라, 언어에 따라 다른 낱말을 쓸 수 있게 열쇠를 나눕니다.
+  label.textContent = isSaved ? "저장함" : t("장소 저장");
   button.replaceChildren(createSign(isSaved ? "heart" : "heart-empty"), label);
   button.setAttribute("aria-pressed", String(isSaved));
-  button.setAttribute("aria-label", t("{place} 가고 싶은 곳에 저장", { place: button.placeRef.placeName }));
+  button.setAttribute("aria-label", t("{place} 저장", { place: button.placeRef.placeName }));
 }

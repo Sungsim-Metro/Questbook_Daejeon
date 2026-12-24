@@ -1,3 +1,4 @@
+// @ts-check
 // 대전에서 열리는 축제와 행사를 알리는 시트를 만듭니다. 언제 띄울지와 통신은 app.js가 맡습니다.
 
 import { externalLink } from "./naver-tools.js";
@@ -46,7 +47,7 @@ const STAGE_KINDS = ["공연", "전시"];
  */
 export function toCityEvent({ id, title, kind, eventStart, eventEnd, venue, url, eventHours }) {
   return {
-    placeContentId: `djt-${id}`, placeName: title, kind, venue, url: url.startsWith("https://") ? url : "",
+    placeContentId: `djt-${id}`, placeName: title, kind, venue, url: String(url || "").startsWith("https://") ? url : "",
     availableFrom: eventStart, availableUntil: eventEnd, eventHours: eventHours || null,
   };
 }
@@ -157,7 +158,7 @@ function createKindThumb(kind) {
  * 호출 예시: buttons: [createSourceLink(event, t)]
  */
 function createSourceLink(event, t) {
-  const link = externalLink(event.url, "px-button px-button--ghost event-row__link", "자세히");
+  const link = externalLink(event.url, "text-link event-row__link", "자세히");
   link.setAttribute("aria-label", t("{place} 대전관광 누리집에서 보기", { place: event.placeName }));
   return link;
 }
@@ -165,13 +166,14 @@ function createSourceLink(event, t) {
 /**
  * 입력: {
  *   events: 행사 목록, todayKey: 오늘 날짜, formatDay: 날짜 표시 함수, t: 문장 틀 번역 함수,
+ *   pendingNote: 아직 받지 못했음을 알리는 줄(다 받았으면 null),
  *   createThumb(event): 사진이나 그림, createActions(event): 저장과 일정에 넣기 단추 목록, onOpen(event): 행사를 눌렀을 때 할 일, onClose(): 닫기,
  * }.
  * 출력: 행사 시트 본문.
  * 역할: 행사마다 상태, 기간, 장소를 보여 주고 그 자리에서 저장하거나 일정에 넣게 한다. 누리집 행사는 출처인 누리집 상세로 잇는다.
  * 호출 예시: openSheetPanel(sheet, "대전 축제·행사", "event-sheet-title", createEventBody(options), closeEventSheet)
  */
-export function createEventBody({ events, todayKey, formatDay, t, createThumb, createActions, onOpen, onClose }) {
+export function createEventBody({ events, todayKey, formatDay, t, pendingNote = null, createThumb, createActions, onOpen, onClose }) {
   const body = document.createElement("div");
   body.className = "quest-sheet__body event-list";
   events.forEach((event) => {
@@ -186,7 +188,7 @@ export function createEventBody({ events, todayKey, formatDay, t, createThumb, c
     row.dataset.eventId = event.placeContentId;
     const actions = document.createElement("div");
     actions.className = "event-row__actions";
-    actions.append(...createActions(event), ...(event.url ? [createSourceLink(event, t)] : []));
+    actions.append(...createActions(event));
     row.append(actions);
     // 누리집은 국문 이름만 줍니다.
     if (event.url) {
@@ -207,14 +209,19 @@ export function createEventBody({ events, todayKey, formatDay, t, createThumb, c
       address.textContent = place;
       row.querySelector(".place-row__text").append(address);
     }
+    if (event.url) {
+      row.querySelector(".place-row__text").append(createSourceLink(event, t));
+    }
     body.append(row);
   });
 
-  const note = document.createElement("p");
-  note.className = "data-note";
-  note.textContent = events.length > 0
-    ? "출처: 대전관광 누리집(대전광역시), 한국관광공사(TourAPI)"
-    : "앞으로 한 달 안에 알려 드릴 행사를 찾지 못했어요.";
+  const note = events.length === 0 && pendingNote ? pendingNote : document.createElement("p");
+  if (note !== pendingNote) {
+    note.className = "data-note";
+    note.textContent = events.length > 0
+      ? "출처: 대전관광 누리집(대전광역시), 한국관광공사(TourAPI)"
+      : "앞으로 한 달 안에 알려 드릴 행사를 찾지 못했어요.";
+  }
   const closeButton = document.createElement("button");
   closeButton.type = "button";
   closeButton.className = "px-button px-button--primary";

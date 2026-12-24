@@ -2,10 +2,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getPlaceTip } from "../src/course-themes.js";
-import { translateText } from "../src/i18n/index.js";
+import { loadDictionary, translateText } from "../src/i18n/index.js";
 import { mergePlacePhotos } from "../src/place-detail.js";
 import { getExtraTip, getPlaceActivities, pickNearbyPlaces } from "../src/place-guide.js";
 import { groupDescription, splitEmphasis, splitSentences } from "../src/readable-text.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(loadDictionary));
 
 test("대표 사진을 맨 앞에 두고 축소본과 겹치는 사진은 한 장으로 본다", () => {
   const cover = "https://t.kr/12_image3_1.jpg";
@@ -67,6 +70,12 @@ test("그곳에서만 할 수 있는 일을 먼저 권하고 같은 그림은 �
   assert.equal(new Set(activities.map(({ sign }) => sign)).size, 3);
   assert.equal(getExtraTip(park, "도움말"), "");
   assert.equal(getExtraTip({ placeNameKo: "성심당" }, "도움말"), "도움말");
+});
+
+test("축제가 없는 날에도 가는 축제 자리에는 행사 먹거리나 시간표를 권하지 않는다", () => {
+  const texts = (placeContentId) => getPlaceActivities({ placeContentId, placeKind: "festival", category: "festival" }).map(({ text }) => text);
+  assert.ok(texts("3420072").includes("행사장 먹거리 맛보기"));
+  assert.ok(!texts("festival-roots").some((text) => /행사|축제/.test(text)));
 });
 
 test("바깥에 있는 문화 장소에는 작품 관람을 권하지 않는다", () => {

@@ -5,10 +5,13 @@ import {
   addPlanItems, createOwnPlanItem, getDayPlan, parseDayPlans, removePlanItem, reorderPlanItems, updatePlanItem,
 } from "../src/day-plan.js";
 import { UI_STRINGS_EN } from "../src/i18n/en.js";
-import { detectUiLanguage, formatMessage, getLanguageMeta, translateText } from "../src/i18n/index.js";
+import { detectUiLanguage, formatMessage, getLanguageMeta, loadDictionary, translateText } from "../src/i18n/index.js";
 import { UI_STRINGS_JA } from "../src/i18n/ja.js";
 import { toTraditional, toTraditionalPayload } from "../src/i18n/traditional.js";
 import { UI_STRINGS_ZH } from "../src/i18n/zh.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(loadDictionary));
 
 const DAY = "2026-12-22";
 const own = (id) => createOwnPlanItem(`장소 ${id}`, id);

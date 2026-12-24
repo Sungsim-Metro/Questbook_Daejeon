@@ -1,3 +1,4 @@
+// @ts-check
 // 지도 위의 내 캐릭터가 실제로 걷는 위치를 따라가게 합니다.
 //
 // 좌표는 이 기기의 지도 표시에만 쓰고 서버로 보내거나 저장하지 않습니다. (명세 §12)
@@ -5,6 +6,10 @@
 
 // 이보다 정확하지 않은 좌표는 엉뚱한 곳으로 뛰지 않도록 버립니다. (미터)
 const MAX_ACCURACY = 80;
+// 이만큼 같은 자리에 있으면 배터리를 덜 쓰는 방식으로 받습니다. (밀리초)
+const REST_AFTER_MS = 120000;
+// 쉬는 동안 이만큼 멀어지면 다시 걷는 것으로 봅니다. (미터)
+const WAKE_DISTANCE = 40;
 // 이보다 멀리 바뀌면 걷지 않고 바로 옮깁니다. 지하철을 탔거나 위치를 새로 잡은 경우입니다. (미터)
 const JUMP_DISTANCE = 300;
 
@@ -45,6 +50,19 @@ export function planStep(from, to) {
 export function createLocationWalker({ getPosition, onMove, isStill }) {
   let watchId = null;
   let request = 0;
+  // 정확한 위치(GPS)를 받는 중인지와, 마지막으로 움직인 때입니다.
+  let isPrecise = true;
+  let movedAt = 0;
+
+  function watch(nextPrecise) {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    isPrecise = nextPrecise;
+    movedAt = performance.now();
+    // 잠깐 못 받는 동안에는 마지막 자리에 서 있으면 되므로 오류는 알리지 않습니다.
+    watchId = navigator.geolocation.watchPosition(receive, () => {}, {
+      enableHighAccuracy: isPrecise, maximumAge: isPrecise ? 5000 : 30000, timeout: 20000,
+    });
+  }
 
   function stop() {
     if (request) window.cancelAnimationFrame(request);
@@ -56,9 +74,13 @@ export function createLocationWalker({ getPosition, onMove, isStill }) {
     const startedAt = performance.now();
     // 동쪽이면 1, 서쪽이면 -1 입니다.
     const facing = to.lng < from.lng ? -1 : 1;
+    let lastMove = 0;
     const step = (now) => {
       const progress = Math.min(1, Math.max(0, (now - startedAt) / (seconds * 1000)));
       request = progress < 1 ? window.requestAnimationFrame(step) : 0;
+      // 캐릭터가 초당 12장으로 걸으므로 지도 표식도 초당 15번이면 충분합니다.
+      if (progress < 1 && now - lastMove < 66) return;
+      lastMove = now;
       onMove({
         lat: from.lat + (to.lat - from.lat) * progress,
         lng: from.lng + (to.lng - from.lng) * progress,
@@ -72,8 +94,16 @@ export function createLocationWalker({ getPosition, onMove, isStill }) {
   function receive({ coords }) {
     const from = getPosition();
     const to = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+    if (!isPrecise) {
+      if (getStepDistance(from, to) > Math.max(WAKE_DISTANCE, to.accuracy || 0)) watch(true);
+      return;
+    }
     const { kind, seconds } = planStep(from, to);
-    if (kind === "stay") return;
+    if (kind === "stay") {
+      if (performance.now() - movedAt > REST_AFTER_MS) watch(false);
+      return;
+    }
+    movedAt = performance.now();
     if (kind === "walk" && !isStill()) {
       walk(from, to, seconds);
     } else {
@@ -86,8 +116,7 @@ export function createLocationWalker({ getPosition, onMove, isStill }) {
     setActive(isActive) {
       if (!navigator.geolocation?.watchPosition || isActive === (watchId !== null)) return;
       if (isActive) {
-        // 잠깐 못 받는 동안에는 마지막 자리에 서 있으면 되므로 오류는 알리지 않습니다.
-        watchId = navigator.geolocation.watchPosition(receive, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+        watch(true);
       } else {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;

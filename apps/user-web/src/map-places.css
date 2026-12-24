@@ -34,14 +34,13 @@
   block-size: calc(var(--cluster-size) - 8px);
   min-inline-size: 0;
   min-block-size: 0;
-  margin: 4px;
+  margin: var(--u1);
   padding: 0;
   border: 0;
   border-radius: 0;
-  color: #43356b;
+  color: var(--px-ink);
   background: #ffe27a;
-  box-shadow:
-    0 -2px #43356b, 0 2px #43356b, -2px 0 #43356b, 2px 0 #43356b,
+  box-shadow: 0 -2px #43356b, 0 2px #43356b, -2px 0 #43356b, 2px 0 #43356b,
     0 -4px #fff, 0 4px #fff, -4px 0 #fff, 4px 0 #fff,
     -2px -2px #fff, 2px -2px #fff, -2px 2px #fff, 2px 2px #fff;
   font: 700 12px/1 var(--font-display, inherit);
@@ -65,14 +64,14 @@
   inset-inline-start: calc(100% - 10px);
   padding: 1px 3px;
   border: 2px solid #43356b;
-  color: #43356b;
+  color: var(--px-ink);
   background: #ffe27a;
   font: 700 12px/1 var(--font-display, inherit);
 }
 
 /* 전통시장은 이름표를 늘 달고, 색과 굵은 글자로 다른 장소와 구분합니다. */
 :is(.map-marker, .naver-marker).is-market :is(.map-marker-label, .naver-marker-label) {
-  background: #ffb7cb;
+  background: var(--px-gold);
   font-weight: 700;
 }
 

@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+import secrets
 from typing import Any
 
 
@@ -60,6 +61,8 @@ def create_access_token(user_id: str, provider: str, secret: str, expires_minute
         "provider": provider,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=expires_minutes)).timestamp()),
+        # 같은 초에 다시 로그인해도 로그아웃한 토큰과 다른 토큰이 되게 한다.
+        "jti": secrets.token_urlsafe(9),
     }
     # 변수 의미: 인코딩된 header다.
     encoded_header = base64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))

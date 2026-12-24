@@ -5,6 +5,7 @@
 import { COURSE_THEMES, getPlaceTip, GUIDEBOOK_URL } from "./course-themes.js";
 import { externalLink } from "./naver-tools.js";
 import { createCategoryIcon, createFact, createSectionTitle, createSign } from "./pictures.js";
+import { stripPlaceName } from "./quest-view.js";
 import { describeVisitInfo, formatStopHours, TOUR_SITE_SOURCE } from "./travel-help.js";
 
 // 실내 장소를 먼저 권하는 날씨입니다. 서버 application/weather_fit.py와 같은 값입니다.
@@ -45,6 +46,12 @@ const REASON_LABELS = {
 // 이 시각 전에 도착하는 식사는 점심으로 부릅니다.
 const DINNER_START = "15:00";
 
+// 마지막 정류장에 이보다 늦게 도착하면 막차를 확인하라고 알립니다.
+const LATE_STOP_TIME = "20:30";
+// 대전교통공사 누리집의 역 정보(첫차와 막차)와 영문 첫 화면입니다.
+const SUBWAY_TIMES_URL = "https://www.djtc.kr/kor/stationInfo.do?menuIdx=38";
+const SUBWAY_ENGLISH_URL = "https://www.djtc.kr/eng/index.do";
+
 /**
  * 입력: 태그 이름, 클래스, 글자.
  * 출력: DOM 요소.
@@ -78,7 +85,7 @@ function button(className, text, onClick) {
  * 호출 예시: isIndoorFirst("rain") === true
  */
 export function isIndoorFirst(situation) {
-  return Object.hasOwn(INDOOR_FIRST_NOTES, situation);
+  return Object.keys(INDOOR_FIRST_NOTES).includes(situation);
 }
 
 /**
@@ -218,7 +225,6 @@ function createReason(leg, time) {
 function createThemePicker(picked, onTheme) {
   const row = element("div", "course-themes");
   row.setAttribute("role", "group");
-  row.setAttribute("aria-label", "여행 테마");
   COURSE_THEMES.forEach(({ code, art, label }) => {
     const chip = button("course-theme", "", () => onTheme(code));
     chip.dataset.category = art;
@@ -227,7 +233,10 @@ function createThemePicker(picked, onTheme) {
     row.append(chip);
   });
   const { copy } = COURSE_THEMES.find(({ code }) => code === picked);
-  return [element("p", "px-body", "어떤 여행을 할까요?"), row, ...(copy ? [element("p", "course-themes__copy", copy)] : [])];
+  const question = element("h3", "course__question", "어떤 여행을 할까요?");
+  question.id = "course-theme-title";
+  row.setAttribute("aria-labelledby", question.id);
+  return [question, row, ...(copy ? [element("p", "course-themes__copy", copy)] : [])];
 }
 
 /**
@@ -236,20 +245,33 @@ function createThemePicker(picked, onTheme) {
  * 역할: 남은 시간을 고르면 이동 순서대로 갈 곳과 걸리는 시간을 보여 주고 한 번에 계획에 담게 한다.
  * 호출 예시: panel.append(createCourseBody({ view: state.courseSheet, t: message, formatDuration, saveLabel, onMinutes, onOpenQuest, onSave, onShare }))
  */
-export function createCourseBody({ view, t, locale, formatDuration, saveLabel, onMinutes, onTheme, onDay, onOpenQuest, onSave, onShare }) {
+export function createCourseBody({ view, t, locale, formatDuration, saveLabel, onMinutes, onTheme, onSurvey, onDay, onOpenQuest, onSave, onShare, createArt }) {
   const body = element("div", "quest-sheet__body course");
-  body.append(element("p", "px-body", "대전에 얼마나 있나요?"));
+  const question = element("h3", "course__question", "대전에 얼마나 있나요?");
+  question.id = "course-minutes-title";
 
   const choices = element("div", "time-tiles");
   choices.setAttribute("role", "group");
-  choices.setAttribute("aria-label", "남은 시간");
+  choices.setAttribute("aria-labelledby", question.id);
   COURSE_MINUTES.forEach((minutes) => {
     const chip = button("time-tile", "", () => onMinutes(minutes));
     chip.append(createSign(COURSE_SIGNS[minutes]), element("span", "", COURSE_LABELS[minutes]));
     chip.setAttribute("aria-pressed", String(minutes === view.minutes));
     choices.append(chip);
   });
-  body.append(choices, ...createThemePicker(view.theme, onTheme));
+  const options = element("details", "course__options");
+  const picked = element("summary");
+  picked.append(
+    element("strong", "", COURSE_LABELS[view.minutes] || ""), element("span", "", COURSE_THEMES.find(({ code }) => code === view.theme).label),
+    element("b", "course__change", "바꾸기"),
+  );
+  options.append(
+    picked, question, choices, ...createThemePicker(view.theme, onTheme),
+    button("px-button px-button--ghost", "이동 방법과 걷는 거리 더 맞추기", onSurvey),
+  );
+  // 코스가 나온 뒤에는 고른 것을 한 줄로 접어 첫 정류장이 바로 보이게 합니다.
+  options.open = view.status === "failed" || (view.status !== "loading" && view.stops.length === 0);
+  body.append(options);
 
   if (view.status === "loading") {
     body.append(element("p", "empty-message", "코스를 만드는 중이에요."));
@@ -283,7 +305,7 @@ export function createCourseBody({ view, t, locale, formatDuration, saveLabel, o
   summary.append(
     createFact("pin", t("{count}곳", { count: view.stops.length }), "move"),
     createFact("clock", formatDuration(course.totalMinutes), "time"),
-    createFact("xp", `+${course.rewardXp} XP`, "reward"),
+    createFact("xp", t("경험치 {xp}", { xp: course.rewardXp }), "reward"),
   );
   body.append(summary);
   if (course.startsTomorrow) {
@@ -308,9 +330,9 @@ export function createCourseBody({ view, t, locale, formatDuration, saveLabel, o
     const card = button("course-stop__card", "", () => onOpenQuest(quest.instanceId));
     card.dataset.category = quest.category;
     card.append(
-      createCategoryIcon(quest.category),
+      createArt(quest),
       element("strong", "course-stop__place", quest.placeName),
-      element("span", "course-stop__quest", quest.questTitle),
+      element("span", "course-stop__quest", stripPlaceName(quest.questTitle, quest.placeName)),
       element("span", "course-stop__stay", t("머무는 시간 {time}", { time: formatDuration(leg.stayMinutes) })),
     );
     const reason = createReason(leg, view.times[index]);
@@ -340,6 +362,15 @@ export function createCourseBody({ view, t, locale, formatDuration, saveLabel, o
     row.append(legLine, card);
     list.append(row);
   });
+  if (view.times.at(-1) >= LATE_STOP_TIME) {
+    // 밤늦게 끝나면 돌아갈 방법을 먼저 확인하게 합니다.
+    const late = element("p", "course__late");
+    late.append(
+      createSign("bus"), element("span", "", "늦게 끝나는 코스예요. 막차 시간을 미리 확인해 주세요."),
+      externalLink(locale.startsWith("ko") ? SUBWAY_TIMES_URL : SUBWAY_ENGLISH_URL, "", "대전 도시철도 시간 보기"),
+    );
+    body.append(late);
+  }
   body.append(
     list,
     button("primary-action", saveLabel, onSave),
@@ -348,7 +379,7 @@ export function createCourseBody({ view, t, locale, formatDuration, saveLabel, o
   );
   if (view.stops.some(({ quest }) => quest.visitInfo || getPlaceTip(quest.placeNameKo))) {
     body.append(
-      element("p", "data-note", "장소 도움말은 대전시 관광 안내 자료를 참고해 새로 썼어요. 가기 전에 운영 시간을 확인하세요."),
+      element("p", "data-note", "장소 도움말은 대전시 관광 안내 자료를 참고해 새로 썼어요. 가기 전에 운영 시간을 확인해 주세요."),
       element("p", "data-note", TOUR_SITE_SOURCE),
       externalLink(GUIDEBOOK_URL, "course__guide", "대전시 안내책자 보기"),
     );

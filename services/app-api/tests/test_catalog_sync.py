@@ -60,6 +60,10 @@ class MemoryCatalogRepository:
         assert status in {"completed", "failed"}
         self.runs[run_date] = (status, stats)
 
+    def get_place_name_translations(self, content_ids: list[str]) -> dict[str, dict[str, str]]:
+        """입력: 장소 ID 목록. 출력: 이미 번역된 이름. 역할: candidate()의 이름이 번역돼 있다고 답해 외부 번역을 부르지 않는다. 예시: repository.get_place_name_translations(["1"])."""
+        return {content_id: {"nameKor": "대전 공원"} for content_id in content_ids}
+
     def sync_catalog(self, places: Any, quest_definitions: Any, *, observed_at: datetime, missing_grace_days: int) -> dict[str, int]:
         """입력: 장소·퀘스트·관측시각·유예. 출력: 집계. 역할: 저장 경계와 잠금 유지 여부를 검증한다. 예시: repository.sync_catalog(places, quests, ...)."""
         assert self.locked

@@ -151,7 +151,7 @@ function drawBox(context, kind, x, y, side) {
 }
 
 /** 화물칸 채우기 화면을 만든다. */
-export async function createBlocksGame({ time, isStill, level, onEvent }) {
+export async function createBlocksGame({ time, motion, level, onEvent }) {
   const scene = await loadScene(time);
   const yard = createBlockYard(level);
   const effects = [];
@@ -259,7 +259,7 @@ export async function createBlocksGame({ time, isStill, level, onEvent }) {
     draw(context) {
       const { width, height } = size;
       const { cell, left, top } = getLayout();
-      drawScene(context, scene, width, size.top + 214, 190, isStill ? 0 : clock);
+      drawScene(context, scene, width, size.top + 214, 190, motion.isStill ? 0 : clock);
       rect(context, "#8f86a8", 0, size.top + 214, width, height);
       for (let y = size.top + 230; y < height; y += 22) rect(context, "#7d7598", 0, y, width, 6);
 
@@ -289,7 +289,7 @@ export async function createBlocksGame({ time, isStill, level, onEvent }) {
       const tall = Math.max(...cells.map(([, y]) => y)) + 1 - low;
       cells.forEach(([x, y]) => drawBox(context, yard.next, left + 35 - wide * 8 + x * 16, top - 32 - tall * 8 + (y - low) * 16, 16));
       rect(context, "#5d4c80", left + 84, top - 16, w - 78, 4);
-      const run = isStill ? 60 : (train / 1600) * (w + 120);
+      const run = motion.isStill ? 60 : (train / 1600) * (w + 120);
       if (train < 1600) {
         context.save();
         context.beginPath();
@@ -304,7 +304,7 @@ export async function createBlocksGame({ time, isStill, level, onEvent }) {
         }
         context.restore();
       }
-      effects.forEach((effect) => drawNumber(context, `+${effect.points}`, width / 2, top + h * 0.4 - (isStill ? 0 : (effect.age / effect.life) * 30), "#ffe08a", 5));
+      effects.forEach((effect) => drawNumber(context, `+${effect.points}`, width / 2, top + h * 0.4 - (motion.isStill ? 0 : (effect.age / effect.life) * 30), "#ffe08a", 5));
     },
     getHud: () => ({ score: yard.score, progress: Math.min(1, yard.lines / yard.goal), step: `${Math.min(yard.lines, yard.goal)}/${yard.goal}` }),
     isOver: () => yard.over,

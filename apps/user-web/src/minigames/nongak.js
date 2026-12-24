@@ -85,7 +85,7 @@ export function createNongak(level = 1, players = 1, random = Math.random) {
 }
 
 /** 농악 합주 화면을 만든다. */
-export async function createNongakGame({ figure, isStill, level, players, onEvent }) {
+export async function createNongakGame({ figure, motion, level, players, onEvent }) {
   const refs = [figure, ...FAMILY_REFS.filter((ref) => ref !== figure)].slice(0, 4);
   const friends = await Promise.all(refs.map((ref) => loadFriend(ref, ["happy", "sad"])));
   const band = createNongak(level, players);
@@ -158,7 +158,7 @@ export async function createNongakGame({ figure, isStill, level, players, onEven
         QUIZ_THEMES.tradition.paint(yard.getContext("2d"), yard.width, yard.height, Math.round((stage - top - 22) / 2), Math.round(yard.width / 2));
       }
       context.drawImage(yard, 0, top, yard.width * 2, yard.height * 2);
-      const pulse = isStill ? 0 : Math.max(0, 1 - ((band.time % band.beat) / band.beat) * 3) * 6;
+      const pulse = motion.isStill ? 0 : Math.max(0, 1 - ((band.time % band.beat) / band.beat) * 3) * 6;
       const line = layout.top - 38;
       layout.pads.forEach((pad, lane) => {
         const colors = PLAYER_COLORS[getOwner(lane)];
@@ -173,7 +173,7 @@ export async function createNongakGame({ figure, isStill, level, players, onEven
         context.drawImage(friends[lane][feeling], Math.round(x - 48), Math.round(y), 96, 96);
         rect(context, "#3a3450", x - 15, y + 13, 30, 5);
         rect(context, "#3a3450", x - 9, y + 5, 18, 9);
-        const turn = isStill ? 1 : clock / 170 + lane;
+        const turn = motion.isStill ? 1 : clock / 170 + lane;
         for (let i = 0; i < 14; i += 1) rect(context, "#ffffff", x + Math.cos(turn - i * 0.13) * i * 2.4, y + 4 - i * 0.4 + Math.sin(turn - i * 0.13) * i * 0.5, 3, 3);
         // 두드릴 자리
         const isDown = clock - struck[lane] < 130;
@@ -205,7 +205,7 @@ export async function createNongakGame({ figure, isStill, level, players, onEven
       effects.forEach((effect) => {
         const rate = effect.age / effect.life;
         if (effect.type === "together") {
-          drawNumber(context, `+${effect.points}`, width / 2, stage + 60 - (isStill ? 0 : rate * 20), "#ffe08a", 6);
+          drawNumber(context, `+${effect.points}`, width / 2, stage + 60 - (motion.isStill ? 0 : rate * 20), "#ffe08a", 6);
           return;
         }
         const pad = layout.pads[effect.lane];
@@ -214,7 +214,7 @@ export async function createNongakGame({ figure, isStill, level, players, onEven
           for (let i = -8; i <= 8; i += 2) [1, -1].forEach((side) => rect(context, "#ff9aa8", x + i - 2, line + i * side - 2, 5, 5));
           return;
         }
-        const far = 22 + (isStill ? 0 : rate * 26);
+        const far = 22 + (motion.isStill ? 0 : rate * 26);
         for (let i = 0; i < 10; i += 1) rect(context, effect.type === "perfect" ? "#ffe08a" : "#ffffff", x + Math.cos((i / 10) * Math.PI * 2) * far - 2, line + Math.sin((i / 10) * Math.PI * 2) * far * 0.8 - 2, 5, 5);
       });
     },

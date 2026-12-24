@@ -2,7 +2,7 @@
 
 .taste-survey {
   position: fixed;
-  z-index: 140;
+  z-index: var(--z-survey);
   inset: 0;
   display: flex;
   justify-content: center;
@@ -30,7 +30,7 @@
 .taste-survey__back,
 .taste-survey__skip {
   min-inline-size: 72px;
-  min-block-size: 44px;
+  min-block-size: var(--control-sm);
   padding: 0;
   color: var(--px-ink-sub);
   background: none;
@@ -43,17 +43,23 @@
 .taste-survey__skip { text-align: end; }
 .taste-survey__back.is-hidden { visibility: hidden; }
 
-.taste-survey__steps { display: flex; gap: 6px; }
+.taste-survey__steps { display: flex; gap: var(--u2); }
 .taste-survey__steps i { inline-size: 20px; block-size: 8px; background: var(--px-panel-muted); border: 2px solid var(--px-outline); }
 .taste-survey__steps i.is-done { background: var(--px-gold); }
-@media (max-width: 380px) {
-  .taste-survey__steps { gap: 4px; }
+@media (max-width: 360px) {
+  .taste-survey__steps { gap: var(--u1); }
   .taste-survey__steps i { inline-size: 14px; }
 }
 
-.taste-survey__title { margin: var(--u2) 0 0; font: 700 26px/1.3 var(--font-display); text-align: center; word-break: keep-all; }
+.taste-survey__title { margin: var(--u2) 0 0; font: 700 24px/1.35 var(--font-display); text-align: center; word-break: keep-all; }
 .taste-survey__title:focus { outline: none; }
-.taste-survey__copy { margin: 0; color: var(--px-ink-sub); font-size: 16px; text-align: center; }
+.taste-survey__copy { margin: 0; color: var(--px-ink-sub); font-size: var(--fs-body); text-align: center; }
+
+.taste-survey__privacy { margin: 0; color: var(--px-ink-sub); font-size: var(--fs-sub); line-height: var(--lh-body); text-align: center; word-break: keep-all; }
+
+.taste-consent { padding: var(--u3); background: var(--px-panel); border: 2px solid var(--px-outline); }
+.taste-consent[hidden] { display: none; }
+.taste-consent__copy { margin: 0 0 var(--u2); font-size: var(--fs-sub); line-height: var(--lh-body); word-break: keep-all; }
 
 .taste-survey__tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u3); }
 .taste-survey__tiles[data-step="pace"] { grid-template-columns: 1fr; }
@@ -64,71 +70,76 @@
   gap: var(--u2);
   min-block-size: 136px;
   padding: var(--u3) var(--u2);
-  border-color: color-mix(in srgb, var(--px-outline) 35%, transparent);
+  border-color: #8f7cc0;
   font-family: var(--font-body);
 }
 
 .taste-survey .category-tile[aria-pressed="true"] { border-color: var(--px-outline); }
 .taste-survey .category-tile[aria-pressed="true"]::after { inline-size: 32px; block-size: 32px; }
-.taste-survey .category-tile__name { font-size: 17px; font-weight: 700; word-break: keep-all; }
+.taste-survey .category-tile__name { font-size: var(--fs-title); font-weight: 700; word-break: keep-all; }
 
-.taste-art { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.taste-art :is(.category-icon, .sign) { inline-size: 72px; block-size: 72px; }
+.taste-art { display: flex; align-items: center; justify-content: center; gap: var(--u1); }
+.taste-art :is(.category-icon, .sign) { inline-size: 64px; block-size: 64px; }
 
 /* 고를 것이 많은 질문은 한 줄에 셋씩 놓아 스크롤을 줄입니다. */
 .taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--u2); }
-.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile { min-block-size: 112px; padding: var(--u2) 4px; }
-.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile__name { font-size: 15px; }
-.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) :is(.category-icon, .sign) { inline-size: 56px; block-size: 56px; }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile { min-block-size: 112px; padding: var(--u2) var(--u1); }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) .category-tile__name { font-size: var(--fs-body); }
+.taste-survey__tiles:is([data-step="styles"], [data-step="transport"]) :is(.category-icon, .sign) { inline-size: 48px; block-size: 48px; }
 
 .taste-minutes { display: grid; gap: var(--u2); }
 .taste-minutes__title { margin: var(--u2) 0 0; font: 700 18px/1.4 var(--font-body); text-align: center; word-break: keep-all; }
 .taste-minutes__choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--u2); }
 .taste-minutes__choice {
-  min-block-size: 48px;
+  min-block-size: var(--control-lg);
   color: var(--px-ink);
-  background: #fff;
-  border: 2px solid color-mix(in srgb, var(--px-outline) 35%, transparent);
+  background: var(--px-panel);
+  border: 2px solid #8f7cc0;
   font: 600 16px/1.3 var(--font-body);
   cursor: pointer;
 }
-.taste-minutes__choice[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); font-weight: 700; }
+.taste-minutes__choice[aria-pressed="true"] {
+  color: var(--px-ink);
+  font-weight: 700;
+  background: var(--selected-surface);
+  border-color: var(--px-outline);
+  box-shadow: var(--selected-line);
+}
 .taste-face { inline-size: 80px; block-size: 80px; object-fit: contain; image-rendering: pixelated; }
-.taste-hint { font-size: 14px; font-weight: 500; }
+.taste-hint { font-size: var(--fs-sub); font-weight: 500; }
 
 .taste-survey__tiles[data-step="pace"] .category-tile {
   display: grid;
   grid-template: "face label" auto "face hint" auto "face route" auto / 96px 1fr;
   justify-items: start;
-  gap: 4px var(--u3);
+  gap: var(--u1) var(--u3);
   min-block-size: 116px;
   padding-inline: var(--u3);
 }
 
 .taste-survey__tiles[data-step="pace"] .taste-art { grid-area: face; justify-self: center; }
-.taste-survey__tiles[data-step="pace"] .category-tile__name { grid-area: label; font-size: 20px; }
+.taste-survey__tiles[data-step="pace"] .category-tile__name { grid-area: label; font-size: var(--fs-title); }
 .taste-survey__tiles[data-step="pace"] .taste-hint { grid-area: hint; text-align: start; }
 
 /* 들르는 곳의 수를 점과 선으로 보여 주는 작은 길입니다. */
-.taste-route { grid-area: route; display: flex; margin-block-start: 4px; }
-.taste-route i { position: relative; inline-size: 14px; block-size: 14px; background: #fff; border: 3px solid var(--px-outline); border-radius: 50%; }
-.taste-route i + i { margin-inline-start: 16px; }
+.taste-route { grid-area: route; display: flex; margin-block-start: var(--u1); }
+.taste-route i { position: relative; inline-size: 14px; block-size: 14px; background: var(--px-panel); border: 3px solid var(--px-outline); border-radius: 50%; }
+.taste-route i + i { margin-inline-start: var(--u4); }
 .taste-route i + i::before { content: ""; position: absolute; inset: 2px 100% auto auto; inline-size: 20px; border-block-start: 3px dotted var(--px-outline); }
 
 /* 작은 화면에서도 스크롤하지 않고 다음으로 갈 수 있게 아래에 붙여 둡니다. */
 .taste-survey__next { position: sticky; inset-block-end: calc(var(--u4) + var(--safe-bottom)); z-index: 1; margin-block-start: auto; }
 /* 단추 뒤로 지나가는 그림이 비쳐 겹쳐 보이지 않게 아래쪽을 종이색으로 덮습니다. */
-.taste-survey .taste-survey__next { box-shadow: var(--px-lift), 0 0 0 8px var(--px-paper), 0 40px 0 8px var(--px-paper); }
-.taste-survey .taste-survey__next { font-size: 16px; }
-.taste-survey__error { margin: 0; color: var(--px-danger); font-size: 15px; font-weight: 600; text-align: center; }
-.taste-survey__loading { display: flex; flex-direction: column; align-items: center; gap: var(--u3); margin: auto 0; font-size: 17px; font-weight: 600; }
+.taste-survey .taste-survey__next { box-shadow: var(--lift-1), 0 0 0 8px var(--px-paper), 0 40px 0 8px var(--px-paper); font-size: var(--fs-body); }
+.taste-survey__error { margin: 0; color: var(--px-danger); font-size: var(--fs-body); font-weight: 600; text-align: center; }
+.taste-survey__loading { display: flex; flex-direction: column; align-items: center; gap: var(--u3); margin: auto 0; font-size: var(--fs-title); font-weight: 600; }
 .taste-survey__loading .taste-face { inline-size: 128px; block-size: 128px; }
 
 /* 추천 코스에서 고른 취향에 맞는 곳을 알리는 표시입니다. */
-.course-stop__taste { justify-self: start; margin-block-start: 4px; padding: 2px 8px; color: var(--px-ink); background: var(--px-gold); font-size: 13px; font-weight: 700; }
+.course-stop__taste { justify-self: start; margin-block-start: var(--u1); padding: 2px var(--u2); color: var(--px-ink); background: var(--px-gold); font-size: var(--fs-sub); font-weight: 700; }
 
 /* 추천 코스에서 이 시간에 가는 이유와 쉬는 시간, 여러 날 코스의 날짜 단추입니다. */
-.course-stop__reason { justify-self: start; margin-block-start: 4px; padding: 2px 8px; color: var(--px-ink); background: #e1f0ff; font-size: 13px; font-weight: 700; }
+.course-stop__reason { justify-self: start; margin-block-start: var(--u1); padding: 2px var(--u2); color: var(--px-ink); background: var(--surface-blue); font-size: var(--fs-sub); font-weight: 700; }
 .course-stop__reason[data-slot="meal"] { background: #ffd9cc; }
 .course-stop__reason[data-slot="snack"] { background: #ffe6c2; }
 .course-stop__rest {
@@ -136,62 +147,102 @@
   gap: var(--u2);
   align-items: center;
   padding: var(--u2) var(--u3);
-  background: #e4f7e8;
+  background: var(--surface-green);
   border: 2px dashed #4fa974;
-  font-size: 15px;
+  font-size: var(--fs-body);
   font-weight: 600;
 }
 .course-stop__rest .sign { inline-size: 32px; block-size: 32px; }
 /* 이름이 길어도 카드가 화면 밖으로 나가지 않게 줄을 바꿉니다. */
 .course__stops, .course-stop { grid-template-columns: minmax(0, 1fr); }
-.course-stop__card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.course-stop__card {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: var(--u3) var(--u3) var(--u3) 72px;
+  color: var(--px-ink);
+  font: inherit;
+  text-align: start;
+  background: color-mix(in srgb, var(--cat-color, #cfc4ec) 20%, var(--px-panel));
+  border: 2px solid var(--px-outline);
+  box-shadow: var(--lift-1);
+  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
 .course .time-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* 고르는 칸은 그림과 이름을 한 줄에 두어 낮춥니다. 낮은 화면에서도 만든 코스가 바로 보입니다. */
-.course .time-tile { grid-template-columns: auto auto; gap: 4px; align-items: center; justify-content: center; min-block-size: 44px; padding: 4px 2px; }
-.course .time-tile .sign { inline-size: 28px; block-size: 28px; }
+.course .time-tile { grid-template-columns: auto auto; gap: var(--u1); align-items: center; justify-content: center; min-block-size: var(--control-sm); padding: var(--u1) 2px; }
+.course .time-tile .sign { inline-size: 32px; block-size: 32px; }
 .course__days { display: flex; gap: var(--u2); }
 .course__day {
   flex: 1;
-  min-block-size: 44px;
+  min-block-size: var(--control-sm);
   color: var(--px-ink);
-  background: #fff;
+  background: var(--px-panel);
   border: 2px solid var(--px-outline);
   font: 600 15px/1.3 var(--font-body);
   cursor: pointer;
 }
-.course__day[aria-pressed="true"] { background: var(--px-gold); font-weight: 700; }
+.course__day[aria-pressed="true"] {
+  color: var(--px-ink);
+  font-weight: 700;
+  background: var(--selected-surface);
+  border-color: var(--px-outline);
+  box-shadow: var(--selected-line);
+}
 
 /* 추천 코스의 여행 테마 단추와 장소 도움말입니다. */
 .course-themes { display: flex; flex: 0 0 auto; gap: var(--u2); min-inline-size: 0; padding-block-end: var(--u2); overflow-x: auto; overscroll-behavior-x: contain; }
 .course-theme {
   display: flex;
   flex: none;
-  gap: 6px;
+  gap: var(--u2);
   align-items: center;
-  min-block-size: 44px;
-  padding: 4px 10px 4px 6px;
+  min-block-size: var(--control-sm);
+  padding: var(--u1) var(--u2) var(--u1) var(--u2);
   color: var(--px-ink);
-  background: color-mix(in srgb, var(--cat-color, #cfc4ec) 20%, #fff);
+  background: color-mix(in srgb, var(--cat-color, #cfc4ec) 20%, var(--px-panel));
   border: 2px solid color-mix(in srgb, var(--px-outline) 35%, transparent);
   font: 600 14px/1.3 var(--font-body);
   word-break: keep-all;
   cursor: pointer;
 }
-.course-theme[aria-pressed="true"] { background: var(--px-gold); border-color: var(--px-outline); font-weight: 700; }
-.course-theme .category-icon { inline-size: 28px; block-size: 28px; }
-.course-themes__copy { margin: 0; font-size: 15px; }
-.course-stop__tip { margin-block-start: 6px; padding-block-start: 6px; border-block-start: 2px dotted #cfc4ec; font-size: 14px; line-height: 1.5; }
-.course__guide { color: #2f5fa8; font-size: 14px; text-align: center; }
-.course-stop__hours { margin-block-start: 6px; font-size: 14px; font-weight: 700; }
+.course-theme[aria-pressed="true"] {
+  color: var(--px-ink);
+  font-weight: 700;
+  background: var(--selected-surface);
+  border-color: var(--px-outline);
+  box-shadow: var(--selected-line);
+}
+.course-theme .category-icon { inline-size: 32px; block-size: 32px; }
+.course-themes__copy { margin: 0; font-size: var(--fs-body); }
+.course-stop__tip { margin-block-start: var(--u2); padding-block-start: var(--u2); border-block-start: 2px dotted var(--px-line-soft); font-size: var(--fs-sub); line-height: var(--lh-body); }
+.course__guide { color: #2f5fa8; font-size: var(--fs-sub); text-align: center; }
+.course-stop__hours { margin-block-start: var(--u2); font-size: var(--fs-sub); font-weight: 700; }
 
 /* 여행 도우미: 관광안내소, 투어, 걷기 길입니다. */
 .travel-help, .help-section { display: grid; gap: var(--u3); min-inline-size: 0; }
 .help-section { gap: var(--u2); }
 .help-section__title { display: flex; gap: var(--u2); align-items: center; }
-.help-list { display: grid; margin: 0; padding: 0; background: #fff; border: 2px solid var(--px-outline); list-style: none; }
-.help-row { display: flex; gap: var(--u2); align-items: center; justify-content: space-between; padding: var(--u2) var(--u3); }
-.help-row + .help-row { border-block-start: 2px dotted #cfc4ec; }
-.help-row__text { display: grid; gap: 2px; min-inline-size: 0; font-size: 14px; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
-.help-row__text strong { font-size: 16px; }
-.help-row__phone { display: inline-flex; flex: 0 0 auto; align-items: center; min-block-size: 44px; color: #2f5fa8; font-weight: 700; white-space: nowrap; }
+.help-list { display: grid; margin: 0; padding: 0; background: var(--px-panel); border: 2px solid var(--px-outline); list-style: none; }
+.help-row { display: flex; gap: var(--u2); align-items: start; justify-content: space-between; padding: var(--u2) var(--u3); }
+.help-row + .help-row { border-block-start: 2px dotted var(--px-line-soft); }
+.help-row__text { display: grid; gap: 2px; min-inline-size: 0; font-size: var(--fs-sub); font-weight: 400; line-height: var(--lh-body); word-break: keep-all; overflow-wrap: anywhere; }
+.help-row__text strong { font-size: var(--fs-body); }
+.help-row__map { justify-self: start; padding-block: var(--u2); color: #2f5fa8; font-weight: 700; }
+.help-row__phone .sign { inline-size: var(--art-s); block-size: var(--art-s); }
+.help-row__phone {
+  display: inline-flex;
+  gap: var(--u1);
+  flex: 0 0 auto;
+  align-items: center;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u2);
+  color: #2f5fa8;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--px-panel);
+  border: 2px solid currentcolor;
+}
 .help-links { display: flex; flex-wrap: wrap; gap: var(--u2); }

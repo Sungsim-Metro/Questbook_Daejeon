@@ -202,7 +202,7 @@ export function createRoutePlanner(options) {
   const createTabs = () => {
     const tabs = element("div", "route-tabs");
     tabs.setAttribute("role", "group");
-    tabs.setAttribute("aria-label", "코스 고르기");
+    tabs.setAttribute("aria-label", "가는 순서 고르기");
     tabs.append(...result.courses.map(({ goals, totals }, index) => {
       const tab = button("route-tab", "", () => update(() => { selected = index; }), index === selected, `tab-${index}`);
       const head = element("span", "route-tab__head");

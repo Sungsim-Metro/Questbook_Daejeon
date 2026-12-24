@@ -7,18 +7,18 @@ body[data-photo-sheet-open="true"] { overflow: hidden; }
 #photo-sheet {
   position: fixed;
   inset: 0;
-  z-index: 75;
+  z-index: var(--z-studio);
   background: var(--px-panel-muted);
 }
 #photo-sheet[hidden] { display: none; }
-body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
+body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: var(--z-dialog); }
 
 .studio {
   position: relative;
   display: flex;
   flex-direction: column;
   block-size: 100%;
-  max-inline-size: var(--shell-max-width);
+  max-inline-size: var(--sheet-max-width);
   margin-inline: auto;
   padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
   color: var(--px-ink);
@@ -33,16 +33,16 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-block-size: 56px;
-  padding: 4px 10px;
+  gap: var(--u2);
+  min-block-size: var(--control-lg);
+  padding: var(--u1) var(--u2);
   border-block-end: 2px solid var(--body-shade);
 }
 .studio-head .px-sr-only:focus { outline: none; }
 .studio-brand { flex: 1 1 auto; font: 700 16px/1 var(--font-display); letter-spacing: 0.08em; color: #6d5f8c; }
 
 /* 앞면의 작은 불입니다. 켜져 있으면 초록, 녹화 중이면 빨강으로 깜빡입니다. */
-.studio-lamp { inline-size: 12px; block-size: 12px; margin-inline-end: 8px; background: #4fc38a; border: 2px solid var(--px-outline); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.7); }
+.studio-lamp { inline-size: 12px; block-size: 12px; margin-inline-end: var(--u2); background: #4fc38a; border: 2px solid var(--px-outline); box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.7); }
 .studio.is-recording .studio-lamp { background: #ff4f6d; animation: studio-blink 1s steps(2, jump-none) infinite; }
 @keyframes studio-blink { to { opacity: 0.25; } }
 
@@ -67,10 +67,10 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--u1);
   min-inline-size: 48px;
-  min-block-size: 44px;
-  padding: 0 8px;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u2);
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
   border-radius: 0;
@@ -84,27 +84,38 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-key[aria-pressed="true"],
 .studio-chip[aria-pressed="true"],
 .studio-face[aria-pressed="true"] { box-shadow: inset 0 4px 0 rgba(74, 58, 112, 0.22); }
-.studio-key[aria-pressed="true"] { background: var(--px-gold); }
+.studio-key[aria-pressed="true"] { color: var(--px-ink); font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); box-shadow: var(--selected-line); }
 
 .studio-button,
 .studio-chip {
   flex: none;
-  min-block-size: 44px;
-  padding: 0 12px;
-  font-size: 14px;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u3);
+  font-size: var(--fs-sub);
   white-space: nowrap;
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
   border-radius: 0;
 }
-.studio-chip[aria-pressed="true"] { font-weight: 700; background: var(--px-gold); }
+.studio-chip[aria-pressed="true"] { color: var(--px-ink); font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); box-shadow: var(--selected-line); }
 .studio-button:has(.studio-dot),
-.studio-chip:has(.studio-dot) { display: inline-grid; place-items: center; min-inline-size: 48px; padding: 0 10px; }
+.studio-chip:has(.studio-dot) { display: inline-grid; place-items: center; min-inline-size: 48px; padding: 0 var(--u2); }
 
 /* 함께 찍을 꿈돌이 얼굴입니다. */
-.studio-face { flex: none; display: grid; place-items: center; inline-size: 48px; block-size: 48px; padding: 0; overflow: hidden; background: var(--px-panel); border: 2px solid var(--px-outline); border-radius: 0; }
+.studio-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--px-panel);
+  border: 2px solid var(--px-outline);
+  border-radius: 0;
+}
 .studio-face canvas { inline-size: 44px; block-size: 44px; image-rendering: pixelated; }
-.studio-face[aria-pressed="true"] { background: var(--px-gold); }
+.studio-face[aria-pressed="true"] { color: var(--px-ink); font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); box-shadow: var(--selected-line); }
 .studio-face--add { background: var(--px-plan-soft); }
 
 /* 검은 테두리의 액정입니다. */
@@ -113,8 +124,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   display: flex;
   flex-direction: column;
   min-block-size: 0;
-  margin: 8px 8px 0;
-  padding: 0 4px 6px;
+  margin: var(--u2) var(--u2) 0;
+  padding: 0 var(--u1) var(--u2);
   color: #ffffff;
   background: var(--screen);
   border: 2px solid var(--px-outline);
@@ -124,15 +135,15 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--u2);
   min-block-size: 28px;
   margin: 0;
-  padding-inline: 4px;
+  padding-inline: var(--u1);
   font: 700 14px/1 var(--font-display);
 }
 .studio-display .studio-dot { inline-size: 18px; block-size: 18px; }
 .studio-display__name { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; font: 700 13px/1.4 var(--font-body); text-align: end; text-overflow: ellipsis; white-space: nowrap; }
-.studio-display__cuts { display: flex; gap: 4px; }
+.studio-display__cuts { display: flex; gap: var(--u1); }
 .studio-display__cuts i { inline-size: 10px; block-size: 12px; border: 2px solid #ffffff; }
 .studio-display__cuts .is-taken { background: #ffb7cd; }
 
@@ -165,8 +176,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   inset-block-start: 18%;
   margin: 0;
   color: #ffffff;
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   text-align: center;
   word-break: keep-all;
   pointer-events: none;
@@ -176,8 +187,7 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(to right, transparent 33.2%, rgba(255, 255, 255, 0.6) 33.2% 33.5%, transparent 33.5% 66.5%, rgba(255, 255, 255, 0.6) 66.5% 66.8%, transparent 66.8%),
+  background: linear-gradient(to right, transparent 33.2%, rgba(255, 255, 255, 0.6) 33.2% 33.5%, transparent 33.5% 66.5%, rgba(255, 255, 255, 0.6) 66.5% 66.8%, transparent 66.8%),
     linear-gradient(to bottom, transparent 33.2%, rgba(255, 255, 255, 0.6) 33.2% 33.5%, transparent 33.5% 66.5%, rgba(255, 255, 255, 0.6) 66.5% 66.8%, transparent 66.8%);
 }
 
@@ -189,8 +199,7 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   block-size: 84px;
   margin: auto;
   --mark: rgba(255, 255, 255, 0.9);
-  background:
-    linear-gradient(var(--mark) 0 0) 0 0 / 20px 3px, linear-gradient(var(--mark) 0 0) 0 0 / 3px 20px,
+  background: linear-gradient(var(--mark) 0 0) 0 0 / 20px 3px, linear-gradient(var(--mark) 0 0) 0 0 / 3px 20px,
     linear-gradient(var(--mark) 0 0) 100% 0 / 20px 3px, linear-gradient(var(--mark) 0 0) 100% 0 / 3px 20px,
     linear-gradient(var(--mark) 0 0) 0 100% / 20px 3px, linear-gradient(var(--mark) 0 0) 0 100% / 3px 20px,
     linear-gradient(var(--mark) 0 0) 100% 100% / 20px 3px, linear-gradient(var(--mark) 0 0) 100% 100% / 3px 20px;
@@ -227,8 +236,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   inset-block-start: 12px;
   inset-inline-start: 50%;
   margin: 0;
-  padding: 8px 12px;
-  font-size: 14px;
+  padding: var(--u2) var(--u3);
+  font-size: var(--fs-sub);
   white-space: nowrap;
   background: var(--px-panel);
   border: 2px solid var(--px-outline);
@@ -242,9 +251,9 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   inset-block-start: 10px;
   inset-inline-start: 50%;
   margin: 0;
-  padding: 4px 10px 4px 26px;
+  padding: var(--u1) var(--u2) var(--u1) 26px;
   color: #ffffff;
-  font-size: 14px;
+  font-size: var(--fs-sub);
   font-variant-numeric: tabular-nums;
   background: radial-gradient(circle at 14px 50%, #ff5c78 5px, transparent 5.5px) rgba(52, 42, 84, 0.8);
   translate: -50% 0;
@@ -254,24 +263,34 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 
 .studio-status {
   margin: 0;
-  padding: 6px 12px 0;
-  font-size: 14px;
-  line-height: 1.45;
+  padding: var(--u2) var(--u3) 0;
+  font-size: var(--fs-sub);
+  line-height: var(--lh-body);
   text-align: center;
   word-break: keep-all;
 }
 .studio-status:empty { display: none; }
 
-.studio-controls { flex: none; display: grid; gap: 8px; padding-block: 8px; min-inline-size: 0; }
+.studio-controls { flex: none; display: grid; gap: var(--u2); padding-block: var(--u2); min-inline-size: 0; }
 /* 셀 동안과 녹화하는 동안 누를 수 없는 단추는 흐려집니다. 누르지 못하게 하는 일은 studio.js 가 합니다. */
 .studio-controls [inert] { opacity: 0.35; }
 
-.studio-frames { display: grid; gap: 8px; min-inline-size: 0; }
+.studio-frames { display: grid; gap: var(--u2); min-inline-size: 0; }
 .studio-frames > * { min-inline-size: 0; }
 
 /* 모드 다이얼입니다. 세 그림이 원을 셋으로 나눠 앉고, 위쪽 세모가 고른 것을 가리킵니다. */
 .studio-dial { position: relative; inline-size: 116px; block-size: 116px; }
-.studio-dial::before { content: ""; position: absolute; z-index: 1; inset-block-start: -7px; inset-inline-start: 50%; border: 7px solid transparent; border-block-start: 9px solid #e0688f; border-block-end: 0; translate: -50% 0; }
+.studio-dial::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -7px;
+  inset-inline-start: 50%;
+  border: 7px solid transparent;
+  border-block-start: 9px solid #e0688f;
+  border-block-end: 0;
+  translate: -50% 0;
+}
 .studio-dial__wheel {
   position: absolute;
   inset: 4px;
@@ -296,23 +315,24 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   transform: rotate(var(--angle)) translateY(-25px);
 }
 .studio-mode .studio-dot { padding: 0; }
-.studio-mode[aria-pressed="true"] { background: var(--px-gold); }
+.studio-mode[aria-pressed="true"] { color: var(--px-ink); font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); box-shadow: var(--selected-line); }
 
 /* 옆으로 넘겨 보는 줄입니다. 끝의 단추가 잘려 보여 더 있음을 알 수 있습니다. */
 .studio-row {
   display: flex;
-  gap: 8px;
+  gap: var(--u2);
   min-inline-size: 0;
-  padding: 3px 12px;
+  padding: 3px var(--u3);
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
 }
 .studio-row::-webkit-scrollbar { display: none; }
 
-.studio-line { display: flex; align-items: center; gap: 8px; }
-.studio-line:not(.studio-row) { padding-inline: 12px; }
-.studio-hint { margin: 0; padding: 4px 12px; font-size: 14px; line-height: 1.5; color: var(--px-ink-sub); word-break: keep-all; }
+.studio-line { display: flex; align-items: center; gap: var(--u2); }
+.studio-line:not(.studio-row) { padding-inline: var(--u3); }
+.studio-meanings { display: flex; flex-wrap: wrap; gap: 0 var(--u3); }
+.studio-hint { margin: 0; padding: var(--u1) var(--u3); font-size: var(--fs-sub); line-height: var(--lh-body); color: var(--px-ink-sub); word-break: keep-all; }
 
 .studio-pick {
   flex: none;
@@ -326,7 +346,12 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-pick canvas { inline-size: 60px; block-size: 60px; background: var(--px-panel); border: 2px solid var(--px-outline); image-rendering: pixelated; }
 /* 프레임 없음은 빗금으로 알립니다. */
 .studio-pick[data-key^="frames-"][data-key$="-none"] { position: relative; }
-.studio-pick[data-key^="frames-"][data-key$="-none"]::after { content: ""; position: absolute; inset: 4px; background: linear-gradient(to top left, transparent 48%, #d6426a 48% 52%, transparent 52%); }
+.studio-pick[data-key^="frames-"][data-key$="-none"]::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: linear-gradient(to top left, transparent 48%, #d6426a 48% 52%, transparent 52%);
+}
 .studio-pick[aria-pressed="true"] canvas { background: var(--px-gold); box-shadow: 0 0 0 3px var(--px-gold); }
 
 .studio-figures { align-items: center; min-block-size: 70px; }
@@ -336,8 +361,8 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-picks--booth .studio-pick { inline-size: 92px; }
 .studio-picks--booth .studio-pick canvas { inline-size: 88px; block-size: 88px; image-rendering: auto; }
 
-.studio-shutter-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 6px 12px; }
-.studio-side { display: grid; gap: 10px; }
+.studio-shutter-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: var(--u2) var(--u3); }
+.studio-side { display: grid; gap: var(--u2); }
 /* 은색 테를 두른 셔터입니다. 누르면 들어갑니다. */
 .studio-shutter {
   inline-size: 80px;
@@ -352,23 +377,23 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 :is(.is-counting, .is-recording) .studio-shutter { background: conic-gradient(var(--px-outline) 0 0) center / 24px 24px no-repeat var(--px-panel); }
 
 /* 도구를 바꿔도 사진 크기가 흔들리지 않게 가장 큰 도구에 맞춰 둡니다. */
-.studio-panel { display: grid; align-content: safe center; gap: 6px; block-size: 172px; min-inline-size: 0; overflow-y: auto; }
+.studio-panel { display: grid; align-content: safe center; gap: var(--u2); block-size: 172px; min-inline-size: 0; overflow-y: auto; }
 .studio-panel > * { min-inline-size: 0; }
 .studio-panel--adjust > .studio-button { justify-self: center; min-block-size: 32px; }
 .studio-panel--adjust { gap: 0; }
 
-.studio-slider { display: flex; align-items: center; gap: 10px; min-block-size: 34px; padding-inline: 12px; font-size: 14px; }
+.studio-slider { display: flex; align-items: center; gap: var(--u2); min-block-size: 34px; padding-inline: var(--u3); font-size: var(--fs-sub); }
 .studio-slider span { flex: 0 0 64px; }
 .studio-slider input { flex: 1 1 auto; min-inline-size: 0; accent-color: #e0688f; }
 
-.studio-nudge { display: flex; justify-content: center; gap: 8px; }
+.studio-nudge { display: flex; justify-content: center; gap: var(--u2); }
 .studio-nudge button { inline-size: 44px; padding: 0; }
 
 .studio-input {
   flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: 44px;
-  padding: 0 10px;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--u2);
   /* 16px 보다 작으면 아이폰이 입력할 때 화면을 확대합니다. */
   font: 16px var(--font-body);
   color: var(--px-ink);
@@ -380,18 +405,18 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
 .studio-swatch { flex: none; inline-size: 40px; block-size: 40px; border: 2px solid var(--px-outline); border-radius: 50%; }
 .studio-swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--px-paper), 0 0 0 6px var(--px-outline); }
 
-.studio-tabs { gap: 0; padding: 0 4px; background: var(--body-light); border-block: 2px solid var(--body-shade); }
-.studio-tab { flex: 1 0 auto; display: grid; place-items: center; min-inline-size: 44px; min-block-size: 46px; padding: 0; background: none; border: 0; }
-.studio-tab[aria-pressed="true"] { background: var(--px-gold); box-shadow: inset 0 4px 0 rgba(74, 58, 112, 0.22); }
+.studio-tabs { gap: 0; padding: 0 var(--u1); background: var(--body-light); border-block: 2px solid var(--body-shade); }
+.studio-tab { flex: 1 0 auto; display: grid; place-items: center; min-inline-size: 44px; min-block-size: var(--control-sm); padding: 0; background: none; border: 0; }
+.studio-tab[aria-pressed="true"] { color: var(--px-ink); font-weight: 700; background: var(--selected-surface); border-color: var(--px-outline); box-shadow: var(--selected-line); }
 
-.studio-actions { display: flex; gap: 8px; padding-inline: 12px; }
-.studio-actions > .studio-key { flex: 1 1 0; min-block-size: 50px; }
+.studio-actions { display: flex; gap: var(--u2); padding-inline: var(--u3); }
+.studio-actions > .studio-key { flex: 1 1 0; min-block-size: var(--control-lg); }
 .studio-actions > .studio-key--main { flex-grow: 2; }
-.studio-ask__card .px-button { min-block-size: 48px; font-size: 16px; }
+.studio-ask__card .px-button { min-block-size: var(--control-lg); font-size: var(--fs-body); }
 
-.studio-ask { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 24px; background: rgba(52, 42, 84, 0.6); }
-.studio-ask__card { display: grid; gap: 12px; inline-size: min(100%, 320px); padding: 20px; background: var(--px-panel); border: 2px solid var(--px-outline); }
-.studio-ask__card p { margin: 0 0 4px; font-size: 16px; line-height: 1.6; text-align: center; word-break: keep-all; }
+.studio-ask { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: var(--u6); background: rgba(52, 42, 84, 0.6); }
+.studio-ask__card { display: grid; gap: var(--u3); inline-size: min(100%, 320px); padding: var(--u5); background: var(--px-panel); border: 2px solid var(--px-outline); }
+.studio-ask__card p { margin: 0 0 var(--u1); font-size: var(--fs-body); line-height: var(--lh-body); text-align: center; word-break: keep-all; }
 
 /* 작은 폰에서는 사진이 너무 작아지지 않게 도구를 줄입니다. */
 @media (max-height: 700px) {
@@ -401,16 +426,16 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
   .studio-picks--booth .studio-pick { inline-size: 72px; }
   .studio-picks--booth .studio-pick canvas { inline-size: 66px; block-size: 66px; }
   .studio { background: linear-gradient(var(--body-light) 0 48px, var(--body) 48px); }
-  .studio-head { min-block-size: 48px; padding-block: 0; }
-  .studio-screen { margin-block-start: 6px; padding-block-end: 4px; }
-  .studio-status { padding-block-start: 3px; font-size: 13px; }
-  .studio-frames { gap: 4px; }
+  .studio-head { min-block-size: var(--control-lg); padding-block: 0; }
+  .studio-screen { margin-block-start: var(--u2); padding-block-end: var(--u1); }
+  .studio-status { padding-block-start: 3px; font-size: var(--fs-sub); }
+  .studio-frames { gap: var(--u1); }
   .studio-dial { inline-size: 104px; block-size: 104px; }
   .studio-mode { transform: rotate(var(--angle)) translateY(-22px); }
-  .studio-side { gap: 6px; }
+  .studio-side { gap: var(--u2); }
   .studio-shutter { inline-size: 70px; block-size: 70px; }
-  .studio-shutter-row { padding-block: 4px; }
-  .studio-controls { gap: 4px; padding-block: 4px; }
+  .studio-shutter-row { padding-block: var(--u1); }
+  .studio-controls { gap: var(--u1); padding-block: var(--u1); }
 }
 
 /* 휴대폰을 눕히면 사진을 왼쪽에, 단추를 오른쪽에 둡니다. 위아래로 쌓으면 사진이 보이지 않을 만큼 작아집니다. */
@@ -421,7 +446,7 @@ body[data-photo-sheet-open="true"] #ggumdori-picker-sheet { z-index: 80; }
     max-inline-size: none;
     padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   }
-  .studio-screen { grid-area: 1 / 1 / -1 / 2; margin: 8px; }
+  .studio-screen { grid-area: 1 / 1 / -1 / 2; margin: var(--u2); }
   .studio-head { grid-area: 1 / 2; min-inline-size: 0; }
   .studio-controls { grid-area: 2 / 2; align-content: start; overflow-y: auto; }
 }

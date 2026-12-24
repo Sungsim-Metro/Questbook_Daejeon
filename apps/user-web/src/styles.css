@@ -1,67 +1,11 @@
 /* 사용자 모바일 웹/PWA 화면의 수첩형 모바일 우선 스타일을 정의하는 파일입니다. */
-@import url("https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap");
-
-:root {
-  --ink: #2d3a32;
-  --sub: #6d6088;
-  --paper: #ffffff;
-  --paper-2: #ffffff;
-  --paper-line: #e3dbf3;
-  --green: #03c75a;
-  --green-dark: #0a8f48;
-  --green-soft: #e8f8ee;
-  --gold: #ffc9d9;
-  --clay: #d39172;
-  --lavender: #9d91bf;
-  --sky: #7fc7af;
-  --line: rgba(94, 78, 54, 0.16);
-  --shadow-soft: 0 14px 30px rgba(94, 78, 54, 0.12);
-  --shell-max-width: 520px;
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-min-height: clamp(60px, 9dvh, 68px);
-  --nav-height: clamp(64px, 10dvh, 76px);
-  --nav-bottom-offset: 0px;
-  --page-block: clamp(14px, 3.8vw, 18px);
-  --page-inline-start: clamp(20px, 5vw, 28px);
-  --page-inline-end: clamp(13px, 4vw, 18px);
-  --content-gap: clamp(8px, 2.6vw, 12px);
-  --panel-padding: clamp(12px, 3.6vw, 18px);
-  --card-padding: clamp(10px, 3.2vw, 14px);
-  --tap-size: clamp(40px, 11vw, 48px);
-  --icon-size: clamp(38px, 10vw, 48px);
-  color: var(--ink);
-  font-family: "Gaegu", "Noto Sans KR", system-ui, sans-serif;
-}
 
 * {
   box-sizing: border-box;
 }
 
-html {
-  height: 100%;
-  min-width: 320px;
-  min-height: 100%;
-}
-
-body {
-  min-height: 100vh;
-  min-height: 100dvh;
-  margin: 0;
-  color: var(--ink);
-  word-break: keep-all;
-  background:
-    linear-gradient(135deg, rgba(3, 199, 90, 0.1), transparent 34%),
-    linear-gradient(225deg, rgba(234, 209, 139, 0.22), transparent 36%),
-    #f4effb;
-}
-
-body,
-button,
-input,
-select,
-textarea {
-  font: 700 18px/1.25 "Gaegu", "Noto Sans KR", system-ui, sans-serif;
-}
+/* 누르면 어디서나 살짝 어두워집니다. 자기 모양이 따로 있는 단추는 그 규칙이 이깁니다. */
+:where(button, a, summary, label, [role="button"]):active { box-shadow: inset 0 0 0 100vmax rgba(74, 58, 112, 0.08); }
 
 button,
 a {
@@ -85,66 +29,12 @@ p {
   overflow-wrap: anywhere;
 }
 
-.skip-link {
-  position: fixed;
-  top: 8px;
-  left: 8px;
-  z-index: 20;
-  padding: 10px 14px;
-  border-radius: 10px;
-  color: #fff;
-  background: var(--green-dark);
-  transform: translateY(-140%);
-}
-
-.skip-link:focus {
-  transform: translateY(0);
-}
-
-.app-shell {
-  position: relative;
-  width: min(100%, var(--shell-max-width));
-  height: 100vh;
-  height: 100dvh;
-  margin: 0 auto;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  background: var(--paper);
-  box-shadow: 0 22px 58px rgba(94, 78, 54, 0.16);
-}
-
-.app-main {
-  position: relative;
-  z-index: 1;
-}
-
 .level-pill,
-.category-tag,
-.type-chip {
+.category-tag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
   white-space: nowrap;
-}
-
-.level-pill {
-  padding: 6px 11px 7px;
-  color: var(--green-dark);
-  background: #ffffff;
-  font-size: 17px;
-  line-height: 1;
-}
-
-.app-main {
-  width: 100%;
-  min-height: 0;
-  flex: 1;
-  padding: var(--page-block) var(--page-inline-end) calc(var(--nav-height) + var(--safe-bottom) + var(--page-block) + 16px) var(--page-inline-start);
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: none;
 }
 
 .chip-row::-webkit-scrollbar {
@@ -160,185 +50,63 @@ p {
 .view-panel {
   width: 100%;
   min-width: 0;
-  display: grid;
-  gap: 0;
 }
 
 .view-stack,
 .view-panel > section,
 .consent-panel,
-.profile-panel,
-.note-card {
+.profile-panel {
   min-width: 0;
   max-width: 100%;
 }
 
-.page-kicker {
-  margin: 0 0 7px;
-  color: var(--green-dark);
-  font-size: 18px;
-  line-height: 1;
-}
-
-.page-title {
-  margin: 0;
-  font-size: 34px;
-  line-height: 1.02;
-}
-
-.page-copy {
-  margin: 9px 0 0;
-  color: var(--sub);
-  font-size: 19px;
-  line-height: 1.22;
-}
-
-.section-title {
-  margin: 18px 2px 10px;
-  color: #5a4d78;
-  font-size: 20px;
-  line-height: 1;
-}
-
 .consent-panel,
-.profile-panel,
-.note-card {
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: var(--paper-2);
-  box-shadow: 0 6px 16px rgba(94, 78, 54, 0.05);
-}
+.profile-panel { }
 
 .consent-panel {
-  border-radius: clamp(16px, 4vw, 22px);
   background: linear-gradient(145deg, rgba(232, 248, 238, 0.9), rgba(255, 253, 247, 0.95));
-  box-shadow: var(--shadow-soft);
 }
 
 .consent-panel {
-  display: grid;
-  gap: var(--content-gap);
-  padding: var(--panel-padding);
-}
-
-.consent-check-list {
-  display: grid;
-  gap: 9px;
-}
-
-.consent-check {
-  min-height: 38px;
-  display: grid;
-  grid-template-columns: 24px 1fr;
-  gap: 10px;
-  align-items: start;
-  color: var(--ink);
+  padding: var(--u4);
 }
 
 .consent-check input {
   width: 20px;
   height: 20px;
   margin: 1px 0 0;
-  accent-color: var(--green-dark);
-}
-
-.oauth-login-list {
-  display: grid;
-  gap: 8px;
-}
-
-.profile-panel {
-  display: grid;
-  gap: var(--content-gap);
-  padding: var(--card-padding);
-  background: rgba(255, 253, 247, 0.92);
-}
-
-.note-icon {
-  font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  accent-color: var(--px-success);
 }
 
 .progress-bar {
   height: clamp(9px, 2.5vw, 12px);
   overflow: hidden;
-  border-radius: 999px;
   background: #e3dbf3;
 }
 
 .progress-fill {
   display: block;
   height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--green), var(--green-dark));
-}
-
-.stat-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  gap: var(--content-gap);
-}
-
-.stat-row {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  background: linear-gradient(90deg, var(--px-success), var(--px-success));
 }
 
 .card-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
-  gap: var(--content-gap);
+  gap: var(--u3);
 }
 
 .primary-action,
 .secondary-action,
-.card-action,
 .social-login-button,
 .chip-button {
-  min-height: var(--tap-size);
+  min-height: var(--control-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 9px 12px 10px;
-  border-radius: 14px;
+  padding: var(--u2) var(--u3) var(--u2);
   line-height: 1;
   white-space: nowrap;
-}
-
-.card-action {
-  transition:
-    opacity 120ms ease,
-    transform 120ms ease,
-    box-shadow 120ms ease;
-}
-
-.card-action:active:not([disabled]) {
-  transform: translateY(1px);
-}
-
-.card-action.is-pending,
-.card-action[aria-busy="true"] {
-  cursor: progress;
-  opacity: 0.82;
-}
-
-.primary-action,
-.card-action--primary {
-  color: #fff;
-  background: var(--green-dark);
-  box-shadow: 0 7px 14px rgba(10, 143, 72, 0.21);
-}
-
-.secondary-action,
-.card-action--secondary,
-.social-login-button,
-.chip-button {
-  border: 1px solid rgba(10, 143, 72, 0.22);
-  color: var(--green-dark);
-  background: #edf8f1;
-}
-
-.social-login-button {
-  gap: 8px;
-  box-shadow: 0 5px 12px rgba(94, 78, 54, 0.08);
 }
 
 #naver-login-button {
@@ -348,120 +116,42 @@ p {
 
 #google-login-button {
   border-color: rgba(45, 58, 50, 0.18);
-  color: var(--ink);
-  background: #fff;
+  color: var(--px-ink);
+  background: var(--px-panel);
 }
 
-.card-action[disabled],
 .social-login-button[disabled] {
-  color: #7a6d95;
+  color: var(--px-ink-sub);
   cursor: not-allowed;
-  background: #ece6f7;
+  background: var(--px-panel-muted);
   box-shadow: none;
-}
-
-.card-action.is-pending[disabled],
-.card-action[aria-busy="true"][disabled] {
-  cursor: progress;
-  opacity: 0.82;
 }
 
 .quest-card:hover {
   transform: translateY(-1px);
-  box-shadow: 0 11px 20px rgba(94, 78, 54, 0.08);
+  box-shadow: var(--lift-2);
 }
 
-.note-list,
-.ggumdori-grid {
-  display: grid;
-  gap: var(--content-gap);
-}
-
-.note-card {
-  display: grid;
-  gap: var(--content-gap);
-  padding: var(--card-padding);
-}
-
-.note-topline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.category-tag,
-.type-chip {
+.category-tag {
   min-height: 28px;
-  padding: 5px 9px;
-  color: var(--green-dark);
-  background: var(--green-soft);
-  font-size: 15px;
+  padding: var(--u1) var(--u2);
+  color: var(--px-success);
+  background: var(--surface-green);
+  font-size: var(--fs-body);
   line-height: 1;
 }
 
-.type-chip {
-  color: #6d6088;
-  background: #fff0f5;
-}
-
-.note-card h3 {
+.empty-message {
   margin: 0;
-  color: var(--ink);
-  font-size: 21px;
-  line-height: 1.05;
-}
-
-.card-place,
-.card-description,
-.empty-message,
-.note-date {
-  margin: 0;
-  color: var(--sub);
-  font-size: 16px;
-  line-height: 1.2;
-}
-
-.note-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.note-badges span {
-  padding: 5px 8px 6px;
-  border-radius: 999px;
-  color: #5a4d78;
-  background: #fff0f5;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.chip-row {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.chip-button {
-  flex: 0 0 auto;
-  background: var(--paper-2);
-  color: #5a4d78;
-}
-
-.chip-button.is-active {
-  border-color: var(--green-dark);
-  color: #fff;
-  background: var(--green-dark);
+  color: var(--px-ink-sub);
+  font-size: var(--fs-body);
+  line-height: var(--lh-tight);
 }
 
 .planned-quest-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--u2);
 }
 
 .planned-quest-view-toggle {
@@ -476,11 +166,10 @@ p {
   /* minmax(0, 1fr): 그리드 아이템 기본 min-width(auto)를 낮춰서, 영문으로 텍스트가
      길어져도 카드 밖으로 넘치지 않고 이 칸 안에서 줄임표 처리되게 한다. */
   grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  gap: 8px;
+  gap: var(--u2);
   align-items: center;
-  padding: 10px;
+  padding: var(--u2);
   border: 1px solid rgba(10, 143, 72, 0.1);
-  border-radius: 14px;
   background: #fbf8ff;
   touch-action: none;
 }
@@ -488,7 +177,7 @@ p {
 .planned-quest-row.is-dragging {
   position: relative;
   z-index: 10;
-  box-shadow: 0 10px 18px rgba(45, 58, 50, 0.22);
+  box-shadow: var(--lift-2);
   opacity: 0.95;
 }
 
@@ -501,7 +190,7 @@ p {
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--sub);
+  color: var(--px-ink-sub);
   cursor: grab;
   touch-action: none;
 }
@@ -516,10 +205,9 @@ p {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 50%;
-  background: var(--green-dark);
+  background: var(--px-success);
   color: #fff;
-  font-size: 13px;
+  font-size: var(--fs-sub);
   font-weight: 700;
 }
 
@@ -530,8 +218,8 @@ p {
 .planned-quest-row__text strong {
   display: block;
   overflow: hidden;
-  font-size: 16px;
-  line-height: 1.2;
+  font-size: var(--fs-body);
+  line-height: var(--lh-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -539,32 +227,11 @@ p {
 .planned-quest-row__text p {
   margin: 2px 0 0;
   overflow: hidden;
-  color: var(--sub);
-  font-size: 14px;
-  line-height: 1.1;
+  color: var(--px-ink-sub);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.map-shell {
-  position: relative;
-  min-height: clamp(330px, 52dvh, 430px);
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.56) 1px, transparent 1px) 0 0 / 42px 42px,
-    linear-gradient(0deg, rgba(255, 255, 255, 0.56) 1px, transparent 1px) 0 0 / 42px 42px,
-    linear-gradient(160deg, #e7f8ed 0%, #ffffff 48%, #eef7e6 100%);
-  box-shadow: var(--shadow-soft);
-}
-
-.map-canvas {
-  position: relative;
-  width: 100%;
-  height: clamp(330px, 52dvh, 430px);
-  min-height: 0;
-  overflow: hidden;
 }
 
 .map-canvas.is-naver {
@@ -573,7 +240,6 @@ p {
 
 .map-road {
   position: absolute;
-  border-radius: 999px;
   background: rgba(135, 122, 96, 0.25);
 }
 
@@ -581,22 +247,20 @@ p {
   position: absolute;
   width: 190px;
   height: 32px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #b5ded5, var(--sky));
+  background: linear-gradient(90deg, #b5ded5, #7fc7af);
   box-shadow: 0 0 0 9px rgba(3, 199, 90, 0.09);
 }
 
 .map-park {
   position: absolute;
   border: 1px dashed rgba(10, 143, 72, 0.36);
-  border-radius: 22px;
   background: rgba(3, 199, 90, 0.15);
 }
 
 .map-label {
   position: absolute;
   color: #38704f;
-  font-size: 16px;
+  font-size: var(--fs-body);
   line-height: 1;
   white-space: nowrap;
 }
@@ -607,7 +271,7 @@ p {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: var(--u1);
   padding: 0;
   color: inherit;
   background: transparent;
@@ -625,10 +289,6 @@ p {
 
 /* 지도 핀(marker-*.svg)입니다. 22x26 도트를 2배로 그리고, 아래 가운데 끝이 좌표입니다.
    버튼 폭을 핀 폭으로 고정해 이름표가 길어도 핀이 좌표에서 밀리지 않습니다. */
-.map-marker,
-.naver-marker {
-  width: 44px;
-}
 
 .map-marker {
   transform: translate(-22px, -50px);
@@ -664,10 +324,10 @@ p {
   display: grid;
   place-items: center;
   border: 2px solid #43356b;
-  color: #43356b;
-  background: #ffb7cb;
-  font-family: var(--font-display, inherit);
-  font-size: 12px;
+  color: var(--px-ink);
+  background: var(--px-gold);
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
   font-weight: 700;
   line-height: 1;
 }
@@ -685,27 +345,11 @@ p {
   background: #fbf8ff;
 }
 
-.map-marker-label,
-.naver-marker-label {
-  max-width: 118px;
-  overflow: hidden;
-  padding: 4px 8px 5px;
-  border-radius: 999px;
-  color: var(--ink);
-  background: rgba(255, 253, 245, 0.94);
-  font-size: 15px;
-  line-height: 1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  box-shadow: 0 6px 12px rgba(45, 58, 50, 0.12);
-}
-
 .current-location-marker {
   width: 22px;
   height: 22px;
   border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--green-dark);
+  background: var(--px-success);
   box-shadow: 0 0 0 9px rgba(3, 199, 90, 0.18);
 }
 
@@ -745,7 +389,7 @@ p {
 .player-location-marker--mock {
   position: absolute;
   transform: translate(-44px, -76px);
-  z-index: 1000;
+  z-index: var(--z-pin);
 }
 
 /* 캐릭터가 딛고 선 도트 바닥 원입니다. 가운데가 실제 좌표입니다. 바깥 물결은 "지금 여기"를 알립니다. */
@@ -760,7 +404,7 @@ p {
 }
 
 .player-location-marker__ring {
-  animation: player-location-pulse 2s steps(8) infinite;
+  animation: player-location-pulse 2s steps(8) 5;
 }
 
 /* 도트 128칸을 64px 로 줄여, 화면 배율 2배에서 도트 하나가 화소 하나에 맞습니다. 발은 바닥 원 가운데를 딛습니다. */
@@ -771,7 +415,6 @@ p {
   display: block;
   width: 64px;
   height: 64px;
-  filter: drop-shadow(0 1px 1px #fff) drop-shadow(0 0 2px #fff);
 }
 
 .player-location-marker__character > * {
@@ -788,14 +431,13 @@ p {
   left: 50%;
   top: 88px;
   transform: translateX(-50%);
-  padding: 3px 8px;
+  padding: 3px var(--u2);
   border: 2px solid #fff;
-  border-radius: 999px;
   background: #3f63a0;
   color: #fff;
   font: 700 12px/1.2 sans-serif;
   white-space: nowrap;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--lift-2);
 }
 
 @keyframes player-location-pulse {
@@ -811,264 +453,6 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
   .player-location-marker__ring { animation: none !important; }
 }
 
-.ggumdori-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr));
-}
-
-.note-card {
-  grid-template-columns: var(--icon-size) minmax(0, 1fr);
-  align-items: start;
-}
-
-.note-icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  display: grid;
-  place-items: center;
-  border: 1px solid rgba(10, 143, 72, 0.16);
-  border-radius: 16px;
-  color: var(--green-dark);
-  background: var(--green-soft);
-  font-size: 21px;
-  line-height: 1;
-}
-
-.note-copy {
-  min-width: 0;
-  display: grid;
-  gap: 9px;
-}
-
-.note-photo-panel {
-  min-width: 0;
-  display: grid;
-  gap: 8px;
-  padding: 9px;
-  border: 1px solid rgba(10, 143, 72, 0.24);
-  border-radius: 14px;
-  background: rgba(232, 248, 238, 0.56);
-}
-
-.note-photo-figure {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid rgba(94, 78, 54, 0.16);
-  border-radius: 10px;
-  background: #f4effb;
-}
-
-.note-photo-image {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  display: block;
-  object-fit: contain;
-  background: #ece6f7;
-}
-
-.note-photo-caption,
-.note-photo-status,
-.note-entry-empty,
-.note-entry-updated,
-.note-character-count,
-.note-editor-status {
-  margin: 0;
-  color: var(--sub);
-  font-size: 14px;
-  line-height: 1.35;
-}
-
-.note-photo-caption {
-  padding: 7px 9px;
-  background: #ffffff;
-}
-
-.note-photo-status {
-  padding: 6px 4px;
-}
-
-.note-photo-status--error,
-.note-editor-status--error {
-  color: #9a352f;
-}
-
-.note-photo-link {
-  width: 100%;
-}
-
-.note-entry-display,
-.note-entry-empty {
-  padding: 10px;
-  border: 1px dashed rgba(10, 143, 72, 0.28);
-  border-radius: 12px;
-  background: rgba(255, 250, 240, 0.82);
-}
-
-.note-entry-display {
-  display: grid;
-  gap: 7px;
-}
-
-.note-entry-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-}
-
-.note-entry-rating {
-  color: #a8486c;
-  font-family: system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
-  font-size: 17px;
-  letter-spacing: 0.05em;
-  line-height: 1;
-}
-
-.note-entry-title {
-  margin: 0;
-  color: var(--ink);
-  font-size: 18px;
-  line-height: 1.25;
-}
-
-.note-entry-body {
-  margin: 0;
-  color: var(--ink);
-  font-size: 16px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.note-editor {
-  overflow: hidden;
-  border: 1px solid rgba(10, 143, 72, 0.24);
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.note-editor-summary {
-  min-height: var(--tap-size);
-  display: flex;
-  align-items: center;
-  padding: 9px 11px;
-  color: var(--green-dark);
-  cursor: pointer;
-  list-style-position: inside;
-}
-
-.note-editor[open] .note-editor-summary {
-  border-bottom: 1px solid rgba(10, 143, 72, 0.18);
-  background: var(--green-soft);
-}
-
-.note-entry-form {
-  min-width: 0;
-  display: grid;
-  gap: 11px;
-  padding: 11px;
-}
-
-.note-field {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-}
-
-.note-field-label {
-  color: var(--ink);
-  font-size: 15px;
-  line-height: 1.2;
-}
-
-.note-field input,
-.note-field select,
-.note-field textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: var(--tap-size);
-  padding: 9px 10px;
-  border: 1px solid rgba(94, 78, 54, 0.28);
-  border-radius: 10px;
-  color: var(--ink);
-  background: #fff;
-}
-
-.note-field textarea {
-  min-height: 132px;
-  line-height: 1.45;
-  resize: vertical;
-}
-
-.note-field input::placeholder,
-.note-field textarea::placeholder {
-  color: #85789f;
-  opacity: 1;
-}
-
-.note-field input[disabled],
-.note-field select[disabled],
-.note-field textarea[disabled] {
-  cursor: progress;
-  opacity: 0.66;
-}
-
-.note-rating-field[hidden] {
-  display: none;
-}
-
-.note-character-count {
-  justify-self: end;
-  font-variant-numeric: tabular-nums;
-}
-
-.note-editor-status {
-  min-height: 19px;
-}
-
-.note-editor-status:empty {
-  display: none;
-}
-
-.note-editor-status--success {
-  color: var(--green-dark);
-}
-
-.note-editor-status--pending {
-  color: #6d6088;
-}
-
-.note-save-button {
-  width: 100%;
-}
-
-.note-empty-state {
-  display: grid;
-  gap: 8px;
-  padding: clamp(20px, 7vw, 32px) var(--panel-padding);
-  border: 1px dashed rgba(10, 143, 72, 0.3);
-  border-radius: 18px;
-  text-align: center;
-  background: rgba(255, 253, 247, 0.88);
-}
-
-.note-empty-state h3 {
-  margin: 0;
-  color: var(--ink);
-  font-size: 20px;
-}
-
-.data-note {
-  margin: 13px 0 0;
-  padding: 11px 12px;
-  border: 1px dashed rgba(10, 143, 72, 0.28);
-  border-radius: 16px;
-  color: #4d6b58;
-  background: rgba(232, 248, 238, 0.72);
-  font-size: 16px;
-  line-height: 1.25;
-}
-
 /* v1 하단 탭의 .nav-link 규칙은 제거했다.
    v2 의 .nav-link 는 우측 드로어의 카트리지 메뉴이며 stitch-theme.css 가 정의한다.
    특히 옛 규칙의 이모지 폰트 스택이 Material Symbols 아이콘을 덮어썼다. */
@@ -1076,24 +460,20 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 .action-dialog-overlay {
   position: fixed;
   /* 퀘스트 상세(70)에서 완료 인증을 누르면 그 위에 결과와 보상이 보여야 합니다. */
-  z-index: 80;
+  z-index: var(--z-dialog);
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: var(--u5);
   background: rgba(45, 58, 50, 0.38);
 }
 
 .action-dialog {
   width: min(100%, 420px);
   display: grid;
-  gap: 10px;
-  padding: 18px;
-  border: 1px solid rgba(10, 143, 72, 0.18);
-  border-radius: 18px;
-  color: var(--ink);
-  background: var(--paper-2);
-  box-shadow: 0 22px 54px rgba(45, 58, 50, 0.24);
+  gap: var(--u2);
+  padding: var(--u4);
+  color: var(--px-ink);
 }
 
 .action-dialog--warning {
@@ -1106,83 +486,121 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 }
 
 .action-dialog h2 {
-  font-size: 25px;
   line-height: 1.05;
 }
 
 .action-dialog p,
 .action-dialog li {
-  color: var(--sub);
-  font-size: 17px;
-  line-height: 1.2;
+  color: var(--px-ink-sub);
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
 }
 
 .action-dialog-details {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--u2);
   list-style: none;
 }
 
 .action-dialog-details li {
-  padding: 7px 9px 8px;
-  background: #fff0f5;
+  padding: var(--u2) var(--u2) var(--u2);
+  background: var(--surface-pink);
 }
 
 .primary-action:focus-visible,
 .secondary-action:focus-visible,
-.card-action:focus-visible,
 .social-login-button:focus-visible,
 .chip-button:focus-visible,
 .map-marker:focus-visible {
-  outline: 3px solid rgba(3, 199, 90, 0.34);
+  outline: 3px solid #2f4bb8;
   outline-offset: 2px;
 }
 
-.note-editor-summary:focus-visible,
-.note-field input:focus-visible,
-.note-field select:focus-visible,
-.note-field textarea:focus-visible,
-.note-photo-link:focus-visible {
-  outline: 3px solid rgba(3, 199, 90, 0.34);
+@media (prefers-reduced-motion: reduce) {
+  .player-location-marker__ring { animation: none !important; }
+}
+
+/* v1 하단 탭의 .nav-link 규칙은 제거했다.
+   v2 의 .nav-link 는 우측 드로어의 카트리지 메뉴이며 stitch-theme.css 가 정의한다.
+   특히 옛 규칙의 이모지 폰트 스택이 Material Symbols 아이콘을 덮어썼다. */
+
+.action-dialog-overlay {
+  position: fixed;
+  /* 퀘스트 상세(70)에서 완료 인증을 누르면 그 위에 결과와 보상이 보여야 합니다. */
+  z-index: var(--z-dialog);
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--u5);
+  background: rgba(45, 58, 50, 0.38);
+}
+
+.action-dialog {
+  width: min(100%, 420px);
+  display: grid;
+  gap: var(--u2);
+  padding: var(--u4);
+  color: var(--px-ink);
+}
+
+.action-dialog--warning {
+  border-color: rgba(155, 63, 42, 0.24);
+}
+
+.action-dialog h2,
+.action-dialog p {
+  margin: 0;
+}
+
+.action-dialog h2 {
+  line-height: 1.05;
+}
+
+.action-dialog p,
+.action-dialog li {
+  color: var(--px-ink-sub);
+  font-size: var(--fs-title);
+  line-height: var(--lh-tight);
+}
+
+.action-dialog-details {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--u2);
+  list-style: none;
+}
+
+.action-dialog-details li {
+  padding: var(--u2) var(--u2) var(--u2);
+  background: var(--surface-pink);
+}
+
+.primary-action:focus-visible,
+.secondary-action:focus-visible,
+.social-login-button:focus-visible,
+.chip-button:focus-visible,
+.map-marker:focus-visible {
+  outline: 3px solid #2f4bb8;
   outline-offset: 2px;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 560px) {
   :root {
     --nav-bottom-offset: 18px;
   }
 
   body {
-    padding: 18px;
+    padding: var(--u4);
   }
 
   .app-shell {
     height: min(860px, calc(100vh - 36px));
+    height: min(860px, calc(100vh - 36px));
     height: min(860px, calc(100dvh - 36px));
     border: 1px solid rgba(94, 78, 54, 0.1);
-    border-radius: 30px;
-  }
-}
-
-@media (max-width: 380px) {
-  :root {
-    --nav-height: 66px;
-    --page-inline-start: 18px;
-    --page-inline-end: 12px;
-  }
-
-  body,
-  button,
-  input,
-  select,
-  textarea {
-    font-size: 17px;
-  }
-
-  .page-title {
-    font-size: 30px;
   }
 }
 
@@ -1199,20 +617,23 @@ body[data-reduced-motion="true"] .player-location-marker__ring {
 /* 지도 핀 이름표입니다. 핀과 같은 먹선과 도트 서체를 쓰고, 옆 핀을 덜 가리도록 짧게 자릅니다. */
 .map-marker,
 .naver-marker {
+  width: 44px;
   gap: 0;
   filter: none;
 }
 
 .map-marker-label,
 .naver-marker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   max-width: 92px;
-  padding: 2px 5px;
+  padding: 2px var(--u1);
   border: 2px solid #43356b;
-  border-radius: 0;
-  color: #43356b;
-  background: #ffffff;
+  color: var(--px-ink);
+  background: var(--px-panel);
   box-shadow: none;
-  font-family: var(--font-display, inherit);
-  font-size: 12px;
-  line-height: 14px;
+  font-family: var(--font-body);
+  font-size: var(--fs-sub);
+  line-height: var(--lh-tight);
 }

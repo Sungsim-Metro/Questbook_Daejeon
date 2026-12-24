@@ -1,10 +1,12 @@
+// @ts-check
 // 동영상 녹화입니다. 화면에 보이는 캔버스를 그대로 담으며, 찍은 영상은 기기 밖으로 보내지 않습니다.
 
 /** 한 번에 찍을 수 있는 길이(초)입니다. */
 export const MAX_CLIP_SECONDS = 30;
 const CLIP_WIDTH = 720;
 const FRAME_RATE = 30;
-const BITS_PER_SECOND = 5000000;
+// 폭 720px에는 이만큼이면 또렷합니다. 30초가 10MB 안쪽이라 메신저로 보내기 쉽습니다.
+const BITS_PER_SECOND = 2500000;
 
 // 앨범과 메신저에서 잘 열리는 mp4 를 먼저 씁니다. mp4 로 녹화하지 못하는 브라우저는 webm 으로 저장합니다.
 const TYPES = [

@@ -76,6 +76,11 @@ test("적은 글에서 무엇을 묻는지 알아듣는다", () => {
     ["캐리어 맡길 곳", "luggage", {}],
     ["지갑을 잃어버렸어", "emergency", {}],
     ["화장실 어디야", "toilet", {}],
+    ["비건 맛집 있어?", "diet", { kind: "food" }],
+    ["halal restaurant?", "diet", { kind: "food" }],
+    ["밤에 혼자 걸어도 돼?", "safety", { party: "solo", isNear: true }],
+    ["24시간 영업하는 가게", "allnight", { minutes: 600 }],
+    ["How much is a taxi?", "taxi", {}],
     ["다음 어디로 가?", "next", {}],
     ["같이 춤추자", "dance", {}],
     ["고마워!", "thanks", {}],
@@ -163,7 +168,7 @@ test("짧은 대답을 앞말과 이어 듣는다", () => {
 
 test("어떤 주제든, 자료가 없어도 말이 되는 답을 한다", () => {
   const topics = ["recommend", "another", "party", "next", "weather", "events", "course", "saved", "pay", "quest", "tashu", "guide", "luggage",
-    "toilet", "emergency", "photo", "game", "dance", "keep", "thanks", "help", "hello", "who", "bread", "stay"];
+    "toilet", "diet", "safety", "allnight", "taxi", "pharmacy", "emergency", "photo", "game", "dance", "keep", "thanks", "help", "hello", "who", "bread", "stay"];
   const event = { placeName: "겨울축제", placeContentId: "1" };
   const contexts = [
     createContext(),
@@ -206,4 +211,16 @@ test("먼저 건네는 소식은 급한 것부터이고, 눌러서 이어 물을
   });
   // 전할 것이 없으면 아무 말도 만들지 않습니다.
   assert.deepEqual(getTips(createContext()), []);
+});
+
+test("비를 피할 곳, 문 여는 시간, 없는 자료를 묻는 말을 다른 뜻으로 알아듣지 않는다", () => {
+  for (const text of ["비 오는데 어디 갈까?", "Where should I go in the rain?", "下雨去哪里好"]) {
+    assert.deepEqual([understand(text).topic, understand(text).want.isIndoor], ["recommend", true], text);
+  }
+  assert.equal(understand("비 와?").topic, "weather");
+  for (const text of ["24시간 하는 데 있어?", "환전 어디서 해?", "와이파이 돼?", "where is an ATM", "When is the last train?", "終電は何時?", "哪里可以换钱"]) {
+    assert.equal(understand(text).topic, "facility", text);
+  }
+  assert.equal(understand("2시간 있어").topic, "course");
+  assert.deepEqual(answer(createContext(), { topic: "facility" }, LEADER, new Set()).actions[0], { type: "call", number: "1330" });
 });

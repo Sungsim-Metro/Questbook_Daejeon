@@ -1,5 +1,6 @@
 // <ggumdori-emote data-ref="이미지 경로" data-emotion="happy"> 요소입니다.
 // 도감 상세, 안내 팝업, 보상 화면처럼 꿈돌이가 한 감정을 이어서 보여 주는 자리에 씁니다.
+// data-still="true" 면 움직이지 않는 그림 한 장으로 보여 줍니다.
 import { createGgumdoriSprite } from "./ggumdori-sprite.js";
 
 class GgumdoriEmote extends HTMLElement {
@@ -10,7 +11,7 @@ class GgumdoriEmote extends HTMLElement {
     this.replaceChildren(canvas);
     this.sprite = createGgumdoriSprite(canvas);
     this.sprite.setStill(
-      document.body.dataset.reducedMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      this.dataset.still === "true" || document.body.dataset.reducedMotion === "true" || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
     this.update();
   }

@@ -1,5 +1,6 @@
 // 대전관광공사와 대전시 책자가 추천하거나 나라와 구청이 인증한 관광지와 가게의 표시, 안내, 필터, 목록 순서를 만듭니다.
 // 어느 곳이 받았는지는 서버가 공식 자료로 정합니다. 여기서는 받은 값만 보여 줍니다.
+import { formatAsOf } from "./readable-text.js";
 import { isShopGone } from "./shop-info.js";
 import { straightMeters } from "./travel-estimate.js";
 
@@ -264,6 +265,11 @@ export function getConceptTags(place, awards = getAwards(place)) {
   return [...new Set(tags)].filter((tag) => !(isNoodleKnown && tag === CONCEPT_TAGS.noodle));
 }
 
+// 카드에 적을 해시태그 수입니다. 전부는 상세에 있습니다.
+const CARD_CONCEPT_COUNT = 1;
+// 외국어 화면에서 쓰는 표식입니다. 별은 공식 추천, 100은 백년가게, 체크는 모범음식점, 원화는 착한가격업소입니다.
+const MARKS_ABROAD = { djto: "★", city: "★", century: "100", model: "✓", goodprice: "₩" };
+
 /**
  * 입력: 추천·인증 정보.
  * 출력: 한 글자 표식.
@@ -271,7 +277,9 @@ export function getConceptTags(place, awards = getAwards(place)) {
  * 호출 예시: const mark = createMark(AWARDS[0])
  */
 function createMark({ group, mark }) {
-  const node = element("span", `award-mark award-mark--${group}`, mark);
+  // 국문을 읽지 못하는 사람에게는 한 글자 대신 뜻이 통하는 기호를 씁니다.
+  const isKorean = (document.documentElement?.lang || "ko") === "ko";
+  const node = element("span", `award-mark award-mark--${group}`, isKorean ? mark : MARKS_ABROAD[group]);
   node.setAttribute("aria-hidden", "true");
   return node;
 }
@@ -289,9 +297,22 @@ function createAwardTag(award) {
 }
 
 /**
+ * 입력: 추천·인증 정보.
+ * 출력: 이름은 읽어 주기만 하고 표식만 보이는 태그.
+ * 역할: 여러 곳에서 추천한 가게도 목록에서 한 줄을 지키게 한다. 이름은 상세에 모두 적힌다.
+ * 호출 예시: tags.append(createAwardMark(AWARDS[1]))
+ */
+function createAwardMark(award) {
+  const node = element("span", "award-tag--mark");
+  node.title = award.tag;
+  node.append(createMark(award), element("span", "px-sr-only", award.tag));
+  return node;
+}
+
+/**
  * 입력: 장소.
  * 출력: 카드에 붙일 태그와 해시태그 묶음. 받은 것이 없으면 null.
- * 역할: 누가 무엇으로 추천한 곳인지 목록에서 바로 알아보게 한다. 대전시 책자 여러 권에 실린 관광지는 태그 하나로 줄인다.
+ * 역할: 누가 무엇으로 추천한 곳인지 목록에서 바로 알아보게 한다. 첫 추천만 이름을 적고 나머지는 표식으로, 해시태그는 하나만 보인다.
  * 호출 예시: const tags = createAwardTags(place)
  */
 export function createAwardTags(place) {
@@ -300,21 +321,30 @@ export function createAwardTags(place) {
     return null;
   }
   const tags = element("span", "award-tags");
+  // 대전시 책자 여러 권에 실린 관광지는 하나로 줄입니다.
+  const [first, ...others] = awards.filter((award, index) => !award.isSight
+    || awards.findIndex(({ isSight, group }) => isSight && group === award.group) === index);
   tags.append(
-    ...awards.filter((award, index) => !award.isSight
-      || awards.findIndex(({ isSight, group }) => isSight && group === award.group) === index).map(createAwardTag),
-    ...getConceptTags(place).map((text) => element("span", "award-concept", text)),
+    createAwardTag(first),
+    ...others.map(createAwardMark),
+    ...getConceptTags(place).slice(0, CARD_CONCEPT_COUNT).map((text) => element("span", "award-concept", text)),
   );
   return tags;
 }
 
 /**
- * 입력: 장소와 숫자·날짜를 끼운 문장을 화면 언어로 바꾸는 함수.
+ * 입력: 장소, 숫자·날짜를 끼운 문장을 화면 언어로 바꾸는 함수, 해시태그를 눌렀을 때 할 일.
  * 출력: 상세 시트의 안내 상자. 받은 것이 없으면 null.
  * 역할: 누가 왜 골랐는지와 자료 기준일을 함께 알린다. 영업시간과 메뉴는 shop-info.js가 따로 보여 준다.
  * 호출 예시: const panel = createAwardPanel(place, message)
  */
-export function createAwardPanel(place, t) {
+export function createAwardPanel(place, t, onConcept) {
+  const createChip = (text) => {
+    const chip = element("button", "award-concept award-concept--chip", text);
+    chip.type = "button";
+    chip.addEventListener("click", () => onConcept(text));
+    return chip;
+  };
   const awards = getAwards(place);
   if (!awards.length) {
     return null;
@@ -326,7 +356,7 @@ export function createAwardPanel(place, t) {
   const concepts = isSight ? [] : getConceptTags(place);
   if (concepts.length) {
     const row = element("p", "award-tags");
-    row.append(...concepts.map((text) => element("span", "award-concept award-concept--chip", text)));
+    row.append(...concepts.map(createChip));
     panel.append(row);
   }
   const list = element("ul", "award-panel__list");
@@ -339,11 +369,11 @@ export function createAwardPanel(place, t) {
     body.append(element("strong", "award-reason__name", award.tag));
     if (isSight) {
       const topics = element("p", "award-tags");
-      topics.append(...getConceptTags(place, [award]).map((text) => element("span", "award-concept award-concept--chip", text)));
+      topics.append(...getConceptTags(place, [award]).map(createChip));
       body.append(topics);
     }
     body.append(element("p", "award-reason__about", award.about));
-    body.append(element("p", "award-reason__source", t(award.source, { date: asOf })));
+    body.append(element("p", "award-reason__source", t(award.source, { date: formatAsOf(asOf) })));
     row.append(mark, body);
     list.append(row);
   }
@@ -362,7 +392,7 @@ export function createAwardPanel(place, t) {
  */
 export function withAwardPin(icon, place) {
   const pin = createAwardPin(place);
-  return pin ? { ...icon, content: icon.content.replace("</button>", `${pin.outerHTML}</button>`) } : icon;
+  return pin ? { ...icon, content: icon.content.replace("</button>", () => `${pin.outerHTML}</button>`) } : icon;
 }
 
 /**
@@ -383,6 +413,26 @@ export function createAwardPin(place) {
 }
 
 /**
+ * 입력: 관광지와 가게 목록, 한 줄을 만드는 함수, 더 보기를 눌렀을 때 할 일(목록 이름).
+ * 출력: 옆으로 넘기는 한 줄.
+ * 역할: 아무것도 고르지 않았을 때는 관광지와 가게를 번갈아 놓은 한 줄로 줄여, 아래의 퀘스트가 밀려나지 않게 한다.
+ * 호출 예시: section.append(createAwardStrip(lists, createRow, onOpen))
+ */
+function createAwardStrip(lists, createRow, onOpen) {
+  const strip = element("div", "award-strip");
+  for (let index = 0; index < AWARD_ROWS.closed; index += 1) {
+    strip.append(...lists.flatMap(({ places }) => places.slice(index, index + 1)).map(createRow));
+  }
+  if (lists.some(({ places }) => places.length > AWARD_ROWS.closed)) {
+    const more = element("button", "px-button px-button--ghost award-strip__more", "모두 보기");
+    more.type = "button";
+    more.addEventListener("click", () => lists.forEach(({ key }) => onOpen(key)));
+    strip.append(more);
+  }
+  return strip;
+}
+
+/**
  * 입력: {
  *   lists: [{ key, title, places: 순서대로 놓은 곳, isOpen: 더 펼쳤는지 }], filters: [{ key, label }], selected: 고른 필터,
  *   onToggle(key), onOpen(listKey): 더 보기, createRow(place): 한 줄, t: 문장 틀 번역 함수,
@@ -395,7 +445,7 @@ export function createAwardSection({ lists, filters, selected, onToggle, onOpen,
   const section = element("section", "award-section");
   const chips = element("div", "chip-row chip-row--scroll");
   chips.setAttribute("role", "group");
-  chips.setAttribute("aria-label", "추천·인증");
+  chips.setAttribute("aria-label", "공식 추천");
   chips.append(...[{ key: "all", label: "전체" }, ...filters].map(({ key, label }) => {
     const chip = element("button", "chip-button");
     const award = AWARDS.find(({ group }) => group === key);
@@ -421,6 +471,10 @@ export function createAwardSection({ lists, filters, selected, onToggle, onOpen,
   const filled = lists.filter(({ places }) => places.length > 0);
   if (filled.length === 0) {
     section.append(element("p", "data-note", "고른 조건에 맞는 곳이 없어요."));
+  }
+  if (selected.length === 0 && filled.every(({ isOpen }) => !isOpen)) {
+    section.append(createAwardStrip(filled, createRow, onOpen));
+    return section;
   }
   filled.forEach(({ key, title, places, isOpen }) => {
     const shown = isOpen ? AWARD_ROWS.open : AWARD_ROWS.closed;

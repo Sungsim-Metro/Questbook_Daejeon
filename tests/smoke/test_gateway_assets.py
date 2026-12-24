@@ -24,7 +24,7 @@ def static_server():
     thread.join(timeout=3)
 
 
-@pytest.mark.parametrize("filename", ["기본_128.png", "기본_1024.png", "default-1.svg"])
+@pytest.mark.parametrize("filename", ["baseball_lv1_128.png", "default-1.gif", "default-1.svg"])
 def test_default_art_is_served_as_image_not_html(static_server, filename):
     path = "/assets/ggumdori/" + filename
     with urlopen(static_server + quote(path), timeout=3) as response:

@@ -52,7 +52,7 @@ class PlacePhotoTest(unittest.TestCase):
             times=2,
         )
         self.assertEqual(result, [
-            {"url": "https://t.kr/a.jpg", "credit": "한국관광공사", "keepWhole": True},
+            {"url": "https://t.kr/a.jpg", "credit": "한국관광공사", "thumbnailUrl": "https://t.kr/a.jpg", "keepWhole": True},
             {"url": "https://t.kr/b.jpg", "credit": "한국관광공사 김사진", "keepWhole": False},
         ])
         self.assertEqual(len(calls), 2)

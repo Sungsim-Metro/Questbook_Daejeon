@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 
+# 변수 의미: 앞에 실내 시설 이름이 붙어도 늘 바깥인 자리다. 다른 단어보다 먼저 검사한다.
+OPEN_AIR_KEYWORDS = ("타슈 대여소", "축제 거리", "축제 마당", "페스티벌 광장")
 # 변수 의미: 제목에 있으면 실내 시설로 보는 키워드다. 야외 단어보다 먼저 검사한다.
 INDOOR_KEYWORDS = (
     "박물관", "과학관", "미술관", "기념관", "전시관", "문학관", "도서관", "천문대", "아쿠아리움",
@@ -30,7 +32,7 @@ def place_environment(category_code: str, title: str, content_type_id: str = "")
     호출 예시: place_environment("science", "국립중앙과학관") == "indoor"
     """
     for environment, keywords in (
-        ("indoor", INDOOR_KEYWORDS), ("outdoor", OUTDOOR_KEYWORDS), ("mixed", MIXED_KEYWORDS),
+        ("outdoor", OPEN_AIR_KEYWORDS), ("indoor", INDOOR_KEYWORDS), ("outdoor", OUTDOOR_KEYWORDS), ("mixed", MIXED_KEYWORDS),
     ):
         if any(keyword in title for keyword in keywords):
             return environment

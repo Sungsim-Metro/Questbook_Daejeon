@@ -1,0 +1,39 @@
+/* 태블릿과 데스크톱 배치입니다. 좁은 화면에서는 브라우저가 이 파일을 늦게 받도록 index.html에서 media로 나눕니다. */
+
+/* 창을 화면 가운데에 띄워 눈길이 맨 아래까지 가지 않게 합니다. */
+@media (min-width: 720px) and (min-height: 700px) {
+  .quest-sheet { justify-content: center; }
+  .quest-sheet__panel { max-block-size: calc(100dvh - 48px); border-block-end: 2px solid var(--px-outline); }
+  :is(#quest-sheet, #place-detail-sheet) .place-photos__slide { max-block-size: 40dvh; }
+}
+
+/* 900px부터는 지도와 목록을 나란히 봅니다. 창과 게임은 읽기 좋은 폭(--sheet-max-width)을 지킵니다. */
+@media (min-width: 900px) and (min-height: 600px) {
+  :root { --shell-max-width: 960px; --home-list-width: 368px; }
+
+  .home-map { border-inline: 2px solid var(--px-outline); }
+  .home-map .map-shell { margin-inline-end: var(--home-list-width); }
+  .home-map__top { inset-inline-end: calc(var(--home-list-width) + var(--u3)); }
+  .home-map__tools { inset: auto calc(var(--home-list-width) + var(--u3)) calc(var(--u3) + 24px) auto; max-inline-size: calc(100% - var(--home-list-width) - 2 * var(--u3)); }
+  .home-cards {
+    inset: 0 0 0 auto;
+    flex-direction: column;
+    inline-size: var(--home-list-width);
+    padding: var(--u3);
+    background: var(--px-paper);
+    border-inline-start: 2px solid var(--px-outline);
+    overflow: hidden auto;
+    scroll-snap-type: none;
+    scrollbar-width: thin;
+  }
+  .map-card, .map-card--next { flex: none; }
+  .home-cards > .retry-note { flex: none; }
+  #view-home #home-data-note { inset-inline-end: var(--home-list-width); }
+
+  /* 퀘스트 카드는 두 줄로, 카드가 아닌 안내와 제목은 한 줄을 다 씁니다. */
+  .quest-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .quest-cards > :not(.quest-card) { grid-column: 1 / -1; }
+
+  /* 일정과 내 정보처럼 차례로 읽는 화면은 줄이 너무 길어지지 않게 합니다. */
+  :is(#view-today, #view-me) { inline-size: 100%; max-inline-size: 640px; margin-inline: auto; }
+}

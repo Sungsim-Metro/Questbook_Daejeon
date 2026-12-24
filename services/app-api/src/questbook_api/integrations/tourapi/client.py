@@ -14,6 +14,7 @@ from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
+from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES_BY_ID
 from questbook_api.domain.models import FESTIVAL_CONTENT_TYPE_ID, TourPlaceCandidate
 from questbook_api.domain.place_kind import classify_place_kind
 from questbook_api.domain.shop_awards import SHOP_ID_PREFIX
@@ -740,7 +741,9 @@ class TourApiClient:
         if not content_id:
             raise ValueError("content_id is required.")
         # 직접 더한 지점은 관광공사에 없는 식별자라 조회하지 않고 넣어 둔 소개를 쓴다.
-        fallback_place = FALLBACK_PLACES_BY_ID.get(content_id) or BRANCHES_BY_ID.get(content_id)
+        fallback_place = (
+            FALLBACK_PLACES_BY_ID.get(content_id) or BRANCHES_BY_ID.get(content_id) or LOCAL_QUEST_PLACES_BY_ID.get(content_id)
+        )
         if not self.service_key or fallback_place is not None or content_id.startswith(SHOP_ID_PREFIX):
             return self._fallback_detail(content_id, fallback_place)
         if self._is_circuit_open():
@@ -1295,7 +1298,8 @@ class TourApiClient:
             # 변수 의미: 장소 상세(detailIntro2) 조회에 필요한 TourAPI 콘텐츠 타입 ID다.
             content_type_id = str(raw_item.get("contenttypeid") or "").strip()
             # 변수 의미: 목록 응답에 함께 오는 대표 사진이다. 원본(firstimage)이 없으면 썸네일을 쓴다.
-            image_url = normalize_image_url(raw_item.get("firstimage")) or normalize_image_url(raw_item.get("firstimage2"))
+            thumbnail_url = normalize_image_url(raw_item.get("firstimage2"))
+            image_url = normalize_image_url(raw_item.get("firstimage")) or thumbnail_url
             # 변수 의미: 기본 주소와 상세 주소를 이어 붙인 국문 주소다. 상세 주소에는 동 이름이 괄호로 온다.
             address = " ".join(
                 str(raw_item.get(field_name) or "").strip() for field_name in ("addr1", "addr2")
@@ -1320,6 +1324,7 @@ class TourApiClient:
                             raw_item, ("lclsSystm1", "lclsSystm2", "lclsSystm3", "cat1", "cat2", "cat3"),
                         ),
                     ),
+                    thumbnail_url=thumbnail_url,
                 )
             )
         return places

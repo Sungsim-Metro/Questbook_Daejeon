@@ -1,7 +1,10 @@
 // 카메라 켜기와 사진 받아 오기입니다. 찍거나 고른 사진은 기기 밖으로 보내지 않습니다.
 
 // 저장본의 긴 변보다 큰 사진은 폰 메모리만 차지하므로 여기까지 줄여 둡니다.
-const LONGEST = 2400;
+const LONGEST = 1920;
+
+/** 한 사진에 함께 세울 수 있는 꿈돌이 수입니다. */
+export const MAX_PHOTO_CAST = 5;
 
 function toCanvas(source, sx, sy, sw, sh, isMirrored) {
   const scale = Math.min(1, LONGEST / Math.max(sw, sh));
@@ -27,7 +30,10 @@ function toCanvas(source, sx, sy, sw, sh, isMirrored) {
 export function openCamera(facing) {
   if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error("camera-unsupported"));
   return navigator.mediaDevices.getUserMedia({
-    video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
+    // 메모리가 적은 폰에서는 미리보기가 끊기고 뜨거워지지 않게 작게 받습니다. 크롬 계열만 알려 줍니다.
+    video: navigator.deviceMemory <= 4
+      ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 960 } }
+      : { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1440 } },
     audio: false,
   });
 }

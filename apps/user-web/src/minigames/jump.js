@@ -105,7 +105,7 @@ export function createJumpRope(level = 1, players = 1, random = Math.random) {
 }
 
 /** 단체 줄넘기 화면을 만든다. */
-export async function createJumpGame({ figure, time, isStill, level, players, onEvent }) {
+export async function createJumpGame({ figure, time, motion, level, players, onEvent }) {
   // 뛰는 친구는 대표 캐릭터부터, 줄을 돌리는 둘은 남은 가족입니다.
   const refs = [figure, ...FAMILY_REFS.filter((ref) => ref !== figure)].slice(0, FRIENDS + 2);
   const [scene, ...friends] = await Promise.all([loadScene(time), ...refs.map((ref) => loadFriend(ref, ["happy", "surprised", "sad"]))]);
@@ -167,7 +167,7 @@ export async function createJumpGame({ figure, time, isStill, level, players, on
       const layout = getPads();
       const floor = getFloor();
       const ground = floor - 74;
-      drawScene(context, scene, width, ground, 36, isStill ? 0 : clock);
+      drawScene(context, scene, width, ground, 36, motion.isStill ? 0 : clock);
       // 엑스포다리 앞 광장의 바닥 무늬입니다.
       rect(context, scene.palette.road[0], 0, ground, width, height - ground);
       for (let y = ground, i = 0; y < height; y += 22, i += 1) {
@@ -206,7 +206,7 @@ export async function createJumpGame({ figure, time, isStill, level, players, on
         const lift = Math.sin(rate * Math.PI) * 58;
         const mood = jumper.isTripped ? "sad" : rope.isClear ? "happy" : jumper.air >= 0 ? "happy" : "calm";
         oval(context, "rgba(74, 58, 112, 0.28)", x, floor + 2, 30 - lift / 5, 6);
-        const shake = jumper.isTripped && !isStill ? Math.sin(clock / 40) * 3 : 0;
+        const shake = jumper.isTripped && !motion.isStill ? Math.sin(clock / 40) * 3 : 0;
         context.drawImage(friends[i][mood], Math.round(x - 64 + shake), Math.round(floor - 118 - lift));
         if (jumper.isPlayer && players > 1) {
           // 누가 누구인지 발밑의 색 깃발로 알립니다.
@@ -217,7 +217,7 @@ export async function createJumpGame({ figure, time, isStill, level, players, on
       drawTurner(isResting ? turners[0].surprised : turners[0].calm, 20);
       drawTurner(isResting ? turners[1].surprised : turners[1].calm, width - 20);
       if (!isBehind) drawRope();
-      if (dust < 240 && !isStill) for (let i = 0; i < 8; i += 1) rect(context, "#ffffff", width / 2 + (i - 3.5) * 34 + (i % 2 ? 1 : -1) * dust / 16, floor + 2 - dust / 26, 5, 4);
+      if (dust < 240 && !motion.isStill) for (let i = 0; i < 8; i += 1) rect(context, "#ffffff", width / 2 + (i - 3.5) * 34 + (i % 2 ? 1 : -1) * dust / 16, floor + 2 - dust / 26, 5, 4);
 
       const best = rope.getLeft() - rope.getAirTime() / 2;
       layout.pads.forEach((pad, i) => {
@@ -228,7 +228,7 @@ export async function createJumpGame({ figure, time, isStill, level, players, on
         });
       });
       effects.forEach((effect) => {
-        const y = floor - 210 - (isStill ? 0 : effect.age / 24);
+        const y = floor - 210 - (motion.isStill ? 0 : effect.age / 24);
         drawNumber(context, `+${effect.points}`, width / 2, y, effect.isTogether ? "#ffe08a" : "#ffffff", effect.isTogether ? 6 : 4);
       });
     },

@@ -139,6 +139,8 @@ class PlacePhotoClient:
         return [
             {
                 "url": url, "credit": "한국관광공사",
+                # 미리보기 줄에는 작은 사진을 쓴다. 없으면 원본을 쓴다.
+                "thumbnailUrl": normalize_image_url(item.get("smallimageurl")) or url,
                 "keepWhole": str(item.get("cpyrhtDivCd") or "") == NO_CHANGE_COPYRIGHT,
             }
             for item in items if (url := normalize_image_url(item.get("originimgurl")))

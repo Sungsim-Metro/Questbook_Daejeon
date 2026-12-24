@@ -3,8 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { COURSE_THEMES, getPlaceTip } from "../src/course-themes.js";
-import { formatMessage, translateText } from "../src/i18n/index.js";
+import { formatMessage, loadDictionary, translateText } from "../src/i18n/index.js";
 import { describeVisitInfo, fillAmenities, formatStopHours, TOUR_SITE_SOURCE } from "../src/travel-help.js";
+
+// 앱은 고른 언어의 사전만 받으므로 검사할 사전을 먼저 받아 둡니다.
+await Promise.all(["eng", "jpn", "chs", "cht"].map(loadDictionary));
 
 // 화면 언어별 문장 틀 번역 함수입니다.
 const messageIn = (language) => (template, values) => formatMessage(template, values, language);

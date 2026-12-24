@@ -28,3 +28,5 @@ assets-src/ggumdori/*.png
 
 # scripts/seed_quest_rewards.mjs 가 매니페스트에서 생성하는 시드입니다.
 database/seeds/*.generated.sql
+
+node_modules/

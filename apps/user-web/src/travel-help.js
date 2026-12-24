@@ -1,12 +1,19 @@
 // 대전관광 누리집에서 확인한 이용 정보를 보여 주는 화면입니다: 장소의 운영 시간, 관광안내소, 투어, 걷기 길.
 // 이름, 주소, 전화번호, 시간 같은 사실만 옮기고 소개 글과 사진은 옮기지 않습니다. 자세한 내용은 누리집으로 잇습니다.
-import { externalLink } from "./naver-tools.js";
+import { externalLink, naverMapSearchUrl } from "./naver-tools.js";
 import { createSign } from "./pictures.js";
 
 // 이 화면에 함께 적는 출처입니다.
 export const TOUR_SITE_SOURCE = "출처: 대전관광 누리집(대전광역시), 2026년 12월 23일 확인";
 
 const SITE = "https://daejeontour.co.kr";
+
+// 급할 때 거는 번호입니다. 모두 전국 어디서나 지역 번호 없이 겁니다.
+const URGENT_CALLS = [
+  { name: "다쳤거나 불이 났을 때", phone: "119", note: "구급차와 소방차를 불러요." },
+  { name: "도난이나 범죄를 당했을 때", phone: "112", note: "경찰이 도와줘요." },
+  { name: "말이 통하지 않을 때", phone: "1330", note: "관광공사가 하루 내내 여러 나라 말로 안내해요." },
+];
 
 // 관광객이 바로 찾아가 물어볼 수 있는 곳입니다. 주소는 지도에서 찾을 수 있게 국문으로 둡니다.
 const HELP_DESKS = [
@@ -69,6 +76,7 @@ function element(tagName, className = "", text = "") {
 function createPhoneLink(phone) {
   const link = element("a", "help-row__phone", phone);
   link.href = `tel:${phone}`;
+  link.prepend(createSign("phone"));
   return link;
 }
 
@@ -122,7 +130,7 @@ export function fillAmenities(amenities, visit) {
  * 입력: 제목 그림 이름, 제목, 줄 목록.
  * 출력: 제목과 목록이 든 구역.
  * 역할: 안내소, 투어, 걷기 길을 같은 모양으로 보여 준다.
- * 호출 예시: createHelpSection("flag", "관광안내소", rows)
+ * 호출 예시: createHelpSection("help", "관광안내소", rows)
  */
 function createHelpSection(sign, titleText, rows) {
   const section = element("section", "help-section");
@@ -145,7 +153,8 @@ function createHelpRow({ name, address, note, phone }) {
   const text = element("div", "help-row__text");
   text.append(element("strong", "", name));
   if (address) {
-    text.append(element("span", "", address));
+    // 주소가 국문뿐이라 읽지 못해도 찾아갈 수 있게 지도로 잇습니다. 괄호와 층은 지도 검색을 방해해 이름으로 찾습니다.
+    text.append(element("span", "", address), externalLink(naverMapSearchUrl(name), "help-row__map", "지도에서 보기"));
   }
   if (note) {
     text.append(element("span", "", note));
@@ -166,7 +175,8 @@ function createHelpRow({ name, address, note, phone }) {
 export function createTravelHelpBody({ t, formatDuration }) {
   const body = element("div", "quest-sheet__body travel-help");
   body.append(
-    createHelpSection("flag", "관광안내소", HELP_DESKS.map(createHelpRow)),
+    createHelpSection("phone", "급할 때", URGENT_CALLS.map(createHelpRow)),
+    createHelpSection("help", "관광안내소", HELP_DESKS.map(createHelpRow)),
     createHelpSection("bus", "해설과 투어", TOURS.map(createHelpRow)),
     createHelpSection("walk", "걷기 좋은 길", WALKS.map(({ name, km, minutes }) => createHelpRow({
       name, note: t("{km}km · {duration}", { km, duration: formatDuration(minutes) }),
@@ -176,6 +186,6 @@ export function createTravelHelpBody({ t, formatDuration }) {
   links.append(...READINGS.map(({ label, path }) => externalLink(`${SITE}${path}`, "px-button px-button--ghost", label)));
   const readings = element("section", "help-section");
   readings.append(element("h3", "section-title", "대전관광 누리집에서 더 읽기"), links);
-  body.append(readings, element("p", "data-note", TOUR_SITE_SOURCE), element("p", "data-note", "시간과 전화번호는 바뀔 수 있으니 가기 전에 확인하세요."));
+  body.append(readings, element("p", "data-note", TOUR_SITE_SOURCE), element("p", "data-note", "시간과 전화번호는 바뀔 수 있으니 가기 전에 확인해 주세요."));
   return body;
 }

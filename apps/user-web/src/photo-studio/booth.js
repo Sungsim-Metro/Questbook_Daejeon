@@ -413,3 +413,14 @@ export function getBoothSheet(theme, { layout, aspect = 0.75, heroes: picked = [
   if (sheets.size > SHEET_LIMIT) sheets.delete(sheets.keys().next().value);
   return canvas;
 }
+
+/**
+ * 입력: 포토부스 프레임, 여러 컷인지 여부.
+ * 출력: 그 프레임이 사진에 그리는 국문 글 목록.
+ * 역할: 국문을 모르는 사람이 무슨 글이 찍히는지 고르기 전에 알게 한다.
+ * 호출 예시: listBoothWords(getFrame("booth-bread").booth, true)
+ */
+export function listBoothWords(theme, isMany) {
+  const cells = isMany ? theme.cells : [theme.single];
+  return [...new Set([theme.title, ...cells.flatMap(({ words = [] }) => words.map(([word]) => word))])];
+}

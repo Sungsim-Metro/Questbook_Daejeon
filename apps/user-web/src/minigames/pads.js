@@ -1,3 +1,4 @@
+// @ts-check
 // 폰 하나를 여럿이 함께 누르는 게임의 발판(패드)입니다. 사람마다 색과 자리가 다릅니다.
 import { oval, rect } from "./pixel.js";
 
