@@ -45,6 +45,14 @@ sudo bash infra/ncp/single/setup-server.sh
 
 `QUESTBOOK_REVIEW_LOGIN_ID`와 `QUESTBOOK_REVIEW_LOGIN_PASSWORD`를 모두 넣으면 로그인 화면에서 그 아이디와 비밀번호로도 같은 계정이 열린다. 공모전 등록란에는 이 값을 적는다. 처음 쓰는 기기에서는 필수 동의를 한 번 받는다.
 
+서버의 저장소 폴더에서 아래를 실행하면 두 값을 새로 만들어 `.env`에 넣고 화면에 보여 준다. 다시 실행하면 값이 바뀐다.
+
+```bash
+sudo sed -i '/^QUESTBOOK_REVIEW_LOGIN_/d' .env
+printf '\nQUESTBOOK_REVIEW_LOGIN_ID=judge%s\nQUESTBOOK_REVIEW_LOGIN_PASSWORD=%s\n' "$(openssl rand -hex 2)" "$(openssl rand -hex 8)" | sudo tee -a .env
+sudo bash infra/ncp/single/setup-server.sh
+```
+
 - 기기마다 빈 도감으로 시작하고, 어디서든 고른 장소에 도착한 것으로 처리한다. 화면과 완료 기록에 심사용 위치라고 남는다.
 - 소비형 퀘스트는 심사용 계정도 영수증이 필요하다. `심사용 예시 영수증으로 시험하기`가 만든 그림도 실제 사진과 똑같이 글자 인식과 대조를 거친다.
 
