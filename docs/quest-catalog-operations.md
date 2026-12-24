@@ -83,7 +83,7 @@ uv run --project services/app-api python -m questbook_api.catalog_sync --daily
 
 ```sh
 uv run --project services/app-api pytest services/app-api/tests tests/smoke -q
-node --test apps/user-web/tests/test_planning.mjs
+node --test apps/user-web/tests/*.mjs tests/*.cjs
 docker compose --env-file /dev/null -f docker-compose.yaml -f docker-compose.dev.yaml config --no-env-resolution --no-interpolate --quiet
 ```
 

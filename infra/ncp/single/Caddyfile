@@ -1,6 +1,8 @@
 # 단일 서버용 HTTPS 입구다. 인증서는 Caddy가 자동으로 발급하고 갱신한다.
 {$QBOOK_DOMAIN} {
 	encode zstd gzip
+	# 한 번 들어온 브라우저는 다음부터 http로 묻지 않는다. 다른 하위 도메인에는 걸지 않는다.
+	header Strict-Transport-Security "max-age=31536000"
 	request_body {
 		max_size 12MB
 	}
