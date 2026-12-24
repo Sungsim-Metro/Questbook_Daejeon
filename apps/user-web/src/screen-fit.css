@@ -61,8 +61,11 @@
 /* ── 누르는 자리 ── */
 :is(.quests-toolbar :is(button, select), .chip-button, .mode-toggle__button, .quest-sheet__close) { min-block-size: var(--control-sm); }
 .policy-list a { justify-content: space-between; inline-size: 100%; color: var(--px-ink); text-decoration: none; display: inline-flex; align-items: center; min-block-size: var(--control-sm); }
-/* 아이폰은 16px보다 작은 칸을 누르면 화면을 확대합니다. */
-:is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: max(16px, 1em); }
+:is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: var(--fs-body); }
+/* 아이폰과 아이패드는 16px보다 작은 칸을 누르면 화면을 확대하므로, 그 기기에서만 16px 아래로 줄이지 않습니다. */
+@supports (-webkit-touch-callout: none) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: max(16px, var(--fs-body)) !important; }
+}
 
 /* 화면을 옮길 때 읽을 자리로만 초점을 주는 제목이라 누르는 곳처럼 테두리를 두르지 않습니다. */
 :is(h2, p)[tabindex="-1"]:focus-visible { outline: none; box-shadow: none; }

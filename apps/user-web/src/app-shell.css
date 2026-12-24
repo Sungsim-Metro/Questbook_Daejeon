@@ -1613,7 +1613,7 @@ body[data-reduced-motion="true"] :is(.app-toast, .index-tab__new, .profile-panel
 /* ── 360px 안팎의 좁은 화면 ── */
 
 @media (max-width: 360px) {
-  .index-tab__label { font-size: calc(var(--fs-sub) * 0.9); letter-spacing: -0.05em; }
+  .index-tab__label { font-size: calc(var(--fs-sub) * 0.92); letter-spacing: -0.05em; }
   /* 진행 중 표시와 겹치지 않게 메뉴 이름을 왼쪽에서 시작합니다. */
   .tabs-handle { justify-content: start; padding-inline-start: var(--u3); }
   #quest-segments { grid-auto-columns: auto; }
