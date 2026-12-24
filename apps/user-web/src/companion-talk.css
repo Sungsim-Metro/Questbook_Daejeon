@@ -6,7 +6,7 @@
   inset-inline: max(0px, (100% - var(--sheet-max-width)) / 2);
   z-index: var(--z-menu);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--px-paper);
 }
 .guide-talk[hidden] { display: none; }
@@ -14,8 +14,8 @@ html:has(body[data-talk-open]) { overflow: hidden; }
 /* 답은 아래 대화에 적으므로 말풍선을 겹쳐 띄우지 않습니다. */
 body[data-talk-open] .companion__bubble { display: none; }
 
-/* 알림이 글 칸과 고를 답을 가리지 않게 그 위에 띄웁니다. */
-:root:not([data-panel-open="true"]) body[data-talk-open] .app-toast { inset-block-end: calc(var(--safe-bottom) + 132px); }
+/* 알림이 고를 단추를 가리지 않게 그 위에 띄웁니다. 단추 칸의 높이는 companion-talk.js가 적습니다. */
+:root:not([data-panel-open="true"]) body[data-talk-open] .app-toast { inset-block-end: calc(var(--talk-choices, 120px) + var(--u3)); }
 
 .guide-talk__head {
   display: grid;
@@ -78,20 +78,24 @@ body[data-talk-open] .companion__bubble { display: none; }
 .guide-talk .place-row > :is(.save-button, .plan-button) { min-inline-size: 44px; inline-size: 44px; min-block-size: var(--control-lg); padding: 0; display: grid; place-items: center; }
 .guide-talk .place-row > :is(.save-button, .plan-button) > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* 고를 말이 옆으로 숨지 않게 줄을 바꿔 모두 보여 줍니다. 많으면 답을 읽을 자리를 남기고 안에서 내립니다. */
 .guide-talk__choices {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--u2);
-  padding: var(--u2) var(--u3);
-  overflow-x: auto;
-  scrollbar-width: none;
+  align-content: start;
+  max-block-size: min(40dvh, 300px);
+  padding: var(--u3) var(--u3) calc(var(--u3) + var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--px-panel);
   border-block-start: 2px solid var(--card-line);
 }
 .guide-talk__choices:empty { display: none; }
-.guide-talk__choices::-webkit-scrollbar { display: none; }
 .guide-talk__choice {
   display: inline-flex;
   flex: none;
+  max-inline-size: 100%;
   gap: var(--u2);
   align-items: center;
   min-block-size: var(--control-sm);
@@ -107,20 +111,7 @@ body[data-talk-open] .companion__bubble { display: none; }
 .guide-talk__choice :is(.sign, .category-icon) { inline-size: var(--art-s); block-size: var(--art-s); }
 .guide-talk__choice:active { translate: 0 2px; }
 
-.guide-talk__form { display: grid; grid-template-columns: minmax(0, 1fr) 52px; gap: var(--u2); padding: 0 var(--u3) calc(var(--u3) + var(--safe-bottom)); background: var(--px-panel); }
-/* 16px보다 작으면 iOS가 화면을 확대합니다. */
-.guide-talk__input {
-  min-block-size: var(--control-sm);
-  padding: 0 var(--u3);
-  color: var(--px-ink);
-  font: inherit;
-  font-size: var(--fs-body);
-  background: var(--px-panel);
-  border: 2px solid var(--px-outline);
-}
-.guide-talk__send { display: grid; place-items: center; min-inline-size: 0; padding: 0; }
-.guide-talk__send .sign { inline-size: var(--art-s); block-size: var(--art-s); }
-.guide-talk :is(input, button, a):focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
+.guide-talk :is(button, a):focus-visible { outline: 3px solid var(--px-blue); outline-offset: 1px; }
 
 @media (min-width: 560px) {
   .guide-talk { inset-inline: 0; max-inline-size: var(--sheet-max-width); margin-inline: auto; border-inline: 2px solid var(--px-outline); }

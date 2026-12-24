@@ -1,6 +1,6 @@
 // 산책로의 캐릭터와 이야기하는 화면입니다. 무대 바로 아래에 펼쳐, 캐릭터가 몸짓으로 답하는 모습이 함께 보입니다.
 // 무엇이라 답할지는 companion-guide.js 가 정하고, 장소 줄과 시트 열기는 app.js 가 함수로 넘겨줍니다.
-import { answer, followUp, getTips, openTalk, readLine } from "./companion-guide.js";
+import { answer, getTips, openTalk, readLine } from "./companion-guide.js";
 import { toTraditional } from "./i18n/traditional.js";
 import { naverMapSearchUrl } from "./naver-tools.js";
 import { createCategoryIcon, createSign } from "./pictures.js";
@@ -10,9 +10,7 @@ const MAX_LOG = 40;
 
 const TEXTS = {
   close: ["대화 닫기", "Close chat", "会話を閉じる", "关闭对话"],
-  placeholder: ["무엇이든 물어봐요", "Ask me anything", "何でも聞いてね", "想问什么都可以"],
-  send: ["보내기", "Send", "送信", "发送"],
-  choices: ["고를 수 있는 답", "Suggested replies", "返事の候補", "可选回答"],
+  choices: ["물어볼 말 고르기", "Choose what to ask", "聞きたいことを選ぶ", "选择想问的"],
   walk: ["걸어서 {minutes}분", "{minutes} min walk", "徒歩{minutes}分", "步行{minutes}分钟"],
   taxi: ["택시로 {minutes}분", "{minutes} min by taxi", "タクシー{minutes}分", "打车{minutes}分钟"],
   search: ["네이버 지도에서 찾기", "Find on NAVER Map", "NAVER地図で探す", "用NAVER地图查找"],
@@ -62,7 +60,7 @@ function createIcon(name) {
  *   createDirections(place, className): 길찾기 링크(없으면 null), run(action): 답에 딸린 일을 하기,
  * }.
  * 출력: { isOpen(), close(), forget() }. close()는 나눈 말을 남기고, forget()은 지운다.
- * 역할: 캐릭터를 누르면 대화를 열고, 단추나 글로 물으면 답과 장소를 이어 붙인다. 다른 캐릭터를 누르면 그 캐릭터가 이어서 말한다.
+ * 역할: 캐릭터를 누르면 대화를 열고, 단추로 물으면 답과 장소를 이어 붙인다. 다른 캐릭터를 누르면 그 캐릭터가 이어서 말한다.
  * 호출 예시: const guideTalk = createGuideTalk({ root: select("#guide-talk"), stage: select("#app-stage"), ...adapters })
  */
 export function createGuideTalk({ root, stage, getContext, prepare, setParty, createPlaceItem, createEventItem, createDirections, run }) {
@@ -71,8 +69,6 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   let speaker = null;
   // 남아 있는 대화의 언어입니다. 언어를 바꾸면 앞의 말을 이어서 보여 주지 않습니다.
   let logLanguage = "";
-  // 바로 앞의 { message, reply } 입니다. "응", "다른 곳은?" 같은 말을 알아듣는 데 씁니다.
-  let last = null;
   let returnFocus = null;
   // 답을 기다리는 사이 닫거나 다시 물으면 늦게 온 답은 버립니다.
   let turn = 0;
@@ -98,23 +94,13 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   const choices = element("div", "guide-talk__choices");
   choices.setAttribute("role", "group");
 
-  const form = element("form", "guide-talk__form");
-  const input = element("input", "guide-talk__input");
-  input.type = "text";
-  input.maxLength = 100;
-  input.autocomplete = "off";
-  input.enterKeyHint = "send";
-  const sendButton = element("button", "px-button guide-talk__send");
-  sendButton.append(createSign("send"));
-  form.append(input, sendButton);
-
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-labelledby", title.id);
-  root.append(head, log, choices, form);
+  root.append(head, log, choices);
 
   const act = (emotion) => document.dispatchEvent(new CustomEvent("questbook:emote", { detail: { emotion, text: "", ref: speaker.ref } }));
 
-  // 무대 아래부터 화면 끝까지, 키보드가 올라오면 키보드 위까지 씁니다.
+  // 무대 아래부터 지금 보이는 화면 끝까지 씁니다. 주소창이 접히거나 펴지면 다시 맞춥니다.
   function fit() {
     const { height, offsetTop } = window.visualViewport || { height: window.innerHeight, offsetTop: 0 };
     const top = Math.max(stage.getBoundingClientRect().bottom, offsetTop);
@@ -186,8 +172,7 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
     return node;
   }
 
-  function show(reply, message) {
-    last = { message, reply };
+  function show(reply) {
     if (reply.party) setParty(reply.party);
     const turnNode = element("article", "guide-talk__turn");
     const text = say(reply.line, reply.values).trim();
@@ -203,22 +188,24 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
       row.append(...actions);
       turnNode.append(row);
     }
-    append(turnNode);
-    // 추천 답을 눌러 온 답이면 새 추천 답으로 초점을 옮겨 이어서 고르게 합니다.
+    // 단추를 눌러 온 답이면 새 단추로 초점을 옮겨 이어서 고르게 합니다.
     const wasChoosing = choices.contains(document.activeElement) || (document.activeElement === body && isChosen);
     choices.replaceChildren(...reply.chips.map(createChoice));
-    choices.scrollLeft = 0;
-    if (wasChoosing) (choices.firstElementChild || input).focus({ preventScroll: true });
+    choices.scrollTop = 0;
+    // 알림이 단추를 가리지 않게 단추 칸의 높이를 알려 둡니다. (companion-talk.css)
+    body.style.setProperty("--talk-choices", `${choices.offsetHeight}px`);
+    append(turnNode);
+    if (wasChoosing) choices.firstElementChild.focus({ preventScroll: true });
     isChosen = false;
     if (reply.effect === "dance") document.dispatchEvent(new CustomEvent("questbook:dance"));
     else act(reply.emotion);
   }
 
   // 자료가 아직 없으면 받아 온 뒤에 답합니다. 기다리는 동안 점 세 개를 보여 줍니다.
-  async function reply(createReply, message) {
+  async function reply(createReply) {
     turn += 1;
     const mine = turn;
-    // 답을 기다리는 동안 추천 답을 또 눌러 같은 질문이 두 번 들어가지 않게 합니다. 답이 오면 새 추천 답으로 바뀝니다.
+    // 답을 기다리는 동안 단추를 또 눌러 같은 질문이 두 번 들어가지 않게 합니다. 답이 오면 새 단추로 바뀝니다.
     isChosen = choices.contains(document.activeElement);
     [...choices.children].forEach((choice) => { choice.disabled = true; });
     const dots = element("p", "guide-talk__say guide-talk__dots", "···");
@@ -227,31 +214,16 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
     await prepare();
     window.clearTimeout(timer);
     dots.remove();
-    if (mine === turn && speaker) show(createReply(getContext()), message);
+    if (mine === turn && speaker) show(createReply(getContext()));
   }
 
   async function ask(message, text) {
     appendMine(text);
-    await reply((context) => answer(context, message, speaker.ref, seen), message);
+    await reply((context) => answer(context, message, speaker.ref, seen));
   }
 
-  // 방금 보낸 말이 추천 답 단추를 누른 것인지 여부입니다. 단추를 잠그면 초점이 사라지므로 미리 기억합니다.
+  // 단추를 눌러 물은 것인지 여부입니다. 캐릭터를 눌러 대화를 연 때는 아닙니다. 단추를 잠그면 초점이 사라지므로 미리 기억합니다.
   let isChosen = false;
-
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = "";
-    const next = followUp(text, last);
-    if (next?.action) {
-      appendMine(text);
-      if (next.action.type === "directions") createDirections(next.action.place, "").click();
-      else if (next.action.type !== "call") run(next.action);
-      return;
-    }
-    void ask(next || { text }, text);
-  });
 
   function setSpeaker(next) {
     speaker = next;
@@ -259,9 +231,6 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
     title.textContent = next.name.replace(/^기본 /, "");
     closeButton.setAttribute("aria-label", say(TEXTS.close));
     choices.setAttribute("aria-label", say(TEXTS.choices));
-    input.placeholder = say(TEXTS.placeholder);
-    input.setAttribute("aria-label", say(TEXTS.placeholder));
-    sendButton.setAttribute("aria-label", say(TEXTS.send));
   }
 
   function close() {
@@ -277,7 +246,6 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
   // 장소를 보러 다녀와도 추천받은 말이 남게 닫을 때는 지우지 않고, 언어나 사용자가 바뀔 때만 지웁니다.
   function forget() {
     close();
-    last = null;
     log.replaceChildren();
     choices.replaceChildren();
     seen.clear();
@@ -299,7 +267,7 @@ export function createGuideTalk({ root, stage, getContext, prepare, setParty, cr
     body.dataset.talkOpen = "true";
     window.scrollTo(0, 0);
     fit();
-    void reply((context) => openTalk(context, ref, tip), tip?.message || { topic: "hello" });
+    void reply((context) => openTalk(context, ref, tip));
     title.focus({ preventScroll: true });
   }
 
