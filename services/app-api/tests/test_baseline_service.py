@@ -382,6 +382,18 @@ class BaselineQuestbookServiceTest(unittest.TestCase):
         self.assertFalse(optional_checks["photo_attached"]["passed"])
         self.assertTrue(optional_checks["photo_attached"]["ignoredForDecision"])
 
+    def _start_market_quest(self, user_id: str) -> str:
+        """
+        입력: 사용자 ID.
+        출력: 시작한 소비 퀘스트의 인스턴스 ID.
+        역할: 두 번째 사람의 소비 퀘스트를 준비한다.
+        호출 예시: instance_id = self._start_market_quest("other-user")
+        """
+        found = self.service.get_recommendations(user_id, 36.327, 127.427, "market", 5000)
+        instance_id = found["recommendations"][0]["quest"]["instanceId"]
+        self.service.accept_quest(user_id, instance_id)
+        return instance_id
+
     def test_market_completion_needs_receipt_when_receipt_check_is_on(self) -> None:
         """
         입력: 없음.
@@ -393,18 +405,27 @@ class BaselineQuestbookServiceTest(unittest.TestCase):
         here = {"latitude": place["latitude"], "longitude": place["longitude"], "accuracyMeters": 10}
         # 화면이 보낸 글자는 믿지 않습니다.
         rejected = self.service.complete_quest(
-            "demo-user", instance_id, {**here, "ocrText": place["title"]}, receipt_passed=False,
+            "demo-user", instance_id, {**here, "ocrText": place["title"]}, receipt_match="",
         )
         self.assertFalse(rejected["ok"])
         self.assertEqual(rejected["verification"]["reason"], "receipt_required")
-        # 영수증이 맞아도 장소를 벗어나면 완료되지 않습니다.
-        away = self.service.complete_quest(
-            "demo-user", instance_id, {**here, "latitude": place["latitude"] + 0.01}, receipt_passed=True,
-        )
-        self.assertEqual(away["verification"]["reason"], "outside_radius")
-        completion = self.service.complete_quest("demo-user", instance_id, here, receipt_passed=True)
+        # 위치 없이 눌러도 멀다고 하지 않고 영수증을 청합니다.
+        asked = self.service.complete_quest("demo-user", instance_id, {}, receipt_match="")
+        self.assertEqual(asked["verification"]["reason"], "receipt_required")
+        # 도로명만 맞은 영수증은 500m 안에서만 인정합니다.
+        for payload, reason in (({}, "invalid_location"), ({**here, "latitude": place["latitude"] + 0.01}, "outside_radius")):
+            away = self.service.complete_quest("demo-user", instance_id, payload, receipt_match="address")
+            self.assertEqual(away["verification"]["reason"], reason)
+        # 가게 이름이 맞은 영수증은 위치가 없어도 완료됩니다.
+        completion = self.service.complete_quest("demo-user", instance_id, {}, receipt_match="name", receipt_id="r1")
+        self.assertEqual(completion["verification"]["decisionBasis"], "receipt")
         self.assertTrue(completion["ok"])
         self.assertTrue(completion["verification"]["receiptPassed"])
+        # 같은 영수증은 다른 사람도 다시 쓸 수 없고, 퀘스트는 진행 중으로 남습니다.
+        other_id = self._start_market_quest("other-user")
+        reused = self.service.complete_quest("other-user", other_id, {}, receipt_match="name", receipt_id="r1")
+        self.assertEqual((reused["ok"], reused["reason"]), (False, "receipt_already_used"))
+        self.assertTrue(self.service.complete_quest("other-user", other_id, {}, receipt_match="name", receipt_id="r2")["ok"])
 
     def test_review_account_completes_from_anywhere_but_still_needs_receipt(self) -> None:
         """
@@ -414,9 +435,9 @@ class BaselineQuestbookServiceTest(unittest.TestCase):
         호출 예시: python -m unittest ...BaselineQuestbookServiceTest.test_review_account_completes_from_anywhere_but_still_needs_receipt
         """
         instance_id, _place, _recommendation = self._prepare_accepted_recommendation("market")
-        rejected = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_passed=False)
+        rejected = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_match="")
         self.assertEqual(rejected["verification"]["reason"], "receipt_required")
-        completion = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_passed=True)
+        completion = self.service.complete_quest("demo-user", instance_id, {}, at_place=True, receipt_match="name")
         self.assertTrue(completion["ok"])
         self.assertEqual(completion["verification"]["decisionBasis"], "review_location")
 
@@ -506,7 +527,7 @@ class BaselineQuestbookServiceTest(unittest.TestCase):
         low_accuracy_result = self.service.complete_quest(
             "demo-user",
             instance_id,
-            {"latitude": place["latitude"], "longitude": place["longitude"], "accuracyMeters": 120},
+            {"latitude": place["latitude"], "longitude": place["longitude"], "accuracyMeters": 250},
         )
         self.assertFalse(low_accuracy_result["ok"])
         self.assertEqual(low_accuracy_result["verification"]["reason"], "low_gps_accuracy")

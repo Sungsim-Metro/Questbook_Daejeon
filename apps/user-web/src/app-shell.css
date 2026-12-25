@@ -658,7 +658,9 @@ body[data-reduced-motion="true"] :is(.index-tabs, .tabs-extra) { transition: non
   cursor: pointer;
 }
 .transfer-box .context-row { margin-block-start: var(--u2); }
-.abandon-row { display: grid; gap: var(--u2); justify-items: start; }
+.abandon-row { display: flex; flex-wrap: wrap; gap: var(--u2); }
+.abandon-row > .data-note { flex-basis: 100%; margin: 0; }
+.quest-card > .abandon-row { padding: 0 var(--u2) var(--u2); }
 .event-mute { display: flex; gap: var(--u2); align-items: center; justify-content: space-between; }
 .event-mute > .data-note { margin: 0; }
 .event-mute > .px-button { flex: none; }

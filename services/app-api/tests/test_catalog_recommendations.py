@@ -324,15 +324,15 @@ def test_accepted_live_snapshot_completes_after_catalog_removal(catalog_service:
     catalog_service.tour_client.fetch_nearby.assert_not_called()
 
 
-@pytest.mark.parametrize("saved_radius", [None, 50, 100])
-def test_visit_counts_within_100_meters_even_for_older_quests(
+@pytest.mark.parametrize("saved_radius", [None, 50, 100, 200])
+def test_visit_counts_within_200_meters_even_for_older_quests(
     catalog_service: BaselineQuestbookService, saved_radius: int | None,
 ) -> None:
     """
-    입력: 인증 거리가 50m이던 때나 그 뒤에 수락한 퀘스트.
-    출력: 장소에서 약 95m면 완료, 약 106m면 거리 부족.
+    입력: 인증 거리가 50m나 100m이던 때나 그 뒤에 수락한 퀘스트.
+    출력: 장소에서 약 189m면 완료, 약 211m면 거리 부족. 오차가 200m를 넘으면 위치 불확실.
     역할: 이미 수락한 퀘스트도 지금 인증 거리로 판정하는지 확인한다.
-    호출 예시: pytest -k within_100_meters
+    호출 예시: pytest -k within_200_meters
     """
     catalog_service.repository.get_instance_with_quest.return_value = {
         **SAVED_QUEST, "instance_id": "instance-near", "reusable_quest_id": "saved-near",
@@ -340,14 +340,16 @@ def test_visit_counts_within_100_meters_even_for_older_quests(
     }
     catalog_service.repository.complete_quest.return_value = {"earnedXp": 45}
 
-    def complete(latitude_offset: float) -> dict[str, Any]:
+    def complete(latitude_offset: float, accuracy: int = 10) -> dict[str, Any]:
         return catalog_service.complete_quest("alice", "instance-near", {
-            "latitude": 36.327 + latitude_offset, "longitude": 127.427, "accuracyMeters": 10,
+            "latitude": 36.327 + latitude_offset, "longitude": 127.427, "accuracyMeters": accuracy,
         })
 
-    far = complete(0.00095)
-    assert (far["verification"]["reason"], far["verification"]["allowedRadiusMeters"]) == ("outside_radius", 100)
-    assert complete(0.00085)["ok"] is True
+    far = complete(0.0019)
+    assert (far["verification"]["reason"], far["verification"]["allowedRadiusMeters"]) == ("outside_radius", 200)
+    assert complete(0, accuracy=210)["verification"]["reason"] == "low_gps_accuracy"
+    # 실내처럼 오차가 큰 자리에서도 인정한다.
+    assert complete(0.0017, accuracy=150)["ok"] is True
 
 
 def test_accepted_fallback_snapshot_keeps_existing_refetch(catalog_service: BaselineQuestbookService) -> None:

@@ -85,6 +85,9 @@ http
         });
         return;
       }
+      // 퀘스트를 시작하고 포기하는 목업입니다. 완료는 위치를 확인해야 하므로 두지 않습니다.
+      if (/^\/api\/quests\/[^/]+\/accept$/.test(apiPath)) return json(200, { status: "accepted" });
+      if (/^\/api\/quests\/[^/]+\/abandon$/.test(apiPath)) return json(200, { ok: true, status: "recommended" });
       if (apiPath === "/api/me" && req.method === "GET")
         return json(200, {
           nickname: MOCK.nickname,

@@ -100,5 +100,5 @@ export function getRequestFailureMessage(error, action) {
 export function canRetryQuestAction(actionResult) {
   const reason = actionResult?.reason || actionResult?.verification?.reason || "";
   const isDenied = isLocationError(actionResult?.error) && [1, "unsupported"].includes(actionResult.error.code);
-  return !isDenied && !["already_completed", "quest_not_found", "answer_required", "wrong_answer", "outside_time"].includes(reason);
+  return !isDenied && !["already_completed", "quest_not_found", "receipt_required", "receipt_already_used", "answer_required", "wrong_answer", "outside_time"].includes(reason);
 }

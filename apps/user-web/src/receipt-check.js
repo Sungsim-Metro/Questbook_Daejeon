@@ -8,6 +8,7 @@ const REASON_TEXTS = {
   payment_time_missing: "결제 시간을 찾지 못했어요. 날짜와 시간이 나오게 찍어 주세요.",
   payment_time_expired: "24시간 안에 결제한 영수증만 쓸 수 있어요.",
   amount_missing: "결제 금액을 찾지 못했어요. 합계가 나오게 찍어 주세요.",
+  already_used: "이미 다른 퀘스트에 쓴 영수증이에요. 다른 영수증을 올려 주세요.",
   amount_too_small: "1,000원 이상 결제한 영수증만 쓸 수 있어요.",
 };
 

@@ -172,7 +172,7 @@ class ProfileIntegrationTest(unittest.TestCase):
         """
         입력: 심사용 코드, 성심당이 아닌 영수증과 맞는 영수증, 대전 밖 위치.
         출력: 심사용 계정의 완료 기록. 원래 계정은 그대로다.
-        역할: 심사하는 사람이 대전 밖에서도 실제 글자 인식 결과로 완료하고, 일반 계정은 거리 제한을 그대로 받는지 확인한다.
+        역할: 심사하는 사람이 대전 밖에서도 실제 글자 인식 결과로 완료하고, 일반 계정은 영수증을 한 번만 쓸 수 있는지 확인한다.
         호출 예시: self.test_review_account_verifies_receipt_and_completes_from_anywhere()
         """
         # 글자 인식은 사진 대신 넣은 글자를 그대로 돌려줍니다.
@@ -218,8 +218,14 @@ class ProfileIntegrationTest(unittest.TestCase):
         self.assertEqual(complete(judge, "")["verification"]["reason"], "receipt_required")
         self.assertEqual(complete(judge, proofs[alice][1])["verification"]["reason"], "receipt_required")
         self.assertTrue(complete(judge, proofs[judge][1])["ok"])
-        self.assertEqual(complete(alice, proofs[alice][1])["verification"]["reason"], "outside_radius")
-        self.assertEqual(self.repository.get_user("alice")["stats"]["completedQuestCount"], 0)
+        # 일반 계정도 가게 이름이 맞은 영수증이면 멀리서 끝낼 수 있지만, 같은 영수증을 다른 사람이 다시 쓸 수는 없습니다.
+        done = complete(alice, proofs[alice][1])
+        self.assertEqual((done["ok"], done["verification"]["decisionBasis"]), (True, "receipt"))
+        bob = self.token("bob")
+        instance_id, title = open_quest(bob)
+        reused = send_receipt(bob, instance_id, f"{title}\n{paid}\n합계 5,000")
+        self.assertEqual((reused["receiptProof"], reused["requirementCheck"]["checks"][-1]["reason"]), ("", "already_used"))
+        self.assertNotEqual(send_receipt(bob, instance_id, f"{title}\n{paid}\n합계 6,000")["receiptProof"], "")
 
     def test_get_me_preserves_existing_summary_and_exposes_social_profile(self) -> None:
         """

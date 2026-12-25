@@ -6,8 +6,8 @@ import { createSign } from "./pictures.js";
 /** 퀘스트 하나를 끝내기까지의 순서입니다. */
 export const HOW_TO_STEPS = [
   { sign: "map", title: "가고 싶은 곳을 골라요", text: "홈이나 퀘스트에서 카드를 누르면 할 일과 가는 시간이 나와요." },
-  { sign: "quest", title: "‘퀘스트 시작’을 눌러요", text: "가기 전에 미리 눌러도 돼요. 마음이 바뀌면 그만둘 수 있어요." },
-  { sign: "pin", title: "도착해서 ‘완료 인증’을 눌러요", text: "장소에서 100m 안이면 내 위치로 확인해요." },
+  { sign: "quest", title: "‘퀘스트 시작’을 눌러요", text: "가기 전에 미리 눌러도 돼요. 마음이 바뀌면 포기할 수 있어요." },
+  { sign: "pin", title: "도착해서 ‘완료 인증’을 눌러요", text: "장소에서 200m 안이면 내 위치로 확인해요." },
   { sign: "stamp", title: "경험치와 새 친구를 받아요", text: "레벨이 오르고, 만난 꿈돌이는 도감에 모여요." },
 ];
 
@@ -15,7 +15,7 @@ export const HOW_TO_STEPS = [
 export const HOW_TO_QUESTIONS = [
   {
     question: "완료 인증이 안 돼요",
-    answer: "장소에서 100m 안인지 보고, 하늘이 보이는 곳에서 다시 눌러 주세요. 위치를 꺼 두었으면 브라우저 설정에서 이 사이트의 위치를 허용해 주세요.",
+    answer: "장소에서 200m 안인지 보고, 하늘이 보이는 곳에서 다시 눌러 주세요. 위치를 꺼 두었으면 브라우저 설정에서 이 사이트의 위치를 허용해 주세요.",
   },
   {
     question: "대전에 없어도 볼 수 있나요?",

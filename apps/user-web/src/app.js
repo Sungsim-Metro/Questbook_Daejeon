@@ -3348,6 +3348,9 @@ function getEvidenceStatusText(evidence, isReceipt) {
   if (evidence.status === "failed") {
     return evidence.message || "사진 업로드 실패";
   }
+  if (evidence.needsLocation) {
+    return "영수증에서 주소만 확인했어요. 가게에서 500m 안에서 완료 인증을 눌러 주세요.";
+  }
   return isReceipt ? "영수증을 확인했어요. 이제 완료 인증을 눌러 주세요." : "사진을 올렸어요.";
 }
 
@@ -3489,7 +3492,10 @@ function createRecommendationCard(recommendation, options = {}) {
   }
 
   if (isAdventure) {
-    card.append(createAdventureCardActions(recommendation, getQuestStatus(recommendation.instanceId, recommendation.status)));
+    card.append(
+      createAdventureCardActions(recommendation, getQuestStatus(recommendation.instanceId, recommendation.status)),
+      createAbandonRow(recommendation),
+    );
   }
   return card;
 }
@@ -4252,6 +4258,10 @@ function createQuestSheetBody(quest, questStatus) {
     createPlaceActivities({ activities: getPlaceActivities(quest), tip: getExtraTip(quest, getPlaceTip(quest.placeNameKo)) }),
     createQuestTaskPanel(quest, questStatus),
   );
+  // 이미 시작한 퀘스트만 포기할 수 있습니다. 할 일을 읽고 못 하겠다고 느끼는 자리에 둡니다.
+  if (isActiveQuest(quest)) {
+    body.append(createAbandonRow(quest));
+  }
 
   // 행사형이면 개최일·운영시간·타깃 선택 (명세 §10 S06 본문 7항)
   if (quest.isCommonFestival) {
@@ -4270,11 +4280,6 @@ function createQuestSheetBody(quest, questStatus) {
   const ontongPanel = createOntongPanel(quest, message);
   if (ontongPanel) {
     body.append(ontongPanel);
-  }
-
-  // 이미 시작한 퀘스트만 그만둘 수 있습니다. 완료 단추와 헷갈리지 않게 본문 맨 아래에 둡니다.
-  if (isActiveQuest(quest)) {
-    body.append(createAbandonRow(quest));
   }
 
   // 시트 안에서 알릴 메시지입니다. 주소 복사 결과 등을 여기서 보여 줍니다.
@@ -4704,14 +4709,14 @@ function createRewardSlot(slotLabel, rewardName, imageRef, isEarned, category) {
 function getVerificationGuide(quest) {
   // 인증 종류별 안내 문구입니다.
   const guides = {
-    visit: "장소에서 100m 안에 들어가 완료 인증을 누르면 내 위치로 확인해요.",
+    visit: "장소에서 200m 안에 들어가 완료 인증을 누르면 내 위치로 확인해요.",
     move: "출발한 곳과 도착한 곳에서 위치를 한 번씩 확인해요.",
     activity: "그곳에서 찍은 사진을 올리면 확인해요.",
     quiz: "그곳에 도착하면 문제를 풀 수 있어요. 틀려도 다시 고를 수 있어요.",
     time: message("{start}부터 {end} 사이에 그곳에서 완료 인증을 눌러 주세요.", { start: quest.openTime, end: quest.closeTime }),
     walk: "들를 곳에 도착할 때마다 도장 찍기를 눌러 주세요. 어디부터 가도 돼요.",
     spend: needsReceipt(quest)
-      ? "가게에서 결제한 영수증을 올리고 완료 인증을 눌러 주세요. 가게 이름, 결제 시간, 금액과 내 위치를 확인해요."
+      ? "가게에서 결제한 영수증을 올리고 완료 인증을 눌러 주세요. 가게 이름, 결제 시간, 금액이 맞으면 가게를 나온 뒤에도 완료돼요."
       : "가게에 도착해서 완료 인증을 누르면 내 위치로 확인해요. 사진은 내지 않아도 돼요.",
     theme: "이어진 퀘스트를 모두 마치면 완료돼요.",
   };
@@ -4762,18 +4767,18 @@ function createQuestSheetCta(quest, questStatus, pendingAction) {
 
 /**
  * 입력: 진행 중인 퀘스트.
- * 출력: "그만두기" 단추가 든 줄.
+ * 출력: "포기하기" 단추가 든 줄.
  * 역할: 잘못 시작한 퀘스트를 목록에서 뺄 수 있게 한다. 한 번 되묻고, 다시 시작할 수 있다는 것을 알린다.
  * 호출 예시: body.append(createAbandonRow(quest))
  */
 function createAbandonRow(quest) {
   const row = createElement("div", "abandon-row");
-  const ask = createElement("button", "px-button px-button--ghost", "퀘스트 그만두기");
+  const ask = createElement("button", "px-button px-button--ghost", "퀘스트 포기하기");
   ask.type = "button";
   ask.addEventListener("click", () => {
-    const note = createElement("p", "data-note", "그만둘까요? 받은 보상은 그대로이고, 나중에 다시 시작할 수 있어요.");
+    const note = createElement("p", "data-note", "포기할까요? 받은 보상은 그대로이고, 나중에 다시 시작할 수 있어요.");
     note.tabIndex = -1;
-    const confirm = createElement("button", "px-button px-button--danger", "그만두기");
+    const confirm = createElement("button", "px-button px-button--danger", "포기하기");
     confirm.type = "button";
     confirm.addEventListener("click", () => handleQuestAction(quest.instanceId, "abandon"));
     const cancel = createElement("button", "px-button px-button--ghost", "계속하기");
@@ -14427,7 +14432,7 @@ async function handleReceipt(recommendation, source) {
       body: JSON.stringify({ questInstanceId: instanceId, imageData }),
     });
     show(receiptProof
-      ? { status: "uploaded", receiptProof }
+      ? { status: "uploaded", receiptProof, needsLocation: requirementCheck?.matchedBy === "address" }
       : { status: "failed", message: getReceiptProblems(requirementCheck).map((text) => message(text)).join(" ") });
   } catch (error) {
     // 신호가 약해 보내지 못했으면 고른 영수증을 남겨 그대로 다시 보냅니다.
@@ -14538,6 +14543,19 @@ async function handleQuestEvidenceUpload(recommendation, pickedFile) {
 
 /**
  * 입력: 추천 항목.
+ * 출력: 완료 인증에 내 위치가 필요한지 여부.
+ * 역할: 심사용 계정과, 가게 이름이 맞은 영수증만으로 완료되는 퀘스트에서는 위치를 묻지 않게 한다. 영수증을 아직 안 냈으면 서버가 영수증을 청한다.
+ * 호출 예시: if (needsLocation(quest)) { ... }
+ */
+function needsLocation(recommendation) {
+  if (state.user.isReviewAccount) {
+    return false;
+  }
+  return !needsReceipt(recommendation) || Boolean(state.evidenceUploads[recommendation.instanceId]?.needsLocation);
+}
+
+/**
+ * 입력: 추천 항목.
  * 출력: 완료 인증 요청 본문 Promise.
  * 역할: 장소 좌표가 아니라 사용자의 실측 GPS 좌표로 완료 요청을 만든다.
  * 호출 예시: const body = await buildCompletionBody(recommendation)
@@ -14545,8 +14563,8 @@ async function handleQuestEvidenceUpload(recommendation, pickedFile) {
 async function buildCompletionBody(recommendation) {
   // GPS 대기 중 계정이 바뀌면 위치와 인증 증빙을 새 세션에서 읽지 않습니다.
   const isCurrentSession = captureSession();
-  if (state.user.isReviewAccount) {
-    // 서버가 고른 장소에 도착한 것으로 처리하므로 실제 위치를 묻지 않습니다.
+  if (!needsLocation(recommendation)) {
+    // 서버가 위치를 보지 않으므로 실제 위치를 묻지 않습니다.
     return {
       receiptProof: state.evidenceUploads[recommendation?.instanceId || ""]?.receiptProof || "",
       quizAnswer: state.quizAnswers[recommendation?.instanceId || ""],
@@ -14625,6 +14643,7 @@ function getActionFailureMessage(action, actionResult) {
     outside_time: message("지금은 할 수 있는 시간이 아니에요. {start}부터 {end} 사이에 다시 눌러 주세요.", {
       start: actionResult?.verification?.startTime || "", end: actionResult?.verification?.endTime || "",
     }),
+    receipt_already_used: "이미 다른 퀘스트에 쓴 영수증이에요. 다른 영수증을 올려 주세요.",
     receipt_required: "영수증을 먼저 확인해야 해요. 퀘스트를 열어 영수증 사진을 올려 주세요.",
     already_completed: "이미 완료한 퀘스트예요.",
     quest_not_found: "퀘스트를 찾지 못했어요.",
@@ -14641,23 +14660,23 @@ function getActionFailureMessage(action, actionResult) {
  * 입력: 서버의 인증 결과 { distanceMeters, allowedRadiusMeters, stopName }. 모르면 undefined.
  * 출력: 얼마나 더 가야 하는지 알리는 글.
  * 역할: 길에서 여러 번 눌러 보지 않게 남은 거리를 숫자로 알린다. 보통 100m 안이면 인증되고, 넓은 공원은 서버가 더 넓게 본다.
- * 호출 예시: getRemainingDistanceText({ distanceMeters: 172 }) === "장소까지 172m 남았어요. 100m 안에서 다시 눌러 주세요."
+ * 호출 예시: getRemainingDistanceText({ distanceMeters: 172 }) === "장소까지 172m 남았어요. 200m 안에서 다시 눌러 주세요."
  */
-function getRemainingDistanceText({ distanceMeters, allowedRadiusMeters = 100, stopName = "" } = {}) {
+function getRemainingDistanceText({ distanceMeters, allowedRadiusMeters = 200, stopName = "" } = {}) {
   if (!Number.isFinite(distanceMeters)) {
-    return "아직 장소에서 100m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
+    return "아직 장소에서 200m 넘게 떨어져 있어요. 조금 더 가까이 가서 눌러 주세요.";
   }
   if (stopName) {
     return message("{place}까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
       place: stopName, distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
     });
   }
-  if (allowedRadiusMeters !== 100) {
+  if (allowedRadiusMeters !== 200) {
     return message("장소까지 {distance} 남았어요. {radius}m 안에서 다시 눌러 주세요.", {
       distance: formatDistance(distanceMeters), radius: allowedRadiusMeters,
     });
   }
-  return message("장소까지 {distance} 남았어요. 100m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
+  return message("장소까지 {distance} 남았어요. 200m 안에서 다시 눌러 주세요.", { distance: formatDistance(distanceMeters) });
 }
 
 /**
@@ -14681,7 +14700,7 @@ function showQuestActionDialog(action, recommendation, actionResult = {}, messag
 
   if (isComplete && actionResult?.verification) {
     // 심사용 계정은 실제 위치를 확인하지 않았다는 사실을 그대로 보여 줍니다.
-    if (succeeded) {
+    if (succeeded && actionResult.verification.decisionBasis !== "receipt") {
       details.push(message(
         actionResult.verification.decisionBasis === "review_location" ? "심사용 위치로 확인" : "위치 확인 완료",
       ));
@@ -15332,7 +15351,7 @@ async function handleQuestAction(instanceId, action) {
   }
 
   // 완료 인증은 서버에 묻기 전에 GPS부터 기다립니다.
-  state.pendingQuestActions[instanceId] = action === "complete" ? "locate" : action;
+  state.pendingQuestActions[instanceId] = action === "complete" && needsLocation(recommendation) ? "locate" : action;
   renderQuestAction();
 
   try {
@@ -15376,9 +15395,11 @@ async function handleQuestAction(instanceId, action) {
           recommendation.status = "recommended";
         }
         persistQuestStatuses();
+        // 다시 시작하면 사진과 영수증도 새로 냅니다.
+        delete state.evidenceUploads[instanceId];
         closeQuestSheet();
       }
-      updateSystemStatus(true, actionResult.ok ? "퀘스트를 그만뒀어요. 언제든 다시 시작할 수 있어요." : "이미 끝났거나 시작하지 않은 퀘스트예요.");
+      updateSystemStatus(true, actionResult.ok ? "퀘스트를 포기했어요. 언제든 다시 시작할 수 있어요." : "이미 끝났거나 시작하지 않은 퀘스트예요.");
       return;
     }
     if (action === "complete" && actionResult.verification?.decision === "stamped") {
@@ -15391,6 +15412,10 @@ async function handleQuestAction(instanceId, action) {
       if (actionResult.verification?.reason === "wrong_answer") {
         // 고른 답을 비워 같은 답을 다시 내지 않게 합니다.
         delete state.quizAnswers[instanceId];
+      }
+      if (actionResult.reason === "receipt_already_used") {
+        // 다른 영수증을 고르게 확인 결과를 비웁니다.
+        delete state.evidenceUploads[instanceId];
       }
       // 변수 의미: 완료 실패 안내 문구입니다.
       const failureMessage = getActionFailureMessage(action, actionResult);
@@ -15464,7 +15489,8 @@ async function applyCompletion(instanceId, recommendation, actionResult) {
   // 성공 문구에는 실제 방문한 행사만 적습니다. (명세 §10 S07 행사형)
   showQuestActionDialog("complete", recommendation, actionResult, additionalVisit
     ? "추가 방문으로 기록했어요"
-    : state.user.isReviewAccount ? "심사용 인증 완료" : needsReceipt(recommendation) ? "위치와 영수증 인증 완료" : "위치 인증 완료", additionalVisit);
+    : state.user.isReviewAccount ? "심사용 인증 완료" : actionResult.verification?.decisionBasis === "receipt" ? "영수증 인증 완료"
+      : needsReceipt(recommendation) ? "위치와 영수증 인증 완료" : "위치 인증 완료", additionalVisit);
   void refreshAfterCompletion();
 }
 

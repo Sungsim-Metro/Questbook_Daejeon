@@ -455,10 +455,10 @@ test("인증 안내는 서버에 켜진 확인 방법만 말한다", () => {
   const app = createApp();
   const guide = (type) => app.run(`getVerificationGuide(normalizeRecommendation({ quest: { verificationType: "${type}" } }))`);
   assert.match(guide("receipt_or_sign_photo"), /가게에 도착해서 .*내 위치로 확인해요\. 사진은 내지 않아도 돼요/);
-  assert.match(guide("gps"), /장소에서 100m 안에 들어가 .*내 위치로 확인해요/);
+  assert.match(guide("gps"), /장소에서 200m 안에 들어가 .*내 위치로 확인해요/);
   app.run("state.receiptCheckReady = true");
   assert.match(guide("receipt_or_sign_photo"), /영수증을 올리고 .*가게 이름, 결제 시간, 금액/);
-  assert.match(guide("gps"), /장소에서 100m 안에 들어가/);
+  assert.match(guide("gps"), /장소에서 200m 안에 들어가/);
 });
 
 test("영수증이 맞으면 확인 서명을 완료 요청에 붙이고, 틀리면 고칠 점을 알려 준다", async () => {
@@ -473,6 +473,22 @@ test("영수증이 맞으면 확인 서명을 완료 요청에 붙이고, 틀리
   reply = { requirementCheck: { checks: [] }, receiptProof: "signed" };
   await app.run("handleReceipt({instanceId:'q'}, {})");
   assert.equal((await app.run("buildCompletionBody({instanceId:'q'})")).receiptProof, "signed");
+});
+
+test("가게 이름이 맞은 영수증은 위치를 묻지 않고, 주소만 맞은 영수증은 위치를 묻는다", async () => {
+  const app = createApp();
+  let matchedBy = "name";
+  app.context.fetch = async () => ({ ok: true, json: async () => ({ requirementCheck: { checks: [], matchedBy }, receiptProof: "signed" }) });
+  app.run("var asked = 0; encodeReceipt = async () => 'AAAA'; readCurrentPosition = async () => { asked += 1; return { coords: { latitude: 36.35, longitude: 127.38, accuracy: 5 } }; }; state.receiptCheckReady = true; var shop = { instanceId: 'q', questType: 'spend' }");
+  await app.run("handleReceipt(shop, {})");
+  // 화면을 다시 그리며 미리 받는 위치는 세지 않습니다.
+  app.run("asked = 0");
+  const body = await app.run("buildCompletionBody(shop)");
+  assert.deepEqual([body.receiptProof, body.latitude, app.run("asked")], ["signed", undefined, 0]);
+  matchedBy = "address";
+  await app.run("handleReceipt(shop, {})");
+  assert.match(app.run("getEvidenceStatusText(state.evidenceUploads.q, true)"), /500m 안에서/);
+  assert.equal((await app.run("buildCompletionBody(shop)")).latitude, 36.35);
 });
 
 test("심사용 계정은 위치를 묻지 않고 완료를 요청한다", async () => {
