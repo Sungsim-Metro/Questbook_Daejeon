@@ -482,14 +482,16 @@ body[data-reduced-motion="true"] :is(.index-tabs, .tabs-extra) { transition: non
 
 .app-toast {
   position: fixed;
-  /* 화면 맨 아래에는 "모험 시작" 같은 주 버튼이 있어 그 위에 띄우고, 뒤의 버튼도 그대로 눌리게 합니다. */
+  /* 화면 맨 아래에는 "모험 시작" 같은 주 버튼이 있어 그 위에 띄웁니다. 누르면 닫힙니다. */
   inset: auto 0 calc(var(--safe-bottom) + 88px);
   z-index: var(--z-picker);
-  pointer-events: none;
+  display: flex;
+  gap: var(--u2);
+  align-items: center;
   inline-size: fit-content;
   max-inline-size: min(calc(100vw - 32px), 420px);
   margin: 0 auto;
-  padding: var(--u3) var(--u4);
+  padding: var(--u1) var(--u1) var(--u1) var(--u4);
   color: #fff;
   background: var(--px-ink);
   font-size: var(--fs-sub);

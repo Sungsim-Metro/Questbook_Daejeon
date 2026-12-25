@@ -237,8 +237,8 @@ html select:not([multiple]) {
 .chip-button__count { font-size: var(--fs-sub); font-weight: 400; }
 .filter-sheet .chip-button.is-empty:not(.is-active) { border-style: dashed; color: var(--px-ink-sub); }
 
-/* 필터 시트의 칩을 알림이 가리지 않게 시트가 열린 동안에는 위에 띄웁니다. */
-:root[data-filter-open="true"] .app-toast { inset-block: calc(var(--safe-top) + var(--u3)) auto; }
+/* 필터 시트의 칩이나 화면 안내의 "다음"을 알림이 가리지 않게, 열린 동안에는 위에 띄웁니다. */
+:root:is([data-filter-open="true"], [data-tour-open="true"]) .app-toast { inset-block: calc(var(--safe-top) + var(--u3)) auto; }
 
 /* 도착 시각이 가장 궁금하므로 머무는 시간보다 진하게 둡니다. */
 .today-row__detail .fact[data-tone="arrival"] { color: var(--px-ink); font-size: var(--fs-body); font-weight: 700; }

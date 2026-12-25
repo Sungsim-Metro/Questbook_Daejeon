@@ -54,6 +54,7 @@ import {
   createEventBody, describeEvent, findVenuePlace, getEventKey, getVenueName, hasNewEvents, parseSeenEvents, SEEN_EVENTS_KEY, sortEvents, toCityEvent, toEventPlace,
 } from "./event-popup.js";
 import { createLocationWalker } from "./location-walker.js";
+import { getLocationSteps, shouldRetryOnReturn } from "./location-help.js";
 import { createTashuStations } from "./tashu-stations.js";
 import { getClusterSize, getClusterZoom, getLandmarkArt, getPinLook, layoutMapPins, PIN_SIZES } from "./map-places.js";
 import "./map-companion.js";
@@ -234,6 +235,8 @@ const state = {
   sessionVersion: 0,
   // 하단 안내 문구를 감추는 타이머입니다.
   statusTimer: 0,
+  // 마지막으로 쓴 것이 키보드인지 여부입니다. 화면을 누르면 풀립니다.
+  isKeyboardInUse: false,
   filterResultTimer: 0,
   // 닉네임 중복 저장을 막는 현재 세션의 처리 상태입니다.
   nicknamePending: false,
@@ -2254,10 +2257,10 @@ function showUpdateNotice(waitingWorker) {
 }
 
 /**
- * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, onClick, isEverywhere }(없으면 null). isEverywhere면 화면을 옮겨도 남긴다.
+ * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, sign, onClick, isEverywhere }(없으면 null). sign이 있으면 글자 대신 그림만 보이고, isEverywhere면 화면을 옮겨도 남긴다.
  * 출력: 없음.
- * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다.
- * 호출 예시: updateSystemStatus(true, "일정에서 뺐어요.", { label: "되돌리기", onClick: restore })
+ * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다. 기다리지 않고 치울 수 있게 X나 글을 누르면 닫힌다.
+ * 호출 예시: updateSystemStatus(true, "일정에서 뺐어요.", { label: "되돌리기", sign: "undo", onClick: restore })
  */
 function updateSystemStatus(isHealthy, message = "", action = null) {
   const statusElement = select("#system-status");
@@ -2268,10 +2271,18 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
   window.clearTimeout(state.statusTimer);
   // 먼저 보이게 한 뒤에 글을 넣어야 화면 읽기 프로그램이 바뀐 글을 읽습니다.
   statusElement.hidden = !message;
-  statusElement.textContent = message;
+  statusElement.replaceChildren(createElement("span", "app-toast__text", message));
   statusElement.classList.toggle("is-error", !isHealthy);
+  // 단추가 할 일을 하며 새 알림을 띄울 수 있어, 그 단추를 누른 것은 여기서 닫지 않습니다.
+  statusElement.onclick = (event) => {
+    if (!event.target.closest(".app-toast__action")) {
+      statusElement.hidden = true;
+    }
+  };
   if (action) {
-    const button = createElement("button", "app-toast__action", action.label);
+    const button = action.sign
+      ? createIconButton(action.sign, action.label, () => {}, "app-toast__action app-toast__action--sign")
+      : createElement("button", "app-toast__action", action.label);
     button.type = "button";
     if (action.isEverywhere) {
       button.dataset.everywhere = "true";
@@ -2283,28 +2294,35 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
     statusElement.append(button);
   }
   if (message) {
+    const closeButton = createElement("button", "app-toast__close");
+    closeButton.type = "button";
+    closeButton.setAttribute("aria-label", "닫기");
+    const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
+    closeIcon.setAttribute("aria-hidden", "true");
+    closeButton.append(closeIcon);
+    statusElement.append(closeButton);
     const hideLater = () => {
       state.statusTimer = window.setTimeout(() => {
-        // 단추에 초점이 있으면 고르는 중이므로 기다립니다.
-        if (statusElement.contains(document.activeElement)) {
+        // 키보드로 단추에 와 있으면 고르는 중이므로 기다립니다. 손가락으로 쓸 때는 줄을 뺀 뒤 앱이 초점을 옮겨 둔 것뿐입니다.
+        if (state.isKeyboardInUse && statusElement.contains(document.activeElement)) {
           hideLater();
           return;
         }
         statusElement.hidden = true;
-      }, getStatusDuration(message, Boolean(action)));
+      }, getStatusDuration(message, Boolean(action) && !action.sign));
     };
     hideLater();
   }
 }
 
 /**
- * 입력: 알릴 문구, 누를 단추가 있는지 여부.
+ * 입력: 알릴 문구, 글자로 된 단추가 있는지 여부.
  * 출력: 알림을 띄워 둘 시간(밀리초).
- * 역할: 긴 글과 단추가 있는 알림은 읽고 고를 시간을 더 준다.
- * 호출 예시: getStatusDuration("일정에서 뺐어요.", true) === 10000
+ * 역할: 짧은 알림은 5초 만에 치우고, 긴 글과 읽어야 하는 단추가 있으면 시간을 더 준다.
+ * 호출 예시: getStatusDuration("일정에서 뺐어요.", false) === 5000
  */
-function getStatusDuration(message, hasAction) {
-  return hasAction ? 10000 : Math.min(10000, Math.max(5000, 3000 + message.length * 90));
+function getStatusDuration(message, hasTextAction) {
+  return Math.min(10000, Math.max(5000, 3000 + message.length * 90 + (hasTextAction ? 3000 : 0)));
 }
 
 // 자리마다 마지막으로 알린 글입니다. 다시 그릴 때마다 같은 말을 되풀이하지 않게 합니다.
@@ -10808,7 +10826,7 @@ function togglePlaceSaved(place) {
   setSavedPlaces(toggleSavedPlace(previous, place));
   void locateEventPlace(place);
   if (state.savedPlaces.length < previous.length) {
-    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", onClick: () => {
+    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", sign: "undo", onClick: () => {
       const index = previous.findIndex((saved) => isSamePlace(saved, place));
       if (index >= 0 && !isPlaceSaved(state.savedPlaces, place)) {
         setSavedPlaces([...state.savedPlaces.slice(0, index), previous[index], ...state.savedPlaces.slice(index)]);
@@ -10887,7 +10905,7 @@ function showPlanUndo(previous, text) {
   const changed = state.dayPlans;
   state.removal = null;
   updateSystemStatus(true, text, {
-    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(undoPlanChange(state.dayPlans, previous, changed)),
+    label: "되돌리기", sign: "undo", isEverywhere: true, onClick: () => saveDayPlans(undoPlanChange(state.dayPlans, previous, changed)),
   });
 }
 
@@ -12080,7 +12098,7 @@ function toggleTodayVisit(item, dateKey, todayKey) {
   // 걷다가 잘못 누르기 쉬워, 홈 카드와 일정 어디서 찍든 되돌리게 합니다.
   const name = isBreakItem(item) ? message(getSlotLabel(item, "")) : getLivePlace(item).placeName;
   updateSystemStatus(true, message("{place} 다녀왔어요", { place: name }), {
-    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(previous),
+    label: "되돌리기", sign: "undo", isEverywhere: true, onClick: () => saveDayPlans(previous),
   });
 }
 
@@ -14931,6 +14949,55 @@ function toExplorationLocation(position) {
   return distance > DAEJEON_RADIUS_METERS ? { ...DAEJEON_STATION_LOCATION } : measured;
 }
 
+// 마지막으로 위치를 받으려다 실패했는지 여부입니다.
+let hasLocationFailed = false;
+
+/**
+ * 입력: 없음.
+ * 출력: 없음.
+ * 역할: 위치가 꺼져 있을 때 켜는 방법을 알리고, 켠 뒤 바로 다시 받아 보게 한다.
+ * 호출 예시: openLocationHelp()
+ */
+function openLocationHelp() {
+  state.actionDialog = {
+    title: "위치를 켜 주세요",
+    message: "위치가 꺼져 있어 지도에 내 위치를 보여 드리지 못해요.",
+    details: getLocationSteps(navigator.userAgent),
+    tone: "warning",
+    reward: null,
+    retry: { label: "다시 확인", onClick: requestLocation },
+  };
+  renderActionDialog();
+}
+
+/**
+ * 입력: 없음.
+ * 출력: 위치 요청 Promise.
+ * 역할: 위치를 받지 못한 사람이 설정에서 켜고 돌아오면 알림 없이 다시 받아 본다.
+ * 호출 예시: document.addEventListener("visibilitychange", retryLocationOnReturn)
+ */
+async function retryLocationOnReturn() {
+  if (document.hidden || !hasLocationFailed || !state.accessToken || state.explorationMode === "planned") {
+    return;
+  }
+  if (!shouldRetryOnReturn(hasLocationFailed, await getLocationPermission(), navigator.userAgent)) {
+    return;
+  }
+  const position = await readCurrentPosition({ enableHighAccuracy: false, timeout: 15000, maximumAge: 0 }).catch(() => null);
+  // 기다리는 동안 다른 곳에서 위치를 받았거나 계획 모드로 바꿨으면 그대로 둡니다.
+  if (!position || !hasLocationFailed || state.explorationMode === "planned") {
+    return;
+  }
+  hasLocationFailed = false;
+  state.location = toExplorationLocation(position);
+  state.walkPosition = null;
+  updateSystemStatus(true);
+  syncNaverPositionMarker();
+  recenterNaverMapOnLocation(state.location);
+  renderHomeContext();
+  loadRecommendations();
+}
+
 /**
  * 입력: 없음.
  * 출력: 없음.
@@ -14945,14 +15012,18 @@ function requestLocation() {
   // 둘레 추천에는 대략의 위치면 충분합니다. 정밀한 위치는 완료 인증과 따라 걷는 캐릭터만 씁니다.
   readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 }, 1)
     .then((position) => {
+      hasLocationFailed = false;
       state.location = toExplorationLocation(position);
       if (!state.location.measured) {
         updateSystemStatus(true, "지금은 대전 밖이라 대전역 주변을 보여 드려요.");
       }
     })
-    .catch(() => {
+    .catch((error) => {
+      hasLocationFailed = true;
       state.location = { ...FALLBACK_LOCATION };
-      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.");
+      // 1은 위치를 허용하지 않았다는 뜻입니다. 다시 눌러도 같으므로 켜는 방법을 함께 둡니다.
+      updateSystemStatus(true, "위치를 알 수 없어 대전시청 주변을 보여 드려요.",
+        error?.code === 1 ? { label: "위치 켜는 방법", onClick: openLocationHelp } : null);
     })
     .finally(() => {
       state.walkPosition = null;
@@ -14974,13 +15045,15 @@ async function prefetchLocation() {
   if (await getLocationPermission() !== "granted") {
     return;
   }
-  readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 }, 0)
+  return readCurrentPositionWithRetry({ enableHighAccuracy: false, timeout: 7000, maximumAge: 300000 }, 0)
     .then((position) => {
+      hasLocationFailed = false;
       state.location = toExplorationLocation(position);
       state.walkPosition = null;
       syncNaverPositionMarker();
     })
     .catch(() => {
+      hasLocationFailed = true;
       state.location = { ...FALLBACK_LOCATION };
       state.walkPosition = null;
       syncNaverPositionMarker();
@@ -15010,6 +15083,8 @@ async function getLocationPermission() {
 
 // 이번에 앱을 연 동안 위치를 물었는지 여부입니다.
 let hasAskedLocation = false;
+// 시작 화면에서 미리 위치를 받는 작업입니다. 끝난 뒤에 다시 물을지를 정합니다.
+let locationPrefetch = Promise.resolve();
 
 /**
  * 입력: 없음.
@@ -15023,7 +15098,11 @@ async function askLocation() {
     return;
   }
   hasAskedLocation = true;
-  if (await getLocationPermission() === "prompt") {
+  const isCurrentSession = captureSession();
+  await locationPrefetch;
+  const permission = await getLocationPermission();
+  // 아이폰은 막아 둔 사이트도 "granted"로 알려 줄 때가 있어, 미리 받기에 실패했으면 한 번 더 받아 보고 결과를 알립니다.
+  if (isCurrentSession() && !state.location.measured && (permission === "prompt" || (permission === "granted" && hasLocationFailed))) {
     requestLocation();
   }
 }
@@ -15849,6 +15928,7 @@ async function recoverConnection() {
 function bindEvents() {
   // 앱을 가리면 위치 받기를 멈추고, 돌아오면 이어서 따라갑니다.
   document.addEventListener("visibilitychange", syncLocationWalker);
+  document.addEventListener("visibilitychange", retryLocationOnReturn);
   // 화면을 끄거나 다른 앱으로 가면 음악을 멈추고, 돌아오면 듣던 사람에게만 이어서 틉니다.
   let wasPlaying = false;
   document.addEventListener("visibilitychange", () => {
@@ -15872,6 +15952,8 @@ function bindEvents() {
     state.activeDatePickerField = "";
     renderAll();
   });
+  document.addEventListener("keydown", () => { state.isKeyboardInUse = true; }, true);
+  document.addEventListener("pointerdown", () => { state.isKeyboardInUse = false; }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.activeDatePickerField) {
       state.activeDatePickerField = "";
@@ -16588,7 +16670,7 @@ function initializeApp() {
   const oauthRedirectPending = consumeOAuthRedirect();
   bindEvents();
   loadAuthProviders().finally(() => markStartScreenTaskDone("authProviders"));
-  prefetchLocation();
+  locationPrefetch = prefetchLocation();
   setupStartScreenLoading();
   setActiveView(state.activeView, false);
   // 실제 연결 모드는 서버의 보유 기록을 받기 전까지 보상과 수첩을 비워 둡니다.

@@ -128,6 +128,25 @@ try {
   await dialogOpen.locator("button", { hasText: /일정에 넣기|일정에 담기/ }).first().click();
   await page.locator("#today-list .today-row, #today-list li, #today-list > *").first().waitFor();
 
+  // 되돌리기 알림은 잠깐만 보이고, 손가락으로 줄을 뺀 뒤에도 저절로 사라진다. X나 글을 누르면 바로 닫힌다.
+  const toast = page.locator("#system-status");
+  await toast.getByRole("button", { name: "되돌리기" }).waitFor();
+  await toast.getByRole("button", { name: "닫기" }).click();
+  await toast.waitFor({ state: "hidden", timeout: 1_000 });
+  const removeFirst = async () => {
+    const remove = page.locator("#today-list .today-row__remove").first();
+    if (!await remove.isVisible()) await page.locator("#today-edit").click();
+    await remove.tap();
+    await toast.waitFor({ state: "visible" });
+  };
+  await removeFirst();
+  await toast.waitFor({ state: "hidden", timeout: 7_000 });
+  const rowCount = await page.locator("#today-list .today-row__remove").count();
+  await removeFirst();
+  await toast.getByRole("button", { name: "되돌리기" }).tap();
+  await toast.waitFor({ state: "hidden", timeout: 1_000 });
+  assert.equal(await page.locator("#today-list .today-row__remove").count(), rowCount, "되돌리기를 눌러도 뺀 곳이 돌아오지 않습니다.");
+
   // 5. 나머지 화면도 열린다.
   for (const viewId of ["games", "collection", "home"]) await openView(viewId);
 

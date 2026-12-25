@@ -8,7 +8,7 @@
 //   - 릴리스 버전 하나로 캐시 이름과 정적 자산 버전을 원자적으로 올린다.
 
 // 이 릴리스의 버전입니다. 아래 캐시 이름과 자산 주소가 모두 이 값을 씁니다.
-const RELEASE_VERSION = "20261225-buttons-1";
+const RELEASE_VERSION = "20261225-location-1";
 
 // 앱 셸 캐시입니다.
 const STATIC_CACHE_NAME = `questbook-static-${RELEASE_VERSION}`;
@@ -115,6 +115,7 @@ const STATIC_ASSETS = [
   "./assets/signs/speaker.svg",
   "./assets/signs/speaker-off.svg",
   "./assets/signs/phone.svg",
+  "./assets/signs/undo.svg",
   // 픽셀 테마가 첫 화면부터 쓰는 글꼴과 배경 장면입니다.
   `../src/pixel-theme.css?v=${RELEASE_VERSION}`,
   `../src/fonts.css?v=${RELEASE_VERSION}`,
@@ -128,6 +129,7 @@ const STATIC_ASSETS = [
   "../src/ggumdori-sprite.js",
   "../src/family-figures.js",
   "../src/location-walker.js",
+  "../src/location-help.js",
   "../src/map-companion.js",
   "../src/companion-actor.js",
   "../src/companion-lines.js",
