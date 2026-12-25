@@ -6,8 +6,8 @@ from datetime import datetime
 
 import pytest
 
-from questbook_api.domain.receipt import KOREA_TIMEZONE, check_receipt
-from questbook_api.server import DailyQuota, decode_receipt_image, is_review_account, review_account_id, sign_receipt
+from questbook_api.domain.receipt import KOREA_TIMEZONE, check_receipt, receipt_identity
+from questbook_api.server import DailyQuota, decode_receipt_image, is_review_account, read_receipt_proof, review_account_id, sign_receipt
 
 
 NOW = datetime(2026, 12, 24, 15, 0, tzinfo=KOREA_TIMEZONE)
@@ -27,13 +27,14 @@ def reasons(text: str, place_name: str = "성심당 본점", address: str = ADDR
 
 def test_matching_receipt_passes_without_returning_its_text() -> None:
     result = check_receipt("성심당 본점", ADDRESS, RECEIPT, NOW)
-    assert result["passed"]
+    assert result["passed"] and result["matchedBy"] == "name"
     assert "3,400" not in str(result) and "로쏘" not in str(result)
 
 
 def test_market_receipt_is_matched_by_road_address() -> None:
     text = "할매순대\n대전 동구 대전로 783\n26.12.24(목) 오후 1:20\n카드결제 9,000"
     assert reasons(text, "대전 중앙시장", "대전광역시 동구 대전로 779") == {}
+    assert check_receipt("대전 중앙시장", "대전광역시 동구 대전로 779", text, NOW)["matchedBy"] == "address"
     assert reasons(text, "대전 중앙시장", "대전광역시 유성구 온천로 45") == {"store": "store_not_matched"}
 
 
@@ -69,9 +70,35 @@ def test_only_jpeg_and_png_are_decoded() -> None:
             decode_receipt_image(value)
 
 
+def test_receipt_that_cannot_be_told_apart_still_needs_location() -> None:
+    by = lambda name, text: check_receipt(name, ADDRESS, text, NOW)["matchedBy"]
+    # 시각도 승인번호도 없으면 다시 낸 영수증인지 알 수 없다.
+    assert by("성심당", "성심당\n2026-12-24\n합계 3,400") == "address"
+    assert by("성심당", "성심당\n2026-12-24\n합계 3,400\n승인번호 : 30012345") == "name"
+    # 두 글자 이름은 도로명까지 맞아야 한다.
+    assert by("오씨", "오씨네\n2026-12-24 13:20\n합계 3,400") == "address"
+    assert by("오씨", "오씨\n대종로 480번길 15\n2026-12-24 13:20\n합계 3,400") == "name"
+
+
+def test_same_receipt_has_the_same_identity() -> None:
+    assert receipt_identity("2026-12-24 13:20\n합계 3,400") == receipt_identity("26.12.24 오후 1:20\n합 계 3400원") != ""
+    assert receipt_identity(RECEIPT) != receipt_identity(RECEIPT.replace("13:20", "13:21"))
+    assert receipt_identity(RECEIPT + "\n승인번호 30012345") != receipt_identity(RECEIPT + "\n승인번호 30012346")
+
+
 def test_proof_belongs_to_one_person_and_one_quest() -> None:
-    proof = sign_receipt("usr_a", "uqi_1", "secret")
-    assert proof not in {sign_receipt("usr_b", "uqi_1", "secret"), sign_receipt("usr_a", "uqi_2", "secret"), sign_receipt("usr_a", "uqi_1", "other")}
+    proof = sign_receipt("usr_a", "uqi_1", "address", "202612241320|3400", "secret")
+    matched_by, receipt_id = read_receipt_proof(proof, "usr_a", "uqi_1", "secret")
+    assert matched_by == "address" and len(receipt_id) == 64 and "3400" not in proof
+    # 영수증 번호는 누가 어느 퀘스트에 내도 같다.
+    assert sign_receipt("usr_b", "uqi_2", "name", "202612241320|3400", "secret").split(".")[1] == receipt_id
+    for value, user_id, instance_id, secret in (
+        (proof, "usr_b", "uqi_1", "secret"), (proof, "usr_a", "uqi_2", "secret"), (proof, "usr_a", "uqi_1", "other"),
+        # 도로명만 맞은 확인을 이름이 맞은 확인으로 바꾸거나 영수증 번호를 지울 수 없다.
+        (proof.replace("address", "name"), "usr_a", "uqi_1", "secret"), (proof.replace(receipt_id, ""), "usr_a", "uqi_1", "secret"),
+        ("", "usr_a", "uqi_1", "secret"), (None, "usr_a", "uqi_1", "secret"), ("name..가", "usr_a", "uqi_1", "secret"),
+    ):
+        assert read_receipt_proof(value, user_id, instance_id, secret) == ("", "")
 
 
 def test_quota_limits_each_person_and_the_whole_day() -> None:

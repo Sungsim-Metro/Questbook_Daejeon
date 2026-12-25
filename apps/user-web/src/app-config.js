@@ -271,7 +271,7 @@ export const MOBILE_HINT_CLOSED_KEY = "questbook:user-web:mobile-hint-closed";
 // 동의를 받기 전에 보여 주는 소개입니다.
 export const INTRO_CARDS = [
   { art: "/assets/signs/map.svg", title: "가고 싶은 곳을 골라요", copy: "대전의 명소와 맛집마다 작은 할 일, 퀘스트가 있어요. 카드를 누르고 ‘퀘스트 시작’을 눌러요." },
-  { art: "/assets/signs/stamp.svg", title: "도착하면 ‘완료 인증’을 눌러요", copy: "장소에서 100m 안이면 내 위치로 확인해요. 위치를 물으면 ‘허용’을 눌러 주세요." },
+  { art: "/assets/signs/stamp.svg", title: "도착하면 ‘완료 인증’을 눌러요", copy: "장소에서 200m 안이면 내 위치로 확인해요. 위치를 물으면 ‘허용’을 눌러 주세요." },
   { art: "/assets/ggumdori/face/default-1.png", title: "꿈돌이와 친구들을 만나요", copy: "퀘스트를 끝낼수록 새 친구가 도감에 모여요. 만난 친구와 함께 사진도 찍어요." },
 ];
 
@@ -360,7 +360,7 @@ export const NOTE_ENTRY_BODY_MAX_LENGTH = 2000;
 export const HOME_CARD_LIMIT = 12;
 
 // 요청을 기다리는 동안 단추에 적는 글입니다. "locate"는 GPS를, 나머지는 서버를 기다리는 때입니다.
-export const PENDING_LABELS = { accept: "시작하는 중", locate: "내 위치 확인 중", complete: "인증하는 중", abandon: "그만두는 중" };
+export const PENDING_LABELS = { accept: "시작하는 중", locate: "내 위치 확인 중", complete: "인증하는 중", abandon: "포기하는 중" };
 
 // 끄는 손가락이 화면 위아래 끝에서 이만큼(px) 안에 들어오면 화면을 밉니다.
 export const DRAG_SCROLL_EDGE = 80;

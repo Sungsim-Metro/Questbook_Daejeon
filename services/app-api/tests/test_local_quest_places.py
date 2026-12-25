@@ -57,7 +57,7 @@ def test_empty_categories_have_quests_that_unlock_every_tier(local_service: Any,
         place, instance_id = item["place"], item["quest"]["instanceId"]
         local_service.accept_quest("alice", instance_id)
         far = local_service.complete_quest("alice", instance_id, {
-            "latitude": place["latitude"] + 0.001, "longitude": place["longitude"], "accuracyMeters": 10,
+            "latitude": place["latitude"] + 0.002, "longitude": place["longitude"], "accuracyMeters": 10,
         })
         assert far["verification"]["reason"] == "outside_radius"
         done = local_service.complete_quest("alice", instance_id, {

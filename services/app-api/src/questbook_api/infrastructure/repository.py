@@ -1223,6 +1223,20 @@ class QuestbookRepository(
                 self._connection.execute("DELETE FROM quest_stamps WHERE instance_id = %s", (instance_id,))
             return is_abandoned
 
+    def is_receipt_used(self, receipt_id: str) -> bool:
+        """
+        입력: 같은 영수증을 가려낼 번호. 가려낼 수 없으면 빈 문자열.
+        출력: 이미 완료한 퀘스트에 쓴 영수증인지 여부.
+        역할: 영수증 한 장으로 여러 퀘스트를 끝내거나 여러 사람이 돌려 쓰지 못하게 한다.
+        호출 예시: repository.is_receipt_used("3f2a...")
+        """
+        if not receipt_id:
+            return False
+        with self._lock:
+            return self._connection.execute(
+                "SELECT 1 FROM quest_completions WHERE verification_result_json->>'receiptId' = %s LIMIT 1", (receipt_id,),
+            ).fetchone() is not None
+
     def complete_quest(
         self,
         user_id: str,
@@ -1233,7 +1247,7 @@ class QuestbookRepository(
     ) -> dict[str, Any] | None:
         """
         입력: 사용자 ID, 인스턴스와 공용 퀘스트 정보, 인증 결과, 이동 거리, 선택적 사진 객체 키.
-        출력: 완료 처리 결과 딕셔너리 또는 이미 완료된 경우 None.
+        출력: 완료 처리 결과 딕셔너리. 이미 완료했거나 다른 완료에 쓴 영수증이면 None.
         역할: QuestCompletion, LevelProgress, UserBadge, UserGgumdori, AdventureNote를 하나의 트랜잭션으로 갱신한다.
         호출 예시: result = repository.complete_quest(user_id, instance, verification, 0.2, photo_ref)
         """
@@ -1246,6 +1260,13 @@ class QuestbookRepository(
             if saved_instance is None:
                 return None
             instance = saved_instance
+            # 변수 의미: 같은 영수증을 가려낼 번호다. 영수증으로 완료하지 않으면 비어 있다.
+            receipt_id = verification_result.get("receiptId", "")
+            if receipt_id:
+                # 두 사람이 같은 영수증을 동시에 내도 하나만 통과하게 차례를 세운다.
+                self._connection.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (receipt_id,))
+                if self.is_receipt_used(receipt_id):
+                    return None
             # 변수 의미: 완료 시각 문자열이다.
             completed_at = now_iso()
             # 변수 의미: 완료 기록 ID다.

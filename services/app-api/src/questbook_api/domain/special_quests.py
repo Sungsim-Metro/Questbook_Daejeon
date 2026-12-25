@@ -39,6 +39,10 @@ LATE_ANSWER_LIMIT = timedelta(hours=24)
 CLOCK_SKEW_LIMIT = timedelta(minutes=10)
 
 
+# 변수 의미: 도장 하나를 받는 거리(m)다. 들를 곳끼리 가까워서, 한자리에서 여러 개를 받지 않게 도착 인증보다 좁게 둔다.
+STOP_RADIUS_METERS = 100
+
+
 @dataclass(frozen=True)
 class Quiz:
     """현장 퀴즈 하나. choices의 첫 번째가 정답이고, 보낼 때 자리를 섞는다."""
@@ -56,7 +60,7 @@ class Stop:
     name: Text
     latitude: float
     longitude: float
-    radius_meters: int = VERIFICATION_RADIUS_METERS
+    radius_meters: int = STOP_RADIUS_METERS
 
 
 @dataclass(frozen=True)
@@ -309,7 +313,7 @@ TIME_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("time", "유림공원", _place(
         "time-yurim-morning", "유림공원 아침 산책", 36.360684, 127.357688, "nature", "대전광역시 유성구 어은로 27",
         "하루 내내 열려 있는 유림공원을 이른 아침에 걷는 퀘스트예요.",
-    ), 40, radius_meters=150, start_time="06:30", end_time="10:00"),
+    ), 40, start_time="06:30", end_time="10:00"),
     SpecialQuest("time", "갑천생태호수공원", _place(
         "time-gapcheon-lake-morning", "갑천생태호수공원 아침 산책", 36.327816, 127.348704, "nature", "대전광역시 서구 도안동 382-2",
         "호수를 따라 산책로가 이어지는 갑천생태호수공원을 이른 아침에 걷는 퀘스트예요.",
@@ -321,11 +325,11 @@ TIME_QUESTS: tuple[SpecialQuest, ...] = (
     SpecialQuest("time", "대전 스카이로드", _place(
         "time-skyroad-evening", "스카이로드 저녁 나들이", 36.328400, 127.427700, "nightview", "대전광역시 중구 중앙로164번길",
         "거리 천장의 큰 화면이 켜지는 저녁에 스카이로드를 걷는 퀘스트예요. 사정에 따라 화면이 꺼져 있을 수 있어요.",
-    ), 30, radius_meters=150, start_time="19:00", end_time="22:00"),
+    ), 30, start_time="19:00", end_time="22:00"),
     SpecialQuest("time", "한빛탑", _place(
         "time-hanbit-night", "한빛탑 밤 산책", 36.376626, 127.387199, "nightview", "대전광역시 유성구 대덕대로 480",
         "대전엑스포의 상징 한빛탑을 밤에 찾아가는 퀘스트예요. 탑에 영상을 비추는 미디어파사드는 운영 기간에만 볼 수 있어요.",
-    ), 40, radius_meters=150, start_time="18:30", end_time="22:00"),
+    ), 40, start_time="18:30", end_time="22:00"),
 )
 
 WALK_QUESTS: tuple[SpecialQuest, ...] = (

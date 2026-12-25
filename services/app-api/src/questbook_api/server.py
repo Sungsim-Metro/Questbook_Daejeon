@@ -35,7 +35,7 @@ from questbook_api.domain.curated_place_names import CURATED_PLACE_NAMES
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES
 from questbook_api.domain.place_names import LANGUAGE_COLUMNS, fallback_place_name
 from questbook_api.domain.ontong import parse_road_address
-from questbook_api.domain.receipt import check_receipt
+from questbook_api.domain.receipt import check_receipt, receipt_identity
 from questbook_api.domain.special_quests import SPECIAL_QUEST_PLACES, special_quest_fields
 from questbook_api.domain.store_search import search_stores
 from questbook_api.infrastructure.cache import TourPlaceRedisCache
@@ -542,14 +542,33 @@ def decode_receipt_image(value: Any) -> tuple[bytes, str]:
     raise ValueError("JPG나 PNG 사진만 올릴 수 있어요.")
 
 
-def sign_receipt(user_id: str, instance_id: str, secret: str) -> str:
+def sign_receipt(user_id: str, instance_id: str, matched_by: str, identity: str, secret: str) -> str:
     """
-    입력: 사용자 ID, 퀘스트 인스턴스 ID, 서버 서명 키.
-    출력: 그 퀘스트의 영수증을 서버가 확인했다는 서명.
+    입력: 사용자 ID, 퀘스트 인스턴스 ID, 무엇으로 가게를 알아봤는지("name" 또는 "address"), 영수증을 가려낼 글, 서버 비밀 값.
+    출력: "알아본 방법.영수증 번호.서명" 모양의 확인 결과. 영수증 번호는 되돌릴 수 없는 값이다.
     역할: 영수증을 저장하지 않고도, 화면이 확인 결과를 지어내지 못하게 한다.
-    호출 예시: proof = sign_receipt("usr_x", "uqi_x", state.settings.jwt_secret)
+    호출 예시: proof = sign_receipt("usr_x", "uqi_x", "name", "202612241320|3400", state.settings.jwt_secret)
     """
-    return hmac.new(secret.encode("utf-8"), f"receipt|{user_id}|{instance_id}".encode("utf-8"), hashlib.sha256).hexdigest()
+    digest = lambda text: hmac.new(secret.encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
+    receipt_id = digest(f"receipt-id|{identity}") if identity else ""
+    return f"{matched_by}.{receipt_id}." + digest(f"receipt|{user_id}|{instance_id}|{matched_by}|{receipt_id}")
+
+
+def read_receipt_proof(proof: Any, user_id: str, instance_id: str, secret: str) -> tuple[str, str]:
+    """
+    입력: 화면이 보낸 확인 결과, 사용자 ID, 퀘스트 인스턴스 ID, 서버 비밀 값.
+    출력: (무엇으로 가게를 알아봤는지, 영수증 번호). 서버가 만든 것이 아니면 빈 문자열 둘.
+    역할: 다른 사람이나 다른 퀘스트의 확인 결과, 고친 확인 결과를 거른다.
+    호출 예시: matched_by, receipt_id = read_receipt_proof(payload.get("receiptProof"), "usr_x", "uqi_x", secret)
+    """
+    parts = str(proof or "").split(".")
+    if len(parts) != 3:
+        return "", ""
+    matched_by, receipt_id, signature = parts
+    expected = hmac.new(
+        secret.encode("utf-8"), f"receipt|{user_id}|{instance_id}|{matched_by}|{receipt_id}".encode("utf-8"), hashlib.sha256,
+    ).hexdigest()
+    return (matched_by, receipt_id) if hmac.compare_digest(signature.encode("utf-8"), expected.encode("ascii")) else ("", "")
 
 
 def is_safe_oauth_nonce(value: str) -> bool:
@@ -1065,17 +1084,14 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
                     if action == "complete":
                         # 변수 의미: JSON 요청 본문이다.
                         payload = self._read_json_body()
-                        # 변수 의미: 앞서 영수증을 확인했는지 여부다. 글자 인식을 켜지 않았으면 위치만 본다.
-                        receipt_passed = (
-                            hmac.compare_digest(
-                                str(payload.get("receiptProof") or "").encode("utf-8"),
-                                sign_receipt(user_id, instance_id, state.settings.jwt_secret).encode("ascii"),
-                            )
-                            if self._ocr_client().is_configured() else None
+                        # 변수 의미: 앞서 영수증을 무엇으로 확인했는지와 영수증 번호다. 글자 인식을 켜지 않았으면 위치만 본다.
+                        receipt_match, receipt_id = (
+                            read_receipt_proof(payload.get("receiptProof"), user_id, instance_id, state.settings.jwt_secret)
+                            if self._ocr_client().is_configured() else (None, "")
                         )
                         self._send_json(HTTPStatus.OK, state.service.complete_quest(
                             user_id, instance_id, payload,
-                            at_place=is_review_account(user_id), receipt_passed=receipt_passed,
+                            at_place=is_review_account(user_id), receipt_match=receipt_match, receipt_id=receipt_id,
                         ))
                         return
             except PermissionError as error:
@@ -1715,17 +1731,24 @@ def create_handler(state: AppState) -> type[BaseHTTPRequestHandler]:
             instance = state.service.find_receipt_quest(user_id, instance_id)
             if not receipt_quota.take(user_id):
                 raise ValueError("오늘은 영수증을 더 확인할 수 없어요. 내일 다시 올려 주세요.")
+            text = self._ocr_client().extract_text(image, image_format)
             requirement_check = check_receipt(
-                instance["place_name"],
-                (instance.get("place_snapshot") or {}).get("address", ""),
-                self._ocr_client().extract_text(image, image_format),
+                instance["place_name"], (instance.get("place_snapshot") or {}).get("address", ""), text,
             )
-            return {
-                "requirementCheck": requirement_check,
-                "receiptProof": (
-                    sign_receipt(user_id, instance_id, state.settings.jwt_secret) if requirement_check["passed"] else ""
-                ),
-            }
+            proof = (
+                sign_receipt(
+                    user_id, instance_id, requirement_check["matchedBy"], receipt_identity(text), state.settings.jwt_secret,
+                )
+                if requirement_check["passed"] else ""
+            )
+            # 완료 단추를 누르기 전에 미리 알린다. 심사용 계정은 같은 예시 영수증을 되풀이해 쓴다.
+            if proof and not is_review_account(user_id) and state.repository.is_receipt_used(proof.split(".")[1]):
+                requirement_check = {
+                    "passed": False, "matchedBy": "",
+                    "checks": [*requirement_check["checks"], {"name": "reuse", "passed": False, "reason": "already_used"}],
+                }
+                proof = ""
+            return {"requirementCheck": requirement_check, "receiptProof": proof}
 
         def _safe_error_code(self, error: Exception) -> str:
             """

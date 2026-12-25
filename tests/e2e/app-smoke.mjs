@@ -122,6 +122,20 @@ try {
   await dialogOpen.waitFor({ state: "detached" }).catch(() => dialogOpen.waitFor({ state: "hidden" }));
   assert.equal(await page.locator("#recommendation-list .quest-card").count() > 0, true, "뒤로 온 목록이 비었습니다.");
 
+  // 진행 중인 퀘스트는 목록에서 바로 포기할 수 있고, 한 번 되묻는다. 목업에는 이미 시작한 퀘스트가 있다.
+  const segments = page.locator("#quest-segments .segment");
+  await segments.nth(1).click();
+  const activeCards = page.locator("#adventure-list .quest-card");
+  const activeCount = await activeCards.count();
+  assert.ok(activeCount > 0, "진행 중인 퀘스트가 없습니다.");
+  const card = activeCards.first();
+  await card.getByRole("button", { name: "퀘스트 포기하기" }).click();
+  await card.getByRole("button", { name: "계속하기" }).click();
+  await card.getByRole("button", { name: "퀘스트 포기하기" }).click();
+  await card.getByRole("button", { name: "포기하기", exact: true }).click();
+  await page.waitForFunction((count) => document.querySelectorAll("#adventure-list .quest-card").length === count, activeCount - 1);
+  await segments.first().click();
+
   // 4. 코스를 받아 오늘 일정에 넣는다.
   await openView("today");
   await page.locator("#today-course-button").click();

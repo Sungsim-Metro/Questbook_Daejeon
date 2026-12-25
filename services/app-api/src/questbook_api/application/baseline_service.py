@@ -23,7 +23,7 @@ from questbook_api.application.quest_generation import (
 from questbook_api.application.travel_mix import mix_by_distance, travel_info
 from questbook_api.application.weather_fit import INDOOR_FIRST_SITUATIONS, hourly_situations
 from questbook_api.domain.course_themes import THEME_PLACES, is_theme_place
-from questbook_api.domain.receipt import RECEIPT_VERIFICATION_TYPE
+from questbook_api.domain.receipt import ADDRESS_RECEIPT_RADIUS_METERS, RECEIPT_VERIFICATION_TYPE
 from questbook_api.domain.local_quest_places import LOCAL_QUEST_PLACES_BY_ID, LOCAL_QUEST_SOURCE
 from questbook_api.domain.models import VERIFICATION_RADIUS_METERS, QuestTemplate, TourPlaceCandidate
 from questbook_api.domain.ggumdori_rewards import GAME_LEVELS, GAMES, THEME_CODES, completion_theme
@@ -62,6 +62,8 @@ REVIEW_SAMPLE_PLACES: tuple[TourPlaceCandidate, ...] = (
 # 변수 의미: 사용자와 무관한 대전 전체 후보를 함께 쓰기 위한 캐시 소유자 이름이다.
 # 게스트마다 계정이 따로 생겨도 같은 목록을 TourAPI에 다시 요청하지 않게 한다.
 SHARED_CACHE_OWNER = "shared"
+# 변수 의미: 브라우저가 위치의 정확도를 알려 주지 않았을 때 쓰는 값(m)이다. 어떤 인정 거리보다도 커서 통과하지 못한다.
+UNKNOWN_ACCURACY_METERS = 99_999.0
 # 변수 의미: 거리 없는 대전 관광지 탐색 화면에 반환할 최대 결과 수다.
 MAX_PLACE_RECOMMENDATIONS = 30
 # 변수 의미: 지도 핀과 핀을 눌렀을 때 여는 상세 창에 필요한 장소 필드다. 수백 곳을 한 번에 보내므로 나머지는 뺀다.
@@ -788,13 +790,15 @@ class BaselineQuestbookService:
         instance_id: str,
         payload: dict[str, Any],
         at_place: bool = False,
-        receipt_passed: bool | None = None,
+        receipt_match: str | None = None,
+        receipt_id: str = "",
     ) -> dict[str, Any]:
         """
         입력: 사용자 ID, 사용자별 퀘스트 인스턴스 ID, 인증 요청 페이로드, 심사용 계정이라 도착한 것으로 볼지 여부,
-              영수증 확인 결과(글자 인식을 켜지 않은 서버는 None).
+              영수증을 무엇으로 확인했는지("name", "address", 확인하지 못했으면 빈 문자열, 글자 인식을 켜지 않은 서버는 None),
+              같은 영수증을 가려낼 번호.
         출력: 완료 성공 또는 실패 응답.
-        역할: 위치를 확인하고, 소비 퀘스트는 영수증까지 맞을 때 완료 트랜잭션을 수행한다.
+        역할: 위치를 확인하고 완료 트랜잭션을 수행한다. 소비 퀘스트는 가게 이름이 맞은 영수증이면 위치 없이 완료한다.
         호출 예시: result = service.complete_quest(\"demo-user\", instance_id, {\"latitude\": 36.3671, \"longitude\": 127.3882})
         """
         self.repository.ensure_user(user_id)
@@ -809,21 +813,23 @@ class BaselineQuestbookService:
         special = SPECIAL_QUESTS_BY_ID.get(str(instance["place_content_id"]))
         # 변수 의미: 걷기 퀘스트에서 아직 도장을 받지 않은 곳이다. 도장을 다 받고도 끝나지 않았으면 어느 곳에서든 마칠 수 있다.
         stops_left = (self._stops_left(special, instance_id) or list(special.stops)) if special else []
+        # 변수 의미: 영수증을 내야 하는 퀘스트인지 여부다.
+        needs_receipt = instance["verification_type"] == RECEIPT_VERIFICATION_TYPE and receipt_match is not None
+        # 변수 의미: 위치를 보지 않는 까닭이다. 비어 있으면 위치를 확인한다. 영수증을 내지 않았으면 위치보다 영수증을 먼저 청한다.
+        basis = "review_location" if at_place else "receipt" if needs_receipt and receipt_match != "address" else ""
         # 변수 의미: 인증 결과와 측정 거리 km다.
         verification_result, distance_km = (
-            ({"method": instance["verification_type"], "decision": "approved", "decisionBasis": "review_location"}, 0.0)
-            if at_place else self._verify_completion(user_id, instance, payload, special, stops_left)
+            ({"method": instance["verification_type"], "decision": "approved", "decisionBasis": basis}, 0.0)
+            if basis else self._verify_completion(user_id, instance, payload, special, stops_left, needs_receipt)
         )
         if special and verification_result["decision"] == "approved":
             self._check_special_quest(special, instance, payload, verification_result, stops_left, at_place)
-        if (
-            verification_result["decision"] == "approved"
-            and instance["verification_type"] == RECEIPT_VERIFICATION_TYPE
-            and receipt_passed is not None
-        ):
-            verification_result["receiptPassed"] = receipt_passed
-            if not receipt_passed:
+        if verification_result["decision"] == "approved" and needs_receipt:
+            verification_result["receiptPassed"] = bool(receipt_match)
+            if not receipt_match:
                 verification_result.update(decision="rejected", reason="receipt_required")
+            elif receipt_id and not at_place:
+                verification_result["receiptId"] = receipt_id
         if verification_result["decision"] != "approved":
             return {"ok": False, "verification": verification_result, "retryable": True}
 
@@ -832,7 +838,10 @@ class BaselineQuestbookService:
         # 변수 의미: 완료 트랜잭션 결과다.
         completion = self.repository.complete_quest(user_id, instance, verification_result, distance_km, photo_ref)
         if completion is None:
-            return {"ok": False, "reason": "already_completed", "retryable": False}
+            # 변수 의미: 퀘스트는 그대로인데 완료되지 않았으면 다른 퀘스트에 쓴 영수증이다.
+            current = self.repository.get_instance_with_quest(user_id, instance_id)
+            is_receipt_used = current is not None and current["status"] != "completed"
+            return {"ok": False, "reason": "receipt_already_used" if is_receipt_used else "already_completed", "retryable": False}
         return {"ok": True, "verification": verification_result, "completion": completion}
 
     def _stops_left(self, special: SpecialQuest, instance_id: str) -> list[Stop]:
@@ -1099,11 +1108,12 @@ class BaselineQuestbookService:
         payload: dict[str, Any],
         special: SpecialQuest | None = None,
         stops_left: Collection[Stop] = (),
+        is_address_receipt: bool = False,
     ) -> tuple[dict[str, Any], float]:
         """
-        입력: 사용자 ID, 퀘스트 인스턴스, 인증 요청 페이로드, 특별한 퀘스트의 조건, 걷기 퀘스트에서 남은 곳.
+        입력: 사용자 ID, 퀘스트 인스턴스, 인증 요청 페이로드, 특별한 퀘스트의 조건, 걷기 퀘스트에서 남은 곳, 도로명만 맞은 영수증을 냈는지.
         출력: 인증 결과와 이동 거리 km.
-        역할: baseline GPS 정확도와 반경 조건을 확인한다. 걷기 퀘스트는 남은 곳 가운데 가장 가까운 곳을 기준으로 본다.
+        역할: baseline GPS 정확도와 반경 조건을 확인한다. 도로명만 맞은 영수증이 있으면 반경을 넓힌다. 걷기 퀘스트는 남은 곳 가운데 가장 가까운 곳을 기준으로 본다.
         호출 예시: verification, distance_km = self._verify_completion(user_id, instance, payload)
         """
         try:
@@ -1116,16 +1126,9 @@ class BaselineQuestbookService:
 
         try:
             # 변수 의미: 브라우저 위치 정확도 미터 값이다.
-            accuracy_meters = float(payload.get("accuracyMeters", payload.get("accuracy", 999)))
+            accuracy_meters = float(payload.get("accuracyMeters", payload.get("accuracy", UNKNOWN_ACCURACY_METERS)))
         except (TypeError, ValueError):
-            accuracy_meters = 999.0
-        if accuracy_meters > 80:
-            return {
-                "method": instance["verification_type"],
-                "decision": "needs_review",
-                "reason": "low_gps_accuracy",
-                "accuracyMeters": accuracy_meters,
-            }, 0.0
+            accuracy_meters = UNKNOWN_ACCURACY_METERS
 
         # 변수 의미: 수락 때 고정한 사용자 소유 장소 정보다.
         place_snapshot = instance.get("place_snapshot")
@@ -1159,6 +1162,17 @@ class BaselineQuestbookService:
             target_latitude, target_longitude, allowed_radius_meters = stop.latitude, stop.longitude, stop.radius_meters
         elif special is not None:
             allowed_radius_meters = special.radius_meters
+        elif is_address_receipt:
+            allowed_radius_meters = ADDRESS_RECEIPT_RADIUS_METERS
+
+        # 오차가 인정 거리보다 크면 그 안에 있는지 알 수 없다. 실내에서는 오차가 100m를 넘기 쉬워 그보다 좁히지 않는다.
+        if not accuracy_meters <= allowed_radius_meters:
+            return {
+                "method": instance["verification_type"],
+                "decision": "needs_review",
+                "reason": "low_gps_accuracy",
+                "accuracyMeters": accuracy_meters,
+            }, 0.0
 
         # 변수 의미: 제출 좌표와 장소 좌표 사이 거리다.
         distance_meters = haversine_meters(latitude, longitude, target_latitude, target_longitude)
