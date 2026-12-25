@@ -75,17 +75,30 @@
 /* 시트에는 맨 아래에 주 버튼이 있지만 화면에는 없으므로, 카드와 하트를 가리지 않게 알림을 더 아래에 띄웁니다. */
 :root:not([data-sheet-open="true"]) .app-toast { inset-block-end: calc(var(--safe-bottom) + 16px); }
 
-/* 알림 안의 단추입니다. 알림은 뒤를 누를 수 있게 비워 두므로 단추만 다시 누르게 합니다. */
+/* 알림 안의 단추입니다. */
 .app-toast__action {
+  flex: none;
+  max-inline-size: 50%;
+  min-inline-size: var(--control-sm);
   min-block-size: var(--control-sm);
-  margin-inline-start: var(--u3);
   padding: var(--u1) var(--u3);
   color: var(--px-ink);
   font: inherit;
   font-weight: 700;
   background: var(--px-gold);
   border: 0;
-  pointer-events: auto;
+  cursor: pointer;
+}
+.app-toast__action--sign { padding: 0; }
+.app-toast__action .sign { margin: auto; }
+.app-toast__close {
+  flex: none;
+  inline-size: var(--control-sm);
+  block-size: var(--control-sm);
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
   cursor: pointer;
 }
 

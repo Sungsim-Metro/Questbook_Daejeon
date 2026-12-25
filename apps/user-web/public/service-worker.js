@@ -115,6 +115,7 @@ const STATIC_ASSETS = [
   "./assets/signs/speaker.svg",
   "./assets/signs/speaker-off.svg",
   "./assets/signs/phone.svg",
+  "./assets/signs/undo.svg",
   // 픽셀 테마가 첫 화면부터 쓰는 글꼴과 배경 장면입니다.
   `../src/pixel-theme.css?v=${RELEASE_VERSION}`,
   `../src/fonts.css?v=${RELEASE_VERSION}`,

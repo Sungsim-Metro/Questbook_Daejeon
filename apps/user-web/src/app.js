@@ -235,6 +235,8 @@ const state = {
   sessionVersion: 0,
   // 하단 안내 문구를 감추는 타이머입니다.
   statusTimer: 0,
+  // 마지막으로 쓴 것이 키보드인지 여부입니다. 화면을 누르면 풀립니다.
+  isKeyboardInUse: false,
   filterResultTimer: 0,
   // 닉네임 중복 저장을 막는 현재 세션의 처리 상태입니다.
   nicknamePending: false,
@@ -2255,10 +2257,10 @@ function showUpdateNotice(waitingWorker) {
 }
 
 /**
- * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, onClick, isEverywhere }(없으면 null). isEverywhere면 화면을 옮겨도 남긴다.
+ * 입력: 정상 연결 여부, 알릴 문구, 알림에 붙일 단추 { label, sign, onClick, isEverywhere }(없으면 null). sign이 있으면 글자 대신 그림만 보이고, isEverywhere면 화면을 옮겨도 남긴다.
  * 출력: 없음.
- * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다.
- * 호출 예시: updateSystemStatus(true, "일정에서 뺐어요.", { label: "되돌리기", onClick: restore })
+ * 역할: 처리 결과나 연결 문제를 화면 아래쪽에 잠깐 알린다. 알릴 것이 없으면 감춘다. 기다리지 않고 치울 수 있게 X나 글을 누르면 닫힌다.
+ * 호출 예시: updateSystemStatus(true, "일정에서 뺐어요.", { label: "되돌리기", sign: "undo", onClick: restore })
  */
 function updateSystemStatus(isHealthy, message = "", action = null) {
   const statusElement = select("#system-status");
@@ -2269,10 +2271,18 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
   window.clearTimeout(state.statusTimer);
   // 먼저 보이게 한 뒤에 글을 넣어야 화면 읽기 프로그램이 바뀐 글을 읽습니다.
   statusElement.hidden = !message;
-  statusElement.textContent = message;
+  statusElement.replaceChildren(createElement("span", "app-toast__text", message));
   statusElement.classList.toggle("is-error", !isHealthy);
+  // 단추가 할 일을 하며 새 알림을 띄울 수 있어, 그 단추를 누른 것은 여기서 닫지 않습니다.
+  statusElement.onclick = (event) => {
+    if (!event.target.closest(".app-toast__action")) {
+      statusElement.hidden = true;
+    }
+  };
   if (action) {
-    const button = createElement("button", "app-toast__action", action.label);
+    const button = action.sign
+      ? createIconButton(action.sign, action.label, () => {}, "app-toast__action app-toast__action--sign")
+      : createElement("button", "app-toast__action", action.label);
     button.type = "button";
     if (action.isEverywhere) {
       button.dataset.everywhere = "true";
@@ -2284,28 +2294,35 @@ function updateSystemStatus(isHealthy, message = "", action = null) {
     statusElement.append(button);
   }
   if (message) {
+    const closeButton = createElement("button", "app-toast__close");
+    closeButton.type = "button";
+    closeButton.setAttribute("aria-label", "닫기");
+    const closeIcon = createElement("span", "px-icon px-icon--sm", "close");
+    closeIcon.setAttribute("aria-hidden", "true");
+    closeButton.append(closeIcon);
+    statusElement.append(closeButton);
     const hideLater = () => {
       state.statusTimer = window.setTimeout(() => {
-        // 단추에 초점이 있으면 고르는 중이므로 기다립니다.
-        if (statusElement.contains(document.activeElement)) {
+        // 키보드로 단추에 와 있으면 고르는 중이므로 기다립니다. 손가락으로 쓸 때는 줄을 뺀 뒤 앱이 초점을 옮겨 둔 것뿐입니다.
+        if (state.isKeyboardInUse && statusElement.contains(document.activeElement)) {
           hideLater();
           return;
         }
         statusElement.hidden = true;
-      }, getStatusDuration(message, Boolean(action)));
+      }, getStatusDuration(message, Boolean(action) && !action.sign));
     };
     hideLater();
   }
 }
 
 /**
- * 입력: 알릴 문구, 누를 단추가 있는지 여부.
+ * 입력: 알릴 문구, 글자로 된 단추가 있는지 여부.
  * 출력: 알림을 띄워 둘 시간(밀리초).
- * 역할: 긴 글과 단추가 있는 알림은 읽고 고를 시간을 더 준다.
- * 호출 예시: getStatusDuration("일정에서 뺐어요.", true) === 10000
+ * 역할: 짧은 알림은 5초 만에 치우고, 긴 글과 읽어야 하는 단추가 있으면 시간을 더 준다.
+ * 호출 예시: getStatusDuration("일정에서 뺐어요.", false) === 5000
  */
-function getStatusDuration(message, hasAction) {
-  return hasAction ? 10000 : Math.min(10000, Math.max(5000, 3000 + message.length * 90));
+function getStatusDuration(message, hasTextAction) {
+  return Math.min(10000, Math.max(5000, 3000 + message.length * 90 + (hasTextAction ? 3000 : 0)));
 }
 
 // 자리마다 마지막으로 알린 글입니다. 다시 그릴 때마다 같은 말을 되풀이하지 않게 합니다.
@@ -10809,7 +10826,7 @@ function togglePlaceSaved(place) {
   setSavedPlaces(toggleSavedPlace(previous, place));
   void locateEventPlace(place);
   if (state.savedPlaces.length < previous.length) {
-    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", onClick: () => {
+    updateSystemStatus(true, "저장을 취소했어요.", { label: "되돌리기", sign: "undo", onClick: () => {
       const index = previous.findIndex((saved) => isSamePlace(saved, place));
       if (index >= 0 && !isPlaceSaved(state.savedPlaces, place)) {
         setSavedPlaces([...state.savedPlaces.slice(0, index), previous[index], ...state.savedPlaces.slice(index)]);
@@ -10888,7 +10905,7 @@ function showPlanUndo(previous, text) {
   const changed = state.dayPlans;
   state.removal = null;
   updateSystemStatus(true, text, {
-    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(undoPlanChange(state.dayPlans, previous, changed)),
+    label: "되돌리기", sign: "undo", isEverywhere: true, onClick: () => saveDayPlans(undoPlanChange(state.dayPlans, previous, changed)),
   });
 }
 
@@ -12081,7 +12098,7 @@ function toggleTodayVisit(item, dateKey, todayKey) {
   // 걷다가 잘못 누르기 쉬워, 홈 카드와 일정 어디서 찍든 되돌리게 합니다.
   const name = isBreakItem(item) ? message(getSlotLabel(item, "")) : getLivePlace(item).placeName;
   updateSystemStatus(true, message("{place} 다녀왔어요", { place: name }), {
-    label: "되돌리기", isEverywhere: true, onClick: () => saveDayPlans(previous),
+    label: "되돌리기", sign: "undo", isEverywhere: true, onClick: () => saveDayPlans(previous),
   });
 }
 
@@ -15935,6 +15952,8 @@ function bindEvents() {
     state.activeDatePickerField = "";
     renderAll();
   });
+  document.addEventListener("keydown", () => { state.isKeyboardInUse = true; }, true);
+  document.addEventListener("pointerdown", () => { state.isKeyboardInUse = false; }, true);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && state.activeDatePickerField) {
       state.activeDatePickerField = "";

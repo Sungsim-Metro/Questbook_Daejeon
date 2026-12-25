@@ -66,7 +66,8 @@ export function syncPageState() {
   const states = {
     tabsOpen: isShown(".index-tabs"), viewsOpen: isShown("#app-views"), planOpen: isShown("#planned-quest-section"),
     sheetOpen: isShown(".quest-sheet, .taste-survey, #consent-panel"), panelOpen: isShown(".quest-sheet"),
-    filterOpen: isShown("#filter-sheet"), dialogOpen: Boolean(document.getElementById("quest-action-dialog")),
+    filterOpen: isShown("#filter-sheet"), tourOpen: isShown("#view-tutorial-layer"),
+    dialogOpen: Boolean(document.getElementById("quest-action-dialog")),
   };
   Object.entries(states).forEach(([name, isOn]) => {
     if (isOn !== (document.documentElement.dataset[name] === "true")) {
@@ -101,7 +102,7 @@ export function createOverlayStack({ overlays, extras, background, onChange }) {
   function focusFallback() {
     const top = stack.at(-1)?.element;
     // 방금 뺀 줄에는 돌아갈 단추가 없으므로 "되돌리기"를 먼저 권합니다.
-    const target = document.querySelector(".app-toast:not([hidden]) button")
+    const target = document.querySelector(".app-toast:not([hidden]) .app-toast__action")
       || (top || document.querySelector("[data-view-panel]:not([hidden])"))?.querySelector("h2[tabindex], h2");
     if (target) {
       target.tabIndex = target.matches("button") ? 0 : -1;
